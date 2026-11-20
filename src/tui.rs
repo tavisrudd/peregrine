@@ -6,6 +6,7 @@ use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
+use crate::glyph_width::visible_width;
 use crate::loading::LoadedText;
 use crate::mode::ModeCapabilities as _;
 #[cfg(test)]
@@ -15,7 +16,6 @@ use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
 use crate::render::{
     CodeHighlightCache, HeadingRow, RenderOutput, document_title, heading_style, visible_source,
-    visible_width,
 };
 #[cfg(test)]
 use crate::target_selection::internal_link;

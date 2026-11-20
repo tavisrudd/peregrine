@@ -1,4 +1,5 @@
 use super::super::overlay::{BackgroundWork, EntryHost};
+use crate::glyph_width::visible_width;
 use super::super::frame_present::{self, PresentFacets};
 use std::{io, time::Instant};
 
@@ -2123,7 +2124,7 @@ fn hover_title_publication_changes_only_echo_and_matches_a_full_repaint() {
             let echo = session.frame.display.canvas.row_text(29);
             assert!(echo.contains("file:b.org"));
             assert!(echo.contains("The target title"));
-            let column = super::super::visible_width(&echo[..echo.find("The target title").unwrap()]);
+            let column = visible_width(&echo[..echo.find("The target title").unwrap()]);
             let target_column = echo.find("file:b.org").unwrap();
             let title_face = session.frame.display.canvas.palette.rgb(crate::faces::LINK_TARGET_TITLE.fg.unwrap());
             let cells = session.frame.display.canvas.surface().cells();

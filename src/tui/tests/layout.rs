@@ -1,5 +1,6 @@
 //! Presented bounds, shifted painting, inactive faces and preview allocation.
 
+use crate::glyph_width::visible_width;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::{App, Canvas, ViewportPreview, canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -88,7 +89,6 @@ fn an_unselected_window_draws_an_inactive_modeline_and_current_line() {
 fn the_dim_background_mixes_into_blocks_and_leaves_other_backgrounds() {
     use crate::faces;
     use crate::tui::current_line::{CurrentLine, cell_background};
-    use crate::tui::visible_width;
     use crate::tui::window::Placement;
     let raw = "* Root\nSee [[https://example.com][a link]] here.\n\
                    #+begin_src sh\necho one\n#+end_src\n\nbody\n";

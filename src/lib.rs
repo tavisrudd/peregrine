@@ -22,6 +22,7 @@ mod fix_org_links;
 mod folds;
 mod frontend;
 mod git_resource;
+mod glyph_width;
 mod headless;
 #[cfg(test)]
 mod import_guard;
@@ -39,6 +40,7 @@ mod paths;
 mod pick;
 mod position;
 mod producer;
+mod provenance;
 mod query;
 mod render;
 mod resource;

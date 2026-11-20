@@ -17,10 +17,13 @@ use super::{
     ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, bare_url_len,
     explicit_paragraph_break, heading_bullet, heading_style_in, inline_style, list_marker,
     looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
-    take_cell_drawn, visible_width,
+    take_cell_drawn,
 };
 use crate::faces;
 use crate::folds::{Fold, Folds};
+use crate::glyph_width::visible_width;
+use crate::provenance;
+
 use orgize::SyntaxKind;
 use unicode_width::UnicodeWidthChar;
 
@@ -86,8 +89,8 @@ pub(crate) type Fused = FusedImpl<false>;
 pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = false> {
     pub(super) conversions: Option<(std::sync::Arc<super::conversion::Facts>, usize)>,
     row_limit: Option<usize>,
-    provenance: Vec<super::provenance::Run>,
-    line_provenance: Vec<super::provenance::Run>,
+    provenance: Vec<provenance::Run>,
+    line_provenance: Vec<provenance::Run>,
     pub(crate) text: String,
     pub(crate) first_lines: Vec<Option<usize>>,
     pub(crate) last_lines: Vec<Option<usize>>,
@@ -160,7 +163,7 @@ struct TableArena {
     cells: String,
     conversion: super::conversion::Conversion,
     joined: super::conversion::Joined,
-    visual_provenance: Vec<super::provenance::Run>,
+    visual_provenance: Vec<provenance::Run>,
     /// Each cell: its range of `cells`, its width, its widest word and
     /// whether it is a number (drawn right-aligned).
     cell_recs: Vec<(usize, usize, usize, usize, bool)>,
@@ -513,11 +516,11 @@ struct Ctx<'a> {
 
 fn push_all_mapped<const RECORD: bool>(
     out: &mut String,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
     styles: &[&str],
 ) {
     for style in styles {
-        super::provenance::appearance_if::<RECORD>(out, runs, style);
+        provenance::appearance_if::<RECORD>(out, runs, style);
     }
 }
 
@@ -531,21 +534,21 @@ fn push_marker<const RECORD: bool>(
     closing: bool,
     styles: &[&'static str],
     resume: &str,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
     source: usize,
 ) {
     if color {
         if closing {
-            super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+            provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
             push_all_mapped::<RECORD>(out, runs, styles);
         }
-        super::provenance::appearance_if::<RECORD>(out, runs, theme.face(ORG_MARKER_COLOR).ansi);
+        provenance::appearance_if::<RECORD>(out, runs, theme.face(ORG_MARKER_COLOR).ansi);
     }
-    super::provenance::copy_if::<RECORD>(out, runs, marker, source);
+    provenance::copy_if::<RECORD>(out, runs, marker, source);
     if color {
-        super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+        provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
         push_all_mapped::<RECORD>(out, runs, styles);
-        super::provenance::appearance_if::<RECORD>(out, runs, resume);
+        provenance::appearance_if::<RECORD>(out, runs, resume);
     }
 }
 
@@ -916,7 +919,7 @@ fn render_range<const RECORD: bool>(
     spans: &[InlineSpan],
     styles: &mut Vec<&'static str>,
     drawn: &mut Vec<Drawn>,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
     range: (usize, usize),
 ) -> Result<()> {
     let source = ctx.source;
@@ -935,23 +938,19 @@ fn render_range<const RECORD: bool>(
             index += 1;
             continue;
         }
-        super::provenance::copy_if::<RECORD>(out, runs, &source[cursor..start], cursor);
+        provenance::copy_if::<RECORD>(out, runs, &source[cursor..start], cursor);
         let text = &source[start..end];
         if kind == SyntaxKind::LINK
             && !text.starts_with("[[")
             && bare_url_len(text) == Some(text.len())
         {
             if color {
-                super::provenance::appearance_if::<RECORD>(
-                    out,
-                    runs,
-                    ctx.theme.face(faces::LINK).ansi,
-                );
+                provenance::appearance_if::<RECORD>(out, runs, ctx.theme.face(faces::LINK).ansi);
                 drawn.push(Drawn::link(start, end));
             }
-            super::provenance::copy_if::<RECORD>(out, runs, text, start);
+            provenance::copy_if::<RECORD>(out, runs, text, start);
             if color {
-                super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
                 push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else if kind == SyntaxKind::LINK {
@@ -964,15 +963,11 @@ fn render_range<const RECORD: bool>(
             SyntaxKind::TIMESTAMP_ACTIVE | SyntaxKind::TIMESTAMP_INACTIVE
         ) {
             if color {
-                super::provenance::appearance_if::<RECORD>(
-                    out,
-                    runs,
-                    inline_style(kind, ctx.theme),
-                );
+                provenance::appearance_if::<RECORD>(out, runs, inline_style(kind, ctx.theme));
             }
-            super::provenance::copy_if::<RECORD>(out, runs, text, start);
+            provenance::copy_if::<RECORD>(out, runs, text, start);
             if color {
-                super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
                 push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else if matches!(kind, SyntaxKind::SUPERSCRIPT | SyntaxKind::SUBSCRIPT) {
@@ -991,20 +986,20 @@ fn render_range<const RECORD: bool>(
                     })
                     .ansi;
                 if color {
-                    super::provenance::appearance_if::<RECORD>(out, runs, style);
+                    provenance::appearance_if::<RECORD>(out, runs, style);
                 }
                 styles.push(style);
                 render_range::<RECORD>(out, ctx, nested, styles, drawn, runs, inner)?;
                 styles.pop();
                 if color {
-                    super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
                     push_all_mapped::<RECORD>(out, runs, styles);
                 }
             } else if RECORD {
-                super::provenance::push(
+                provenance::push(
                     runs,
-                    super::provenance::Run {
-                        kind: super::provenance::Kind::Replacement,
+                    provenance::Run {
+                        kind: provenance::Kind::Replacement,
                         rendered: rendered_start..out.len(),
                         source: start..end,
                     },
@@ -1035,10 +1030,10 @@ fn render_range<const RECORD: bool>(
                         start,
                     );
                 } else if color {
-                    super::provenance::appearance_if::<RECORD>(out, runs, style);
+                    provenance::appearance_if::<RECORD>(out, runs, style);
                 }
                 if !markers {
-                    super::provenance::hidden_if::<RECORD>(runs, out.len(), start..start + 1);
+                    provenance::hidden_if::<RECORD>(runs, out.len(), start..start + 1);
                 }
                 styles.push(style);
                 render_range::<RECORD>(
@@ -1052,7 +1047,7 @@ fn render_range<const RECORD: bool>(
                 )?;
                 styles.pop();
                 if !markers {
-                    super::provenance::hidden_if::<RECORD>(runs, out.len(), end - 1..end);
+                    provenance::hidden_if::<RECORD>(runs, out.len(), end - 1..end);
                 }
                 if markers {
                     push_marker::<RECORD>(
@@ -1067,17 +1062,17 @@ fn render_range<const RECORD: bool>(
                         end - 1,
                     );
                 } else if color {
-                    super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                    provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
                     push_all_mapped::<RECORD>(out, runs, styles);
                 }
             }
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET)
             && ctx.layout.decorations.is_plain()
         {
-            super::provenance::copy_if::<RECORD>(out, runs, text, start);
+            provenance::copy_if::<RECORD>(out, runs, text, start);
         } else if matches!(kind, SyntaxKind::TARGET | SyntaxKind::RADIO_TARGET) {
             if color {
-                super::provenance::appearance_if::<RECORD>(
+                provenance::appearance_if::<RECORD>(
                     out,
                     runs,
                     ctx.theme.face(super::ORG_ANCHOR_STYLE).ansi,
@@ -1088,9 +1083,9 @@ fn render_range<const RECORD: bool>(
                 let close = source[name..end].find(">>").map_or(end, |at| name + at);
                 drawn.push(Drawn::anchor(name, close));
             }
-            super::provenance::decoration_if::<RECORD>(out, runs, super::ORG_ANCHOR_GLYPH);
+            provenance::decoration_if::<RECORD>(out, runs, super::ORG_ANCHOR_GLYPH);
             if color {
-                super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+                provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
                 push_all_mapped::<RECORD>(out, runs, styles);
             }
         } else {
@@ -1099,7 +1094,7 @@ fn render_range<const RECORD: bool>(
         cursor = end;
         index = inside;
     }
-    super::provenance::copy_if::<RECORD>(out, runs, &source[cursor..range.1], cursor);
+    provenance::copy_if::<RECORD>(out, runs, &source[cursor..range.1], cursor);
     Ok(())
 }
 
@@ -1114,7 +1109,7 @@ fn link_labels<const RECORD: bool>(
     spans: &[InlineSpan],
     styles: &mut Vec<&'static str>,
     drawn: &mut Vec<Drawn>,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
     offset: usize,
     text: &str,
 ) -> Result<()> {
@@ -1125,28 +1120,23 @@ fn link_labels<const RECORD: bool>(
     let mut rest = text;
     let mut rest_offset = offset;
     while let Some(start) = find_pair(rest, *b"[[") {
-        super::provenance::copy_if::<RECORD>(out, runs, &rest[..start], rest_offset);
+        provenance::copy_if::<RECORD>(out, runs, &rest[..start], rest_offset);
         let after = &rest[start + 2..];
         let Some(end) = link_close(after) else {
-            super::provenance::copy_if::<RECORD>(out, runs, &rest[start..], rest_offset + start);
+            provenance::copy_if::<RECORD>(out, runs, &rest[start..], rest_offset + start);
             return Ok(());
         };
         let link = &after[..end];
         if ctx.layout.decorations.is_plain() {
             // Org's own link: the target kept, and the label when there is one.
-            super::provenance::copy_if::<RECORD>(out, runs, "[[", rest_offset + start);
+            provenance::copy_if::<RECORD>(out, runs, "[[", rest_offset + start);
             match link.split_once("][") {
                 Some((target, label)) if !label.is_empty() => {
                     if label.contains('$') {
                         return unsupported(rest_offset + start, "math in a link label");
                     }
-                    super::provenance::copy_if::<RECORD>(
-                        out,
-                        runs,
-                        target,
-                        rest_offset + start + 2,
-                    );
-                    super::provenance::copy_if::<RECORD>(
+                    provenance::copy_if::<RECORD>(out, runs, target, rest_offset + start + 2);
+                    provenance::copy_if::<RECORD>(
                         out,
                         runs,
                         "][",
@@ -1166,20 +1156,20 @@ fn link_labels<const RECORD: bool>(
                         (from, to),
                     )?;
                 }
-                split => super::provenance::copy_if::<RECORD>(
+                split => provenance::copy_if::<RECORD>(
                     out,
                     runs,
                     split.map_or(link, |(target, _)| target),
                     rest_offset + start + 2,
                 ),
             }
-            super::provenance::copy_if::<RECORD>(out, runs, "]]", rest_offset + start + 2 + end);
+            provenance::copy_if::<RECORD>(out, runs, "]]", rest_offset + start + 2 + end);
             rest_offset += start + 2 + end + 2;
             rest = &after[end + 2..];
             continue;
         }
         if ctx.color {
-            super::provenance::appearance_if::<RECORD>(out, runs, ctx.theme.face(faces::LINK).ansi);
+            provenance::appearance_if::<RECORD>(out, runs, ctx.theme.face(faces::LINK).ansi);
             let from = rest_offset + start + 2;
             let target = link.split_once("][").map_or(link, |(target, _)| target);
             drawn.push(Drawn::link(from, from + target.len()));
@@ -1194,11 +1184,7 @@ fn link_labels<const RECORD: bool>(
                 rest_offset + start + 2..rest_offset + start + 2 + target.len()
             }
         };
-        super::provenance::hidden_if::<RECORD>(
-            runs,
-            out.len(),
-            rest_offset + start..visible_source.start,
-        );
+        provenance::hidden_if::<RECORD>(runs, out.len(), rest_offset + start..visible_source.start);
         match link.split_once("][") {
             Some((target, label)) if !label.is_empty() => {
                 if label.contains('$') {
@@ -1224,21 +1210,21 @@ fn link_labels<const RECORD: bool>(
                 if target.starts_with('#') {
                     return unsupported(rest_offset + start, "custom ID link");
                 }
-                super::provenance::copy_if::<RECORD>(out, runs, target, rest_offset + start + 2);
+                provenance::copy_if::<RECORD>(out, runs, target, rest_offset + start + 2);
             }
         }
-        super::provenance::hidden_if::<RECORD>(
+        provenance::hidden_if::<RECORD>(
             runs,
             out.len(),
             visible_source.end..rest_offset + start + 2 + end + 2,
         );
         if ctx.color {
-            super::provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
+            provenance::appearance_if::<RECORD>(out, runs, "\x1b[0m");
         }
         rest_offset += start + 2 + end + 2;
         rest = &after[end + 2..];
     }
-    super::provenance::copy_if::<RECORD>(out, runs, rest, rest_offset);
+    provenance::copy_if::<RECORD>(out, runs, rest, rest_offset);
     Ok(())
 }
 
@@ -1643,7 +1629,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.blank_count += 1;
                 if self.blank_count <= 1 && !self.text.is_empty() {
                     self.line_provenance.clear();
-                    super::provenance::blank_if::<MAPPED>(
+                    provenance::blank_if::<MAPPED>(
                         &mut self.line_provenance,
                         0,
                         offset..offset + line.len(),
@@ -2457,20 +2443,20 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         head.clear();
         for star in 1..current_level {
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     ctx.theme.face(faces::ORG_HIDE).ansi,
                 );
             }
-            super::provenance::copy_if::<MAPPED>(
+            provenance::copy_if::<MAPPED>(
                 &mut head,
                 &mut self.line_provenance,
                 "*",
                 heading.offset + star - 1,
             );
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     "\x1b[0m",
@@ -2478,28 +2464,24 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             }
         }
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut head,
                 &mut self.line_provenance,
                 heading_style_in(level, false, ctx.theme),
             );
         }
-        super::provenance::heading_star_if::<MAPPED>(
+        provenance::heading_star_if::<MAPPED>(
             &mut head,
             &mut self.line_provenance,
             heading_bullet(level, layout.decorations),
             heading.offset + level - 1,
         );
         if color {
-            super::provenance::appearance_if::<MAPPED>(
-                &mut head,
-                &mut self.line_provenance,
-                "\x1b[0m",
-            );
+            provenance::appearance_if::<MAPPED>(&mut head, &mut self.line_provenance, "\x1b[0m");
         }
         if layout.headings.level_numbers {
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     ctx.theme.face(faces::ORG_LEVEL_NUMBER).ansi,
@@ -2508,17 +2490,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             let start = head.len();
             push_subscript_number(&mut head, level);
             if MAPPED {
-                super::provenance::push(
+                provenance::push(
                     &mut self.line_provenance,
-                    super::provenance::Run {
-                        kind: super::provenance::Kind::Decoration,
+                    provenance::Run {
+                        kind: provenance::Kind::Decoration,
                         rendered: start..head.len(),
                         source: 0..0,
                     },
                 );
             }
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     "\x1b[0m",
@@ -2526,9 +2508,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             }
         }
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut head, &mut self.line_provenance, style);
+            provenance::appearance_if::<MAPPED>(&mut head, &mut self.line_provenance, style);
         }
-        super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
+        provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
         if heading.keyword != TodoKeyword::None {
             let word = &source[heading.keyword_range.0..heading.keyword_range.1];
             let marker = if layout.mode_keyword_face(word).is_some() {
@@ -2553,78 +2535,66 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 .into_iter()
                 .flatten()
             {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     keyword_face,
                 );
                 if part == word {
-                    super::provenance::copy_if::<MAPPED>(
+                    provenance::copy_if::<MAPPED>(
                         &mut head,
                         &mut self.line_provenance,
                         part,
                         heading.keyword_range.0,
                     );
                 } else if layout.headings.keyword_markers == super::KeywordMarkers::Replace {
-                    super::provenance::replacement_if::<MAPPED>(
+                    provenance::replacement_if::<MAPPED>(
                         &mut head,
                         &mut self.line_provenance,
                         part,
                         (heading.keyword_range.0)..(heading.keyword_range.0) + word.len(),
                     );
                 } else {
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut head,
-                        &mut self.line_provenance,
-                        part,
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, part);
                 }
                 if color {
-                    super::provenance::appearance_if::<MAPPED>(
+                    provenance::appearance_if::<MAPPED>(
                         &mut head,
                         &mut self.line_provenance,
                         "\x1b[0m",
                     );
-                    super::provenance::appearance_if::<MAPPED>(
+                    provenance::appearance_if::<MAPPED>(
                         &mut head,
                         &mut self.line_provenance,
                         style,
                     );
                 }
-                super::provenance::decoration_if::<MAPPED>(
-                    &mut head,
-                    &mut self.line_provenance,
-                    " ",
-                );
+                provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
             }
         }
         if let Some((start, end)) = heading.priority_range {
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     ctx.theme.face(ORG_PRIORITY_COLOR).ansi,
                 );
             }
-            super::provenance::copy_if::<MAPPED>(
+            provenance::copy_if::<MAPPED>(
                 &mut head,
                 &mut self.line_provenance,
                 &source[start..end],
                 start,
             );
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     "\x1b[0m",
                 );
-                super::provenance::appearance_if::<MAPPED>(
-                    &mut head,
-                    &mut self.line_provenance,
-                    style,
-                );
+                provenance::appearance_if::<MAPPED>(&mut head, &mut self.line_provenance, style);
             }
-            super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
+            provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
         }
         let title_offset = head.len();
         self.styles.clear();
@@ -2633,31 +2603,27 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let comment_rest = super::comment_heading_rest(title, heading.keyword == TodoKeyword::None);
         let rendered = if let Some(rest) = comment_rest {
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     ctx.theme.face(ORG_COMMENT_COLOR).ansi,
                 );
             }
-            super::provenance::copy_if::<MAPPED>(
+            provenance::copy_if::<MAPPED>(
                 &mut head,
                 &mut self.line_provenance,
                 "COMMENT",
                 heading.title.0,
             );
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     "\x1b[0m",
                 );
-                super::provenance::appearance_if::<MAPPED>(
-                    &mut head,
-                    &mut self.line_provenance,
-                    style,
-                );
+                provenance::appearance_if::<MAPPED>(&mut head, &mut self.line_provenance, style);
             }
-            super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
+            provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, " ");
             self.inline_append(
                 ctx,
                 &mut head,
@@ -2674,57 +2640,53 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         let mapped_title_start =
             heading.title.0 + comment_rest.map_or_default(|rest| title.len() - rest.len());
-        super::provenance::prefix_if::<MAPPED>(
+        provenance::prefix_if::<MAPPED>(
             &mut self.line_provenance,
             title_offset,
             heading.offset..mapped_title_start,
         );
         let (line_end, _) = line_bounds(source, heading.offset);
         let tag_start = heading.tags.map_or(line_end, |(start, _)| start);
-        super::provenance::hidden_if::<MAPPED>(
+        provenance::hidden_if::<MAPPED>(
             &mut self.line_provenance,
             head.len(),
             heading.title.1..tag_start,
         );
         if let Some((start, end)) = heading.tags {
-            super::provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, "  ");
+            provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, "  ");
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     "\x1b[0m",
                 );
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     ctx.theme.face(ORG_TAG_COLOR).ansi,
                 );
             }
-            super::provenance::copy_if::<MAPPED>(
+            provenance::copy_if::<MAPPED>(
                 &mut head,
                 &mut self.line_provenance,
                 &source[start..end],
                 start,
             );
             if color {
-                super::provenance::appearance_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(
                     &mut head,
                     &mut self.line_provenance,
                     "\x1b[0m",
                 );
             }
         }
-        super::provenance::hidden_if::<MAPPED>(
+        provenance::hidden_if::<MAPPED>(
             &mut self.line_provenance,
             head.len(),
             heading.tags.map_or(tag_start, |(_, end)| end)..line_end,
         );
         if let Some(fold) = fold {
-            super::provenance::decoration_if::<MAPPED>(
-                &mut head,
-                &mut self.line_provenance,
-                fold.mark(),
-            );
+            provenance::decoration_if::<MAPPED>(&mut head, &mut self.line_provenance, fold.mark());
         }
         self.headings.push(FusedHeading {
             row: self.rows(),
@@ -2793,12 +2755,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let rendered = if starts_ascii_ci(trimmed, "#+results:")
             || ctx.show_drawers && trimmed.starts_with("#+")
         {
-            super::provenance::copy_if::<MAPPED>(
-                &mut text,
-                &mut self.line_provenance,
-                line,
-                offset,
-            );
+            provenance::copy_if::<MAPPED>(&mut text, &mut self.line_provenance, line, offset);
             Ok(())
         } else {
             self.inline(ctx, &mut text, offset, offset + line.len() - break_marker)
@@ -2838,11 +2795,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     // not create a copied-empty stop for a nonempty line.
                     for run in &mut self.line_provenance {
                         if run.kind.has_source() {
-                            if !(run.kind == super::provenance::Kind::Copied
+                            if !(run.kind == provenance::Kind::Copied
                                 && run.rendered.is_empty()
                                 && run.source.is_empty())
                             {
-                                run.kind = super::provenance::Kind::Hidden;
+                                run.kind = provenance::Kind::Hidden;
                             }
                             run.rendered = 0..0;
                         }
@@ -2877,7 +2834,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             && !looks_like_numbered_list(line);
         if let Some((source_indent, continuation)) = marker.filter(|_| style.is_empty()) {
             if ctx.folded_item {
-                super::provenance::decoration_if::<MAPPED>(
+                provenance::decoration_if::<MAPPED>(
                     &mut text,
                     &mut self.line_provenance,
                     Fold::Subtree.mark(),
@@ -2978,8 +2935,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if MAPPED && indent > 0 {
                 self.line_provenance.insert(
                     0,
-                    super::provenance::Run {
-                        kind: super::provenance::Kind::Decoration,
+                    provenance::Run {
+                        kind: provenance::Kind::Decoration,
                         rendered: 0..indent,
                         source: 0..0,
                     },
@@ -3090,7 +3047,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 continue;
             }
             if folded {
-                super::provenance::decoration_if::<MAPPED>(
+                provenance::decoration_if::<MAPPED>(
                     &mut text,
                     &mut self.line_provenance,
                     Fold::Drawer.mark(),
@@ -3107,8 +3064,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if MAPPED && indent > 0 {
                 self.line_provenance.insert(
                     0,
-                    super::provenance::Run {
-                        kind: super::provenance::Kind::Decoration,
+                    provenance::Run {
+                        kind: provenance::Kind::Decoration,
                         rendered: 0..indent,
                         source: 0..0,
                     },
@@ -3246,7 +3203,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if text.trim().is_empty() {
                 text.clear();
                 self.line_provenance.clear();
-                super::provenance::blank_if::<MAPPED>(&mut self.line_provenance, 0, offset..stop);
+                provenance::blank_if::<MAPPED>(&mut self.line_provenance, 0, offset..stop);
             }
             let placement = super::FormattedPlacement::Centered {
                 frame_width: if ctx.layout.decorations.is_plain() {
@@ -3481,49 +3438,41 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 let checkpoint = self.paragraph.layout.checkpoint();
                 let first_drawn = self.drawn.len();
                 if !plain {
-                    super::provenance::decoration_spaces_if::<MAPPED>(
+                    provenance::decoration_spaces_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         placement,
                     );
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        "  ",
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "  ");
                 }
-                super::provenance::appearance_if::<MAPPED>(
-                    &mut self.text,
-                    &mut self.provenance,
-                    border,
-                );
-                super::provenance::decoration_if::<MAPPED>(
+                provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, border);
+                provenance::decoration_if::<MAPPED>(
                     &mut self.text,
                     &mut self.provenance,
                     if plain { "|" } else { "├" },
                 );
                 for (column, width) in table.widths.iter().enumerate() {
                     if column > 0 {
-                        super::provenance::decoration_if::<MAPPED>(
+                        provenance::decoration_if::<MAPPED>(
                             &mut self.text,
                             &mut self.provenance,
                             if plain { "+" } else { "┼" },
                         );
                     }
-                    super::provenance::decoration_repeat_if::<MAPPED>(
+                    provenance::decoration_repeat_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         if plain { "-" } else { "─" },
                         width + 2,
                     );
                 }
-                super::provenance::decoration_if::<MAPPED>(
+                provenance::decoration_if::<MAPPED>(
                     &mut self.text,
                     &mut self.provenance,
                     if plain { "|" } else { "┤" },
                 );
                 if color {
-                    super::provenance::appearance_if::<MAPPED>(
+                    provenance::appearance_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         "\x1b[0m",
@@ -3543,11 +3492,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 if was_clipped {
                     self.paragraph.layout.rollback(checkpoint);
                 }
-                super::provenance::decoration_if::<MAPPED>(
-                    &mut self.text,
-                    &mut self.provenance,
-                    "\n",
-                );
+                provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
                 self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                     &self.text,
                     &mut self.provenance,
@@ -3601,53 +3546,37 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 if plain {
                     // Table rows start at the margin.
                 } else if visual == 0 {
-                    super::provenance::decoration_spaces_if::<MAPPED>(
+                    provenance::decoration_spaces_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         placement,
                     );
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        "  ",
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "  ");
                 } else if color {
-                    super::provenance::decoration_spaces_if::<MAPPED>(
+                    provenance::decoration_spaces_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         placement,
                     );
-                    super::provenance::appearance_if::<MAPPED>(
+                    provenance::appearance_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         ctx.theme.face(faces::LINE_WRAP_CONTINUATION).ansi,
                     );
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        "↪",
-                    );
-                    super::provenance::appearance_if::<MAPPED>(
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "↪");
+                    provenance::appearance_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         "\x1b[0m",
                     );
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        " ",
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
                 } else {
-                    super::provenance::decoration_spaces_if::<MAPPED>(
+                    provenance::decoration_spaces_if::<MAPPED>(
                         &mut self.text,
                         &mut self.provenance,
                         placement,
                     );
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        "↪ ",
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "↪ ");
                 }
                 self.push_table_border(ctx, color, plain);
                 for column in 0..table.widths.len() {
@@ -3672,13 +3601,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                             &mut self.drawn,
                         );
                     }
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        " ",
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
                     if number {
-                        super::provenance::decoration_spaces_if::<MAPPED>(
+                        provenance::decoration_spaces_if::<MAPPED>(
                             &mut self.text,
                             &mut self.provenance,
                             padding,
@@ -3711,17 +3636,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     }
                     self.text.push_str(text);
                     if !number {
-                        super::provenance::decoration_spaces_if::<MAPPED>(
+                        provenance::decoration_spaces_if::<MAPPED>(
                             &mut self.text,
                             &mut self.provenance,
                             padding,
                         );
                     }
-                    super::provenance::decoration_if::<MAPPED>(
-                        &mut self.text,
-                        &mut self.provenance,
-                        " ",
-                    );
+                    provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
                     self.push_table_border(ctx, color, plain);
                 }
                 let was_clipped = clipped
@@ -3738,11 +3659,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 if was_clipped {
                     self.paragraph.layout.rollback(layout_checkpoint);
                 }
-                super::provenance::decoration_if::<MAPPED>(
-                    &mut self.text,
-                    &mut self.provenance,
-                    "\n",
-                );
+                provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
                 self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                     &self.text,
                     &mut self.provenance,
@@ -3759,21 +3676,17 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
 
     fn push_table_border(&mut self, ctx: &Ctx<'_>, color: bool, plain: bool) {
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(faces::ORG_TABLE_BORDER).ansi,
             );
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
-            super::provenance::appearance_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                "\x1b[0m",
-            );
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
         } else if plain {
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "|");
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "|");
         } else {
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
         }
     }
 
@@ -3852,24 +3765,20 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let checkpoint = self.paragraph.layout.checkpoint();
         let row_start = self.text.len();
         let first_run = self.provenance.len();
-        super::provenance::decoration_spaces_if::<MAPPED>(
-            &mut self.text,
-            &mut self.provenance,
-            indent,
-        );
+        provenance::decoration_spaces_if::<MAPPED>(&mut self.text, &mut self.provenance, indent);
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_BG).ansi,
             );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_COLOR).ansi,
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╭─");
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╭─");
         let label_start = self.text.len();
         self.head.clear();
         self.head.push(' ');
@@ -3907,10 +3816,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         let (end, _) = super::glyph_prefix(&self.line, block_width.saturating_sub(4));
         if MAPPED {
-            super::provenance::compose_classified(
+            provenance::compose_classified(
                 &mut self.provenance,
-                &[super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                &[provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: label_start..label_start + end,
                     source: 0..end,
                 }],
@@ -3919,8 +3828,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         if recipes {
             self.paragraph.joined.capture(
-                &[super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                &[provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: label_start..label_start + end,
                     source: 0..end,
                 }],
@@ -3929,22 +3838,18 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         self.text.push_str(&self.line[..end]);
         let label_width = visible_width(&self.text[label_start..]);
-        super::provenance::decoration_repeat_if::<MAPPED>(
+        provenance::decoration_repeat_if::<MAPPED>(
             &mut self.text,
             &mut self.provenance,
             "─",
             block_width.saturating_sub(3 + label_width),
         );
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╮");
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╮");
         if color {
-            super::provenance::appearance_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                "\x1b[0m",
-            );
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
         }
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, mark);
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, mark);
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
         if recipes {
             self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                 &self.text,
@@ -4015,39 +3920,31 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let checkpoint = self.paragraph.layout.checkpoint();
         let row_start = self.text.len();
         let first_run = self.provenance.len();
-        super::provenance::decoration_spaces_if::<MAPPED>(
-            &mut self.text,
-            &mut self.provenance,
-            indent,
-        );
+        provenance::decoration_spaces_if::<MAPPED>(&mut self.text, &mut self.provenance, indent);
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_BG).ansi,
             );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_COLOR).ansi,
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╰");
-        super::provenance::decoration_repeat_if::<MAPPED>(
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╰");
+        provenance::decoration_repeat_if::<MAPPED>(
             &mut self.text,
             &mut self.provenance,
             "─",
             block_width.saturating_sub(2),
         );
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╯");
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "╯");
         if color {
-            super::provenance::appearance_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                "\x1b[0m",
-            );
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
         }
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
         if recipes {
             self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                 &self.text,
@@ -4228,8 +4125,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         if RECIPES {
             self.paragraph.joined.admit_fragment_at(
                 text,
-                &[super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                &[provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..text.len(),
                     source: source..source + text.len(),
                 }],
@@ -4240,31 +4137,23 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         }
         let row_start = self.text.len();
         let first_run = self.provenance.len();
-        super::provenance::decoration_spaces_if::<MAPPED>(
-            &mut self.text,
-            &mut self.provenance,
-            indent,
-        );
+        provenance::decoration_spaces_if::<MAPPED>(&mut self.text, &mut self.provenance, indent);
         if text.is_empty() {
-            super::provenance::blank_if::<MAPPED>(
-                &mut self.provenance,
-                self.text.len(),
-                source..source,
-            );
+            provenance::blank_if::<MAPPED>(&mut self.provenance, self.text.len(), source..source);
         }
         if RECIPES {
             self.paragraph.joined.capture(
-                &[super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                &[provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: self.text.len()..self.text.len() + text.len(),
                     source: 0..text.len(),
                 }],
                 &mut self.paragraph.layout,
             );
         }
-        super::provenance::copy_if::<MAPPED>(&mut self.text, &mut self.provenance, text, source);
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, suffix);
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        provenance::copy_if::<MAPPED>(&mut self.text, &mut self.provenance, text, source);
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, suffix);
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
         if RECIPES {
             self.paragraph.layout.publish_row::<KEEP_CLASSIFIED>(
                 &self.text,
@@ -4363,8 +4252,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             if tail.is_empty() {
                 self.paragraph.joined.admit_fragment_at(
                     line,
-                    &[super::provenance::Run {
-                        kind: super::provenance::Kind::Copied,
+                    &[provenance::Run {
+                        kind: provenance::Kind::Copied,
                         rendered: 0..line.len(),
                         source: offset..offset + line.len(),
                     }],
@@ -4375,18 +4264,18 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             } else {
                 self.line.clear();
                 self.line_provenance.clear();
-                super::provenance::copy_if::<true>(
+                provenance::copy_if::<true>(
                     &mut self.line,
                     &mut self.line_provenance,
                     head,
                     offset,
                 );
-                super::provenance::hidden_if::<true>(
+                provenance::hidden_if::<true>(
                     &mut self.line_provenance,
                     self.line.len(),
                     offset + lead..offset + lead + 1,
                 );
-                super::provenance::copy_if::<true>(
+                provenance::copy_if::<true>(
                     &mut self.line,
                     &mut self.line_provenance,
                     tail,
@@ -4409,18 +4298,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let mut first_run = self.provenance.len();
         self.start_block_row(ctx, indent, color);
         if line.is_empty() {
-            super::provenance::blank_if::<MAPPED>(
-                &mut self.provenance,
-                self.text.len(),
-                offset..offset,
-            );
+            provenance::blank_if::<MAPPED>(&mut self.provenance, self.text.len(), offset..offset);
         }
         if RECIPES && line.is_empty() {
             self.paragraph
                 .rows
                 .fragment_provenance
-                .push(super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                .push(provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: self.text.len()..self.text.len(),
                     source: 0..0,
                 });
@@ -4429,7 +4314,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         let mut rows = 1;
         for (part, piece) in [head, tail].into_iter().enumerate() {
             if part == 1 && !tail.is_empty() {
-                super::provenance::hidden_if::<MAPPED>(
+                provenance::hidden_if::<MAPPED>(
                     &mut self.provenance,
                     self.text.len(),
                     offset + lead..offset + lead + 1,
@@ -4444,8 +4329,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     );
                     self.paragraph.rows.fragment_provenance.clear();
                     self.paragraph.joined.capture_edges(
-                        &[super::provenance::Run {
-                            kind: super::provenance::Kind::Copied,
+                        &[provenance::Run {
+                            kind: provenance::Kind::Copied,
                             rendered: self.text.len()..self.text.len(),
                             source: converted..converted,
                         }],
@@ -4499,36 +4384,36 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         // separates the sigil from the next word.
                         let source_space = super::source_space_supplies_wrap_separator(ch, spaces);
                         if color {
-                            super::provenance::appearance_if::<MAPPED>(
+                            provenance::appearance_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
                                 ctx.theme.face(faces::LINE_WRAP_CONTINUATION).ansi,
                             );
-                            super::provenance::decoration_if::<MAPPED>(
+                            provenance::decoration_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
                                 "↪",
                             );
-                            super::provenance::appearance_if::<MAPPED>(
+                            provenance::appearance_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
                                 "\x1b[39m",
                             );
                             if !source_space {
-                                super::provenance::decoration_if::<MAPPED>(
+                                provenance::decoration_if::<MAPPED>(
                                     &mut self.text,
                                     &mut self.provenance,
                                     " ",
                                 );
                             }
                         } else {
-                            super::provenance::decoration_if::<MAPPED>(
+                            provenance::decoration_if::<MAPPED>(
                                 &mut self.text,
                                 &mut self.provenance,
                                 "↪",
                             );
                             if !source_space {
-                                super::provenance::decoration_if::<MAPPED>(
+                                provenance::decoration_if::<MAPPED>(
                                     &mut self.text,
                                     &mut self.provenance,
                                     " ",
@@ -4543,14 +4428,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         + pere_text::checked_substr_range(line, glyph, "glyph borrows from line")
                             .start;
                     if spaces > 0 {
-                        super::provenance::replacement_if::<MAPPED>(
+                        provenance::replacement_if::<MAPPED>(
                             &mut self.text,
                             &mut self.provenance,
                             shown,
                             source..source + 1,
                         );
                     } else {
-                        super::provenance::copy_if::<MAPPED>(
+                        provenance::copy_if::<MAPPED>(
                             &mut self.text,
                             &mut self.provenance,
                             shown,
@@ -4560,11 +4445,11 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     if RECIPES {
                         super::conversion::push_emission_slice(
                             &mut self.paragraph.rows.fragment_provenance,
-                            super::provenance::Run {
+                            provenance::Run {
                                 kind: if spaces > 0 {
-                                    super::provenance::Kind::Replacement
+                                    provenance::Kind::Replacement
                                 } else {
-                                    super::provenance::Kind::Copied
+                                    provenance::Kind::Copied
                                 },
                                 rendered: glyph_start..self.text.len(),
                                 source: converted..converted + glyph.len(),
@@ -4621,77 +4506,61 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     }
 
     fn start_block_row(&mut self, ctx: &Ctx<'_>, indent: usize, color: bool) {
-        super::provenance::decoration_spaces_if::<MAPPED>(
-            &mut self.text,
-            &mut self.provenance,
-            indent,
-        );
+        provenance::decoration_spaces_if::<MAPPED>(&mut self.text, &mut self.provenance, indent);
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_BG).ansi,
             );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_COLOR).ansi,
             );
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
-            super::provenance::appearance_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                "\x1b[0m",
-            );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_BG).ansi,
             );
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
         } else {
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│ ");
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│ ");
         }
     }
 
     fn end_block_row(&mut self, ctx: &Ctx<'_>, columns: usize, block_width: usize, color: bool) {
         let padding = block_width.saturating_sub(columns + 3);
         if color {
-            super::provenance::appearance_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                "\x1b[0m",
-            );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_BG).ansi,
             );
-            super::provenance::decoration_spaces_if::<MAPPED>(
+            provenance::decoration_spaces_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 padding,
             );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(FRAME_COLOR).ansi,
             );
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
-            super::provenance::appearance_if::<MAPPED>(
-                &mut self.text,
-                &mut self.provenance,
-                "\x1b[0m",
-            );
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
         } else {
-            super::provenance::decoration_spaces_if::<MAPPED>(
+            provenance::decoration_spaces_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 padding,
             );
-            super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
         }
-        super::provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
+        provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "\n");
     }
 }
 
@@ -4742,16 +4611,16 @@ fn copy_cell<const MAPPED: bool>(
         }
         if *active != *style {
             if !active.is_empty() {
-                super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
+                provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
             }
-            super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, style);
+            provenance::appearance_if::<MAPPED>(visual, visual_provenance, style);
             active.clone_from(style);
         }
-        super::provenance::copy_if::<MAPPED>(visual, visual_provenance, text, from + at);
+        provenance::copy_if::<MAPPED>(visual, visual_provenance, text, from + at);
         at += run;
     }
     if !active.is_empty() {
-        super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
+        provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
     }
     let shown = visible_width(&visual[written..]);
     visual_rows.push((column, written, visual.len(), shown));
@@ -4923,38 +4792,32 @@ fn wrap_cell<const MAPPED: bool>(
         for (index, glyph) in row.iter().enumerate() {
             if glyph.2 != active {
                 if active != 0 {
-                    super::provenance::appearance_if::<MAPPED>(
-                        visual,
-                        visual_provenance,
-                        "\x1b[0m",
-                    );
+                    provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
                 }
                 let style = style_of(glyph.2);
                 match style.find(link).filter(|_| index == 0 && continues_link) {
                     Some(at) => {
-                        super::provenance::appearance_if::<MAPPED>(
+                        provenance::appearance_if::<MAPPED>(
                             visual,
                             visual_provenance,
                             &style[..at],
                         );
-                        super::provenance::appearance_if::<MAPPED>(
+                        provenance::appearance_if::<MAPPED>(
                             visual,
                             visual_provenance,
                             ctx.theme.link_continuation(),
                         );
-                        super::provenance::appearance_if::<MAPPED>(
+                        provenance::appearance_if::<MAPPED>(
                             visual,
                             visual_provenance,
                             &style[at + link.len()..],
                         );
                     }
-                    None => {
-                        super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, style)
-                    }
+                    None => provenance::appearance_if::<MAPPED>(visual, visual_provenance, style),
                 }
                 active = glyph.2;
             }
-            super::provenance::copy_if::<MAPPED>(
+            provenance::copy_if::<MAPPED>(
                 visual,
                 visual_provenance,
                 &content[glyph.0..glyph.1],
@@ -4962,7 +4825,7 @@ fn wrap_cell<const MAPPED: bool>(
             );
         }
         if active != 0 {
-            super::provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
         }
         let shown = visible_width(&visual[written..]);
         visual_rows.push((column, written, visual.len(), shown));

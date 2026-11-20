@@ -1,6 +1,7 @@
 //! Exact Unicode bytes, includes and physical-origin gaps.
 
 use crate::document::OrgCapabilities as _;
+use crate::glyph_width::visible_width;
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -336,7 +337,7 @@ fn c307_joined_search_and_click_preserve_exact_physical_line() {
         assert_eq!(app.editor_origin().unwrap().line_column(), (3, 19));
         let row = app.cursor;
         let byte = app.view.plain_row(row).find("selected").unwrap();
-        let column = crate::tui::visible_width(&app.view.plain_row(row)[..byte]);
+        let column = visible_width(&app.view.plain_row(row)[..byte]);
         app.set_editor_column_from_click(row, column);
         assert_eq!(app.editor_origin().unwrap().line_column(), (3, 11));
     }

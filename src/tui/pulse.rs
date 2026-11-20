@@ -1,6 +1,7 @@
 //! Shared timing and compositing for link landing pulses.
 
 use super::canvas::{Canvas, PulseCanvas};
+use crate::glyph_width::visible_width;
 
 use crate::faces;
 use std::time::{Duration, Instant};
@@ -44,7 +45,7 @@ impl LinkPulse {
     /// the file time the row may also show at the right.
     pub(super) fn echo(message: &str) -> Self {
         Self {
-            max_columns: Some(super::visible_width(message)),
+            max_columns: Some(visible_width(message)),
             ..Self::new(0, String::new())
         }
     }

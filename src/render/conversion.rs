@@ -2,7 +2,7 @@
 //! Copied bytes remain source ranges; only converted values and decorations
 //! occupy the value arena. No operation retains a rendered byte position.
 
-use super::provenance::{self, Kind, Run};
+use crate::provenance::{self, Kind, Run};
 use std::{
     collections::HashMap,
     ops::Range,

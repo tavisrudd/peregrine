@@ -1,6 +1,7 @@
 //! Narrowed, heading and tree search, origin faces, endpoints and editing.
 
 use super::support::{app, rgb};
+use crate::glyph_width::visible_width;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::{
     App, Canvas, SearchMode, clip_outline_path, colored_outline_path, line_search_result_rows,
@@ -179,10 +180,7 @@ fn documents_render_at_window_widths_below_the_old_floor() {
             let mut canvas = Canvas::new(width, 20);
             app.draw(&mut canvas).unwrap();
             for row in canvas.text_rows() {
-                assert!(
-                    crate::tui::visible_width(&row) <= width,
-                    "{path} at {width}: {row:?}"
-                );
+                assert!(visible_width(&row) <= width, "{path} at {width}: {row:?}");
             }
             for ch in ['j', 'j', 'j', 'G'] {
                 app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
@@ -220,10 +218,7 @@ fn heading_search_shows_the_whole_keyword_at_any_width() {
                 .unwrap_or_else(|| panic!("{keyword} at {width}: {rows:#?}"));
             let trimmed = row.trim_end();
             let badge_start = trimmed.len() - keyword.len();
-            badge_ends.push(
-                crate::tui::visible_width(&trimmed[..badge_start])
-                    + crate::tui::visible_width(keyword),
-            );
+            badge_ends.push(visible_width(&trimmed[..badge_start]) + visible_width(keyword));
         }
         let selected = rows
             .iter()

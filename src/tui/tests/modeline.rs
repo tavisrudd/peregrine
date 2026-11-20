@@ -1,6 +1,7 @@
 //! Path fitting and faces, file name hits and the warm cache.
 
 use super::support::ModelineFixture;
+use crate::glyph_width::visible_width;
 
 use std::path::Path;
 
@@ -12,7 +13,7 @@ fn test_modeline(path: &str, columns: usize) -> String {
 fn modeline_is_full_width_and_distinguishes_path_faces() {
     crate::test_fixtures::activate_catalog_faces();
     let footer = test_modeline("notes/example.org", 80);
-    assert_eq!(crate::tui::visible_width(&footer), 79);
+    assert_eq!(visible_width(&footer), 79);
     assert!(footer.contains("\x1b[48;2;34;34;34m"));
     assert!(!footer.contains("\x1b[53m"));
     assert!(footer.contains("\x1b[38;2;197;123;219m "));
@@ -93,7 +94,7 @@ fn modeline_uses_available_width_for_filename_without_mtime() {
     let year = crate::tui::local_time::now().year();
     let path = format!("notes/{year}-09-25-architecture-review.org");
     let line = pere_text::strip_ansi(&test_modeline(&path, 50));
-    assert_eq!(crate::tui::visible_width(&line), 49);
+    assert_eq!(visible_width(&line), 49);
     assert!(line.starts_with(&format!(" {path}")));
     assert!(!line.contains("09-26 12:00"));
 }
@@ -112,7 +113,7 @@ fn modeline_glyphs_follow_file_type_and_yield_to_narrow_paths() {
     // The mode's name sits at the right end while it fits.
     let wide = pere_text::strip_ansi(&test_modeline("notes/card.org", 40));
     assert!(wide.ends_with(" (Org) "), "{wide:?}");
-    assert_eq!(crate::tui::visible_width(&wide), 39);
+    assert_eq!(visible_width(&wide), 39);
     let rust = pere_text::strip_ansi(&test_modeline("src/main.rs", 40));
     assert!(rust.ends_with(" (Rust) "), "{rust:?}");
     let narrow = pere_text::strip_ansi(&test_modeline("notes/card.org", 16));

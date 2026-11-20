@@ -1,6 +1,6 @@
 //! Unicode label fitting and path-aware echo-message elision.
 
-use crate::render::visible_width;
+use crate::glyph_width::visible_width;
 use std::borrow::Cow;
 use unicode_width::UnicodeWidthChar;
 

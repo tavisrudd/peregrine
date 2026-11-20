@@ -2275,7 +2275,7 @@ message log retains the file and full reason. Background completion cannot
 replace that notice before subsequent user input.
 
 
-- Canvas text advancement uses the shared render =GlyphColumns= cursor, also
+- Canvas text advancement uses the shared =glyph_width::GlyphColumns= cursor, also
   consumed by document link indexing. Canvas still owns ANSI decoding,
   clipping, styled cells and character-column records. The copied-cell source
   witness collector consumes those same records and retains its admission
@@ -3094,7 +3094,7 @@ The frame's minibuffer grows while its input wraps, as Emacs's
 label and query through =search_ui::draw_minibuffer_query=, which wraps them
 with =search_ui::wrap_query_rows= and records on the canvas how many rows the
 input wants. Rows break between whole glyphs, stepped and measured as the
-canvas draws them (=render::glyph_len= and =visible_width=), so a joined
+canvas draws them (=render::glyph_len= and =glyph_width::visible_width=), so a joined
 emoji, a variation selector or a skin-tone modifier never splits from its base
 or changes width; one extra cell holds the cursor at the end. A one-row
 rectangle keeps the horizontal query viewport that follows the cursor. A

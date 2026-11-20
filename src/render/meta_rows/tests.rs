@@ -4,6 +4,7 @@ use super::super::{
 };
 use super::MetaRows;
 use crate::folds::Folds;
+use crate::glyph_width::visible_width;
 
 /// A card whose title the first heading already holds: card rows only.
 const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:DEPENDS_ON: C4 C5\n:END:\n#+title: Body\n\n* Body\ntext\n";
@@ -340,7 +341,7 @@ fn a_row_limit_stops_writing_instead_of_overrunning_the_width() {
         let rows: Vec<_> = fused.text.lines().collect();
         assert!(rows.len() <= limit, "{limit}: {rows:?}");
         for row in &rows {
-            assert!(super::super::visible_width(row) <= 12, "{limit}: {row:?}");
+            assert!(visible_width(row) <= 12, "{limit}: {row:?}");
         }
     }
     let mut fused = RenderOutput::default();
@@ -479,7 +480,7 @@ fn a_long_title_wraps_under_its_value() {
             .collect();
         assert!(title.len() > 1, "{width}: {rows:?}");
         for row in &title {
-            assert!(super::super::visible_width(row) <= width, "{width}: {row}");
+            assert!(visible_width(row) <= width, "{width}: {row}");
             assert!(!row.contains('…'));
         }
         assert!(

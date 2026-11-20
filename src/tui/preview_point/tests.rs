@@ -1,5 +1,6 @@
 use super::super::navigation::Navigation;
 use super::*;
+use crate::glyph_width::visible_width;
 use std::path::Path;
 
 fn navigation(text: &str) -> Navigation {
@@ -29,7 +30,7 @@ fn lazy_projection_resolves_unicode_and_wrapped_rows() {
     let key = (Path::new("preview-point.org").to_owned(), None);
     let first = nav.app.view.plain_row(1);
     let alpha = first.find('α').unwrap();
-    let column = committed.body.x + crate::render::visible_width(&first[..alpha]);
+    let column = committed.body.x + visible_width(&first[..alpha]);
     let location = projection
         .click(
             &mut nav.app,
@@ -59,7 +60,7 @@ fn lazy_projection_resolves_unicode_and_wrapped_rows() {
     assert!(last_row > 1, "fixture must wrap");
     let last = nav.app.view.plain_row(last_row);
     let tail = last.find("tail").unwrap();
-    let column = committed.body.x + crate::render::visible_width(&last[..tail]);
+    let column = committed.body.x + visible_width(&last[..tail]);
     let committed = witness(&nav);
     let location = projection
         .click(

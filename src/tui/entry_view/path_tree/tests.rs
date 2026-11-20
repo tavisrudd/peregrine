@@ -1,4 +1,5 @@
 use super::*;
+use crate::glyph_width::visible_width;
 fn tree(paths: &[&str]) -> PathTree {
     PathTree::from_paths(paths.iter().map(PathBuf::from), &WorkerPermit::for_test()).unwrap()
 }
@@ -288,10 +289,7 @@ fn narrow_unicode_rows_preserve_destinations_and_visible_match_spans() {
             .unwrap();
         for row in &view.rows {
             let text = pere_text::strip_ansi(&row.text);
-            assert!(
-                crate::render::visible_width(&text) <= width,
-                "{width}: {text}"
-            );
+            assert!(visible_width(&text) <= width, "{width}: {text}");
             assert!(
                 row.highlights
                     .iter()

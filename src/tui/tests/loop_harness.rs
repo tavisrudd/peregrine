@@ -1,6 +1,7 @@
 //! Drive the real loop through typed input and completed-frame barriers.
 
 use super::support::{TestFrame, TestOutput};
+use crate::glyph_width::visible_width;
 use crate::tui::{
     self,
     key_input::{self, PollResult, Source},
@@ -423,7 +424,7 @@ impl Source for Script {
                     .and_then(|(row, line)| line.find(text).map(|byte| (row, byte)))
                     .ok_or_else(|| io::Error::other(format!("click target {text:?} is absent")))?;
                 let column =
-                    column.unwrap_or_else(|| tui::visible_width(&frame.rows[row][..byte]) as u16);
+                    column.unwrap_or_else(|| visible_width(&frame.rows[row][..byte]) as u16);
                 (offset, None, Some((column, row as u16)))
             }
             Some(Step::RepeatClick(offset)) => {

@@ -1,5 +1,6 @@
 //! Linked breadcrumbs, member origins and scroll holds.
 
+use crate::glyph_width::visible_width;
 use crate::tui::motion::PointMotion;
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -297,15 +298,15 @@ fn header_breadcrumb_fits_and_clicks_ancestors() {
     assert!(app.show_breadcrumb());
     let header = app.breadcrumb(80).0;
     assert!(pere_text::strip_ansi(&header).contains("Root decision"));
-    assert_eq!(crate::tui::visible_width(&header), 80);
+    assert_eq!(visible_width(&header), 80);
     let (wide, hits) = app.breadcrumb(80);
     assert_eq!(hits.len(), 2);
     assert!(pere_text::strip_ansi(&wide).contains("Root decision › Very long intermediate phase"));
     assert!(!pere_text::strip_ansi(&wide).contains("Current detailed heading"));
-    assert_eq!(crate::tui::visible_width(&wide), 80);
+    assert_eq!(visible_width(&wide), 80);
     let (narrow, narrow_hits) = app.breadcrumb(24);
     let narrow_text = pere_text::strip_ansi(&narrow);
-    assert_eq!(crate::tui::visible_width(&narrow), 24);
+    assert_eq!(visible_width(&narrow), 24);
     assert!(narrow_text.starts_with("Root"));
     assert!(narrow_text.contains('…'));
     assert!(narrow_text.contains("Very"));

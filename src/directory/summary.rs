@@ -1,7 +1,7 @@
 use super::{Children, ContentScope, Facts, QueryFacts};
 use crate::event_trace;
 use crate::faces::{OUTLINE_FRONT_MATTER, OUTLINE_PATH, SEARCH_LINE, SyntaxColours, SyntaxTheme};
-use crate::render::visible_width;
+use crate::glyph_width::visible_width;
 use crate::{search_pattern::syntax::DirectoryQuery, worker::WorkerPermit};
 use pere_core::mode::{Catalog, MajorMode};
 use std::{

@@ -2,6 +2,7 @@ use super::*;
 use crate::document::{Escapes, OutlineDocument};
 use crate::folds::Folds;
 use crate::mode::MARKDOWN_MODE;
+use crate::provenance::{self, Kind, Run};
 use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
 use crate::render::{LITERAL_CODE, LITERAL_ESCAPED, ParagraphLayout};
 use std::path::Path;
@@ -59,10 +60,7 @@ fn structural_floor_and_cell_safe_clip() {
 
 #[test]
 fn reference_table_recipes_replay_cells_rules_and_empty_anchors() {
-    use crate::render::{
-        conversion::{Facts, Joined, Layout, Policy},
-        provenance::{self, Kind, Run},
-    };
+    use crate::render::conversion::{Facts, Joined, Layout, Policy};
     use std::sync::Arc;
     for line in [
         "| *alpha beta 界👩‍💻 gamma* | [[file:x][linked words]] | 12 | |",
@@ -254,7 +252,7 @@ fn warmed_recipe_construction_adds_no_allocations_to_reference_tables() {
 
 #[test]
 fn missing_continuation_cells_do_not_borrow_empty_source_anchors() {
-    use crate::render::{conversion::Layout, provenance::Kind};
+    use crate::render::conversion::Layout;
     let line = "| many long words that wrap | |";
     let structure = super::super::visible_source(line, &Folds::new(), true);
     let mut joined = joined_at(41);
@@ -388,7 +386,7 @@ fn a_refused_cell_lease_discards_the_entire_local_row_recipe() {
 
 #[test]
 fn shared_table_rows_have_complete_classification_and_source_proof() {
-    use crate::render::{conversion::Conversion, provenance::Kind};
+    use crate::render::conversion::Conversion;
     for line in [
         "| *alpha beta gamma* | 12 |",
         "| tab\tvalue | [[file:x][label words]] |",

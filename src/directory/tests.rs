@@ -1,5 +1,6 @@
 use super::*;
 use crate::entry_source::EntrySnapshot;
+use crate::glyph_width::visible_width;
 use pere_test_support::FixtureDir;
 use std::{
     fs,
@@ -969,11 +970,11 @@ fn compacted_chain_elision_keeps_the_tail_and_remaps_surviving_matches() {
     assert_eq!(row.depth, wide_row.depth);
     assert_eq!(row.kind, wide_row.kind);
     assert_eq!(highlighted(row), ["anchor", "needle"]);
-    assert!(crate::render::visible_width(&plain) <= 54, "{plain:?}");
+    assert!(visible_width(&plain) <= 54, "{plain:?}");
 
     // The complete row is unchanged at its exact cell width; one fewer cell
     // triggers elision while preserving the entry identity and tail match.
-    let exact = crate::render::visible_width(&wide_text);
+    let exact = visible_width(&wide_text);
     let exact_fit = project(exact);
     assert_eq!(
         pere_text::strip_ansi(&find_target(&exact_fit, &facts, &target).text),
@@ -1187,7 +1188,7 @@ fn compacted_tail_fits_without_an_elision_marker_when_it_fills_the_row() {
     assert!(plain.ends_with(&basename), "{plain:?}");
     assert!(!plain.contains("long-ancestor-name"), "{plain:?}");
     assert!(!plain.contains('…'), "{plain:?}");
-    assert_eq!(crate::render::visible_width(&plain), 54, "{plain:?}");
+    assert_eq!(visible_width(&plain), 54, "{plain:?}");
 }
 
 #[test]

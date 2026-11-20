@@ -1,5 +1,6 @@
 use super::*;
 use crate::faces;
+use crate::provenance::{self, Kind, Run};
 use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
 use std::sync::Arc;
 
@@ -310,7 +311,7 @@ fn code_block_result_rings_the_session_doorbell() {
 
 #[test]
 fn framed_block_rows_classify_labels_tabs_unescape_and_highlight() {
-    use crate::render::{conversion::Conversion, provenance::Kind};
+    use crate::render::conversion::Conversion;
     for width in [54, 18, 8] {
         for color in [false, true] {
             for highlight in [false, true] {
@@ -359,7 +360,6 @@ fn framed_block_rows_classify_labels_tabs_unescape_and_highlight() {
 
 #[test]
 fn framed_empty_content_proof_is_ordered_at_its_painted_boundary() {
-    use crate::render::provenance::{self, Kind, Run};
     for color in [false, true] {
         let mut block = CodeBlock::new("example", "example", None, 18, false);
         let mut runs = Vec::new();
@@ -454,10 +454,10 @@ fn block_recipe_replays_raw_source_oracle_across_widths() {
                     let mut row_replay = Vec::new();
                     assert!(layout.replay_window(offset..offset + row.len(), &mut row_replay));
                     let mut row_expected = Vec::new();
-                    crate::render::provenance::compose(
+                    provenance::compose(
                         &mut row_expected,
-                        &[crate::render::provenance::Run {
-                            kind: crate::render::provenance::Kind::Copied,
+                        &[provenance::Run {
+                            kind: provenance::Kind::Copied,
                             rendered: offset..offset + row.len(),
                             source: offset..offset + row.len(),
                         }],
@@ -667,10 +667,7 @@ fn warm_block_recipe_construction_keeps_reference_allocation_ceiling() {
 
 #[test]
 fn block_leases_end_at_dispatch_and_bottom_chrome_has_its_own_row() {
-    use crate::render::{
-        conversion::Layout,
-        provenance::{Kind, Run},
-    };
+    use crate::render::conversion::Layout;
     let mut block = CodeBlock::new("src", "text", None, 18, false);
     let mut joined = joined_at(0);
     let mut layout = Layout::default();
@@ -827,7 +824,7 @@ fn bounded_block_content_matches_full_row_prefix() {
             let text = actual.concat();
             assert!(
                 runs.iter()
-                    .filter(|run| run.kind == super::super::provenance::Kind::Copied)
+                    .filter(|run| run.kind == provenance::Kind::Copied)
                     .all(|run| text.get(run.rendered.clone()) == source.get(run.source.clone()))
             );
         }

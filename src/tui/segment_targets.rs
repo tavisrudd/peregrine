@@ -1,5 +1,7 @@
 //! Segment identity and pointer state shared by window chrome.
 
+use crate::glyph_width::visible_width;
+
 /// Find the target whose displayed cells contain the pointer.
 pub(super) fn hit<T: Copy>(
     column: usize,
@@ -129,8 +131,8 @@ pub(super) fn path_layout(
                     .count()
                     .saturating_sub(1);
                 if let Some(target) = parent.ancestors().nth(remaining) {
-                    let begin_cell = start + super::visible_width(&label[..offset]);
-                    let end_cell = start + super::visible_width(&label[..end]);
+                    let begin_cell = start + visible_width(&label[..offset]);
+                    let end_cell = start + visible_width(&label[..end]);
                     out.push(PathTarget {
                         start: begin_cell,
                         end: end_cell,
@@ -142,8 +144,8 @@ pub(super) fn path_layout(
             offset += segment.len();
         }
     }
-    let begin = start + super::visible_width(&label[..base_start]);
-    let end = start + super::visible_width(label);
+    let begin = start + visible_width(&label[..base_start]);
+    let end = start + visible_width(label);
     if begin < end {
         out.push(PathTarget {
             start: begin,

@@ -1,6 +1,7 @@
 use super::Fused;
 use crate::document::LiteralView;
 use crate::folds::{Fold, Folds};
+use crate::provenance::{self, Kind, Run};
 use crate::render::{
     Decorations, ParagraphLayout, RenderInput, RenderOutput, Renderer, render_reference,
 };
@@ -81,10 +82,8 @@ fn a_section_reads_its_documents_keywords_in_both_renderers_without_allocating()
 
 #[test]
 fn all_blank_and_separator_rows_have_explicit_recipes() {
-    use super::super::{
-        conversion::Facts,
-        provenance::{self, Kind, Run},
-    };
+    use super::super::conversion::Facts;
+
     let fixtures = [
         "",
         "\n \t\n",
@@ -164,10 +163,8 @@ fn all_blank_and_separator_rows_have_explicit_recipes() {
 
 #[test]
 fn hidden_only_blank_recipes_do_not_create_visible_anchors() {
-    use super::super::{
-        conversion::Facts,
-        provenance::{Kind, Run},
-    };
+    use super::super::conversion::Facts;
+
     let source = "Body\nsecret";
     let folds = Folds::new();
     let mut actual = super::FusedImpl::<true, true> {
@@ -283,10 +280,7 @@ fn plain_input<'a>(source: &'a str, width: usize, folded: &'a Folds) -> RenderIn
 
 #[test]
 fn formatted_recipes_replay_the_raw_producer_oracle() {
-    use crate::render::{
-        conversion::{Facts, Layout},
-        provenance::{self, Kind, Run},
-    };
+    use crate::render::conversion::{Facts, Layout};
     fn verify(text: &str, oracle: &[Run], layout: &Layout, shift: usize) {
         let mut start = 0;
         for row in text.split_inclusive('\n') {
@@ -511,7 +505,7 @@ fn formatted_recipes_reuse_warm_geometry_without_allocations() {
 
 #[test]
 fn rejected_table_row_discards_canonical_layout_replay() {
-    use crate::render::{conversion::Facts, provenance::Kind};
+    use crate::render::conversion::Facts;
     let source = "| *visible* | other |\n";
     let folds = Folds::new();
     let mut mapped = super::FusedImpl::<true, true> {
@@ -553,7 +547,7 @@ fn rejected_table_row_discards_canonical_layout_replay() {
 
 #[test]
 fn structured_table_and_block_rows_are_fully_classified_before_admission() {
-    use crate::render::{conversion::Conversion, provenance::Kind};
+    use crate::render::conversion::Conversion;
     let folds = Folds::new();
     for source in [
         "| *first* | [[https://hidden.example][long linked cell words]] |\n|---------+--------------------------------------------------|\n| 123 | other cell words |\n",
@@ -664,10 +658,7 @@ fn structured_table_and_block_rows_are_fully_classified_before_admission() {
 
 #[test]
 fn literal_block_and_plain_rows_replay_exact_producer_proof() {
-    use crate::render::{
-        conversion::Facts,
-        provenance::{self, Kind, Run},
-    };
+    use crate::render::conversion::Facts;
     let source = "* Section\n#+begin_example\nplain 界 e\u{301} words words words words words\nabcdefghijk\tZ\n\n              ,* edge words words words\n,* quoted words words words words\n#+end_example\nFollowing paragraph.\n";
     let content_start = source.find("plain 界").unwrap();
     let content_end = source.find("#+end_example").unwrap();
@@ -739,10 +730,7 @@ fn literal_block_and_plain_rows_replay_exact_producer_proof() {
 
 #[test]
 fn complete_block_rows_replay_headers_frames_and_following_text() {
-    use crate::render::{
-        conversion::Facts,
-        provenance::{self, Kind, Run},
-    };
+    use crate::render::conversion::Facts;
     for source in [
         "* Heading\n#+BEGIN_SRC extraordinarily-long-language\nbody 界\n#+END_SRC\nFollowing paragraph.\n",
         "* Heading\n#+begin_EXAMPLE qualifier\nbody\n#+end_example\nFollowing paragraph.\n",
@@ -1009,7 +997,7 @@ fn code_block_before_the_first_heading_keeps_reference_spans() {
 
 #[test]
 fn centered_rows_keep_complete_proof_and_exact_visible_source_positions() {
-    use crate::render::{conversion::Conversion, provenance::Kind};
+    use crate::render::conversion::Conversion;
     let source = "#+begin_center\ntabs:\tend\nUnicode λ界 *bold words* [[https://hidden.example][linked words]] wrapping tail\n\n| First | Second |\n|-------+--------|\n| tableword | other |\n#+end_center\n";
     let document = crate::document::OutlineDocument::from_source(
         &crate::mode::ORG_MODE,

@@ -13,6 +13,10 @@
 #[cfg(test)]
 use super::window::FrameLayout;
 use crate::faces::FaceSpec;
+use crate::glyph_width::GlyphAdvance;
+use crate::glyph_width::GlyphColumns;
+use crate::provenance::{self, Kind};
+
 use pere_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
 use pere_text::escape_end;
 use std::collections::HashMap;
@@ -676,7 +680,7 @@ impl CanvasRegion<'_> {
         &mut self,
         row: usize,
         witness: &super::cell_map::Witness,
-        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+        fill: impl FnOnce(&mut Vec<provenance::Run>),
     ) {
         self.canvas
             .capture_positions(self.rect.y + row, witness, fill);
@@ -686,7 +690,7 @@ impl CanvasRegion<'_> {
         &mut self,
         row: usize,
         snapshot: &super::cell_map::Snapshot,
-        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+        fill: impl FnOnce(&mut Vec<provenance::Run>),
     ) {
         self.canvas
             .capture_search(self.rect.y + row, snapshot, fill);
@@ -697,7 +701,7 @@ impl CanvasRegion<'_> {
         row: usize,
         witness: Option<&super::cell_map::Witness>,
         snapshot: &super::cell_map::Snapshot,
-        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+        fill: impl FnOnce(&mut Vec<provenance::Run>),
     ) {
         if let Some(witness) = witness {
             self.capture_positions(row, witness, fill);
@@ -1929,10 +1933,10 @@ impl Canvas {
         witness: &super::cell_map::Witness,
         columns: std::ops::Range<usize>,
         bytes: std::ops::Range<usize>,
-        run: &crate::render::provenance::Run,
+        run: &provenance::Run,
         plain_len: usize,
     ) -> Option<(usize, usize)> {
-        use crate::{document::Affinity, render::provenance::Kind};
+        use crate::document::Affinity;
         let request = request?;
         let final_boundary = bytes.end == plain_len;
         let column = match request.boundary {
@@ -2143,7 +2147,7 @@ impl Canvas {
         let bytes = styled.as_bytes();
         let mut style = Style::PLAIN;
         let mut column = x;
-        let mut geometry = crate::render::GlyphColumns::new(x);
+        let mut geometry = GlyphColumns::new(x);
         let mut index = 0;
         while index < bytes.len() {
             let byte = bytes[index];
@@ -2214,8 +2218,8 @@ impl Canvas {
                 continue;
             }
             match geometry.push(ch) {
-                crate::render::GlyphAdvance::Ignore => continue,
-                crate::render::GlyphAdvance::Append { start: at, widened } => {
+                GlyphAdvance::Ignore => continue,
+                GlyphAdvance::Append { start: at, widened } => {
                     if widened {
                         if geometry.column() > limit {
                             let row = self.row_mut(y);
@@ -2237,7 +2241,7 @@ impl Canvas {
                     }
                     self.append_to_cluster(y, at, ch);
                 }
-                crate::render::GlyphAdvance::Cell { start, width: size } => {
+                GlyphAdvance::Cell { start, width: size } => {
                     if geometry.column() > limit {
                         if mapped {
                             self.columns.pop();
@@ -2425,7 +2429,7 @@ impl Canvas {
         &mut self,
         row: usize,
         witness: &super::cell_map::Witness,
-        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+        fill: impl FnOnce(&mut Vec<provenance::Run>),
     ) {
         let mut runs = std::mem::take(&mut self.positions.scratch);
         runs.clear();
@@ -2460,7 +2464,7 @@ impl Canvas {
                             byte: run.boundary(to, true),
                             affinity: crate::document::Affinity::After,
                         },
-                        run.kind == crate::render::provenance::Kind::Copied,
+                        run.kind == provenance::Kind::Copied,
                     );
                 }
                 cursor = cursor.or_else(|| {
@@ -2510,7 +2514,7 @@ impl Canvas {
             && let CursorBoundary::Source { byte, .. } = request.boundary
         {
             let boundary = runs.iter().find_map(|run| {
-                (run.kind == crate::render::provenance::Kind::Hidden
+                (run.kind == provenance::Kind::Hidden
                     && run.rendered.is_empty()
                     && run.source.start <= byte
                     && byte <= run.source.end
@@ -2547,7 +2551,7 @@ impl Canvas {
         // Its producer proves the position within that decorated row; the
         // decoder supplies geometry, exactly as for nonempty content.
         for run in runs.iter().filter(|run| {
-            run.kind == crate::render::provenance::Kind::Copied
+            run.kind == provenance::Kind::Copied
                 && run.rendered.is_empty()
                 && run.source.is_empty()
                 && run.rendered.start <= plain_len
@@ -2605,7 +2609,7 @@ impl Canvas {
         &mut self,
         row: usize,
         snapshot: &super::cell_map::Snapshot,
-        fill: impl FnOnce(&mut Vec<crate::render::provenance::Run>),
+        fill: impl FnOnce(&mut Vec<provenance::Run>),
     ) {
         if self.source_search.is_none() {
             return;
@@ -2621,13 +2625,12 @@ impl Canvas {
         &mut self,
         row: usize,
         snapshot: &super::cell_map::Snapshot,
-        runs: &[crate::render::provenance::Run],
+        runs: &[provenance::Run],
     ) {
         let Some(search) = self.source_search.clone() else {
             return;
         };
         for run in runs {
-            use crate::render::provenance::Kind;
             if !matches!(run.kind, Kind::Copied | Kind::Replacement) || run.rendered.is_empty() {
                 continue;
             }

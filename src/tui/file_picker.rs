@@ -1,5 +1,6 @@
 //! Project file completion with bounded preview work.
 
+use crate::glyph_width::visible_width;
 use crate::retirement::Retired;
 use crate::root_policy::RootPolicy;
 mod release;
@@ -15,7 +16,6 @@ use super::{
     Orderless, SEARCH_PROMPT_STYLE,
     canvas::Canvas,
     search_ui::{SearchSelection, begin_result, end_result, match_patch},
-    visible_width,
 };
 use super::{ScreenSize, ViewCommand, search_ui, source_view};
 use crate::document::project_root;

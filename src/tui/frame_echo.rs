@@ -9,7 +9,8 @@ use super::position_notice::{
     NoticeFade, PositionData, PositionNotice, should_show_position_notice,
 };
 use super::pulse::{LinkPulse, draw_link_pulse};
-use super::{search_ui, visible_width, window};
+use super::{search_ui, window};
+use crate::glyph_width::visible_width;
 use std::{
     path::PathBuf,
     time::{Duration, Instant},

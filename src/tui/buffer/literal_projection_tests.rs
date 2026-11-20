@@ -1,4 +1,6 @@
 use super::*;
+use crate::glyph_width::visible_width;
+use crate::provenance::{self, Kind};
 
 #[test]
 fn borrowed_literal_rows_lend_text_and_evidence_without_allocation() {
@@ -195,9 +197,9 @@ fn word_wrapping_keeps_indentation_separate_from_source_proof() {
     let mut original = String::new();
     for row in &line.rows {
         original.push_str(&pere_text::strip_ansi(&row.text));
-        assert!(row.indent + crate::render::visible_width(&row.text) <= 16);
+        assert!(row.indent + visible_width(&row.text) <= 16);
         for run in &row.positions {
-            if run.kind == crate::render::provenance::Kind::Copied {
+            if run.kind == provenance::Kind::Copied {
                 assert_eq!(
                     &pere_text::strip_ansi(&row.text)[run.rendered.clone()],
                     &raw[run.source.clone()]
@@ -271,7 +273,7 @@ fn wrapped_indentation_is_capped_and_long_words_make_progress() {
 
 #[test]
 fn horizontal_slices_preserve_styles_unicode_tabs_and_proof() {
-    use crate::{document::Affinity, render::provenance::Kind};
+    use crate::document::Affinity;
     let raw = format!("{}\t界e\u{301}tail\r\n", "0123456789".repeat(30));
     let styled = format!("\x1b[31m{}\x1b[0m", raw.trim_end_matches(['\r', '\n']));
     let line = LiteralLine::project_for_slicing_checked(&styled, &raw, &raw, || Ok(())).unwrap();
@@ -290,7 +292,7 @@ fn horizontal_slices_preserve_styles_unicode_tabs_and_proof() {
         (0, 0),
     ] {
         let row = line.slice_columns(from, width);
-        assert!(row.indent + crate::render::visible_width(&row.text) <= width);
+        assert!(row.indent + visible_width(&row.text) <= width);
         let shown = pere_text::strip_ansi(&row.text);
         for run in &row.positions {
             assert!(raw.is_char_boundary(run.source.start));
@@ -369,7 +371,6 @@ fn horizontal_slices_replay_style_changes_across_chunk_boundaries() {
 
 #[test]
 fn literal_positions_prove_wrapped_unicode_tabs_and_sanitized_controls() {
-    use crate::render::provenance::Kind;
     let raw = "α界e\u{301}\t\u{80}\u{202e} tail\r";
     let display = pere_text::sanitize_text(std::borrow::Cow::Borrowed(raw));
     let styled = format!("\x1b[1m{display}\x1b[0m");
@@ -412,18 +413,18 @@ fn literal_search_boundaries_choose_visible_runs_around_hidden_syntax_and_wraps(
         rows: vec![LiteralRow {
             text: "ab".to_owned(),
             positions: vec![
-                crate::render::provenance::Run {
-                    kind: crate::render::provenance::Kind::Copied,
+                provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..1,
                     source: 0..1,
                 },
-                crate::render::provenance::Run {
-                    kind: crate::render::provenance::Kind::Hidden,
+                provenance::Run {
+                    kind: provenance::Kind::Hidden,
                     rendered: 1..1,
                     source: 1..3,
                 },
-                crate::render::provenance::Run {
-                    kind: crate::render::provenance::Kind::Copied,
+                provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 1..2,
                     source: 3..4,
                 },
@@ -494,7 +495,7 @@ fn literal_evidence_refuses_transformed_labels_and_proves_blank_lines() {
 
 #[test]
 fn literal_hidden_source_preserves_copied_unicode_tabs_and_terminators() {
-    use crate::{document::Affinity, render::provenance::Kind};
+    use crate::document::Affinity;
     let raw = "* prefix [[file:other][λ\t界]] suffix\r\n";
     let start = raw.find("[[").unwrap();
     let label = raw.find('λ').unwrap();
@@ -628,7 +629,7 @@ fn literal_hidden_source_rejects_invalid_claims_and_unclaimed_changes() {
         line.rows[0]
             .positions
             .iter()
-            .all(|run| run.kind == crate::render::provenance::Kind::Hidden)
+            .all(|run| run.kind == provenance::Kind::Hidden)
     );
     assert_eq!(line.rows[0].positions.last().unwrap().source.end, raw.len());
 }
@@ -714,11 +715,7 @@ fn literal_rows_keep_tabs_clusters_and_sgr_across_boundaries() {
         canvas.text(index, 0, &row.text, 5);
         assert_eq!(canvas.row(index)[0].attrs, pere_render::Face::BOLD);
     }
-    assert!(
-        line.rows
-            .iter()
-            .all(|row| crate::render::visible_width(&row.text) <= 5)
-    );
+    assert!(line.rows.iter().all(|row| visible_width(&row.text) <= 5));
     assert!(
         !line
             .rows

@@ -1,4 +1,8 @@
 use super::conversion::{Facts, Joined, Policy};
+use crate::glyph_width::ascii_sgr_width;
+use crate::glyph_width::visible_width;
+use crate::provenance::{self, Kind, Run};
+
 use std::sync::Arc;
 
 /// The viewer's render input over `document`'s `source` with drawers hidden
@@ -217,7 +221,6 @@ fn todo_keywords_read_every_declaration_form_once() {
 
 #[test]
 fn list_glyph_and_checkbox_preserve_body_correspondence() {
-    use super::provenance::{Kind, Run};
     for color in [false, true] {
         let source = "  - [X] café";
         let mut text = source.to_owned();
@@ -471,8 +474,8 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
             ranges: &[],
             cursor: 0,
         };
-        let mut runs = vec![super::provenance::Run {
-            kind: super::provenance::Kind::Copied,
+        let mut runs = vec![provenance::Run {
+            kind: provenance::Kind::Copied,
             rendered: 0..99,
             source: 0..99,
         }];
@@ -495,7 +498,7 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
         ));
         assert!(
             runs.iter()
-                .any(|run| run.kind == super::provenance::Kind::Hidden
+                .any(|run| run.kind == provenance::Kind::Hidden
                     && run.source == (base + 2..base + 5))
         );
         let (literal, _) = super::org_text_with_display_math_mapped::<true>(
@@ -517,9 +520,7 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
     }
 }
 
-use super::{
-    ParagraphLayout, render, render_document, render_view, render_view_with_layout, visible_width,
-};
+use super::{ParagraphLayout, render, render_document, render_view, render_view_with_layout};
 use crate::document::LiteralView;
 use crate::faces;
 use crate::folds::{Fold, Folds};
@@ -1906,7 +1907,7 @@ fn paragraph_edges_keep_hidden_source_whitespace() {
                         actual
                             .provenance
                             .iter()
-                            .any(|run| run.kind == super::provenance::Kind::Hidden
+                            .any(|run| run.kind == provenance::Kind::Hidden
                                 && run.source.contains(&byte)),
                         "missing hidden whitespace at {byte} in {source:?}"
                     );
@@ -1969,7 +1970,7 @@ fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
                     for offset in 0..shown.len() {
                         assert!(
                             output.provenance.iter().any(|run| run.kind
-                                == super::provenance::Kind::Copied
+                                == provenance::Kind::Copied
                                 && run.rendered.contains(&(rendered_start + offset))
                                 && run.source_slice(
                                     rendered_start + offset..rendered_start + offset + 1
@@ -1997,10 +1998,10 @@ fn canonical_recipes_replay_joined_paragraphs_and_reordered_tables() {
                     "missing recipe at {at} for {row:?} in {source:?}"
                 );
                 let mut expected_row = Vec::new();
-                super::provenance::compose(
+                provenance::compose(
                     &mut expected_row,
-                    &[super::provenance::Run {
-                        kind: super::provenance::Kind::Copied,
+                    &[provenance::Run {
+                        kind: provenance::Kind::Copied,
                         rendered: at..at + row.len() - 1,
                         source: at..at + row.len() - 1,
                     }],
@@ -2089,10 +2090,10 @@ fn reference_all_blank_separator_and_math_rows_have_recipes() {
                                 "source {source:?}, row {row:?}, width {width}, plain {plain}, drawers {drawers}"
                             );
                             let mut expected = Vec::new();
-                            super::provenance::compose(
+                            provenance::compose(
                                 &mut expected,
-                                &[super::provenance::Run {
-                                    kind: super::provenance::Kind::Copied,
+                                &[provenance::Run {
+                                    kind: provenance::Kind::Copied,
                                     rendered: start..end,
                                     source: start..end,
                                 }],
@@ -2159,10 +2160,10 @@ fn reference_recipes_keep_block_table_and_following_paragraph_authority() {
                             "unproved {row:?} width {width} plain {plain} folded {folded}"
                         );
                         let mut oracle = Vec::new();
-                        super::provenance::compose_classified(
+                        provenance::compose_classified(
                             &mut oracle,
-                            &[super::provenance::Run {
-                                kind: super::provenance::Kind::Copied,
+                            &[provenance::Run {
+                                kind: provenance::Kind::Copied,
                                 rendered: at..at + row.len(),
                                 source: at..at + row.len(),
                             }],
@@ -2624,7 +2625,7 @@ fn org_paragraphs_reflow_independently_of_source_line_breaks() {
             .text
             .lines()
             .skip(1)
-            .all(|line| super::visible_width(line) <= 42)
+            .all(|line| visible_width(line) <= 42)
     );
 }
 
@@ -2699,12 +2700,7 @@ fn markdown_list_items_reflow_across_source_line_breaks() {
     let joined = render(joined);
     assert_eq!(broken.text, joined.text);
     assert!(broken.row_for_line(4).is_some());
-    assert!(
-        broken
-            .text
-            .lines()
-            .all(|line| super::visible_width(line) <= 48)
-    );
+    assert!(broken.text.lines().all(|line| visible_width(line) <= 48));
     assert!(broken.text.contains("\n    "));
 }
 
@@ -2744,7 +2740,7 @@ fn org_list_items_reflow_across_source_line_breaks() {
         broken_view
             .text
             .lines()
-            .all(|line| super::visible_width(line) <= 58)
+            .all(|line| visible_width(line) <= 58)
     );
     // Wrapped rows hang under the item text.
     assert!(broken_view.text.contains("\n   "));
@@ -2952,11 +2948,11 @@ fn words_split_like_whitespace_except_no_break_spaces_and_measure_as_visible_wid
         assert_eq!(texts, reference(&text), "{text:?}");
         for word in &ours {
             assert_eq!(&text[word.start..word.start + word.text.len()], word.text);
-            assert_eq!(word.width, super::visible_width(word.text), "{text:?}");
+            assert_eq!(word.width, visible_width(word.text), "{text:?}");
             assert_eq!(word.styled, word.text.contains('\x1b'), "{text:?}");
         }
         // The one pass measures the whole line as `visible_width` does.
-        assert_eq!(scan.columns, super::visible_width(&text), "{text:?}");
+        assert_eq!(scan.columns, visible_width(&text), "{text:?}");
     }
     for (text, expected) in [
         (
@@ -2984,12 +2980,12 @@ fn words_split_like_whitespace_except_no_break_spaces_and_measure_as_visible_wid
             assert_eq!(word.separator_start, end);
             assert_eq!(word.start, start);
             assert_eq!(word.text, expected);
-            assert_eq!(word.width, super::visible_width(expected));
+            assert_eq!(word.width, visible_width(expected));
             assert_eq!(word.styled, expected.contains('\x1b'));
             end = start + expected.len();
         }
         assert!(scan.next().is_none());
-        assert_eq!(scan.columns, super::visible_width(text));
+        assert_eq!(scan.columns, visible_width(text));
     }
 }
 
@@ -3020,7 +3016,7 @@ fn timestamp_words_keep_calendar_forms_whole() {
                     plain.lines().any(|row| row.contains(date)),
                     "{width}: {plain}"
                 );
-                assert!(plain.lines().all(|row| super::visible_width(row) <= width));
+                assert!(plain.lines().all(|row| visible_width(row) <= width));
                 let words: Vec<_> = super::words(&text).collect();
                 assert!(
                     words
@@ -3028,7 +3024,7 @@ fn timestamp_words_keep_calendar_forms_whole() {
                         .any(|word| pere_text::strip_ansi(word.text).contains(date))
                 );
                 for word in words {
-                    assert_eq!(word.width, super::visible_width(word.text));
+                    assert_eq!(word.width, visible_width(word.text));
                 }
             }
         }
@@ -3053,10 +3049,7 @@ fn attached_timestamp_boundaries_do_not_insert_spaces_or_split_a_fitting_date() 
             rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
             assert_eq!(out.replace('\n', ""), text);
             assert_eq!(out.matches(date).count(), 2, "{out}");
-            assert!(
-                out.lines().all(|row| super::visible_width(row) <= width),
-                "{out}"
-            );
+            assert!(out.lines().all(|row| visible_width(row) <= width), "{out}");
         }
     }
 }
@@ -3174,10 +3167,7 @@ fn oversized_timestamps_wrap_without_overflow_or_character_loss() {
         let mut out = String::new();
         rows.wrap_into::<false>(&mut out, date, width, false, super::Hang::Marker, true);
         assert_eq!(out.replace('\n', ""), date);
-        assert!(
-            out.lines().all(|row| super::visible_width(row) <= width),
-            "{out}"
-        );
+        assert!(out.lines().all(|row| visible_width(row) <= width), "{out}");
         assert!(rows.words.iter().all(|bounds| bounds.unwrap().0 == 0));
     }
 }
@@ -3189,14 +3179,11 @@ fn timestamp_tabs_measure_at_the_destination_and_warm_wrapping_allocates_nothing
         let text = format!("{}\x1b[1m{date}\x1b[0m tail", "x ".repeat(width / 2 - 4));
         let mut scan = super::words(&text);
         while scan.next().is_some() {}
-        assert_eq!(scan.columns, super::visible_width(&text));
+        assert_eq!(scan.columns, visible_width(&text));
         let mut rows = super::WrapArena::<true>::with_theme(crate::faces::current());
         let mut out = String::new();
         rows.wrap_into::<false>(&mut out, &text, width, false, super::Hang::Marker, true);
-        assert!(
-            out.lines().all(|row| super::visible_width(row) <= width),
-            "{out}"
-        );
+        assert!(out.lines().all(|row| visible_width(row) <= width), "{out}");
         let expected = out.clone();
         let ((), allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..20 {
@@ -3260,7 +3247,7 @@ fn numbered_continuations_keep_the_preceding_word_and_source_bounds() {
     out.clear();
     rows.wrap_into::<true>(&mut out, too_narrow, 11, false, super::Hang::Marker, true);
     assert_eq!(out, "This is the\n界 1. item\ntail\n");
-    assert!(out.lines().all(|row| super::visible_width(row) <= 11));
+    assert!(out.lines().all(|row| visible_width(row) <= 11));
     assert!(out.lines().all(|row| !row.is_empty()));
 
     out.clear();
@@ -3285,7 +3272,7 @@ fn numbered_continuations_keep_the_preceding_word_and_source_bounds() {
         true,
     );
     assert!(out.contains("previous 1.\n"), "{out:?}");
-    assert!(out.lines().all(|row| super::visible_width(row) <= 16));
+    assert!(out.lines().all(|row| visible_width(row) <= 16));
     let source_without_spaces: String = overlong_following
         .chars()
         .filter(|ch| !ch.is_whitespace())
@@ -3842,9 +3829,9 @@ fn drawers_reveal_comment_meta() {
 }
 #[test]
 fn visible_heading_keywords_have_exact_copied_source_bytes() {
-    use super::provenance::Kind;
     use super::{PositionRenderer, RenderOutput};
     use crate::document::OutlineDocument;
+
     let source = "#+TODO: NEXT | FINISHED\n* TODO Task\n** NEXT Other\n* FINISHED Complete\n";
     let path = Path::new("keywords.org");
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
@@ -4055,11 +4042,9 @@ fn plain_search_endpoint_resolves_after_hidden_markdown_markup() {
 }
 #[test]
 fn nearest_visible_position_uses_replacement_endpoints_and_blank_proofs() {
-    use super::{
-        RenderOutput,
-        provenance::{Kind, Run},
-    };
+    use super::RenderOutput;
     use crate::document::{Affinity, OutlineDocument};
+
     let source = "aSECRET!!z\n";
     let path = Path::new("visibility.org");
     let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
@@ -5519,10 +5504,10 @@ fn a_heading_of_wide_glyphs_wraps_by_display_width_not_bytes() {
 #[test]
 fn the_ascii_pass_counts_columns_and_leaves_other_text_to_the_full_measure() {
     let colored = "\x1b[1;4mab\x1b[0m cd \x1b[38;2;1;2;3mef\x1b[0m";
-    assert_eq!(super::ascii_sgr_width(colored.as_bytes()), Some(8));
+    assert_eq!(ascii_sgr_width(colored.as_bytes()), Some(8));
     assert_eq!(visible_width(colored), 8);
     for other in ["a\tb", "日本", "\x1b]0;x\x07", "ab\x1b[1", "a\x1b"] {
-        assert_eq!(super::ascii_sgr_width(other.as_bytes()), None, "{other:?}");
+        assert_eq!(ascii_sgr_width(other.as_bytes()), None, "{other:?}");
     }
     assert_eq!(visible_width("ab\x1b[1"), 2);
 }

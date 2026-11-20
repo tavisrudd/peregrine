@@ -150,6 +150,8 @@ fn scoped_attribute_suppression_covers_writes_patches_and_copy_without_allocatin
 }
 
 use super::*;
+use crate::glyph_width::visible_width;
+use crate::provenance::{Kind, Run};
 
 fn canvas(width: usize) -> Canvas {
     Canvas::new(width, 2)
@@ -298,7 +300,7 @@ fn joined_emoji_sequences_take_the_two_columns_a_terminal_draws() {
     // A skin tone modifier joins its base the same way.
     assert_eq!(canvas.text_mapped(1, 0, "\u{1f44d}\u{1f3fd}x", 12), 3);
     // One width function: the renderer counts the same columns.
-    assert_eq!(crate::render::visible_width(family), 2);
+    assert_eq!(visible_width(family), 2);
 }
 
 #[test]
@@ -326,7 +328,7 @@ fn framed_block_rows_take_the_columns_the_renderer_measured() {
         let mut canvas = Canvas::new(width, 1);
         let mut framed = 0;
         for row in text.lines() {
-            let measured = crate::render::visible_width(row);
+            let measured = visible_width(row);
             canvas.begin_frame(width, 1);
             let end = canvas.text(0, 0, row, width);
             assert_eq!(end, measured, "{width}: {row:?}");
@@ -951,7 +953,6 @@ fn warm_text_and_patches_do_not_allocate() {
 }
 #[test]
 fn optional_source_search_uses_shared_faces_and_resource_proof_without_pointer_hits() {
-    use crate::render::provenance::{Kind, Run};
     use std::sync::Arc;
     let resource = crate::resource::ResourceData::new("éfoo bar".as_bytes().to_vec(), None);
     let snapshot = super::super::cell_map::Snapshot::Literal {

@@ -2,10 +2,8 @@
 
 use super::{FileInfo, model::GitEntry};
 use crate::faces::{self, FaceId};
-use crate::tui::{
-    canvas::{Canvas, Patch},
-    visible_width,
-};
+use crate::glyph_width::visible_width;
+use crate::tui::canvas::{Canvas, Patch};
 use std::io;
 use unicode_width::UnicodeWidthChar;
 

@@ -23,6 +23,7 @@ pub(in crate::tui) fn menu_test_command(
 }
 
 use super::*;
+use crate::glyph_width::visible_width;
 use crate::tui::canvas::Canvas;
 
 #[test]
@@ -324,13 +325,13 @@ fn query_prompt_keeps_fitting_text_and_tracks_cursor_positions() {
         draw_one_row(&mut canvas, "Q:", combining_cursor, cursor, width);
         assert_eq!(canvas.row_text(0), if width == 1 { " " } else { "Q " });
         assert!(canvas.row(0)[width - 1].bg != super::super::canvas::DEFAULT_COLOR);
-        assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
+        assert!(visible_width(&canvas.row_text(0)) <= width);
     }
 
     for width in [0, 1, 2] {
         let mut canvas = Canvas::new(width, 1);
         draw_one_row(&mut canvas, "Long label:", "query", 5, width);
-        assert!(super::super::visible_width(&canvas.row_text(0)) <= width);
+        assert!(visible_width(&canvas.row_text(0)) <= width);
         if width > 0 {
             assert!(
                 canvas

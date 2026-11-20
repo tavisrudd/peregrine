@@ -1,3 +1,4 @@
+use crate::provenance::{self, Kind, Run, compose_window_visit, *};
 use crate::render::tests::document_input;
 
 fn audit_publication_parity(
@@ -63,7 +64,6 @@ fn audit_publication_parity(
 
 #[test]
 fn classified_composition_preserves_chrome_without_source_authority() {
-    use super::*;
     let mut text = String::new();
     let mut sources = Vec::new();
     appearance_if::<true>(&mut text, &mut sources, "\x1b[1m");
@@ -139,13 +139,13 @@ fn classified_composition_preserves_chrome_without_source_authority() {
 
 #[test]
 fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
-    use super::Kind;
     use crate::{
         document::OutlineDocument,
         folds::Folds,
         mode::{MARKDOWN_MODE, ORG_MODE},
         render::*,
     };
+    use Kind;
     for (original, mode, word) in [
         ("$$x\n$$ tailword\nnextword\n", &ORG_MODE, "tailword"),
         ("$$x\n$$ x\n", &ORG_MODE, "x"),
@@ -174,7 +174,7 @@ fn reference_math_tail_and_prepared_markdown_keep_exact_content_proof() {
                 color,
                 &folds,
             );
-            let output = super::super::render_reference_with_policy::<true, false>(
+            let output = super::render_reference_with_policy::<true, false>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -227,7 +227,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut fused = RenderOutput::default();
             renderer.render(&input, &mut fused);
-            let reference = super::super::render_reference_with_policy::<true, true>(
+            let reference = super::render_reference_with_policy::<true, true>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -236,7 +236,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
             let mut production = RenderOutput::default();
             production_renderer.render(&input, &mut production);
             audit_publication_parity(&fused, &production);
-            let production_reference = super::super::render_reference_with_policy::<true, false>(
+            let production_reference = super::render_reference_with_policy::<true, false>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -281,9 +281,7 @@ fn actual_heading_and_drawer_rows_have_complete_classification() {
                         let proof = output
                             .provenance
                             .iter()
-                            .find(|run| {
-                                run.kind == super::Kind::Copied && run.source.contains(&byte)
-                            })
+                            .find(|run| run.kind == Kind::Copied && run.source.contains(&byte))
                             .unwrap();
                         let rendered = proof.rendered.start + byte - proof.source.start;
                         assert_eq!(output.text.as_bytes()[rendered], source.as_bytes()[byte]);
@@ -321,7 +319,7 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                     renderer.set_conversion_facts(document.conversion_facts(), 0);
                     let mut fused = RenderOutput::default();
                     renderer.render(&input, &mut fused);
-                    let reference = super::super::render_reference_with_policy::<true, true>(
+                    let reference = super::render_reference_with_policy::<true, true>(
                         &input,
                         Some((document.conversion_facts(), 0)),
                     );
@@ -330,11 +328,10 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
                     let mut production = RenderOutput::default();
                     production_renderer.render(&input, &mut production);
                     audit_publication_parity(&fused, &production);
-                    let production_reference =
-                        super::super::render_reference_with_policy::<true, false>(
-                            &input,
-                            Some((document.conversion_facts(), 0)),
-                        );
+                    let production_reference = super::render_reference_with_policy::<true, false>(
+                        &input,
+                        Some((document.conversion_facts(), 0)),
+                    );
                     audit_publication_parity(&reference, &production_reference);
                     assert_eq!(fused.text, reference.text);
                     for (name, output) in [("fused", fused), ("reference", reference)] {
@@ -387,7 +384,6 @@ fn actual_table_and_block_rows_require_complete_emission_proof() {
 
 #[test]
 fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
-    use super::*;
     use crate::render::{WrapArena, push_formatted};
     let source = "long word";
     for missing in [false, true] {
@@ -511,7 +507,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut canonical = RenderOutput::default();
             renderer.render(&input, &mut canonical);
-            let direct = super::super::render_reference_impl::<true>(&input);
+            let direct = super::render_reference_impl::<true>(&input);
             assert_eq!(canonical.text, direct.text);
             for mut output in [canonical, direct] {
                 output.index_rows();
@@ -527,7 +523,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
                 assert!(row > 1, "prefix must force paragraph wrapping");
                 let mut runs = Vec::new();
                 output.row_position_runs(&document, row, 0, &mut runs);
-                assert!(runs.iter().any(|run| run.kind == super::Kind::Replacement
+                assert!(runs.iter().any(|run| run.kind == Kind::Replacement
                     && run.rendered == (column + 5..column + 6)
                     && run.source == (alpha + 5..beta)));
                 let position = output
@@ -550,7 +546,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
                 for run in output
                     .provenance
                     .iter()
-                    .filter(|run| run.kind == super::Kind::Copied)
+                    .filter(|run| run.kind == Kind::Copied)
                 {
                     assert_eq!(
                         &output.text[run.rendered.clone()],
@@ -564,7 +560,6 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
 
 #[test]
 fn transformed_chrome_keeps_classification_without_source_authority() {
-    use super::*;
     let sources = [Run {
         kind: Kind::Decoration,
         rendered: 0..1,
@@ -617,7 +612,6 @@ fn transformed_chrome_keeps_classification_without_source_authority() {
 
 #[test]
 fn repeated_classified_chrome_uses_one_run_without_temporary_values() {
-    use super::*;
     let mut text = String::with_capacity(128);
     let mut runs = Vec::with_capacity(4);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -638,7 +632,6 @@ fn repeated_classified_chrome_uses_one_run_without_temporary_values() {
 
 #[test]
 fn unaddressable_classification_cannot_manufacture_source_zero() {
-    use super::{Kind, Run};
     use crate::{document::OutlineDocument, mode::ORG_MODE, render::RenderOutput};
     let document =
         OutlineDocument::from_source(&ORG_MODE, "source", std::path::Path::new("proof.org"));
@@ -732,13 +725,13 @@ fn c307_tables_tabs_blocks_and_hidden_syntax_share_correspondence() {
                 output
                     .provenance
                     .iter()
-                    .any(|run| run.kind == super::Kind::Hidden && run.source == (comma..comma + 1))
+                    .any(|run| run.kind == Kind::Hidden && run.source == (comma..comma + 1))
             );
             assert!(
                 output
                     .provenance
                     .iter()
-                    .any(|run| run.kind == super::Kind::Replacement
+                    .any(|run| run.kind == Kind::Replacement
                         && source[run.source.clone()].contains('\t'))
             );
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -843,7 +836,6 @@ fn c307_fused_tables_and_literal_blocks_keep_reordered_source_positions() {
 
 #[test]
 fn c307_replacement_composes_only_syntax_boundaries() {
-    use super::*;
     let source = Run {
         kind: Kind::Replacement,
         rendered: 0..6,
@@ -930,7 +922,7 @@ fn c307_multiline_labels_and_replacements_share_the_selected_renderer_map() {
                     output
                         .provenance
                         .iter()
-                        .any(|run| run.kind == super::Kind::Replacement
+                        .any(|run| run.kind == Kind::Replacement
                             && run.source.start == source.find(syntax).unwrap())
                 );
             }
@@ -990,7 +982,7 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
         output
             .provenance
             .iter()
-            .filter(|run| run.kind == super::Kind::Replacement && run.source == (start..start + 2))
+            .filter(|run| run.kind == Kind::Replacement && run.source == (start..start + 2))
             .count()
             > 1
     );
@@ -998,13 +990,13 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
     output.row_position_runs(&document, first, 0, &mut rows);
     let run = rows
         .iter()
-        .find(|run| run.kind == super::Kind::Replacement)
+        .find(|run| run.kind == Kind::Replacement)
         .unwrap();
     assert_eq!(run.boundary(run.rendered.start, false), start);
     output.row_position_runs(&document, last, 0, &mut rows);
     let run = rows
         .iter()
-        .find(|run| run.kind == super::Kind::Replacement)
+        .find(|run| run.kind == Kind::Replacement)
         .unwrap();
     assert_eq!(run.boundary(run.rendered.end, true), start + 2);
 }
@@ -1012,17 +1004,17 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
 #[test]
 fn c307_wrapped_heading_composition_visits_only_its_row() {
     let text = "word ".repeat(4096);
-    let mut rows = super::super::WrapArena::<true>::with_theme(crate::faces::current());
+    let mut rows = super::WrapArena::<true>::with_theme(crate::faces::current());
     rows.wrap(&text, 18, false, crate::render::Hang::Marker, false);
     let &(from, to) = rows.ranges.last().unwrap();
-    let source = super::Run {
-        kind: crate::render::provenance::Kind::Copied,
+    let source = Run {
+        kind: provenance::Kind::Copied,
         rendered: 0..text.len(),
         source: 0..text.len(),
     };
     let mut mapped = Vec::new();
     let mut visited = 0;
-    super::compose_window_visit(
+    compose_window_visit(
         &mut mapped,
         &rows.provenance,
         &[source],
@@ -1082,7 +1074,7 @@ fn block_frame_labels_prove_visible_source_bytes() {
             renderer.set_conversion_facts(document.conversion_facts(), 0);
             let mut fused = RenderOutput::default();
             renderer.render(&input, &mut fused);
-            let reference = super::super::render_reference_with_conversions::<true>(
+            let reference = super::render_reference_with_conversions::<true>(
                 &input,
                 Some((document.conversion_facts(), 0)),
             );
@@ -1307,7 +1299,7 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
             let mut runs = Vec::new();
             output.row_position_runs(&document, 1, 0, &mut runs);
             assert_eq!(runs.len(), 1);
-            assert_eq!(runs[0].kind, super::Kind::Copied);
+            assert_eq!(runs[0].kind, Kind::Copied);
             assert_eq!(runs[0].rendered, 0..0);
             assert_eq!(runs[0].source, 7..7);
             assert_eq!(
@@ -1478,10 +1470,10 @@ fn c307_coalesced_run_is_contained_in_its_addressed_row() {
         "a\nb\n",
         std::path::Path::new("rows.org"),
     );
-    let mut output = super::super::RenderOutput {
+    let mut output = super::RenderOutput {
         text: "a\nb\n".to_owned(),
-        provenance: vec![super::Run {
-            kind: crate::render::provenance::Kind::Copied,
+        provenance: vec![Run {
+            kind: provenance::Kind::Copied,
             rendered: 0..4,
             source: 0..4,
         }],
@@ -1657,7 +1649,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
         .provenance
         .iter()
         .filter(|run| {
-            run.kind == super::Kind::Replacement
+            run.kind == Kind::Replacement
                 && run.source.start >= body_start
                 && large[run.source.clone()].chars().all(char::is_whitespace)
         })
@@ -1666,11 +1658,8 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
     // Source-bearing paragraph separators add one run per represented
     // physical join. Keep the original copied-run bound independently.
     assert!(body_runs - joins < physical_lines + output.row_count());
-    let join_storage = joins * std::mem::size_of::<super::Run>();
-    assert!(
-        output.provenance.len() * std::mem::size_of::<super::Run>()
-            <= 2 * large.len() + join_storage
-    );
+    let join_storage = joins * std::mem::size_of::<Run>();
+    assert!(output.provenance.len() * std::mem::size_of::<Run>() <= 2 * large.len() + join_storage);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..5 {
             renderer.render(&input, &mut output);
@@ -1739,7 +1728,7 @@ fn readable_glyph_window_rows(
     let mut renderer = RendererImpl::<true, true>::default();
     renderer.set_conversion_facts(document.conversion_facts(), 0);
     renderer.render(&input, &mut classified);
-    let reference = super::super::render_reference_with_policy::<true, true>(
+    let reference = super::render_reference_with_policy::<true, true>(
         &input,
         Some((document.conversion_facts(), 0)),
     );

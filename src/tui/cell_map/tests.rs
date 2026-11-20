@@ -1,4 +1,7 @@
 use super::*;
+use crate::glyph_width::visible_width;
+use crate::provenance;
+
 use crate::tui::{
     Navigation,
     canvas::Canvas,
@@ -915,7 +918,7 @@ fn keyboard_cell_authority_commits_masks_and_rejects_failed_or_stale_images() {
 #[test]
 fn hidden_source_boundaries_use_painted_geometry_without_mouse_authority() {
     use crate::{
-        render::provenance::{Kind, Run},
+        provenance::{Kind, Run},
         tui::canvas::{CursorBoundary, CursorRequest},
     };
     let nav = navigation("* Heading\nλ\r\n\r\n");
@@ -978,7 +981,7 @@ fn hidden_source_boundaries_use_painted_geometry_without_mouse_authority() {
 #[test]
 fn cursor_uses_proved_glyph_geometry_and_overlay_erases_it() {
     use crate::{
-        render::provenance::{Kind, Run},
+        provenance::{Kind, Run},
         tui::canvas::{CursorBoundary, CursorRequest},
     };
     let nav = navigation("* Heading\nα界é words\n");
@@ -1097,7 +1100,7 @@ fn cursor_uses_proved_glyph_geometry_and_overlay_erases_it() {
 #[test]
 fn a_neighbour_row_wider_than_its_region_keeps_the_next_window_cells() {
     use crate::{
-        render::provenance::{Kind, Run},
+        provenance::{Kind, Run},
         tui::canvas::{CursorBoundary, CursorRequest, Rect},
     };
     let nav = navigation("* Heading\nright words\n");
@@ -1164,7 +1167,7 @@ fn c307_presented_cells_commit_mask_fail_and_reject_stale_layout() {
     let row = nav.app.view.plain_row(1);
     let first = row.find('α').unwrap();
     let screen_y = witness.body.y + 1;
-    let screen_x = witness.body.x + crate::render::visible_width(&row[..first]);
+    let screen_x = witness.body.x + visible_width(&row[..first]);
     assert!(canvas.positions.hit(&witness, screen_y, screen_x).is_none());
     presenter.present(&mut io::sink(), &mut canvas).unwrap();
     let hit = canvas.positions.hit(&witness, screen_y, screen_x).unwrap();
@@ -1421,13 +1424,13 @@ fn c307_cluster_gap_cannot_gain_copied_cell_authority() {
     canvas
         .region(witness.body)
         .capture_positions(0, &witness, |runs| {
-            runs.push(crate::render::provenance::Run {
-                kind: crate::render::provenance::Kind::Copied,
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
                 rendered: 0..1,
                 source: 0..1,
             });
-            runs.push(crate::render::provenance::Run {
-                kind: crate::render::provenance::Kind::Copied,
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
                 rendered: 2..3,
                 source: 2..3,
             });

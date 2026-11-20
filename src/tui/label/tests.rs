@@ -1,10 +1,11 @@
 use super::{LabelFit, compact_path_label, compact_path_label_into, label_width, push_elided};
+use crate::glyph_width::visible_width;
 use std::borrow::Cow;
 
 /// The tail-keeping rule as it was written with a `Vec<char>`.
 fn reference_compact(label: &str, width: usize) -> String {
     use unicode_width::UnicodeWidthChar;
-    if crate::render::visible_width(label) <= width {
+    if visible_width(label) <= width {
         return label.to_owned();
     }
     let mut used = 1;
@@ -36,7 +37,7 @@ fn compact_path_label_keeps_the_tail_and_borrows_when_it_fits() {
                         assert_eq!(label, expected, "{text:?}, {width}");
                         assert_eq!(
                             matches!(label, Cow::Borrowed(_)),
-                            crate::render::visible_width(&text) <= width,
+                            visible_width(&text) <= width,
                             "{text:?}, {width}"
                         );
                         compact_path_label_into(&text, width, &mut out);

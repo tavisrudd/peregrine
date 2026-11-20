@@ -1,4 +1,5 @@
 use super::*;
+use crate::glyph_width::visible_width;
 use std::time::Duration;
 #[test]
 fn choices_are_only_zoxide_paths_and_preserve_raw_lookup_spelling() {
@@ -147,7 +148,7 @@ fn compact_rows_match_hidden_full_paths_and_retain_exact_targets() {
         let row = &projection.rows[0];
         let text = pere_text::strip_ansi(&row.text);
         assert!(text.contains("target-directory/"));
-        assert!(crate::render::visible_width(&text) <= 26);
+        assert!(visible_width(&text) <= 26);
         assert_eq!(
             row.target.as_ref().unwrap().0.as_os_str(),
             Path::new(path).as_os_str()

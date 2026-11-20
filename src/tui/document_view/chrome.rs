@@ -3,6 +3,8 @@
 use super::App;
 use super::position::line_at_or_above;
 use crate::faces;
+use crate::provenance;
+
 use crate::render::{HeadingRow, RenderOutput};
 #[cfg(test)]
 use crate::tui::modeline;
@@ -465,7 +467,7 @@ impl App {
         let title_min = runs
             .iter()
             .find(|run| {
-                run.kind == crate::render::provenance::Kind::Copied
+                run.kind == provenance::Kind::Copied
                     && run.source.end > heading.title_range.start
                     && run.source.start < heading.title_range.end
             })

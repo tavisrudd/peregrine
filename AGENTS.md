@@ -400,7 +400,7 @@ checkout and worktree:
   `if let` blocks (clippy's `collapsible_if` asks for the chain).
 - Imports (Tavis, 2026-11-19): name items from other modules and crates
   through `use` declarations at the top of the module, not inline paths such
-  as `crate::render::visible_width(..)` in code; another crate's items are
+  as `crate::glyph_width::visible_width(..)` in code; another crate's items are
   imported by that crate's name (`use pere_org::render::…`). A crate move may
   land first with root re-exports that keep old paths compiling, as a
   stepping stone; the move's card then replaces them with explicit imports

@@ -1,6 +1,7 @@
 //! Shared query editing, layout and painting rules for searches and pickers.
 
 mod editing;
+use crate::glyph_width::visible_width;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
 pub(super) use editing::{QueryEdit, edit_query, edit_query_command, insert_paste};
@@ -1376,7 +1377,7 @@ fn draw_query_viewport(
     canvas.clear_row(row);
     let allocation = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: width,
-        label_columns: super::visible_width(label),
+        label_columns: visible_width(label),
     });
     canvas.text_mapped(row, 0, label, allocation.label_columns);
     let query_x = allocation.label_columns;
@@ -1460,7 +1461,7 @@ pub(super) struct PromptEnd {
 pub(super) fn query_prompt_rows(label: &str, query: &str, width: usize, tail: usize) -> usize {
     let label_columns = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: width,
-        label_columns: super::visible_width(label),
+        label_columns: visible_width(label),
     })
     .label_columns;
     let (rows, end) = wrap_query(label_columns, query, width, |_, _, _| {});
@@ -1499,7 +1500,7 @@ fn wrap_query(
         let mut byte = 0;
         while byte < query.len() {
             let len = crate::render::glyph_len(&query[byte..]).max(1);
-            let cells = crate::render::visible_width(&query[byte..byte + len]);
+            let cells = visible_width(&query[byte..byte + len]);
             if cells > 0 && column > 0 && column + cells > width {
                 row(index, start, byte);
                 index += 1;
@@ -1536,7 +1537,7 @@ pub(super) fn draw_minibuffer_query(
 ) -> PromptEnd {
     let label_columns = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: rect.width,
-        label_columns: super::visible_width(label),
+        label_columns: visible_width(label),
     })
     .label_columns;
     let wanted = wrap_query_rows(label_columns, query, rect.width, |_, _, _| {});

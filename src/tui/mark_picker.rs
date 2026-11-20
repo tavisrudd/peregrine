@@ -31,12 +31,13 @@ use super::{
 };
 use crate::document::OrgCapabilities as _;
 use crate::document::generated::GeneratedContent;
+use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
     document::{OutlineDocument, Projection},
     paths::display_path,
-    render::{TodoKeywords, document_title, render_view_with_source_highlighting, visible_width},
+    render::{TodoKeywords, document_title, render_view_with_source_highlighting},
 };
 use crossterm::event::{Event, KeyEventKind};
 use pere_core::mode::MajorMode;

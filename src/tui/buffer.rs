@@ -11,6 +11,10 @@
 
 use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
+use crate::glyph_width::continues_glyph;
+use crate::glyph_width::visible_width;
+use crate::provenance::{self, Kind, Run};
+
 use std::time::{Duration, Instant};
 
 /// Links at point, supplied by the buffer's displayed rows.
@@ -777,7 +781,7 @@ pub(super) type CommandInput = Box<
 pub(super) struct LiteralRow {
     pub text: String,
     /// Plain row bytes to local raw-line bytes, proved during projection.
-    pub positions: Vec<crate::render::provenance::Run>,
+    pub positions: Vec<provenance::Run>,
     pub columns: std::ops::Range<usize>,
     pub continued: bool,
     /// Synthetic continuation padding; excluded from source and byte ranges.
@@ -853,12 +857,7 @@ fn plain_canvas_spans_into(
 /// The raw physical line supplies endings separately from display glyphs.
 /// It runs on the last row's runs before they are copied out, so that copy
 /// is exact and never grows afterwards.
-fn prove_terminator(
-    raw: &str,
-    positions: &mut Vec<crate::render::provenance::Run>,
-    source_end: &mut usize,
-) {
-    use crate::render::provenance::{Kind, Run};
+fn prove_terminator(raw: &str, positions: &mut Vec<provenance::Run>, source_end: &mut usize) {
     let Some(body) = raw.strip_suffix('\n') else {
         return;
     };
@@ -883,7 +882,7 @@ fn prove_terminator(
 struct SliceBacking {
     text: String,
     glyphs: Vec<LiteralGlyph>,
-    positions: Vec<crate::render::provenance::Run>,
+    positions: Vec<provenance::Run>,
     states: Vec<(usize, String)>,
 }
 
@@ -942,12 +941,12 @@ impl PlainBuilder {
         let column = self.column;
         self.plain.push(ch);
         let width = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0);
-        let joined = width == 0 || crate::render::continues_glyph(self.previous, ch);
+        let joined = width == 0 || continues_glyph(self.previous, ch);
         let has_previous = self.last_start < start;
         if joined && has_previous {
             self.column = self.column.saturating_sub(self.last_width)
-                + crate::render::visible_width(&self.plain[self.last_start..]);
-            self.last_width = crate::render::visible_width(&self.plain[self.last_start..]);
+                + visible_width(&self.plain[self.last_start..]);
+            self.last_width = visible_width(&self.plain[self.last_start..]);
         } else {
             self.last_start = start;
             self.last_width = width;
@@ -986,11 +985,11 @@ impl LiteralMeasureScratch {
 #[derive(Default)]
 struct LiteralProjectScratch {
     measure: LiteralMeasureScratch,
-    positions: Vec<crate::render::provenance::Run>,
+    positions: Vec<provenance::Run>,
     /// Per-line builders, copied out at exact length so a retained line holds
     /// no spare capacity; they keep their storage from line to line.
     rows: Vec<LiteralRow>,
-    row_positions: Vec<crate::render::provenance::Run>,
+    row_positions: Vec<provenance::Run>,
     canvas: Vec<PlainCanvasSpan>,
     source_ends: Vec<usize>,
 }
@@ -1053,7 +1052,7 @@ fn measure_literal<'a, const CHECKED: bool, const MAPPED: bool, const HIDDEN: bo
     styled: &str,
     source: Option<LiteralSource<'a>>,
     scratch: &mut LiteralMeasureScratch,
-    positions: &mut Vec<crate::render::provenance::Run>,
+    positions: &mut Vec<provenance::Run>,
     check: &mut impl FnMut() -> Result<(), String>,
 ) -> Result<Option<LiteralEvidence<'a>>, String> {
     scratch.reset(styled.len());
@@ -1143,7 +1142,7 @@ fn measure_literal<'a, const CHECKED: bool, const MAPPED: bool, const HIDDEN: bo
             last.plain.end = span.end;
             last.canvas.end = canvas_bytes;
             last.characters += 1;
-            let new_width = crate::render::visible_width(&text[last.bytes.clone()]);
+            let new_width = visible_width(&text[last.bytes.clone()]);
             last.width = new_width;
             pending = text.len();
             continue;
@@ -1319,7 +1318,7 @@ impl LiteralLine {
         byte: usize,
         affinity: crate::document::Affinity,
     ) -> Option<usize> {
-        use crate::{document::Affinity, render::provenance::Kind};
+        use crate::document::Affinity;
         if !self.plain.is_char_boundary(byte) {
             return None;
         }
@@ -1335,7 +1334,7 @@ impl LiteralLine {
         };
         let row = self.row(row_index)?;
         let rendered = byte.checked_sub(row.plain_bytes.start)?;
-        let usable = |run: &&crate::render::provenance::Run| {
+        let usable = |run: &&provenance::Run| {
             run.kind != Kind::Hidden
                 && run.kind != Kind::Appearance
                 && run.kind != Kind::Decoration
@@ -1396,7 +1395,7 @@ impl LiteralLine {
         byte: usize,
         affinity: crate::document::Affinity,
     ) -> Option<usize> {
-        use crate::{document::Affinity, render::provenance::Kind};
+        use crate::document::Affinity;
         let row = self.rows.get(self.row_for_raw_byte(byte, affinity)?)?;
         let run = match affinity {
             Affinity::Before => row.positions.iter().find(|run| {
@@ -1506,7 +1505,7 @@ impl<'a> LiteralEvidence<'a> {
     fn skip_hidden(
         &mut self,
         rendered: usize,
-        output: &mut Vec<crate::render::provenance::Run>,
+        output: &mut Vec<provenance::Run>,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
         if !self.valid {
@@ -1523,10 +1522,10 @@ impl<'a> LiteralEvidence<'a> {
             if self.hidden_at.is_multiple_of(4096) {
                 check()?;
             }
-            crate::render::provenance::push(
+            provenance::push(
                 output,
-                crate::render::provenance::Run {
-                    kind: crate::render::provenance::Kind::Hidden,
+                provenance::Run {
+                    kind: provenance::Kind::Hidden,
                     rendered: rendered..rendered,
                     source: range.clone(),
                 },
@@ -1545,7 +1544,7 @@ impl<'a> LiteralEvidence<'a> {
         ch: char,
         rendered: std::ops::Range<usize>,
         expanded: bool,
-        output: &mut Vec<crate::render::provenance::Run>,
+        output: &mut Vec<provenance::Run>,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
         if HIDDEN {
@@ -1596,13 +1595,13 @@ impl<'a> LiteralEvidence<'a> {
             self.valid = false;
             return Ok(());
         }
-        crate::render::provenance::push(
+        provenance::push(
             output,
-            crate::render::provenance::Run {
+            provenance::Run {
                 kind: if copied {
-                    crate::render::provenance::Kind::Copied
+                    provenance::Kind::Copied
                 } else {
-                    crate::render::provenance::Kind::Replacement
+                    provenance::Kind::Replacement
                 },
                 rendered,
                 source: start..end,
@@ -1901,10 +1900,10 @@ impl LiteralLine {
                         }));
                     }
                     if let Some(source) = span {
-                        crate::render::provenance::push(
+                        provenance::push(
                             row_positions,
-                            crate::render::provenance::Run {
-                                kind: crate::render::provenance::Kind::Replacement,
+                            provenance::Run {
+                                kind: provenance::Kind::Replacement,
                                 rendered: 0.."�".len(),
                                 source,
                             },
@@ -1912,10 +1911,10 @@ impl LiteralLine {
                     }
                 }
             } else if MAPPED {
-                crate::render::provenance::compose(
+                provenance::compose(
                     row_positions,
-                    &[crate::render::provenance::Run {
-                        kind: crate::render::provenance::Kind::Copied,
+                    &[provenance::Run {
+                        kind: provenance::Kind::Copied,
                         rendered: 0..window.len(),
                         source: window,
                     }],
@@ -1958,8 +1957,8 @@ impl LiteralLine {
                 .as_ref()
                 .is_some_and(|evidence| evidence.complete() && evidence.raw.is_empty())
             {
-                positions.push(crate::render::provenance::Run {
-                    kind: crate::render::provenance::Kind::Copied,
+                positions.push(provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..0,
                     source: 0..0,
                 });
@@ -2023,13 +2022,13 @@ impl LiteralLine {
             .last()
             .and_then(|row| row.positions.last())
             .is_some_and(|run| {
-                run.kind == crate::render::provenance::Kind::Hidden
+                run.kind == provenance::Kind::Hidden
                     && run.source.start <= byte
                     && byte <= run.source.end
             })
             || self.rows.last().is_some_and(|row| {
                 row.positions.iter().any(|run| {
-                    run.kind == crate::render::provenance::Kind::Copied
+                    run.kind == provenance::Kind::Copied
                         && run.source.end == byte
                         && run.rendered.end == row.plain_bytes.len()
                 })
@@ -2041,7 +2040,7 @@ impl LiteralLine {
         let plain = self.plain_boundary_for_source(byte, affinity)?;
         let row = &self.rows[self.row_for_raw_byte(byte, affinity)?];
         let prefix = self.plain.get(row.plain_bytes.start..plain)?;
-        Some(row.columns.start + crate::render::visible_width(prefix))
+        Some(row.columns.start + visible_width(prefix))
     }
 
     /// Materialize one bounded horizontal viewport from prepared geometry.
@@ -2100,10 +2099,10 @@ impl LiteralLine {
             .positions
             .partition_point(|run| run.rendered.start < plain_bytes.end);
         let mut positions = Vec::new();
-        crate::render::provenance::compose(
+        provenance::compose(
             &mut positions,
-            &[crate::render::provenance::Run {
-                kind: crate::render::provenance::Kind::Copied,
+            &[provenance::Run {
+                kind: provenance::Kind::Copied,
                 rendered: 0..plain_bytes.len(),
                 source: plain_bytes.clone(),
             }],
@@ -2114,7 +2113,7 @@ impl LiteralLine {
                 .rows
                 .last()
                 .and_then(|row| row.positions.last())
-                .filter(|run| run.kind == crate::render::provenance::Kind::Hidden)
+                .filter(|run| run.kind == provenance::Kind::Hidden)
         {
             let mut terminator = terminator.clone();
             terminator.rendered = plain_bytes.len()..plain_bytes.len();
@@ -2151,7 +2150,6 @@ impl LiteralLine {
     /// intersecting this viewport acquire a temporary glyph index; the buffer
     /// retains no per-glyph index, duplicate syntax text or duplicate proof.
     fn slice_chunks(&self, from: usize, width: usize) -> LiteralRow {
-        use crate::render::provenance::{Kind, Run};
         let first = self.row_at_column(from);
         let right = from.saturating_add(width);
         let end = self
@@ -2171,9 +2169,9 @@ impl LiteralLine {
                 let mut run = run.clone();
                 run.rendered.start += shown;
                 run.rendered.end += shown;
-                crate::render::provenance::push(&mut positions, run);
+                provenance::push(&mut positions, run);
             }
-            crate::render::provenance::push(
+            provenance::push(
                 &mut plain_map,
                 Run {
                     kind: if length == row.plain_bytes.len() {
@@ -2200,7 +2198,7 @@ impl LiteralLine {
         .expect("unchecked bounded slice projection");
         let mut row = temporary.slice_columns(from.saturating_sub(origin), width);
         let window = row.plain_bytes.clone();
-        crate::render::provenance::compose(
+        provenance::compose(
             &mut row.positions,
             &[Run {
                 kind: Kind::Copied,
@@ -2248,7 +2246,7 @@ impl LiteralLine {
         byte: usize,
         affinity: crate::document::Affinity,
     ) -> Option<usize> {
-        use crate::{document::Affinity, render::provenance::Kind};
+        use crate::document::Affinity;
         let row = match affinity {
             Affinity::Before => self
                 .source_ends
@@ -2298,8 +2296,8 @@ impl LiteralLine {
         }
         let at = super::canvas::needle_at(&self.plain, needle, at)
             .or_else(|| self.plain.find(needle))?;
-        let start = crate::render::visible_width(&self.plain[..at]);
-        let end = start + crate::render::visible_width(needle);
+        let start = visible_width(&self.plain[..at]);
+        let end = start + visible_width(needle);
         let start = start.max(row.columns.start);
         let end = end.min(row.columns.end);
         (start < end).then(|| (row.local_column(start), row.local_column(end)))

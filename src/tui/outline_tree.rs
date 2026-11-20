@@ -12,6 +12,7 @@ use super::motion::{
 use super::search_ui::{SearchSelection, match_patch_with};
 use crate::faces;
 use crate::folds::{DepthText, Folds};
+use crate::glyph_width::visible_width;
 use crate::retirement::Retired;
 use std::hash::Hash;
 use std::{
@@ -60,7 +61,7 @@ pub(super) trait TreeEntries: OutlineLevels {
         TreeGutter::default()
     }
     fn label_end(&self, entry: usize) -> usize {
-        crate::render::visible_width(self.styled_row(entry))
+        visible_width(self.styled_row(entry))
     }
     fn search_text(&self, entry: usize) -> Cow<'_, str> {
         if let Some(parts) = self.label_parts(entry) {

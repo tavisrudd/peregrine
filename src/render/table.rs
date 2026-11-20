@@ -2,10 +2,13 @@
 //! and row painting.
 
 use super::{
-    Decorations, Drawn, Markup, OrgStructure, StableHashMap, block_at, continues_glyph,
-    excluded_overlaps, inline_text, take_cell_drawn, untab, visible_width,
+    Decorations, Drawn, Markup, OrgStructure, StableHashMap, block_at, excluded_overlaps,
+    inline_text, take_cell_drawn, untab,
 };
 use crate::faces;
+use crate::glyph_width::{GlyphAdvance, GlyphColumns, continues_glyph, visible_width};
+use crate::provenance;
+
 use unicode_width::UnicodeWidthChar;
 
 /// Whether a table row is an Org rule such as `|---+---|` or `|---|---|`.
@@ -258,7 +261,7 @@ pub(super) fn layout_table_widths(
 pub(super) fn clip_table_row<const MAPPED: bool>(
     theme: &'static faces::ResolvedTheme,
     text: &mut String,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
     row: (usize, usize),
     width: usize,
     drawn: &mut Vec<Drawn>,
@@ -268,7 +271,7 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
     let (first_run, row_start) = row;
     let row = &text[row_start..];
     let bytes = row.as_bytes();
-    let mut geometry = super::GlyphColumns::new(0);
+    let mut geometry = GlyphColumns::new(0);
     let mut at = 0;
     let mut end = 0;
     let mut lead = 0;
@@ -281,14 +284,14 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
         let ch = row[at..].chars().next().unwrap();
         let next = at + ch.len_utf8();
         match geometry.push(ch) {
-            super::GlyphAdvance::Cell { .. } => {
+            GlyphAdvance::Cell { .. } => {
                 if geometry.column() > width {
                     cut = Some(end);
                     break;
                 }
                 lead = end;
             }
-            super::GlyphAdvance::Append { widened: true, .. } if geometry.column() > width => {
+            GlyphAdvance::Append { widened: true, .. } if geometry.column() > width => {
                 cut = Some(lead);
                 break;
             }
@@ -329,7 +332,7 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
             }
             let mut retained = run.clone();
             retained.rendered.end = retained.rendered.end.min(absolute);
-            if retained.kind == super::provenance::Kind::Copied {
+            if retained.kind == provenance::Kind::Copied {
                 retained.source.end = retained.source.start + retained.rendered.len();
             }
             runs[keep] = retained;
@@ -339,7 +342,7 @@ pub(super) fn clip_table_row<const MAPPED: bool>(
     }
     text.truncate(absolute);
     if color {
-        super::provenance::appearance_if::<MAPPED>(text, runs, "\x1b[0m");
+        provenance::appearance_if::<MAPPED>(text, runs, "\x1b[0m");
     }
     true
 }
@@ -509,16 +512,16 @@ pub(super) fn table_layouts(
 
 fn table_chrome<const MAPPED: bool>(
     out: &mut String,
-    mapped: &mut Vec<super::provenance::Run>,
+    mapped: &mut Vec<provenance::Run>,
     text: &str,
     appearance: bool,
     base: usize,
 ) {
     let first = mapped.len();
     if appearance {
-        super::provenance::appearance_if::<MAPPED>(out, mapped, text);
+        provenance::appearance_if::<MAPPED>(out, mapped, text);
     } else {
-        super::provenance::decoration_if::<MAPPED>(out, mapped, text);
+        provenance::decoration_if::<MAPPED>(out, mapped, text);
     }
     for run in &mut mapped[first..] {
         run.rendered.start += base;
@@ -529,7 +532,7 @@ fn table_chrome<const MAPPED: bool>(
 fn table_border<const MAPPED: bool>(
     theme: &'static faces::ResolvedTheme,
     out: &mut String,
-    mapped: &mut Vec<super::provenance::Run>,
+    mapped: &mut Vec<provenance::Run>,
     glyph: &str,
     color: bool,
     base: usize,
@@ -553,7 +556,7 @@ trait TableRecipeSink {
     type Checkpoint;
     fn cell_start(&self) -> usize;
     fn cell_window(&self, start: usize) -> std::ops::Range<usize>;
-    fn copy(&mut self, copy: super::provenance::Run, proof: &[super::provenance::Run]);
+    fn copy(&mut self, copy: provenance::Run, proof: &[provenance::Run]);
     fn admit(&mut self, conversion: &super::conversion::Conversion, start: usize);
     fn checkpoint(&self) -> Self::Checkpoint;
     fn rollback(&mut self, checkpoint: Self::Checkpoint);
@@ -579,7 +582,7 @@ impl TableRecipeSink for NoTableRecipes {
     fn cell_window(&self, _start: usize) -> std::ops::Range<usize> {
         0..0
     }
-    fn copy(&mut self, _copy: super::provenance::Run, _proof: &[super::provenance::Run]) {}
+    fn copy(&mut self, _copy: provenance::Run, _proof: &[provenance::Run]) {}
     fn admit(&mut self, _conversion: &super::conversion::Conversion, _start: usize) {}
     fn checkpoint(&self) {}
     fn rollback(&mut self, _checkpoint: ()) {}
@@ -603,7 +606,7 @@ impl TableRecipeSink
     for (
         &mut super::conversion::Joined,
         &mut super::conversion::Layout,
-        &mut Vec<super::provenance::Run>,
+        &mut Vec<provenance::Run>,
     )
 {
     type Checkpoint = super::conversion::Checkpoint;
@@ -613,7 +616,7 @@ impl TableRecipeSink
     fn cell_window(&self, start: usize) -> std::ops::Range<usize> {
         start..self.2.len()
     }
-    fn copy(&mut self, copy: super::provenance::Run, proof: &[super::provenance::Run]) {
+    fn copy(&mut self, copy: provenance::Run, proof: &[provenance::Run]) {
         super::conversion::push_emission_slice(self.2, copy, proof);
     }
     fn admit(&mut self, conversion: &super::conversion::Conversion, start: usize) {
@@ -654,8 +657,8 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
     theme: &'static faces::ResolvedTheme,
     content: &str,
     width: usize,
-    sources: &[super::provenance::Run],
-    mapped: &mut Vec<super::provenance::Run>,
+    sources: &[provenance::Run],
+    mapped: &mut Vec<provenance::Run>,
     (blank, converted_start): (bool, usize),
     recipe: &mut R,
     row_limit: Option<usize>,
@@ -780,11 +783,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                 if style != active {
                     if !active.is_empty() {
                         let first = mapped.len();
-                        super::provenance::appearance_if::<MAPPED>(
-                            &mut rendered,
-                            mapped,
-                            "\x1b[0m",
-                        );
+                        provenance::appearance_if::<MAPPED>(&mut rendered, mapped, "\x1b[0m");
                         for run in &mut mapped[first..] {
                             run.rendered.start += written;
                             run.rendered.end += written;
@@ -792,7 +791,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                     }
                     if index == 0 && continues_link {
                         let first = mapped.len();
-                        super::provenance::appearance_if::<MAPPED>(
+                        provenance::appearance_if::<MAPPED>(
                             &mut rendered,
                             mapped,
                             &style.replacen(link_style, theme.link_continuation(), 1),
@@ -803,7 +802,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                         }
                     } else {
                         let first = mapped.len();
-                        super::provenance::appearance_if::<MAPPED>(&mut rendered, mapped, style);
+                        provenance::appearance_if::<MAPPED>(&mut rendered, mapped, style);
                         for run in &mut mapped[first..] {
                             run.rendered.start += written;
                             run.rendered.end += written;
@@ -818,17 +817,17 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                         "character borrows from content",
                     )
                     .start;
-                    let copy = super::provenance::Run {
-                        kind: super::provenance::Kind::Copied,
+                    let copy = provenance::Run {
+                        kind: provenance::Kind::Copied,
                         rendered: written + rendered.len()..written + rendered.len() + ch.len(),
                         source: source..source + ch.len(),
                     };
                     let first = mapped.len();
                     let boundary = copy.rendered.start;
-                    super::provenance::compose_classified(mapped, &[copy], sources);
+                    provenance::compose_classified(mapped, &[copy], sources);
                     recipe.copy(
-                        super::provenance::Run {
-                            kind: super::provenance::Kind::Copied,
+                        provenance::Run {
+                            kind: provenance::Kind::Copied,
                             rendered: boundary..boundary + ch.len(),
                             source: converted_start + source..converted_start + source + ch.len(),
                         },
@@ -838,15 +837,15 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
                 rendered.push_str(ch);
             }
             if MAPPED && row.is_empty() && blank {
-                let copy = super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                let copy = provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: written..written,
                     source: 0..0,
                 };
-                super::provenance::compose_classified(mapped, &[copy], sources);
+                provenance::compose_classified(mapped, &[copy], sources);
                 recipe.copy(
-                    super::provenance::Run {
-                        kind: super::provenance::Kind::Copied,
+                    provenance::Run {
+                        kind: provenance::Kind::Copied,
                         rendered: written..written,
                         source: converted_start..converted_start,
                     },
@@ -855,7 +854,7 @@ fn wrap_table_cell<const MAPPED: bool, R: TableRecipeSink>(
             }
             if !active.is_empty() {
                 let first = mapped.len();
-                super::provenance::appearance_if::<MAPPED>(&mut rendered, mapped, "\x1b[0m");
+                provenance::appearance_if::<MAPPED>(&mut rendered, mapped, "\x1b[0m");
                 for run in &mut mapped[first..] {
                     run.rendered.start += written;
                     run.rendered.end += written;
@@ -879,11 +878,11 @@ pub(super) fn render_table_row<const MAPPED: bool>(
     color: bool,
     decorations: Decorations,
     labels: &StableHashMap<String, String>,
-    output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
+    output: (&mut Vec<Drawn>, &mut Vec<provenance::Run>),
     recipes: Option<(
         &mut super::conversion::Joined,
         &mut super::conversion::Layout,
-        &mut Vec<super::provenance::Run>,
+        &mut Vec<provenance::Run>,
     )>,
 ) -> Vec<String> {
     render_table_row_with_budget::<MAPPED>(
@@ -909,11 +908,11 @@ pub(super) fn render_table_row_with_budget<const MAPPED: bool>(
     color: bool,
     decorations: Decorations,
     labels: &StableHashMap<String, String>,
-    output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
+    output: (&mut Vec<Drawn>, &mut Vec<provenance::Run>),
     recipes: Option<(
         &mut super::conversion::Joined,
         &mut super::conversion::Layout,
-        &mut Vec<super::provenance::Run>,
+        &mut Vec<provenance::Run>,
     )>,
     row_limit: Option<usize>,
 ) -> Vec<String> {
@@ -964,7 +963,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
     color: bool,
     decorations: Decorations,
     labels: &StableHashMap<String, String>,
-    output: (&mut Vec<Drawn>, &mut Vec<super::provenance::Run>),
+    output: (&mut Vec<Drawn>, &mut Vec<provenance::Run>),
     mut recipes: R,
     row_limit: Option<usize>,
 ) -> Vec<String> {
@@ -995,7 +994,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
             if index > 0 {
                 table_chrome::<MAPPED>(&mut out, mapped, cross, false, 0);
             }
-            super::provenance::decoration_repeat_if::<MAPPED>(&mut out, mapped, dash, width + 2);
+            provenance::decoration_repeat_if::<MAPPED>(&mut out, mapped, dash, width + 2);
         }
         table_chrome::<MAPPED>(&mut out, mapped, right, false, 0);
         if color {
@@ -1031,7 +1030,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
             (&mut links, &mut cell_runs),
         );
         if MAPPED {
-            super::provenance::table_tabs(
+            provenance::table_tabs(
                 &cell_runs,
                 cell.trim(),
                 cell_offset + leading,
@@ -1039,7 +1038,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
             );
         }
         if MAPPED && blank {
-            super::provenance::blank_if::<MAPPED>(
+            provenance::blank_if::<MAPPED>(
                 &mut normalized_runs,
                 0,
                 cell_offset + leading..cell_offset + leading,
@@ -1133,10 +1132,10 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
                         start..start + content.len(),
                         written + out.len(),
                     );
-                    super::provenance::compose_classified(
+                    provenance::compose_classified(
                         mapped,
-                        &[super::provenance::Run {
-                            kind: super::provenance::Kind::Copied,
+                        &[provenance::Run {
+                            kind: provenance::Kind::Copied,
                             rendered: written + out.len()..written + out.len() + content.len(),
                             source: start..start + content.len(),
                         }],

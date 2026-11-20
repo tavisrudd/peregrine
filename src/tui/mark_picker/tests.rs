@@ -1,4 +1,5 @@
 use super::{FileMark, MarkPicker, MarkSource, file_mark_source};
+use crate::glyph_width::visible_width;
 use crate::tui::{App, Mark, navigation::Navigation};
 use std::path::PathBuf;
 
@@ -883,8 +884,7 @@ fn location_formatter_keeps_full_boundary_and_single_file_revision() {
         context: "Parent".into(),
         colored: None,
     };
-    let boundary =
-        crate::tui::visible_width(&label.location) + 2 + crate::tui::visible_width(&label.line);
+    let boundary = visible_width(&label.location) + 2 + visible_width(&label.line);
     let full = super::mark_picker_row_label(
         &crate::test_fixtures::CATALOG,
         &saved,

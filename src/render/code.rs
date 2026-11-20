@@ -4,9 +4,11 @@
 
 use super::{
     CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, ORG_TARGET_COLOR, glyph_len, org_link_close,
-    visible_width,
 };
 use crate::faces::{self, SyntaxTheme};
+use crate::glyph_width::visible_width;
+use crate::provenance;
+
 use std::borrow::Cow;
 use std::sync::{Once, OnceLock};
 use syntect::{
@@ -123,9 +125,9 @@ pub(super) struct CodeBlock {
     /// The colours of this block and of the blocks fenced inside it.
     theme: &'static Theme,
     resolved: &'static faces::ResolvedTheme,
-    display_runs: Vec<super::provenance::Run>,
-    source_runs: Vec<super::provenance::Run>,
-    content_runs: Vec<super::provenance::Run>,
+    display_runs: Vec<provenance::Run>,
+    source_runs: Vec<provenance::Run>,
+    content_runs: Vec<provenance::Run>,
 }
 
 /// A block's highlighter with the syntax set its syntax came from.
@@ -149,13 +151,13 @@ fn block_highlighter(language: &str, theme: &'static Theme) -> BlockHighlighter 
 #[allow(clippy::type_complexity)] // Two ranges per link, used together.
 fn block_link_labels<'a, const MAPPED: bool>(
     source: &'a str,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
 ) -> (Cow<'a, str>, Vec<((usize, usize), (usize, usize))>) {
     runs.clear();
     if !source.contains("[[") {
         if MAPPED && !source.is_empty() {
-            runs.push(super::provenance::Run {
-                kind: super::provenance::Kind::Copied,
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
                 rendered: 0..source.len(),
                 source: 0..source.len(),
             });
@@ -171,7 +173,7 @@ fn block_link_labels<'a, const MAPPED: bool>(
             break;
         };
         let end = start + 2 + relative_end + 2;
-        super::provenance::copy_if::<MAPPED>(&mut display, runs, &source[cursor..start], cursor);
+        provenance::copy_if::<MAPPED>(&mut display, runs, &source[cursor..start], cursor);
         let raw = &source[start + 2..end - 2];
         let (target, raw_label) = raw.split_once("][").unwrap_or((raw, raw));
         let label = if raw_label.is_empty() {
@@ -182,13 +184,9 @@ fn block_link_labels<'a, const MAPPED: bool>(
         let label_start = display.len();
         let label_source =
             pere_text::checked_substr_range(source, label, "label borrows from source").start;
-        super::provenance::hidden_if::<MAPPED>(runs, display.len(), start..label_source);
-        super::provenance::copy_if::<MAPPED>(&mut display, runs, label, label_source);
-        super::provenance::hidden_if::<MAPPED>(
-            runs,
-            display.len(),
-            label_source + label.len()..end,
-        );
+        provenance::hidden_if::<MAPPED>(runs, display.len(), start..label_source);
+        provenance::copy_if::<MAPPED>(&mut display, runs, label, label_source);
+        provenance::hidden_if::<MAPPED>(runs, display.len(), label_source + label.len()..end);
         let target_start = start + 2;
         links.push((
             (label_start, display.len()),
@@ -196,7 +194,7 @@ fn block_link_labels<'a, const MAPPED: bool>(
         ));
         cursor = end;
     }
-    super::provenance::copy_if::<MAPPED>(&mut display, runs, &source[cursor..], cursor);
+    provenance::copy_if::<MAPPED>(&mut display, runs, &source[cursor..], cursor);
     (Cow::Owned(display), links)
 }
 
@@ -206,7 +204,7 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
     label: &str,
     positions: Option<(&str, usize)>,
     text: &mut String,
-    runs: &mut Vec<super::provenance::Run>,
+    runs: &mut Vec<provenance::Run>,
 ) {
     text.clear();
     runs.clear();
@@ -245,9 +243,9 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
                     let mut buffer = [0; 4];
                     let glyph = ch.encode_utf8(&mut buffer);
                     if ch == original {
-                        super::provenance::copy_if::<MAPPED>(text, runs, glyph, source);
+                        provenance::copy_if::<MAPPED>(text, runs, glyph, source);
                     } else {
-                        super::provenance::replacement_if::<MAPPED>(
+                        provenance::replacement_if::<MAPPED>(
                             text,
                             runs,
                             glyph,
@@ -263,7 +261,7 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
             let mut buffer = [0; 4];
             let glyph = ch.encode_utf8(&mut buffer);
             if positions.is_none() || ch.is_whitespace() || matches!(ch, '…' | '⤷') {
-                super::provenance::decoration_if::<MAPPED>(text, runs, glyph);
+                provenance::decoration_if::<MAPPED>(text, runs, glyph);
             } else {
                 text.push_str(glyph);
             }
@@ -273,15 +271,8 @@ pub(super) fn block_label_mapped<const MAPPED: bool>(
 
 /// Optional canonical placements use the same row emitter as raw-source proof.
 trait BlockRecipe {
-    fn admit(
-        &mut self,
-        _text: &str,
-        _runs: &[super::provenance::Run],
-        _source: &str,
-        _base: usize,
-    ) {
-    }
-    fn glyph(&mut self, _run: super::provenance::Run, _proof: &[super::provenance::Run]) {}
+    fn admit(&mut self, _text: &str, _runs: &[provenance::Run], _source: &str, _base: usize) {}
+    fn glyph(&mut self, _run: provenance::Run, _proof: &[provenance::Run]) {}
     fn row(&mut self, _bytes: usize, _destination: usize) {}
     fn finish_row(
         &mut self,
@@ -296,17 +287,17 @@ impl BlockRecipe for NoBlockRecipe {}
 struct BorrowedBlockRecipe<'a> {
     joined: &'a mut super::conversion::Joined,
     layout: &'a mut super::conversion::Layout,
-    copies: &'a mut Vec<super::provenance::Run>,
+    copies: &'a mut Vec<provenance::Run>,
     checkpoint: Option<super::conversion::Checkpoint>,
 }
 impl BlockRecipe for BorrowedBlockRecipe<'_> {
-    fn admit(&mut self, text: &str, runs: &[super::provenance::Run], source: &str, base: usize) {
+    fn admit(&mut self, text: &str, runs: &[provenance::Run], source: &str, base: usize) {
         self.copies.clear();
         if text.is_empty() && source.is_empty() {
             self.joined.admit_fragment_at(
                 text,
-                &[super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                &[provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..0,
                     source: base..base,
                 }],
@@ -318,7 +309,7 @@ impl BlockRecipe for BorrowedBlockRecipe<'_> {
             self.joined.admit_fragment_at(text, runs, source, base, 0);
         }
     }
-    fn glyph(&mut self, run: super::provenance::Run, proof: &[super::provenance::Run]) {
+    fn glyph(&mut self, run: provenance::Run, proof: &[provenance::Run]) {
         super::conversion::push_emission_slice(self.copies, run, proof);
     }
     fn row(&mut self, bytes: usize, destination: usize) {
@@ -416,11 +407,11 @@ impl CodeBlock {
         top: bool,
         color: bool,
         positions: Option<(&str, usize)>,
-        runs: &mut Vec<super::provenance::Run>,
+        runs: &mut Vec<provenance::Run>,
         recipe: Option<(
             &mut super::conversion::Joined,
             &mut super::conversion::Layout,
-            &mut Vec<super::provenance::Run>,
+            &mut Vec<provenance::Run>,
         )>,
     ) -> String {
         match recipe {
@@ -461,24 +452,20 @@ impl CodeBlock {
         top: bool,
         color: bool,
         positions: Option<(&str, usize)>,
-        runs: &mut Vec<super::provenance::Run>,
+        runs: &mut Vec<provenance::Run>,
         recipe: &mut R,
     ) -> String {
         runs.clear();
         let mut out = String::new();
         if color {
-            super::provenance::appearance_if::<MAPPED>(
-                &mut out,
-                runs,
-                self.resolved.face(FRAME_BG).ansi,
-            );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(&mut out, runs, self.resolved.face(FRAME_BG).ansi);
+            provenance::appearance_if::<MAPPED>(
                 &mut out,
                 runs,
                 self.resolved.face(FRAME_COLOR).ansi,
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╭─" } else { "╰" });
+        provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╭─" } else { "╰" });
         if top {
             let label = format!(" {} ", self.label);
             let mut label_text = String::new();
@@ -490,10 +477,10 @@ impl CodeBlock {
             let (end, _) = super::glyph_prefix(&label_text, self.width.saturating_sub(4));
             let label = &label_text[..end];
             if MAPPED {
-                super::provenance::compose_classified(
+                provenance::compose_classified(
                     runs,
-                    &[super::provenance::Run {
-                        kind: super::provenance::Kind::Copied,
+                    &[provenance::Run {
+                        kind: provenance::Kind::Copied,
                         rendered: out.len()..out.len() + end,
                         source: 0..end,
                     }],
@@ -501,8 +488,8 @@ impl CodeBlock {
                 );
             }
             recipe.glyph(
-                super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..end,
                     source: 0..end,
                 },
@@ -510,23 +497,23 @@ impl CodeBlock {
             );
             recipe.row(end, out.len());
             out.push_str(label);
-            super::provenance::decoration_repeat_if::<MAPPED>(
+            provenance::decoration_repeat_if::<MAPPED>(
                 &mut out,
                 runs,
                 "─",
                 self.width.saturating_sub(3 + visible_width(label)),
             );
         } else {
-            super::provenance::decoration_repeat_if::<MAPPED>(
+            provenance::decoration_repeat_if::<MAPPED>(
                 &mut out,
                 runs,
                 "─",
                 self.width.saturating_sub(2),
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╮" } else { "╯" });
+        provenance::decoration_if::<MAPPED>(&mut out, runs, if top { "╮" } else { "╯" });
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, runs, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(&mut out, runs, "\x1b[0m");
         }
         if !top {
             recipe.row(0, 0);
@@ -567,11 +554,11 @@ impl CodeBlock {
         source: &str,
         color: bool,
         drawn: Option<(usize, &mut Vec<Drawn>)>,
-        positions: (usize, &mut Vec<super::provenance::Run>),
+        positions: (usize, &mut Vec<provenance::Run>),
         recipe: Option<(
             &mut super::conversion::Joined,
             &mut super::conversion::Layout,
-            &mut Vec<super::provenance::Run>,
+            &mut Vec<provenance::Run>,
         )>,
     ) -> Vec<String> {
         self.content_mapped_with_budget::<MAPPED>(source, color, drawn, positions, recipe, None)
@@ -582,11 +569,11 @@ impl CodeBlock {
         source: &str,
         color: bool,
         drawn: Option<(usize, &mut Vec<Drawn>)>,
-        positions: (usize, &mut Vec<super::provenance::Run>),
+        positions: (usize, &mut Vec<provenance::Run>),
         recipe: Option<(
             &mut super::conversion::Joined,
             &mut super::conversion::Layout,
-            &mut Vec<super::provenance::Run>,
+            &mut Vec<provenance::Run>,
         )>,
         row_limit: Option<usize>,
     ) -> Vec<String> {
@@ -630,7 +617,7 @@ impl CodeBlock {
         source: &str,
         color: bool,
         mut drawn: Option<(usize, &mut Vec<Drawn>)>,
-        positions: (usize, &mut Vec<super::provenance::Run>),
+        positions: (usize, &mut Vec<provenance::Run>),
         recipe: &mut R,
         row_limit: Option<usize>,
     ) -> Vec<String> {
@@ -660,18 +647,18 @@ impl CodeBlock {
         if MAPPED {
             let lead = source.len() - source.trim_start().len();
             let original = [
-                super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..lead,
                     source: base..base + lead,
                 },
-                super::provenance::Run {
-                    kind: super::provenance::Kind::Hidden,
+                provenance::Run {
+                    kind: provenance::Kind::Hidden,
                     rendered: lead..lead,
                     source: base + lead..base + lead + unescaped,
                 },
-                super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: lead..source.len(),
                     source: base + lead + unescaped..base + line_len,
                 },
@@ -680,7 +667,7 @@ impl CodeBlock {
             // blank-content anchors. Only the row writer emits that proof.
             let first = usize::from(lead == 0);
             let last = original.len() - usize::from(lead == source.len());
-            super::provenance::compose(
+            provenance::compose(
                 &mut self.source_runs,
                 &self.display_runs,
                 &original[first..last],
@@ -786,19 +773,19 @@ impl CodeBlock {
                         }
                         content.clear();
                         if color {
-                            super::provenance::appearance_if::<MAPPED>(
+                            provenance::appearance_if::<MAPPED>(
                                 &mut content,
                                 &mut self.content_runs,
                                 self.resolved.face(faces::LINE_WRAP_CONTINUATION).ansi,
                             );
                         }
-                        super::provenance::decoration_if::<MAPPED>(
+                        provenance::decoration_if::<MAPPED>(
                             &mut content,
                             &mut self.content_runs,
                             "↪",
                         );
                         if color {
-                            super::provenance::appearance_if::<MAPPED>(
+                            provenance::appearance_if::<MAPPED>(
                                 &mut content,
                                 &mut self.content_runs,
                                 "\x1b[39m",
@@ -809,7 +796,7 @@ impl CodeBlock {
                         // Keeping it as content preserves source correspondence.
                         let source_space = super::source_space_supplies_wrap_separator(ch, spaces);
                         if !source_space {
-                            super::provenance::decoration_if::<MAPPED>(
+                            provenance::decoration_if::<MAPPED>(
                                 &mut content,
                                 &mut self.content_runs,
                                 " ",
@@ -824,7 +811,7 @@ impl CodeBlock {
                     if color {
                         if is_link {
                             if !link_active {
-                                super::provenance::appearance_if::<MAPPED>(
+                                provenance::appearance_if::<MAPPED>(
                                     &mut content,
                                     &mut self.content_runs,
                                     if link_continuation {
@@ -846,7 +833,7 @@ impl CodeBlock {
                             }
                         } else if is_target {
                             if !target_active {
-                                super::provenance::appearance_if::<MAPPED>(
+                                provenance::appearance_if::<MAPPED>(
                                     &mut content,
                                     &mut self.content_runs,
                                     self.resolved.face(ORG_TARGET_COLOR).ansi,
@@ -858,7 +845,7 @@ impl CodeBlock {
                             || (segments.is_some() && active != Some(style.foreground))
                         {
                             if link_active {
-                                super::provenance::appearance_if::<MAPPED>(
+                                provenance::appearance_if::<MAPPED>(
                                     &mut content,
                                     &mut self.content_runs,
                                     "\x1b[0m",
@@ -868,14 +855,14 @@ impl CodeBlock {
                             }
                             if segments.is_some() {
                                 let Color { r, g, b, .. } = style.foreground;
-                                super::provenance::appearance_if::<MAPPED>(
+                                provenance::appearance_if::<MAPPED>(
                                     &mut content,
                                     &mut self.content_runs,
                                     &format!("\x1b[38;2;{r};{g};{b}m"),
                                 );
                                 active = Some(style.foreground);
                             } else {
-                                super::provenance::appearance_if::<MAPPED>(
+                                provenance::appearance_if::<MAPPED>(
                                     &mut content,
                                     &mut self.content_runs,
                                     "\x1b[39m",
@@ -886,27 +873,27 @@ impl CodeBlock {
                     }
                     let proof_start = self.content_runs.len();
                     if MAPPED {
-                        let copy = super::provenance::Run {
+                        let copy = provenance::Run {
                             kind: if spaces > 0 {
-                                super::provenance::Kind::Replacement
+                                provenance::Kind::Replacement
                             } else {
-                                super::provenance::Kind::Copied
+                                provenance::Kind::Copied
                             },
                             rendered: content.len()..content.len() + shown.len(),
                             source: byte_offset..byte_offset + glyph.len(),
                         };
-                        super::provenance::compose_classified(
+                        provenance::compose_classified(
                             &mut self.content_runs,
                             &[copy],
                             &self.source_runs,
                         );
                     }
                     recipe.glyph(
-                        super::provenance::Run {
+                        provenance::Run {
                             kind: if spaces > 0 {
-                                super::provenance::Kind::Replacement
+                                provenance::Kind::Replacement
                             } else {
-                                super::provenance::Kind::Copied
+                                provenance::Kind::Copied
                             },
                             rendered: content.len()..content.len() + shown.len(),
                             source: byte_offset..byte_offset + glyph.len(),
@@ -941,7 +928,7 @@ impl CodeBlock {
         columns: usize,
         color: bool,
         written: usize,
-        mapped: &mut Vec<super::provenance::Run>,
+        mapped: &mut Vec<provenance::Run>,
         source: &str,
         base: usize,
         recipe: &mut R,
@@ -949,35 +936,35 @@ impl CodeBlock {
         let first = mapped.len();
         let mut out = String::new();
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut out,
                 mapped,
                 self.resolved.face(FRAME_BG).ansi,
             );
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut out,
                 mapped,
                 self.resolved.face(FRAME_COLOR).ansi,
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
+        provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(
                 &mut out,
                 mapped,
                 self.resolved.face(FRAME_BG).ansi,
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut out, mapped, " ");
+        provenance::decoration_if::<MAPPED>(&mut out, mapped, " ");
         if MAPPED && source.is_empty() && content.is_empty() {
-            super::provenance::blank_if::<true>(mapped, out.len(), base..base);
+            provenance::blank_if::<true>(mapped, out.len(), base..base);
         }
         if MAPPED {
-            super::provenance::compose_classified(
+            provenance::compose_classified(
                 mapped,
-                &[super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                &[provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: out.len()..out.len() + content.len(),
                     source: 0..content.len(),
                 }],
@@ -986,8 +973,8 @@ impl CodeBlock {
         }
         if source.is_empty() && content.is_empty() {
             recipe.glyph(
-                super::provenance::Run {
-                    kind: super::provenance::Kind::Copied,
+                provenance::Run {
+                    kind: provenance::Kind::Copied,
                     rendered: 0..0,
                     source: 0..0,
                 },
@@ -997,28 +984,28 @@ impl CodeBlock {
         recipe.row(content.len(), written + out.len());
         out.push_str(content);
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(
                 &mut out,
                 mapped,
                 self.resolved.face(FRAME_BG).ansi,
             );
         }
-        super::provenance::decoration_spaces_if::<MAPPED>(
+        provenance::decoration_spaces_if::<MAPPED>(
             &mut out,
             mapped,
             self.width.saturating_sub(columns + 3),
         );
         if color {
-            super::provenance::appearance_if::<MAPPED>(
+            provenance::appearance_if::<MAPPED>(
                 &mut out,
                 mapped,
                 self.resolved.face(FRAME_COLOR).ansi,
             );
         }
-        super::provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
+        provenance::decoration_if::<MAPPED>(&mut out, mapped, "│");
         if color {
-            super::provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
+            provenance::appearance_if::<MAPPED>(&mut out, mapped, "\x1b[0m");
         }
         if MAPPED {
             let accepted =

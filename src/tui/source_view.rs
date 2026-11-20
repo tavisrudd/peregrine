@@ -1,6 +1,9 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
+use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
+use crate::provenance;
+
 use crate::retirement::Retired;
 mod highlight;
 pub(crate) use highlight::{highlight_excerpt, highlight_ordered_rows, visit_tree_rows};
@@ -539,7 +542,7 @@ fn advance_glyph(column: usize, glyph: &str) -> usize {
     if glyph == "\t" {
         column + pere_text::tab_width(column)
     } else {
-        column + crate::render::visible_width(glyph)
+        column + visible_width(glyph)
     }
 }
 
@@ -3547,9 +3550,10 @@ impl SourceView {
             && let Some((base, column)) = self.literal_lines.get(line - 1).and_then(|literal| {
                 let part = literal.row_for_raw_byte(byte.checked_sub(start)?, affinity)?;
                 let column = *self.literal_columns.get(line - 1)?.get(part)?;
-                let run = literal.rows.get(part)?.positions.iter().find(|run| {
-                    run.kind != crate::render::provenance::Kind::Hidden && !run.rendered.is_empty()
-                })?;
+                let run =
+                    literal.rows.get(part)?.positions.iter().find(|run| {
+                        run.kind != provenance::Kind::Hidden && !run.rendered.is_empty()
+                    })?;
                 Some((start + run.source.start, column))
             })
             && let Some(column) = count_from(base, column)
@@ -7974,8 +7978,8 @@ impl SourceView {
                                     run
                                 }));
                             } else if exact {
-                                runs.push(crate::render::provenance::Run {
-                                    kind: crate::render::provenance::Kind::Copied,
+                                runs.push(provenance::Run {
+                                    kind: provenance::Kind::Copied,
                                     rendered: 0..painted,
                                     source: source_start..source_start + painted,
                                 });
@@ -7983,8 +7987,8 @@ impl SourceView {
                             // Wrapped producers already supply their terminal
                             // proof. Clipped rows prove it only at the full body.
                             if exact && painted == body_end && terminator.is_some() {
-                                runs.push(crate::render::provenance::Run {
-                                    kind: crate::render::provenance::Kind::Hidden,
+                                runs.push(provenance::Run {
+                                    kind: provenance::Kind::Hidden,
                                     rendered: painted..painted,
                                     source: source_start + body_end..end,
                                 });

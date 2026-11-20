@@ -1,5 +1,7 @@
 //! Bounded byte authority for the successfully presented body cells.
 use super::{buffer_store::BufferId, canvas::Rect, window::WindowRef};
+use crate::provenance;
+
 use crate::{
     document::{Affinity, PreparedRevision},
     resource::ResourceBytes,
@@ -770,7 +772,7 @@ pub(super) struct PresentedCells {
     accepted_image: Option<(Witness, u64)>,
     pub buffer: Option<BufferId>,
     known: bool,
-    pub scratch: Vec<crate::render::provenance::Run>,
+    pub scratch: Vec<provenance::Run>,
     // Recycle exact chrome keys with the transactional record lists.
     text_pool: Vec<[String; 6]>,
 }
@@ -1502,13 +1504,13 @@ impl KeyboardCells<'_> {
 /// The entire cluster must lie in one proved run. Replacements expose only
 /// the source syntax endpoints; pure inserted decoration has no run.
 pub(super) fn correspondence_run(
-    runs: &[crate::render::provenance::Run],
+    runs: &[provenance::Run],
     range: Range<usize>,
-) -> Option<&crate::render::provenance::Run> {
+) -> Option<&provenance::Run> {
     let at = runs.partition_point(|run| run.rendered.end <= range.start);
     runs.get(at).filter(|run| {
         run.kind.has_source()
-            && run.kind != crate::render::provenance::Kind::Hidden
+            && run.kind != provenance::Kind::Hidden
             && run.rendered.start <= range.start
             && range.end <= run.rendered.end
     })

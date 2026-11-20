@@ -4,6 +4,7 @@ use super::{
     window::WindowRef,
 };
 use crate::document::OrgCapabilities as _;
+use crate::glyph_width::visible_width;
 use crate::{
     document::{OutlineDocument, PreparedRevision, origins::Snapshot},
     resource::{FileStamp, ResourceData},
@@ -231,7 +232,7 @@ impl Controller {
             if width < 5 {
                 super::label::push_elided(&mut self.styled, &capture.target, width);
             } else {
-                let title_columns = super::visible_width(title).min((width - 3) / 2);
+                let title_columns = visible_width(title).min((width - 3) / 2);
                 super::label::compact_path_label_into(
                     &capture.target,
                     width - 3 - title_columns,

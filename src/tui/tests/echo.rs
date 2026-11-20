@@ -2,6 +2,7 @@
 
 use super::support::text_frame as frame_of;
 use super::support::{ModelineFixture, app};
+use crate::glyph_width::visible_width;
 use crate::tui::{App, Canvas, canvas};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::{Duration, Instant};
@@ -283,7 +284,7 @@ fn modeline_filename_hits_follow_the_painted_shared_row() {
 fn echo_places_mtime_at_right_when_it_fits() {
     let line =
         crate::tui::echo_with_right(Some("Opened note.org"), Some("09-27 14:20"), 40).unwrap();
-    assert_eq!(crate::tui::visible_width(&line), 39);
+    assert_eq!(visible_width(&line), 39);
     assert!(line.starts_with("Opened note.org"));
     assert!(line.ends_with("09-27 14:20"));
 }
@@ -293,7 +294,7 @@ fn a_long_echo_message_keeps_its_reason_and_the_path_tail_at_phone_width() {
     let message =
         "Link failed: /home/user/notes/C28/a-very-long-directory-name/report--echo.org: not found";
     let line = crate::tui::echo_with_right(Some(message), None, 54).unwrap();
-    assert!(crate::tui::visible_width(&line) <= 53, "{line}");
+    assert!(visible_width(&line) <= 53, "{line}");
     assert!(line.starts_with("Link failed: /home/"), "{line}");
     assert!(line.contains('…'), "{line}");
     assert!(line.ends_with("report--echo.org: not found"), "{line}");
@@ -301,7 +302,7 @@ fn a_long_echo_message_keeps_its_reason_and_the_path_tail_at_phone_width() {
     // keeping the start and the reason at the end.
     let message = "Link failed: path '/home/user/notes/a-very-long-directory-name/report--echo.org' does not exist in 'abc1234'";
     let line = crate::tui::echo_with_right(Some(message), None, 54).unwrap();
-    assert_eq!(crate::tui::visible_width(&line), 53, "{line}");
+    assert_eq!(visible_width(&line), 53, "{line}");
     assert!(line.starts_with("Link failed: path"), "{line}");
     assert!(line.contains('…'), "{line}");
     assert!(line.ends_with("does not exist in 'abc1234'"), "{line}");
@@ -313,7 +314,7 @@ fn a_long_echo_message_keeps_its_reason_and_the_path_tail_at_phone_width() {
     );
     let one_over = "x".repeat(54);
     let cut = crate::tui::echo_with_right(Some(&one_over), None, 54).unwrap();
-    assert_eq!(crate::tui::visible_width(&cut), 53);
+    assert_eq!(visible_width(&cut), 53);
     assert!(cut.ends_with('…'));
 }
 
@@ -325,7 +326,7 @@ fn the_elision_measures_columns_and_picks_the_longest_path_word() {
         "see a/b and /home/名前/ディレクトリ/ファイル/final.org now",
         34,
     );
-    assert!(crate::tui::visible_width(&out) <= 34, "{out}");
+    assert!(visible_width(&out) <= 34, "{out}");
     assert!(out.starts_with("see a/b and /h"), "{out}");
     assert!(out.ends_with("final.org now"), "{out}");
     assert!(out.contains('…'));
@@ -340,7 +341,7 @@ fn a_long_duplicate_id_summary_keeps_the_count_and_the_file_name() {
     let message =
         "Duplicate ID in 3 files; opened some/deeply/nested/directory/tree/target-note.org";
     let line = crate::tui::echo_with_right(Some(message), None, 54).unwrap();
-    assert!(crate::tui::visible_width(&line) <= 53, "{line}");
+    assert!(visible_width(&line) <= 53, "{line}");
     assert!(
         line.starts_with("Duplicate ID in 3 files; opened some/"),
         "{line}"

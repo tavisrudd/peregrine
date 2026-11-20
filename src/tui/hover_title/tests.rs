@@ -1,4 +1,5 @@
 use super::*;
+use crate::glyph_width::visible_width;
 
 fn source<'a>(path: &'a Path, resource: &'a Arc<ResourceData>, target: &'a str) -> Target<'a> {
     static EMPTY: std::sync::OnceLock<Arc<pere_core::mode::Catalog>> = std::sync::OnceLock::new();
@@ -157,7 +158,7 @@ fn title_cache_is_bounded_and_theme_changes_only_restyle_cached_text() {
         })
         .text(0, 0, echo.styled.unwrap(), 100);
     let text = canvas.row_text(0);
-    let column = super::super::visible_width(&text[..text.find("Cache entry").unwrap()]);
+    let column = visible_width(&text[..text.find("Cache entry").unwrap()]);
     let expected = canvas.palette.rgb([1, 2, 3]);
     assert_eq!(canvas.surface().cells()[column].fg, expected);
     assert_ne!(controller.style_key.unwrap().1, generation);
@@ -244,7 +245,7 @@ fn warm_hover_and_echo_are_allocation_free_and_narrow_labels_keep_both_parts() {
     assert_eq!(allocations, 0);
     let text = pere_text::strip_ansi(controller.echo(Some(target), 16).unwrap().styled.unwrap());
     assert!(text.contains(" — "));
-    assert!(super::super::visible_width(&text) <= 16);
+    assert!(visible_width(&text) <= 16);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 use super::{EntryProjection, EntryRow, RowSelects};
 use crate::event_trace::{self, AttributeValue};
 use crate::faces;
+use crate::glyph_width::visible_width;
 use crate::search_pattern::{Orderless, QueryOptions};
 use crate::tui::label::compact_path_label;
 use crate::worker::WorkerPermit;
@@ -415,7 +416,7 @@ impl PathTree {
                 .unwrap_or_else(|| node.label.clone())
         };
         let label = format!("{}/", label.trim_end_matches('/'));
-        let label_columns = columns.saturating_sub(crate::render::visible_width(&prefix));
+        let label_columns = columns.saturating_sub(visible_width(&prefix));
         let fitted = if label_columns == 0 {
             String::new()
         } else {

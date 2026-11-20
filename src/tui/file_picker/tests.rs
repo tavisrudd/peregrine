@@ -1,3 +1,4 @@
+use crate::glyph_width::visible_width;
 use crate::paths::{hidden_extensions, is_binary};
 use crate::root_policy::RootPolicy;
 
@@ -264,7 +265,7 @@ fn drawn_file_icon_retains_strict_measured_boundary() {
     )];
     picker.matches = vec![0];
     let glyph = crate::mode::mode_for(&path).icon().glyph;
-    let boundary = crate::tui::visible_width(glyph) + 4;
+    let boundary = visible_width(glyph) + 4;
     for width in [boundary, boundary + 1] {
         let screen = ScreenSize { width, height: 30 };
         let layout = test_layout(screen);

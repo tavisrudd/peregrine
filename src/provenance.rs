@@ -52,17 +52,17 @@ impl Kind {
 }
 
 /// Classify intentional chrome at emission, never by filling a missing mapping.
-pub(super) fn decoration_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
+pub(crate) fn decoration_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
     unaddressable_if::<RECORD>(out, runs, text, Kind::Decoration);
 }
 
 /// Styling participates in conversion coverage without claiming source bytes.
-pub(super) fn appearance_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
+pub(crate) fn appearance_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
     unaddressable_if::<RECORD>(out, runs, text, Kind::Appearance);
 }
 
 /// Repeated layout chrome records one span and allocates no temporary string.
-pub(super) fn decoration_repeat_if<const RECORD: bool>(
+pub(crate) fn decoration_repeat_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
     text: &str,
@@ -84,7 +84,7 @@ pub(super) fn decoration_repeat_if<const RECORD: bool>(
     }
 }
 
-pub(super) fn decoration_spaces_if<const RECORD: bool>(
+pub(crate) fn decoration_spaces_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
     count: usize,
@@ -113,7 +113,7 @@ fn unaddressable_if<const RECORD: bool>(
 }
 
 /// A replacement has real source syntax and maps only to its endpoints.
-pub(super) fn replacement_if<const RECORD: bool>(
+pub(crate) fn replacement_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
     text: &str,
@@ -133,7 +133,7 @@ pub(super) fn replacement_if<const RECORD: bool>(
     }
 }
 /// A literal heading star stays exact; a transformed bullet represents one star.
-pub(super) fn heading_star_if<const RECORD: bool>(
+pub(crate) fn heading_star_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
     glyph: &str,
@@ -147,7 +147,7 @@ pub(super) fn heading_star_if<const RECORD: bool>(
 }
 
 /// Table normalization replaces each tab by one space without moving bytes.
-pub(super) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<Run>) {
+pub(crate) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<Run>) {
     out.clear();
     for run in runs {
         if run.kind != Kind::Copied {
@@ -195,7 +195,7 @@ pub(super) fn table_tabs(runs: &[Run], source: &str, base: usize, out: &mut Vec<
         }
     }
 }
-pub(super) fn hidden_if<const RECORD: bool>(
+pub(crate) fn hidden_if<const RECORD: bool>(
     runs: &mut Vec<Run>,
     rendered: usize,
     source: Range<usize>,
@@ -212,7 +212,7 @@ pub(super) fn hidden_if<const RECORD: bool>(
     }
 }
 /// Prefix syntax consumed by a structured writer associates to its title boundary.
-pub(super) fn prefix_if<const RECORD: bool>(
+pub(crate) fn prefix_if<const RECORD: bool>(
     runs: &mut Vec<Run>,
     rendered: usize,
     source: Range<usize>,
@@ -250,7 +250,7 @@ pub(super) fn prefix_if<const RECORD: bool>(
 }
 
 /// A preserved blank source row has an explicit point, even without a glyph.
-pub(super) fn blank_if<const RECORD: bool>(
+pub(crate) fn blank_if<const RECORD: bool>(
     runs: &mut Vec<Run>,
     rendered: usize,
     source: Range<usize>,
@@ -281,7 +281,7 @@ pub(crate) fn push(runs: &mut Vec<Run>, run: Run) {
     }
 }
 /// Keep frame and styling proof while placing a fully classified output row.
-pub(super) fn translate_window_classified(
+pub(crate) fn translate_window_classified(
     out: &mut Vec<Run>,
     sources: &[Run],
     window: Range<usize>,
@@ -294,7 +294,7 @@ pub(super) fn translate_window_classified(
     };
     compose_classified(out, &[copy], sources);
 }
-pub(super) fn index_segment(
+pub(crate) fn index_segment(
     out: &mut Vec<Run>,
     sources: &[Run],
     rendered: Range<usize>,
@@ -322,14 +322,14 @@ pub(super) fn index_segment(
         }
     }
 }
-pub(super) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: usize) {
+pub(crate) fn copy(out: &mut String, runs: &mut Vec<Run>, text: &str, source: usize) {
     let start = out.len();
     out.push_str(text);
     if !text.is_empty() {
         push(
             runs,
             Run {
-                kind: crate::render::provenance::Kind::Copied,
+                kind: Kind::Copied,
                 rendered: start..out.len(),
                 source: source..source + text.len(),
             },
@@ -344,13 +344,13 @@ pub(crate) fn compose(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
 }
 
 /// Retain emission classifications while composing layout for coverage admission.
-pub(super) fn compose_classified(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
+pub(crate) fn compose_classified(output: &mut Vec<Run>, copies: &[Run], sources: &[Run]) {
     for copy in copies {
         compose_one::<true>(output, copy, sources);
     }
 }
 
-pub(super) fn compose_window_classified(
+pub(crate) fn compose_window_classified(
     output: &mut Vec<Run>,
     copies: &[Run],
     sources: &[Run],
@@ -361,7 +361,7 @@ pub(super) fn compose_window_classified(
 }
 
 #[cfg(test)]
-fn compose_window_visit(
+pub(crate) fn compose_window_visit(
     output: &mut Vec<Run>,
     copies: &[Run],
     sources: &[Run],
@@ -512,7 +512,7 @@ pub(crate) fn sourceless_class(glyph: char, lead: bool) -> Option<Sourceless> {
     }
 }
 
-pub(super) fn copy_if<const RECORD: bool>(
+pub(crate) fn copy_if<const RECORD: bool>(
     out: &mut String,
     runs: &mut Vec<Run>,
     text: &str,
@@ -524,6 +524,3 @@ pub(super) fn copy_if<const RECORD: bool>(
         out.push_str(text);
     }
 }
-
-#[cfg(test)]
-mod tests;

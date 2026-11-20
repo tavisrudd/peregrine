@@ -4,6 +4,8 @@ use crate::alloc_count::count_allocations;
 use crate::document::Affinity;
 use crate::folds::Fold;
 use crate::position::LiteralPosition;
+use crate::provenance;
+
 use crate::retirement::Retired;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
@@ -7177,7 +7179,7 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
                             .positions
                             .scratch
                             .iter()
-                            .all(|run| run.kind != crate::render::provenance::Kind::Hidden)
+                            .all(|run| run.kind != provenance::Kind::Hidden)
                     );
                 }
             }
@@ -7197,7 +7199,7 @@ fn c307_source_terminators_follow_final_wrap_and_reject_clipping() {
                     .positions
                     .scratch
                     .iter()
-                    .all(|run| run.kind != crate::render::provenance::Kind::Hidden)
+                    .all(|run| run.kind != provenance::Kind::Hidden)
             );
         }
     }

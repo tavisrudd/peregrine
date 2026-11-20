@@ -1,6 +1,7 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
 use crate::entry_source::EntryPreviewPlacement;
 use crate::entry_source::PreviewSearchQuery;
+use crate::glyph_width::visible_width;
 use crate::root_policy::RootPolicy;
 mod chrome;
 mod publication;
@@ -2657,14 +2658,14 @@ impl EntryWindow {
                 row.push_str(part);
             }
         };
-        let start = super::visible_width(icon.glyph) + 1;
+        let start = visible_width(icon.glyph) + 1;
         if let Some(span) = &path.project {
             append(&text[..span.start], start, &mut row);
             row.push_str(crate::faces::DIRECTORY_PROJECT_ROOT.ansi);
             row.push_str("\x1b[22m");
             append(
                 &text[span.clone()],
-                start + super::visible_width(&text[..span.start]),
+                start + visible_width(&text[..span.start]),
                 &mut row,
             );
             row.push_str("\x1b[0m");
@@ -2672,7 +2673,7 @@ impl EntryWindow {
             row.push_str("\x1b[22m");
             append(
                 &text[span.end..],
-                start + super::visible_width(&text[..span.end]),
+                start + visible_width(&text[..span.end]),
                 &mut row,
             );
         } else {
@@ -2771,7 +2772,7 @@ impl EntryWindow {
                 *end += shift;
             }
             // C1001 owns segment layout and hover painting for both chrome surfaces.
-            let start = super::visible_width(icon.glyph) + 1;
+            let start = visible_width(icon.glyph) + 1;
             super::segment_targets::path_layout(
                 &self.root_path.text,
                 &self.root_path.text,
@@ -4298,7 +4299,7 @@ impl EntryWindow {
             rows.patch(
                 row,
                 0,
-                super::visible_width(&entry.text).min(pair.entries.width),
+                visible_width(&entry.text).min(pair.entries.width),
                 super::canvas::Patch::face(&crate::faces::BOLD),
             );
         }
