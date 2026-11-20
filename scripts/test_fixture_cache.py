@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import io
+import hashlib
 import json
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -94,13 +95,35 @@ class FixtureWriteOnceTests(unittest.TestCase):
             bench.main()
         self.assertFalse(json.loads(output.getvalue())["synthetic"])
 
-    def test_ab_default_never_generates_synthetic(self):
+    def test_ab_default_inputs_are_pinned_without_synthetic(self):
         out = Path(self.temp.name) / "out"
+        paths = ["README.md", "tests/corpus/agents-guide.md", "tests/corpus/performance.org",
+                 "notes/C1/report--code-review-2026-09-28.org",
+                 "docs/window-and-position-plan-2026-09-28.org",
+                 "docs/adr-0001-render-system.org", "notes/C600/index.org",
+                 "docs/context/drawing-and-input.org"]
+        captured = {}
+
+        def stop(args, *_):
+            captured["scroll"] = args.scroll_file
+            raise RuntimeError("reached real corpus")
+
         with patch.object(bench_ab, "source_heavy_fixture", side_effect=AssertionError("synthetic")), \
-                patch.object(bench_ab, "run_print", side_effect=RuntimeError("reached real corpus")), \
+                patch.object(bench_ab, "prepare_corpus", wraps=bench_ab.prepare_corpus) as prepare, \
+                patch.object(bench_ab, "run_print", side_effect=stop), \
                 patch.object(sys, "argv", ["bench_ab.py", "a", "b", "--out", str(out)]):
             with self.assertRaisesRegex(RuntimeError, "reached real corpus"):
                 bench_ab.main()
+        docs = prepare.call_args.args[0]
+        self.assertEqual(len(docs), len(paths))
+        for actual, source in zip(docs, paths):
+            expected = fixture_cache.FILES[source]
+            self.assertEqual(actual, self.root / "pinned" / expected / Path(source).name)
+            self.assertEqual(hashlib.sha256(actual.read_bytes()).hexdigest(), expected)
+        source = "src/tui/source_view.rs"
+        expected = fixture_cache.FILES[source]
+        self.assertEqual(captured["scroll"], self.root / "pinned" / expected / Path(source).name)
+        self.assertEqual(hashlib.sha256(captured["scroll"].read_bytes()).hexdigest(), expected)
 
     def test_document_corpus(self):
         doc = Path(self.temp.name) / "doc.org"
