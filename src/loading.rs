@@ -2,17 +2,20 @@
 //! consumers. Mode selection consumes supplied metadata only at this boundary.
 use crate::frontend::{self, is_virtual};
 use crate::paths::is_stdin_buffer;
-use crate::{
-    mode::{self, LoadedText},
-    resource::ResourceData,
-    worker::WorkerPermit,
-};
+use crate::{mode, resource::ResourceData, worker::WorkerPermit};
 use pere_core::mode::MajorMode;
 use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+/// A special buffer's text as a tool produced it: the plain text, and the
+/// tool's styled rows of it when it styles them.
+pub(crate) struct LoadedText {
+    pub(crate) plain: Vec<u8>,
+    pub(crate) styled: Option<Vec<String>>,
+}
 
 /// Failures produced by snapshot validation; other I/O errors have no tag.
 #[derive(Debug)]

@@ -1,5 +1,6 @@
 //! Generated and help links and registered context authority.
 
+use crate::document::generated::GeneratedContent;
 use crate::mode::ModeCapabilities as _;
 use crate::tui::App;
 use crate::tui::motion::PointMotion;
@@ -173,7 +174,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
 fn generated_navigation_does_not_grant_relative_link_authority() {
     let document = crate::document::OutlineDocument::from_generated(
         &crate::mode::ORG_MODE,
-        crate::mode::GeneratedContent {
+        GeneratedContent {
             projection: crate::document::Projection::plain(std::borrow::Cow::Borrowed(
                 "* Here\n[[file:relative.org][relative]] [[id:absent][absent]]\n",
             )),

@@ -36,6 +36,7 @@ use super::{
 };
 #[cfg(test)]
 use crate::document::Projection;
+use crate::document::generated::GeneratedContent;
 use crate::mode::ModeCapabilities as _;
 use crate::position::SourceHint;
 use std::{
@@ -185,7 +186,7 @@ pub(crate) enum PreviewSearch {
 pub(super) struct Target {
     pub(super) key: BufferKey,
     pub(super) landing: Landing,
-    pub(super) text: Option<Arc<crate::mode::GeneratedContent>>,
+    pub(super) text: Option<Arc<GeneratedContent>>,
     pub(super) preparation: Option<Arc<dyn TargetPreparation>>,
     pub(super) search: Option<PreviewSearch>,
 }

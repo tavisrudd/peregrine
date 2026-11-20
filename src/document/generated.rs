@@ -6,10 +6,27 @@
 //! copies. Each copy keeps the file position it came from as an origin, for
 //! editor handoff only.
 
-use super::OutlineDocument;
 use super::structure::{PropertySpan, TitleSpan};
+use super::{OutlineDocument, Projection};
 use crate::document::OrgCapabilities as _;
-use std::ops::Range;
+use crate::resource::NavigationContext;
+use std::{ops::Range, sync::Arc};
+
+/// Immutable generated text and its optional filesystem navigation policy.
+#[derive(Clone)]
+pub(crate) struct GeneratedContent {
+    pub(crate) projection: Projection<'static>,
+    pub(crate) navigation: Option<Arc<NavigationContext>>,
+}
+
+impl From<Projection<'static>> for GeneratedContent {
+    fn from(projection: Projection<'static>) -> Self {
+        Self {
+            projection,
+            navigation: None,
+        }
+    }
+}
 
 /// Which generated row a copy feeds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

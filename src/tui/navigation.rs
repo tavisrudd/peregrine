@@ -15,6 +15,8 @@
 
 pub(in crate::tui) mod reload;
 use crate::document::OrgCapabilities as _;
+#[cfg(test)]
+use crate::document::generated::GeneratedContent;
 use crate::mode::ModeCapabilities as _;
 use crate::target_selection::org_file_search_target;
 pub(super) use reload::ReloadGuard;
@@ -4515,10 +4517,7 @@ impl Navigation {
 
     /// Submit test-generated content through the same refresh transaction.
     #[cfg(test)]
-    pub(super) fn refresh_generated_content_for_test(
-        &mut self,
-        content: crate::mode::GeneratedContent,
-    ) {
+    pub(super) fn refresh_generated_content_for_test(&mut self, content: GeneratedContent) {
         let (guard, work) = self.capture_generated_refresh().expect("shown document");
         let path = self.current_path.clone();
         self.start_generated(

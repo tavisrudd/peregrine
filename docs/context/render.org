@@ -795,7 +795,8 @@ inputs count toward the query byte budget.
   (=Literals=) preserve Markdown code spans, escaped characters and generated
   free text for rendering and link hits. Org and Markdown document capabilities
   retain the existing Markdown-to-Org projection.
-- =src/document/generated.rs=: a buffer's generated text. Org preparation
+- =src/document/generated.rs=: the =GeneratedContent= envelope and a buffer's
+  generated text. Org preparation
   appends a region after the file's text (a newline with no origin, then a
   copy of each metadata row's line from its hidden syntax to its value end),
   which makes the prepared text owned. Every document view dereferences to

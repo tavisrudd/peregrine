@@ -30,6 +30,7 @@ use super::{
     source_line_offsets, wheel_direction, zoom_source_section,
 };
 use crate::document::OrgCapabilities as _;
+use crate::document::generated::GeneratedContent;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
@@ -112,7 +113,7 @@ pub(super) struct MarkPicker {
     listed: usize,
     /// The text of the buffer on screen when it is no file on disk, such
     /// as `*log*`, for previews of its marks.
-    own_text: Option<(BufferKey, Arc<crate::mode::GeneratedContent>)>,
+    own_text: Option<(BufferKey, Arc<GeneratedContent>)>,
 }
 
 /// One source group for the label worker.
@@ -997,7 +998,7 @@ impl MarkPicker {
             };
             (
                 current.clone(),
-                Arc::new(crate::mode::GeneratedContent {
+                Arc::new(GeneratedContent {
                     projection: text,
                     navigation: document.resource().navigation.clone(),
                 }),

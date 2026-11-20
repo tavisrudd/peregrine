@@ -24,7 +24,9 @@ use pere_syntax::prog::prog_faces::*;
 use crate::command_name::{CommandRef, KeyBinding, Name};
 use crate::commit_outline::CommitOutline;
 use crate::document::OrgCapabilities as _;
+use crate::document::generated::GeneratedContent;
 use crate::faces::{self, FaceId, FaceRef};
+use crate::loading::LoadedText;
 use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::tui::entry_view::EntrySource;
@@ -709,29 +711,6 @@ pub(crate) trait Generator: Sync {
     fn opens_at_end(&self) -> bool {
         false
     }
-}
-
-/// Immutable generated text and its optional filesystem navigation policy.
-#[derive(Clone)]
-pub(crate) struct GeneratedContent {
-    pub(crate) projection: crate::document::Projection<'static>,
-    pub(crate) navigation: Option<std::sync::Arc<crate::resource::NavigationContext>>,
-}
-
-impl From<crate::document::Projection<'static>> for GeneratedContent {
-    fn from(projection: crate::document::Projection<'static>) -> Self {
-        Self {
-            projection,
-            navigation: None,
-        }
-    }
-}
-
-/// A special buffer's text as a tool produced it: the plain text, and the
-/// tool's styled rows of it when it styles them.
-pub(crate) struct LoadedText {
-    pub(crate) plain: Vec<u8>,
-    pub(crate) styled: Option<Vec<String>>,
 }
 
 struct SpecialBuffer;

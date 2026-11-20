@@ -1,3 +1,5 @@
+use crate::document::generated::GeneratedContent;
+
 impl super::OutlineDocument {
     fn link_target_text(&self, offset: Option<usize>, target: &str) -> Result<String, String> {
         self.link_target(offset, target)?
@@ -353,7 +355,7 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
     });
     let document = super::OutlineDocument::from_generated(
         &crate::mode::HELP_MODE,
-        crate::mode::GeneratedContent {
+        GeneratedContent {
             projection: super::Projection {
                 appearance: Vec::new(),
                 actions: Default::default(),

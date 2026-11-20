@@ -43,7 +43,8 @@ Linux origin xattrs remain a Linux-only capability.
   a pending open on terminal input, =dispatched= acknowledges a deferred
   command, and =frame_published= and =input_read= record barrier output and
   input serials. Replies themselves stay in =poll_frontend_requests=.
-- =src/loading.rs= returns one resource envelope for CLI document loading,
+- =src/loading.rs= owns =LoadedText= and returns one resource envelope for
+  CLI document loading,
   navigation and preview consumers. It selects the major mode from explicit mode metadata or the centralized
   bounded content and filename rules at this boundary, using the accepted
   snapshot without another file read. Ordinary disk snapshots are read from one

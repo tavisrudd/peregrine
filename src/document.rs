@@ -12,6 +12,7 @@ pub(crate) mod generated;
 pub(crate) mod origins;
 pub(crate) mod structure;
 
+use crate::document::generated::GeneratedContent;
 use crate::mode::{Document, SourceFace};
 pub(crate) use capabilities::OrgCapabilities;
 
@@ -923,7 +924,7 @@ impl OutlineDocument {
 
     pub(crate) fn from_generated(
         mode: &'static MajorMode,
-        content: crate::mode::GeneratedContent,
+        content: GeneratedContent,
     ) -> Result<Self, String> {
         Self::from_projection_with_navigation(mode, content.projection, content.navigation)
     }

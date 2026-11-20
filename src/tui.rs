@@ -5,6 +5,7 @@ use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
+use crate::loading::LoadedText;
 use crate::mode::ModeCapabilities as _;
 #[cfg(test)]
 use crate::mode::mode_for;
@@ -3789,8 +3790,8 @@ fn load_buffer_text(
     link: &FileLink,
     mode: &'static MajorMode,
     width: usize,
-) -> io::Result<crate::mode::LoadedText> {
-    let plain = |plain| crate::mode::LoadedText {
+) -> io::Result<LoadedText> {
+    let plain = |plain| LoadedText {
         plain,
         styled: None,
     };
