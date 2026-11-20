@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1342
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-19, from C1341
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a1f4f2-0f09-7428-bea2-43b4320b25fd
 :ADDED: [2026-11-19 Thu 10:54]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 08:14]--[2026-11-20 Fri 08:25] => 0:11
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 08:14]
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
+- Clock-in [2026-11-20 Fri 08:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Clock-out [2026-11-20 Fri 08:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Card state STARTED → DONE [2026-11-20 Fri 08:25]
+  Note: 33a9d86a9 flag removed
   Agent: opus-5.5-medium
   Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
@@ -52,11 +65,22 @@ Origin: Tavis, 2026-11-19, while working C1341.
 Gate: =pere --fill-column 80 FILE= is an unknown-argument error;
 =rg -n fill-column README.md src crates scripts= finds no flag mention.
 
-* TODO Remove the flag
+* DONE Remove the flag
 :PROPERTIES:
 :ID: org:01a1f4f2-0f09-7428-bea2-43b188951779
 :ADDED: [2026-11-19 Thu 10:54]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 08:25] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:END:
 
 Remove the flag and every use, per the target above. Check scripts and
 benches that pass it.
+
+The startup default now comes from =fill.column= or 80. The removed option
+is rejected as an unexpected argument. A private terminal using column 24
+showed an Org paragraph filled to the configured width; the command
+availability checker passed at desktop and phone widths. Existing file-local
+and buffer-local fill settings remain available.
