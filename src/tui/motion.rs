@@ -516,7 +516,11 @@ pub(super) fn reconcile_visibility(
 
 /// Reveal another projected row without moving point. A caller redraws and
 /// replays the same named command before accepting further input.
-pub(super) fn reveal_cell_edge(view: &mut impl PointMotion, forward: bool, count: usize) -> bool {
+pub(super) fn reveal_cell_edge(
+    view: &mut (impl PointMotion + ?Sized),
+    forward: bool,
+    count: usize,
+) -> bool {
     let mut rows = view.window_rows();
     let previous_top = rows.top;
     let top = rows.top.max(0) as usize;

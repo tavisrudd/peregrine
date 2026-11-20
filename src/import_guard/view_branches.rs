@@ -18,7 +18,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/bootstrap.rs", [0, 0, 0, 0, 0, 2, 0, 0]),
     ("src/tui/cell_map.rs", [0, 0, 1, 1, 1, 0, 0, 0]),
     ("src/tui/commands.rs", [0, 0, 3, 2, 2, 14, 3, 0]),
-    ("src/tui/cursor_dispatch.rs", [0, 0, 10, 10, 10, 10, 10, 0]),
+    ("src/tui/cursor_dispatch.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
     ("src/tui/document_view/shared.rs", [2, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/entry_pointer.rs", [0, 0, 1, 1, 1, 6, 1, 0]),
     ("src/tui/entry_view.rs", [5, 0, 0, 0, 0, 10, 0, 0]),

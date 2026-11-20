@@ -119,11 +119,7 @@ fn install(runtime: &mut SessionRuntime, stop: cursor_motion::OwnedStop, goal: O
         target: stop.target,
         goal_column: goal,
     };
-    if let Some(view) = runtime.navigation.source_view.as_mut() {
-        install_stop(view, point, true);
-    } else {
-        install_stop(&mut runtime.navigation.app, point, true);
-    }
+    install_stop(runtime.navigation.selected_view_mut(), point, true);
 }
 
 /// Point's content anchor: what a deferred command compares on replay. A
@@ -131,11 +127,7 @@ fn install(runtime: &mut SessionRuntime, stop: cursor_motion::OwnedStop, goal: O
 /// anchor and its visible proxy (an unfold given just before the command
 /// restores it); that is not movement, so the command still applies.
 fn content_anchor(runtime: &mut SessionRuntime, witness: &Witness, hit: Hit) -> Hit {
-    let state = if let Some(view) = runtime.navigation.source_view.as_mut() {
-        view.visibility_state()
-    } else {
-        runtime.navigation.app.visibility_state()
-    };
+    let state = runtime.navigation.selected_view_mut().visibility_state();
     state.map_or(hit, |state| {
         state.content_anchor(&cursor_visibility::CursorOwner::from(witness), hit)
     })
@@ -214,11 +206,10 @@ fn follows(
 }
 
 fn finish_horizontal_reveal(runtime: &mut SessionRuntime) {
-    if let Some(view) = runtime.navigation.source_view.as_mut() {
-        view.horizontal_reveal_finished();
-    } else {
-        runtime.navigation.app.horizontal_reveal_finished();
-    }
+    runtime
+        .navigation
+        .selected_view_mut()
+        .horizontal_reveal_finished();
 }
 
 /// Cancel one owned continuation without deriving a new source position.
@@ -235,11 +226,7 @@ pub(super) fn cancel_pending(runtime: &mut SessionRuntime) -> bool {
         if pending.horizontal_reveal {
             finish_horizontal_reveal(runtime);
         }
-        if let Some(view) = runtime.navigation.source_view.as_mut() {
-            motion::PointMotion::keep_point_visible(view);
-        } else {
-            motion::PointMotion::keep_point_visible(&mut runtime.navigation.app);
-        }
+        runtime.navigation.selected_view_mut().keep_point_visible();
     }
     runtime.frame.input.cancel_deferred(pending.command);
     runtime
@@ -360,10 +347,7 @@ fn run_projection(
         runtime.frame.input.pending_cursor = None;
         return;
     };
-    let hit = runtime.navigation.source_view.as_ref().map_or_else(
-        || runtime.navigation.app.character_hit(),
-        |view| view.character_hit(),
-    );
+    let hit = runtime.navigation.selected_view().character_hit();
     let Some(hit) = hit else {
         if runtime
             .frame
@@ -424,10 +408,7 @@ fn run_projection(
         }));
         return;
     }
-    let visual = runtime.navigation.source_view.as_ref().map_or_else(
-        || runtime.navigation.app.visual_point(),
-        |view| view.visual_point(),
-    );
+    let visual = runtime.navigation.selected_view().visual_point();
     let cells = projection.cells(&runtime.frame.display.canvas.positions);
     let target = current_cell(&cells, &witness, hit, visual);
     let initial = target.map(|target| CursorState {
@@ -454,11 +435,7 @@ fn run_projection(
                     view.keep_point_visible();
                 }
             };
-            if let Some(view) = runtime.navigation.source_view.as_mut() {
-                reveal(view);
-            } else {
-                reveal(&mut runtime.navigation.app);
-            }
+            reveal(runtime.navigation.selected_view_mut());
         }
         if pending.as_ref().is_some_and(|pending| pending.refreshed) && cells.current(&witness) {
             if pending
@@ -569,11 +546,11 @@ fn run_projection(
                         })
                         .count()
                 });
-                let revealed = if let Some(view) = runtime.navigation.source_view.as_mut() {
-                    motion::reveal_cell_edge(view, forward, 1 + followers)
-                } else {
-                    motion::reveal_cell_edge(&mut runtime.navigation.app, forward, 1 + followers)
-                };
+                let revealed = motion::reveal_cell_edge(
+                    runtime.navigation.selected_view_mut(),
+                    forward,
+                    1 + followers,
+                );
                 if revealed {
                     let anchor = content_anchor(runtime, &witness, state.target.hit);
                     runtime.frame.input.pending_cursor = Some(Pending {
@@ -617,11 +594,7 @@ fn run_projection(
                         None
                     },
                 };
-                if let Some(view) = runtime.navigation.source_view.as_mut() {
-                    view.put_cell_point(point);
-                } else {
-                    runtime.navigation.app.put_cell_point(point);
-                }
+                runtime.navigation.selected_view_mut().put_cell_point(point);
             }
             Outcome::Unavailable(reason) => {
                 super::interaction_diagnostics::reject(

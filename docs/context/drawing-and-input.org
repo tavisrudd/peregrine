@@ -38,6 +38,12 @@ mapping. Header/body/tree/preview/link adapters, inactive companion activation
 and wheel-burst eligibility consume those queries. Geometry commits still occur
 only after successful presentation; no new row/data/cache snapshot is created.
 
+Cursor orchestration borrows point, visibility and reveal operations through
+Navigation's selected-view capability. The bounded cursor scan retains its
+concrete adapter choice once at entry, so its per-cell operations remain generic.
+The row-edge reveal primitive also accepts borrowed trait objects; its viewport
+clamping and progress proof are unchanged.
+
 Navigation's selected resource and displayed preview provider now have separate
 buffer identities. The live registry and noncloneable provider leases are
 owned through the UI session gateway described in

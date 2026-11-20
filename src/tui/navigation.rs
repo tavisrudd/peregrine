@@ -1992,6 +1992,8 @@ impl Navigation {
     }
 
     /// The selected provider, without refreshing its buffer state.
+    // Keep the concrete selection visible to callers on the cursor hot path.
+    #[inline]
     pub(super) fn selected_view(&self) -> &dyn super::buffer::SelectedView {
         match &self.source_view {
             Some(view) => view,
@@ -1999,6 +2001,7 @@ impl Navigation {
         }
     }
 
+    #[inline]
     pub(super) fn selected_view_mut(&mut self) -> &mut dyn super::buffer::SelectedView {
         match &mut self.source_view {
             Some(view) => view,
