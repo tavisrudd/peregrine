@@ -1159,6 +1159,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-19 Thu 22:06] [[file:../C1353/index.org][C1353]] — Landed 800847720..a96847318; Org modules naming ModeCapabilities 4 -> 0, guarded
 - [2026-11-19 Thu 23:43] [[file:../C1360/index.org][C1360]] — Landed 0d807de76..e4179a126; one fold owner, source/document duplicate owners removed
 - [2026-11-19 Thu 23:53] [[file:../C1379/index.org][C1379]] — Landed 94c73e203..ccd7af600; default corpora real and pinned; A/A recorded
+- [2026-11-20 Fri 00:20] [[file:../C1365/index.org][C1365]] — Landed 4181d3cb0..b86327d99; src/directory* names no viewer item, guarded
 * meta
 :PROPERTIES:
 :LANE:     peregrine

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1365
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of the C1351 epic plan, 2026-11-19 (Tavis approved applying it)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,59 @@
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-19 Thu 22:10]--[2026-11-19 Thu 22:11] => 0:01
+CLOCK: [2026-11-19 Thu 22:14]--[2026-11-19 Thu 22:18] => 0:04
+CLOCK: [2026-11-19 Thu 22:18]--[2026-11-19 Thu 22:56] => 0:38
+CLOCK: [2026-11-19 Thu 23:07]--[2026-11-19 Thu 23:36] => 0:29
+CLOCK: [2026-11-19 Thu 23:42]--[2026-11-20 Fri 00:01] => 0:19
+CLOCK: [2026-11-20 Fri 00:05]--[2026-11-20 Fri 00:20] => 0:15
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state TODO → STARTED [2026-11-19 Thu 22:10]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-19 Thu 22:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-out [2026-11-19 Thu 22:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-in [2026-11-19 Thu 22:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-out [2026-11-19 Thu 22:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-in [2026-11-19 Thu 22:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-out [2026-11-19 Thu 22:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-in [2026-11-19 Thu 23:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-out [2026-11-19 Thu 23:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-in [2026-11-19 Thu 23:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-out [2026-11-20 Fri 00:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-in [2026-11-20 Fri 00:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Clock-out [2026-11-20 Fri 00:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+- Card state STARTED → DONE [2026-11-20 Fri 00:20]
+  Note: Landed 4181d3cb0..b86327d99; src/directory* names no viewer item, guarded
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -60,11 +108,340 @@ Allowed paths: =src/tui/entry_view.rs= and submodules, =src/directory*=,
 change; entry view and directory tests; =rg= shows =src/directory*= names no
 =crate::tui= item.
 
-* TODO Move the entry source types
+* DONE Move the entry source types
 :PROPERTIES:
 :ID: org:01a1f6c4-6069-74a5-be91-766632b802f9
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-19 Thu 22:56] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f75c-c005-7a90-b2ef-5c25f9d54201
+:END:
 
 Move the types, repoint the package and the viewer.
 
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f75e-0eaa-7189-a924-df7c699a31f3
+:ADDED: [2026-11-19 Thu 22:11]
+:END:
+- Allowed paths: =src/directory.rs= and =src/directory/=; the existing
+  =src/tui/entry_view.rs= and its submodules; =src/tui/zoxide.rs=;
+  =src/tui/root_policy.rs= and its tests; =src/tui/preview.rs=;
+  =src/tui/window.rs=; =src/mode.rs=; =src/entry_source.rs=,
+  =src/root_policy.rs=, and a neutral retirement owner under =src/=;
+  =src/import_guard.rs= and =src/import_guard/=;
+  =src/query.rs= and its three query modules where existing glob imports
+  require explicit replacements; module declarations and caller imports, including
+  test imports, where needed; routed context docs for the resulting ownership.
+  Record every repoint-only file in the result.
+- Out of scope: behaviour changes, new dependencies, duplicate abstractions,
+  and the paths reserved by the other workers, including all of
+  =src/tui/source_view*=, =src/tui/document_view/shared.rs=,
+  =src/tui/fold_state.rs=, navigation tests, =src/render.rs=,
+  =src/render/fused.rs=, =src/tui/bootstrap.rs=, =src/document.rs=,
+  =src/document/structure.rs=, and =src/tui/document_view.rs=. The
+  =src/tui.rs= stage-end work is also reserved; only a module declaration or
+  import repoint there is in scope.
+- Owners: =src/entry_source.rs= owns =EntryPolicy=, =EntrySource=,
+  =QuerySession=, =EntryLoad=, =NavigationContinuation=, =EntrySnapshot=,
+  =EntrySearchOptions=, =EntryQuery=, =RowSelects=, =EntryRow=,
+  =EntryProjection=, =OwnedSnapshot=, =PreviewSearchQuery=,
+  =EntryPreviewPlacement= and =EntryKinds=, plus supporting types required
+  by their signatures. =src/root_policy.rs= owns =RootPolicy=. A neutral
+  runtime-level module owns the existing retirement implementation and its
+  supporting batch types; labels follow their single existing owner as needed.
+  Move the directory facts implementation and query projection into
+  =src/directory/= if feasible; otherwise record the obstacle. Move the
+  directory-specific default buffer path into its implementation if cheap.
+- Done when: the existing entry capability and its required types and root
+  policy have neutral owners; directory production and test sources name no
+  =crate::tui= item; the existing guard machinery proves directory production
+  and the new neutral owners cannot name the viewer, including planted grouped,
+  aliased, relative and re-export imports; the
+  old directory and entry capability exceptions are removed; behaviour is
+  unchanged. Entry-view, directory, guard and relevant moved-owner tests pass,
+  along with fmt, clippy and the workspace ledger at the final tip. The one
+  measurement is the fast instruction guard pinned to core 17, with its A/A
+  null and the assigned 0.05% untouched-path layout tolerance. The held number
+  is zero directory-to-viewer production edges, enforced by the guard.
+- Stop and record if: the boundary cannot be proved without duplicating an
+  implementation, changing user-visible policy, editing a reserved path,
+  or merging behaviour outside these paths; if finished net production lines exceed
+  +250; if the guard or measurements do
+  not hold; or if the two-approach or two-hour budget is spent. Ask for a
+  decision only for user-visible policy or an out-of-scope merge.
+- Steps:
+  1. Inventory entry types, root policy, excerpt highlighting and their
+     callers. Keep one owner for each; reuse the existing import scanner.
+  2. Move the shared entry capability and required types and root policy to
+     neutral modules, then repoint callers without changing behaviour.
+  3. Pass the existing excerpt highlighter as a typed function pointer in one
+     context argument beside the catalog, retaining the source highlighter as
+     the single implementation and keeping retirement off the UI thread. Relocate or repoint test-only
+     viewer dependencies as needed without touching reserved paths.
+  4. Share one crate-edge scanner among the existing viewer and Org rules and
+     the new directory rule, including relative and crate-alias cases. Remove
+     retired exceptions, update routed docs, run the named tests
+     and one fast guard, and record the outcome and repointed files.
+  5. Record moved, new and import-line breakdowns per commit. Run the required
+     checks, commit the change with its net line count,
+     rebase and run the final workspace ledger before reporting for review.
+
+** Measurement model
+:PROPERTIES:
+:ID: org:01a1f769-7847-7583-b88d-deeaa5d2e7be
+:ADDED: [2026-11-19 Thu 22:24]
+:END:
+The move adds no per-frame work or allocations. Each highlighted directory
+excerpt makes one indirect function-pointer call to the existing highlighter;
+its bounded parsing and rendering work is unchanged. Untouched instruction
+paths should remain within the assigned layout tolerance. The fast guard
+checks that prediction; it does not measure filesystem or display latency.
+
+** Ownership and line breakdown
+:PROPERTIES:
+:ID: org:01a1f774-60d0-7644-93ba-0e4bdfe81863
+:ADDED: [2026-11-19 Thu 22:36]
+:END:
+The snapshot implementation and directory query projection remain in the
+viewer: their search session uses the viewer-owned retained-query cache. A
+follow-up must move that shared cache or otherwise give it a neutral owner
+before those implementations can move without an upward dependency.
+
+For the implementation commit, the three new owners contain 721 exact line
+matches to their original owners (401 entry source, 78 root policy, 242
+retirement). Across changed production Rust files, 153 lines are new or
+changed and 98 are removed or replaced: net +55. Of the added lines, 34 are
+imports or module declarations. This line comparison excludes test-only
+files and the test-only import guard; it counts exact text, so reindented or
+adjusted moved lines appear as new. The guard and test fixtures are additional
+test-only code. The supervisor permitted up to +250 production lines.
+
+Repoint-only files include =src/lib.rs=, =src/mode.rs=, =src/pick.rs=,
+=src/tui.rs=, =src/tui/preview.rs=, =src/tui/window.rs= and directory tests.
+The test-only =src/test_fixtures.rs= re-exports viewer startup and registry
+items for directory tests, as permitted by plan step 3; it also supplies the
+viewer highlighter as a function pointer. It adds no production dependency.
+
+Four compatibility re-exports remain in the viewer: =root_policy= in
+=src/tui.rs=; the entry-source and retirement names in
+=src/tui/entry_view.rs=; =PreviewSearchQuery= in =src/tui/preview.rs=; and
+=EntryPreviewPlacement= in =src/tui/window.rs=. The supervisor will file their
+removal as a follow-up.
+
+** Instruction guard
+:PROPERTIES:
+:ID: org:01a1f77a-1e6b-7336-81d2-87dbcf61b902
+:ADDED: [2026-11-19 Thu 22:42]
+:END:
+The fast instruction guard passed on core 17 at Rust 1.100.0. Its six
+candidate medians ranged from 0.999984 to 1.000189 against control, within
+the assigned 0.05% untouched-path tolerance; the A/A medians ranged from
+0.999983 to 1.000090. This checks instruction counts, not physical latency.
+The comparison used the committed slice before rebasing; the subsequent rebase
+changed only cards and the supervisor runbook, leaving measured build inputs
+intact.
+
+** Follow-up from C1353's skeptical review
+:PROPERTIES:
+:ID: org:01a1f780-3272-76c8-8350-068a0d12b8fc
+:ADDED: [2026-11-19 Thu 22:48]
+:END:
+The shared edge scanner resolves relative paths from the source module. Every
+Org-layer module is checked for the viewer capability and mode glob imports;
+the capability lookup's allowlist also catches relative mode imports. Planted
+cases cover a mode glob and a relative import into that allowlisted module.
+This follow-up changes only test guard code, with zero production lines. Its
+exact-line comparison shows 48 new or changed test lines, 16 removed or
+replaced, no added import lines, and no production lines moved.
+
+** Verified result
+:PROPERTIES:
+:ID: org:01a1f787-2525-779d-b908-f0d700503927
+:ADDED: [2026-11-19 Thu 22:56]
+:END:
+Commits =b2ded1216= and =4a7ffc0a4= establish the directory boundary and
+harden the Org import guard. The directory facts implementation remains in
+the viewer for the retained-query cache follow-up described above.
+
+Formatting, dependency policy, clippy, directory, entry-view, root-policy and
+import-guard regressions passed. The workspace ledger records a full pass and
+a corpus pass for the final rebased tree. The instruction guard passed as
+recorded above; the later guard-only commit changes no production code.
+
+** Review 2026-11-19
+:PROPERTIES:
+:ID: org:01a1f790-d6c6-7571-a376-3af1d4ee105f
+:ADDED: [2026-11-19 Thu 23:07]
+:END:
+Base =2e35d263b=; tip =a87db26f1=. Fix first: two defects.
+
+| Commit    | Verdict   | Net production |
+|-----------+-----------+----------------|
+| b6e781a4b | fix first |            +55 |
+| a87db26f1 | fix first |              0 |
+
+1. P2, =src/import_guard/layers.rs:168-171=. The Org rule accepts
+   =use crate::mode as m; use m::*;= in =src/render/fused.rs=:
+   the scanner records only =mode=, and the rule checks only the fully
+   qualified glob or literal capability name. This imports the forbidden
+   viewer trait without spelling its name. A temporary regression calling
+   org_lookup_problems with that source fails on the reviewed tip. Resolve
+   module aliases in the shared scanner, or reject whole-mode imports in
+   Org modules; add alias-then-glob and bare-module-then-glob planted cases
+   outside the specially allowlisted capability module.
+2. P3, =src/directory/summary.rs:1151-1162=. The new highlighter signature
+   uses inline =crate::faces::SyntaxTheme=, =SyntaxColours= and
+   =pere_core::mode::MajorMode= paths instead of module-top imports.
+   The moved owners likewise retain inline item paths, for example
+   =src/entry_source.rs:26,106,206,222=,
+   =src/root_policy.rs:16,26= and =src/retirement.rs:59,92,241=.
+   Import these items at module top and use their names, as required for
+   new code and existing code touched by a move.
+
+[[file-rev:a87db26f1:src/import_guard/layers.rs][Org guard]]
+[[file-rev:a87db26f1:src/directory/summary.rs][Excerpt context]]
+[[file-rev:a87db26f1:src/entry_source.rs][Entry source owner]]
+[[file-rev:a87db26f1:src/retirement.rs][Retirement owner]]
+[[file-rev:a87db26f1:src/root_policy.rs][Root policy owner]]
+
+The entry types, preview search/placement, EntryKinds and root policy have
+neutral owners. Directory production and test sources name no viewer item;
+its production dependencies do not conceal viewer-owned types behind a
+re-export. Viewer re-exports point down to the neutral definitions.
+The highlighter is the existing implementation passed through one typed
+context, with no registry or new wrapper. The retained-query cache obstacle
+is recorded as the approved reason the directory adapter remains in the
+viewer. Extra caller edits are mechanical repoints.
+
+Moved retirement bodies match after visibility changes; ordinary and
+presentation-fenced drops still use their existing worker paths. No new
+per-frame loop or allocation was introduced. The existing pool-rejection
+fallback still drops on the caller, as its unchanged regression explicitly
+asserts; this move does not strengthen that pre-existing limitation.
+
+Validation: the final source key has a full workspace ledger pass and the
+exact tip has a corpus pass. Existing import guards, retirement regressions
+and the session-catalog excerpt check pass. Direct grouped, aliased,
+relative and re-export directory cases and direct/relative Org globs are
+planted and rejected. The additional alias-glob regression failed as above
+and was removed; the review worktree is clean.
+
+The recorded core-17 fast comparison has an interleaved A/A null; all six
+candidate medians fit the assigned 0.05% tolerance. The rebased production
+Rust matches the measured arms; later scanner changes are test-only. The
++55/0 production breakdown stays within +250. No measurement was rerun.
+
+
+*** Fix round
+:PROPERTIES:
+:ID: org:01a1f7ae-f950-75df-8422-f909494d0006
+:ADDED: [2026-11-19 Thu 23:40]
+:END:
+Narrow re-review from =4a7ffc0a4= through =e6479fcc1=: fix first,
+one remaining import-rule defect. The original guard bypass is closed.
+
+| Commit    | Verdict   | Net production |
+|-----------+-----------+----------------|
+| 76e6284d4 | land      |            +18 |
+| ad1b8a2f2 | land      |            -19 |
+| f92762e5f | land      |            +16 |
+| e6479fcc1 | fix first |              0 |
+
+1. P3, =src/import_guard.rs:110-112=. The new import-form helper introduces
+   inline =tree_sitter::Parser= and =tree_sitter_rust::LANGUAGE= paths.
+   Test guard code also follows the module-top import rule. Add top-level
+   imports of Parser and LANGUAGE and use their names in this helper.
+
+[[file-rev:e6479fcc1:src/import_guard.rs][Import-form helper]]
+
+The syntax walk rejects glob imports and named aliases in every guarded
+production module, with two exact declarations for existing type aliases
+and anonymous trait imports permitted. It distinguishes import syntax from
+string contents and handles comments within imports. The live Org and
+directory boundary scans pass; no prohibited glob or module alias remains
+in their production files.
+
+Each planted case was tested separately with only import_form_problems
+replaced by an empty result. All seven rejection assertions fail: root
+crate glob, comment-separated crate glob, parent glob in directory.rs,
+grandparent glob in directory/scan.rs, mode alias followed by glob,
+comment-separated mode alias, and bare mode import followed by glob.
+Restoring the rule makes the committed planted-case test pass. Existing
+boundary, retirement and session-catalog excerpt tests also pass.
+
+The +18 production lines are explicit query imports: +5 in dependencies,
++6 in include, +8 in provider, and -1 in their parent. Directory scan moves
+its trace import to module scope and uses the same module under its own
+name, with zero net lines. These edits change no call target or behavior.
+Retired's option is private again; snapshot and query callers borrow through
+its existing Deref implementation. The retirement dispatch, cancellation
+and destruction bodies are unchanged. Moved production owners now use
+module-top imports; issue 1 concerns only the new test guard helper.
+
+The card records both test-only viewer re-exports and the temporary viewer
+compatibility re-exports with their removal follow-up. The full workspace
+ledger's source content matches this tip; the exact-tip corpus pass is
+recorded. Temporary regression edits were removed and tracked source files
+are clean. No measurement or broader review was repeated.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a1f79e-f49b-73e0-81bf-1c0963feaac2
+:ADDED: [2026-11-19 Thu 23:22]
+:END:
+The guarded production modules now use explicit imports. The guard inspects
+Rust import syntax to reject globs and named module aliases, with two exact
+existing type aliases permitted; planted root, relative, aliased and
+comment-separated cases pass. The retired value's inner option is private,
+with callers borrowing through its existing dereference implementation.
+The moved owners' item paths now use module-top imports.
+
+The review-fix commits are =76e6284d4= (+18 production lines, explicit
+imports and guard), =ad1b8a2f2= (-19, retirement encapsulation),
+=f92762e5f= (+16, module imports) and =e6479fcc1= (zero, test-only guard
+syntax). The combined round adds 15 production lines. The core-17 fast
+instruction guard passed: six candidate medians range from 0.999786 to
+1.000000 against control, with the interleaved A/A null; it measures no
+physical latency. The comparison predates the rebase onto the fold-owner changes, which alter
+other production paths. The later syntax-guard commit is test-only; the
+comparison does not measure the combined rebased tree. Formatting, clippy,
+the import-guard, directory, entry-view and query tests, and the final full
+workspace and corpus ledger passes all succeeded.
+
+** Final review fixes
+:PROPERTIES:
+:ID: org:01a1f7b1-4783-70aa-96ff-a26ccaf2760d
+:ADDED: [2026-11-19 Thu 23:42]
+:END:
+The supervisor requested a public viewer re-export guard, syntax-aware comment
+stripping in the shared production-source helper, and module-scope parser
+imports. The lexical guard records its remaining adversarial limitations; the
+compiler boundary is planned with [[file:../C1358/index.org][the buffer crate]].
+
+Commits =e8542696a=, =f00c3fdb0= and =334c435ee= each change zero production
+lines. The guard rejects public viewer re-exports in every production source
+outside the viewer, including application entry modules. The shared source
+filter removes syntax-tree comment nodes without losing strings or line and
+byte positions. Regressions cover the reported multiline string, real
+comments and public re-exports; mode guard tests cover the shared helper.
+Formatting, clippy, dependency policy, the guard tests and the final full
+workspace and corpus ledger passes succeeded.
+
+** Public type aliases
+:PROPERTIES:
+:ID: org:01a1f7c6-7136-7435-bd37-45df61590033
+:ADDED: [2026-11-20 Fri 00:05]
+:END:
+The public viewer re-export guard also checks visible type aliases, closing a
+route through an application module when the alias text names =tui=. Planted
+restricted and public aliases are rejected; private aliases and ordinary
+public aliases remain permitted. The existing =HostedHelpInput= alias in
+=src/mode.rs= still refers to the viewer keymap through the already permitted
+module-top =Keymap= import; this lexical check does not resolve that import.
+Commit =b86327d99= changes net -6 production lines, all from spelling the
+existing keymap dependency through its module-top import. Formatting,
+clippy, import-guard regressions and the final full workspace ledger passed.
