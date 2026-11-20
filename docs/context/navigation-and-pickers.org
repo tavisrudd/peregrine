@@ -854,7 +854,8 @@ window owners.
   sources reject viewer capability imports; the Org capability lookup permits
   only its listed mode dependencies, including relative paths. Guarded sources
   reject glob imports and named import aliases, apart from two explicit type
-  aliases; this prevents module aliases from hiding viewer dependencies. Root and
+  aliases. The Rust grammar identifies import syntax, including comments
+  within imports, so aliases cannot hide viewer dependencies. Root and
   workspace-crate sources use the same scan and exemptions. The manifest guard
   rejects application dependencies in lower crates; the =pere-bin= package is
   the named application entry and may depend on the application library. A new

@@ -300,8 +300,13 @@ fn directory_boundary_rejects_viewer_import_forms() {
 
 #[test]
 fn guarded_modules_reject_globs_and_module_aliases() {
+    assert!(
+        directory_boundary_problems("src/directory.rs", "fn f() { let _ = \"use crate::*;\"; }")
+            .is_empty()
+    );
     for (path, source) in [
         ("src/directory.rs", "use crate::*;"),
+        ("src/directory.rs", "use /* comment */ crate :: *;"),
         ("src/directory.rs", "use super::*;"),
         ("src/directory/scan.rs", "use super::super::*;"),
     ] {
@@ -312,6 +317,7 @@ fn guarded_modules_reject_globs_and_module_aliases() {
     }
     for source in [
         "use crate::mode as m; use m::*;",
+        "use crate::mode as /* comment */ m;",
         "use crate::mode; use mode::*;",
     ] {
         assert!(
