@@ -545,6 +545,12 @@
   bind [ -> core/previous-buffer
   bind ] -> core/next-buffer
   bind b -> core/pop-to-mark-command
+  bind f 0 -> core/outline-show-levels 0
+  bind f 1 -> core/outline-show-levels 1
+  bind f 2 -> core/outline-show-levels 2
+  bind f 3 -> core/outline-show-levels 3
+  bind f 4 -> core/outline-show-levels 4
+  bind f 5 -> core/outline-show-levels 5
   bind h -> core/outline-backward-same-level
   bind j -> core/previous-line
   bind k -> core/next-line
@@ -1390,12 +1396,6 @@
   bind RET -> core/org-enter
   bind S-<backtab> -> core/org-shifttab
   bind TAB -> core/org-cycle
-  bind f 0 -> core/outline-show-levels 0
-  bind f 1 -> core/outline-show-levels 1
-  bind f 2 -> core/outline-show-levels 2
-  bind f 3 -> core/outline-show-levels 3
-  bind f 4 -> core/outline-show-levels 4
-  bind f 5 -> core/outline-show-levels 5
   bind f <down> -> core/outline-show-fewer-levels
   bind f <left> -> core/outline-show-fewer-levels
   bind f <right> -> core/outline-show-more-levels
@@ -1458,12 +1458,6 @@
   bind S-<backtab> -> core/org-shifttab
   bind TAB -> core/org-cycle
   bind d -> core/toggle-drawers
-  bind f 0 -> core/outline-show-levels 0
-  bind f 1 -> core/outline-show-levels 1
-  bind f 2 -> core/outline-show-levels 2
-  bind f 3 -> core/outline-show-levels 3
-  bind f 4 -> core/outline-show-levels 4
-  bind f 5 -> core/outline-show-levels 5
   bind f <down> -> core/outline-show-fewer-levels
   bind f <left> -> core/outline-show-fewer-levels
   bind f <right> -> core/outline-show-more-levels

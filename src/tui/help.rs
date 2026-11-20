@@ -222,7 +222,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Outline and folds",
-        intro: "The outline is the headings of Org and Markdown, the symbols of source files and the entries of the log.",
+        intro: "The outline is the headings of Org and Markdown, the symbols of source files and the entries of the log. In source contents, f 0 to f 5 set the fold depth.",
         commands: &[
             Command::NextItem,
             Command::PreviousItem,

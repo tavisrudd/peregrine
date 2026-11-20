@@ -82,7 +82,9 @@ UI placement clears the intent at the existing fold-commit boundary, with bulk
 capture disposal using shared worker retirement. Resize
 retries retain the same recovery contract.
 
-Source child-fold commands use the shared outline operation. Symbol facts
+Source contents bind =f 0= to =f 5= through the inherited fundamental-mode
+keymap to the shared fold-depth command. Source child-fold commands use the
+shared outline operation. Symbol facts
 supply fold indices and multiline eligibility; fallback from a top-level leaf
 or outside every symbol addresses the current narrowed entry range. Folds
 outside that range remain unchanged. Source fold keys pair a declaration's

@@ -59,6 +59,12 @@ pub static WINDOW_KEYS: &[KeyBinding] = &[
     ("k", core("next-line")),
     ("j", core("previous-line")),
     ("M-t", core("consult-outline")),
+    ("f 0", core("outline-show-levels").with_argument(0)),
+    ("f 1", core("outline-show-levels").with_argument(1)),
+    ("f 2", core("outline-show-levels").with_argument(2)),
+    ("f 3", core("outline-show-levels").with_argument(3)),
+    ("f 4", core("outline-show-levels").with_argument(4)),
+    ("f 5", core("outline-show-levels").with_argument(5)),
     ("M-<right>", core("fold-children")),
     ("M-<left>", core("unfold-children")),
 ];

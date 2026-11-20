@@ -1726,25 +1726,25 @@ including between top-level symbols and after the last symbol, they apply to
 the whole outline within the current narrowing. Text and blank lines in an Org
 or Markdown heading section still belong to that section.
 
-`f` followed by a digit (0 to 5) sets the buffer's fold depth in an Org or Markdown
-buffer, `*log*` and `*help*`: `f 3` shows the headings of levels 1 to 3 with
-all their text, and hides every heading deeper than level 3 and its text. Each
-level 3 heading with child headings ends in `↴`. The text stays, unlike
-`#+STARTUP: shownlevels`, which shows headings only. Only `f 1` to `f 5`
-exist, `f 1` shows the top-level headings and their text, and `f 0` shows
-everything, opening every heading and body. `f <right>` and `f <up>` show one
-more level than now, and `f <left>` and `f <down>` one less. The current
-depth is the deepest level shown, so a heading inside a folded subtree does
-not count. The deepest heading's level, or a digit deeper than it, shows
-everything like `f 0`; one more stops there, and one less stops at the top level. In a narrowed subtree its top
-heading is level 1, and headings outside it keep their folds. Folding keeps
-point and displayed contents inside that narrowing. Pausing after `f` shows
-these keys. The tree companion accepts the same Alt-arrow and `f`
-commands, keeps keyboard focus, and hides descendants folded in contents.
-Its search also skips those hidden rows. Source trees use symbol nesting as
-their levels; a symbol at the boundary folds its whole contents. Source
-contents keeps its own keymap, while `M-x outline-show-levels`,
-`outline-show-more-levels` and `outline-show-fewer-levels` also work there.
+`f` followed by a digit (0 to 5) sets the buffer's fold depth in Org,
+Markdown, source contents, `*log*` and `*help*`. In a document, `f 3` shows
+headings of levels 1 to 3 with all their text, and hides deeper headings and
+their text. A level 3 heading with children ends in `↴`. The text stays,
+unlike `#+STARTUP: shownlevels`, which shows headings only. `f 1` shows the
+top level and `f 0` opens everything. A digit at or beyond the deepest level
+also opens everything. In source views, symbol nesting supplies the levels;
+a symbol at the boundary folds its whole contents.
+
+In documents, `f <right>` and `f <up>` show one more level than now, and
+`f <left>` and `f <down>` one less. The current depth is the deepest level
+shown, so a heading inside a folded subtree does not count. One more stops at
+the deepest level, and one less stops at the top. In a narrowed subtree its
+top heading is level 1, and headings outside it keep their folds. Folding
+keeps point and displayed contents inside that narrowing. Pausing after `f`
+shows the available keys. The tree companion accepts the same Alt-arrow and
+`f` commands, keeps keyboard focus, and hides descendants folded in contents.
+Its search also skips those hidden rows. The incremental `f` arrow keys work
+in the source tree; their named commands also work in source contents.
 
 A resize, a file's first load and, in a file over 64 KiB, each fold or drawer
 change render the whole document in the background; a fold change shows the
@@ -3070,6 +3070,7 @@ colors. Quoted values and comments do not introduce embedded blocks.
 | `RET`               | Follow the source link under point, or the first link on the current displayed row                 |
 | `C-s`, `C-r`, `/`   | Search source text                                                                              |
 | `M-t`               | Open a hierarchical, searchable imenu picker of symbols                                         |
+| `f 0` to `f 5`      | Set the fold depth for source symbols; `f 0` opens everything                                   |
 | `r`                 | Search every mark in the global ring, this file's included                                      |
 | `g m`               | Search only this file's marks                                                                   |
 | `b`                 | Return to the last mark                                                                         |

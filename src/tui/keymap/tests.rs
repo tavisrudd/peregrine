@@ -2450,18 +2450,24 @@ fn binding_labels_read_back_as_the_same_keys() {
 fn f_is_a_prefix_for_fold_depth_in_outline_modes() {
     let feed = |map: &mut Keymap, code| map.feed(KeyEvent::new(code, KeyModifiers::NONE));
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&ORG_MODE, &[]);
-    for digit in 0..=5u8 {
-        assert_eq!(
-            feed(&mut map, KeyCode::Char('f')),
-            Resolution::Prefix,
-            "f {digit}"
-        );
-        assert_eq!(
-            feed(&mut map, KeyCode::Char(char::from(b'0' + digit))),
-            Resolution::Command(Command::FoldLevel(digit))
-        );
+    for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &FUNDAMENTAL_MODE] {
+        map.set_modes(mode, &[]);
+        for digit in 0..=5u8 {
+            assert_eq!(
+                feed(&mut map, KeyCode::Char('f')),
+                Resolution::Prefix,
+                "{}: f {digit}",
+                mode.label
+            );
+            assert_eq!(
+                feed(&mut map, KeyCode::Char(char::from(b'0' + digit))),
+                Resolution::Command(Command::FoldLevel(digit)),
+                "{}: f {digit}",
+                mode.label
+            );
+        }
     }
+    map.set_modes(&ORG_MODE, &[]);
     for (code, command) in [
         (KeyCode::Right, Command::FoldMoreLevels),
         (KeyCode::Up, Command::FoldMoreLevels),

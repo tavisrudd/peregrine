@@ -112,6 +112,16 @@ fn help_lists_every_binding_with_its_doc() {
 
 /// Every row names its command the way `M-x` does, not by a label.
 #[test]
+fn source_help_lists_fold_depth_keys() {
+    let help = help_for("src/main.rs");
+    assert!(help.contains("f 0 to f 5 set the fold depth"));
+    assert!(help.contains("core/outline-show-levels"));
+    for digit in 0..=5 {
+        assert!(help.contains(&format!("f {digit}")), "missing f {digit}");
+    }
+}
+
+#[test]
 fn help_rows_show_command_names() {
     let org = help_for("a.org");
     for command in [
