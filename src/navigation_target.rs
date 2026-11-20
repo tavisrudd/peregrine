@@ -3,6 +3,7 @@
 //! resolves source coordinates against its immutable resource.
 
 use crate::position::Affinity;
+use crate::position::{Origin, Snapshot};
 pub(crate) enum InitialTarget {
     Jump(JumpTarget),
     Search(String),
@@ -51,8 +52,8 @@ impl ResolvedSource {
             Some(source) => source,
             None => return Ok(None),
         };
-        let origin = crate::document::origins::Origin {
-            source: std::sync::Arc::new(crate::document::origins::Snapshot {
+        let origin = Origin {
+            source: std::sync::Arc::new(Snapshot {
                 path: path.to_owned(),
                 resource: document.resource().clone(),
             }),

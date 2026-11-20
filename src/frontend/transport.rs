@@ -1,6 +1,7 @@
 //! Bounded nonblocking socket service and worker-only resource requests.
 use super::protocol::{self, Configuration, Request};
 use crate::platform::net::UnixStream;
+use crate::position::Snapshot;
 use crate::resource::ResourceData;
 use crate::worker::{WorkerJob, WorkerPermit};
 use serde_json::{Value, json};
@@ -992,7 +993,7 @@ impl Client {
                 .map(|origin| origin.path.clone())
                 .unwrap_or(protocol::virtual_path(&context_uri)?);
             Some(Arc::new(crate::producer::Context {
-                document: Arc::new(crate::document::origins::Snapshot { path, resource }),
+                document: Arc::new(Snapshot { path, resource }),
             }))
         } else {
             None

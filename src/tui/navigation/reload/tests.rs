@@ -2,6 +2,7 @@ use super::*;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::LineMap;
+use crate::position::Snapshot;
 use crate::tui::outline_tree::TreeEntries;
 use crate::tui::tests::support::file_link;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -1638,7 +1639,7 @@ fn provider_late_effects_and_changed_peer_state_cannot_replace_current_content()
 }
 #[test]
 fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() {
-    use crate::document::origins::{Mapping, Origins, Run, Snapshot};
+    use crate::document::origins::{Mapping, Origins, Run};
     let file = File::new("provider-includes.org", "* Host\n");
     let (mut nav, _) = provider_nav(&file);
     let first = Arc::new(Snapshot {

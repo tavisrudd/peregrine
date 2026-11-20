@@ -13,6 +13,7 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
+use crate::position::Snapshot;
 use crate::retirement::{Retired, Retirement};
 pub(in crate::tui) mod reload;
 use crate::document::OrgCapabilities as _;
@@ -4117,7 +4118,7 @@ impl Navigation {
     /// the buried buffer when there is one, else from the file.
     pub(super) fn follow_snapshot_link(
         &mut self,
-        snapshot: std::sync::Arc<crate::document::origins::Snapshot>,
+        snapshot: std::sync::Arc<Snapshot>,
         target: InitialTarget,
         pulse: String,
         width: usize,

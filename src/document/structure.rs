@@ -1,6 +1,7 @@
 //! Canonical full-source structure. The reference provider supplies proven
 //! Org grammar; consumers project these records without parsing a window again.
 
+use crate::position::Origin;
 use crate::worker::WorkerPermit;
 use std::{
     ops::Range,
@@ -295,10 +296,7 @@ fn prepare_directory(
 }
 
 /// A declaration's origin chooses its own fallback, independently of a later link.
-fn declaration_directory<'a>(
-    origin: Option<&'a super::origins::Origin>,
-    fallback: &'a Path,
-) -> &'a Path {
+fn declaration_directory<'a>(origin: Option<&'a Origin>, fallback: &'a Path) -> &'a Path {
     let Some(origin) = origin else {
         return fallback;
     };

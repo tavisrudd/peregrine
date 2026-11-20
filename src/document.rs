@@ -16,6 +16,7 @@ use crate::document::generated::GeneratedContent;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::mode::{Document, SourceFace};
+use crate::position::Origin;
 pub(crate) use capabilities::OrgCapabilities;
 
 use crate::org_scan::StartupVisibility;
@@ -434,7 +435,7 @@ impl PreparedPosition {
     }
     /// The physical source position this snapshot byte came from. The
     /// position retains its preparation, so no live document is needed.
-    pub(crate) fn origin(&self) -> Option<origins::Origin> {
+    pub(crate) fn origin(&self) -> Option<Origin> {
         let prepared = &self.revision.0;
         if self.byte > prepared.text.len() || !prepared.text.is_char_boundary(self.byte) {
             return None;
@@ -455,7 +456,7 @@ impl PreparedPosition {
     }
     /// Like [`Self::origin`], but only where bytes were copied unchanged, so
     /// the physical byte is proof and not a generated text's anchor.
-    pub(crate) fn copied_origin(&self) -> Option<origins::Origin> {
+    pub(crate) fn copied_origin(&self) -> Option<Origin> {
         let origin = self.origin()?;
         self.revision
             .0
@@ -476,7 +477,7 @@ impl OutlineDocument {
             affinity,
         })
     }
-    pub(crate) fn resolve_position(&self, position: &PreparedPosition) -> Option<origins::Origin> {
+    pub(crate) fn resolve_position(&self, position: &PreparedPosition) -> Option<Origin> {
         (self.revision() == position.revision).then(|| position.origin())?
     }
     /// Sections and whole views of one canonical preparation share this identity.

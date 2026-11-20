@@ -3,6 +3,7 @@
 
 use super::App;
 use crate::position::Affinity;
+use crate::position::Origin;
 use crate::tui::fold_state::FoldUndo;
 use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
@@ -358,10 +359,7 @@ impl App {
         Some(MarkRow { row, exact: false })
     }
 
-    pub(in crate::tui) fn source_origin(
-        &self,
-        row: usize,
-    ) -> Option<crate::document::origins::Origin> {
+    pub(in crate::tui) fn source_origin(&self, row: usize) -> Option<Origin> {
         if row == self.cursor
             && self.viewport_preview.is_none()
             && let Some(position) = self.exact_point()
@@ -375,7 +373,7 @@ impl App {
     /// the start's [`PreparedPosition::origin`](crate::document::PreparedPosition::origin):
     /// copied text names its file line at column 1, an anchored start its
     /// anchor.
-    fn line_origin(&self, line: usize) -> Option<crate::document::origins::Origin> {
+    fn line_origin(&self, line: usize) -> Option<Origin> {
         let document = self.buffer.prepared_document();
         let start = *document
             .facts()
@@ -386,7 +384,7 @@ impl App {
 
     /// The file position editor handoff opens: the origin of point, or of
     /// a viewport preview's own point, else the start of the shown line.
-    pub(in crate::tui) fn editor_origin(&self) -> Option<crate::document::origins::Origin> {
+    pub(in crate::tui) fn editor_origin(&self) -> Option<Origin> {
         let point = match &self.viewport_preview {
             Some(preview) => preview.point.as_ref(),
             None => self.source_point(),

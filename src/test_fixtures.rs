@@ -8,6 +8,7 @@
 //! and the ordinary Org corpus read the checkout; retention embeds the Org snapshot.
 
 use crate::paths::install_listing_visibility;
+use crate::position::Snapshot;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tree_sitter::Parser;
@@ -751,7 +752,7 @@ pub(crate) fn included_document(
 ) -> crate::document::OutlineDocument {
     use crate::document::{
         Literals, Projection,
-        origins::{Mapping, Origins, Run, Snapshot},
+        origins::{Mapping, Origins, Run},
     };
     let member = std::sync::Arc::new(Snapshot {
         path: member_path.to_owned(),

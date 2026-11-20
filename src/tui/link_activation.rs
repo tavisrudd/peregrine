@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::position::Affinity;
+use crate::position::Origin;
 use crate::resource::OriginDescriptor;
 use crate::target_selection::{InternalLink, internal_link, lexical_file_selector};
 
@@ -15,7 +16,7 @@ pub(super) struct LinkActivation {
 
 /// Document-specific facts needed to preserve prepared-member and parked-peer landing.
 struct DocumentOrigin {
-    member: Option<crate::document::origins::Origin>,
+    member: Option<Origin>,
     path: PathBuf,
     key: navigation::BufferKey,
     window: window::WindowRef,
@@ -677,7 +678,7 @@ pub(super) fn activate_prepared_position(
 /// or a generated row anchored there).
 fn host_occurrence(
     host: &OutlineDocument,
-    member: &crate::document::origins::Origin,
+    member: &Origin,
     target: &InitialTarget,
 ) -> Option<(usize, crate::document::PreparedPosition)> {
     let InitialTarget::Jump(JumpTarget::Line(line)) = target else {
@@ -688,7 +689,7 @@ fn host_occurrence(
         .resource
         .line_starts
         .get(line.checked_sub(1)?)?;
-    let byte = host.origins().locate(&crate::document::origins::Origin {
+    let byte = host.origins().locate(&Origin {
         source: member.source.clone(),
         offset,
     })?;

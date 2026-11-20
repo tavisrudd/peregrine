@@ -3,6 +3,7 @@
 use crate::document::OrgCapabilities as _;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
+use crate::position::{Origin, Snapshot};
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::path::Path;
 fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wrap() {
     use crate::document::{
         Literals, Projection,
-        origins::{Mapping, Origins, Run, Snapshot},
+        origins::{Mapping, Origins, Run},
     };
     let text = "* Host\nmember-selected λ界 body\nmember-selected λ界 body\n";
     let raw = "ignored\nmember-selected λ界 body\n";
@@ -40,7 +41,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
     .unwrap();
     assert!(
         origins
-            .locate(&crate::document::origins::Origin {
+            .locate(&Origin {
                 source: member.clone(),
                 offset: 8
             })

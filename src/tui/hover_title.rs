@@ -6,7 +6,8 @@ use super::{
 use crate::document::OrgCapabilities as _;
 use crate::glyph_width::visible_width;
 use crate::{
-    document::{OutlineDocument, PreparedRevision, origins::Snapshot},
+    document::{OutlineDocument, PreparedRevision},
+    position::Snapshot,
     resource::{FileStamp, ResourceData},
     worker::{WorkerJob, WorkerPermit},
 };

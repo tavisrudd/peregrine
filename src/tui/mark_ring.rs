@@ -2,6 +2,7 @@
 //! Storage and navigation adapters retain their existing owners.
 use super::{App, Mark, SourceMark, SourceView};
 use crate::position::Affinity;
+use crate::position::Origin;
 use crate::position::literal_verdict;
 use std::{
     path::{Path, PathBuf},
@@ -221,7 +222,7 @@ impl FileMark {
 }
 
 /// Resolve a mark's physical/member path without constructing its coordinates.
-fn origin_path(origin: &crate::document::origins::Origin) -> &Path {
+fn origin_path(origin: &Origin) -> &Path {
     origin
         .source
         .resource

@@ -2,6 +2,7 @@ use super::protocol::Control;
 use super::*;
 use crate::loading::mode_for_resource_in;
 use crate::mode::ORG_MODE;
+use crate::position::Snapshot;
 use crate::test_fixtures::CATALOG;
 use std::io::BufRead;
 use std::path::Path;
@@ -542,7 +543,7 @@ fn cache_replacement_and_shared_original_accounting_allocate_nothing() {
     let original = ResourceData::from_backend(vec![b'o'; MAX_CACHED_BYTES / 2], None, "r".into());
     let mut packet = ResourceData::from_backend(vec![b'p'; MAX_CACHED_BYTES / 2], None, "r".into());
     Arc::get_mut(&mut packet).unwrap().producer = Some(Arc::new(crate::producer::Context {
-        document: Arc::new(crate::document::origins::Snapshot {
+        document: Arc::new(Snapshot {
             path: "original.org".into(),
             resource: original.clone(),
         }),

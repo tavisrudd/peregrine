@@ -1,6 +1,7 @@
 use crate::document::generated::GeneratedContent;
 use crate::folds::Fold;
 use crate::mode::mode_for;
+use crate::position::Snapshot;
 use crate::worker::WorkerJob;
 use std::{path::Path, ptr, sync::mpsc, time::Duration};
 
@@ -36,7 +37,7 @@ impl super::OutlineDocument {
 
 #[test]
 fn inherited_base_retains_declaring_source_context_across_included_origins() {
-    use super::origins::{Mapping, Origins, Run, Snapshot};
+    use super::origins::{Mapping, Origins, Run};
     use std::{borrow::Cow, sync::Arc};
     let parent = "* Parent\n:PROPERTIES:\n:BASE-DIRECTORY: assets\n:END:\n";
     let child = "** Child\n[[file:item.org][Target]]\n";
@@ -369,7 +370,7 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
     use super::origins;
     use std::sync::Arc;
     let text = "* Generated\nCopied body\n";
-    let physical = Arc::new(origins::Snapshot {
+    let physical = Arc::new(Snapshot {
         path: "/producer/member.org".into(),
         resource: crate::resource::ResourceData::new(text.as_bytes().to_vec(), None),
     });
@@ -481,7 +482,7 @@ fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing()
 fn c307_affinity_distinguishes_adjacent_member_boundaries() {
     use super::{
         Affinity, Literals, Projection,
-        origins::{Mapping, Origins, Run, Snapshot},
+        origins::{Mapping, Origins, Run},
     };
     let snapshot = |path, bytes: &str| {
         std::sync::Arc::new(Snapshot {

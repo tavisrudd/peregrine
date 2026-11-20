@@ -1,10 +1,11 @@
 //! Immutable link facts resolved on the shared preview worker.
 
-use crate::document::{OutlineDocument, origins::Snapshot};
+use crate::document::OutlineDocument;
 use crate::entry_source::EntryPolicy;
 use crate::loading::mode_for_resource_in;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::position::Snapshot;
 use crate::tui::{
     FileLink, InternalLink,
     buffer::SelectedLink,

@@ -1,6 +1,7 @@
 //! Linked breadcrumbs, member origins and scroll holds.
 
 use crate::glyph_width::visible_width;
+use crate::position::Snapshot;
 use crate::tui::motion::PointMotion;
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -198,7 +199,7 @@ fn prepared_header_links_keep_global_offsets_and_keyword_prefix_in_sections() {
 
 #[test]
 fn header_target_offsets_resolve_copied_member_and_historical_origins() {
-    use crate::document::origins::{Mapping, Origins, Run, Snapshot};
+    use crate::document::origins::{Mapping, Origins, Run};
     let member = "* Member :: [[file:next.org][next]]\nBODY\n";
     let prefix = "* Host\nGenerated introduction\n";
     let text = format!("{prefix}{member}");

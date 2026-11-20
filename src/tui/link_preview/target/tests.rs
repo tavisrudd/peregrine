@@ -1,8 +1,9 @@
 use super::request;
 use crate::document::{
     OutlineDocument, Projection,
-    origins::{Mapping, Origins, Run, Snapshot},
+    origins::{Mapping, Origins, Run},
 };
+use crate::position::Snapshot;
 use crate::resource::ResourceData;
 use crate::tui::{
     buffer::{PickerRows, SelectedLink},

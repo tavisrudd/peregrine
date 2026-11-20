@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::Literals;
+use crate::position::Snapshot;
 use std::{borrow::Cow, path::Path};
 
 fn projection(app: &App, document: &OutlineDocument, width: usize) -> App {
@@ -183,7 +184,7 @@ fn a_published_absolute_fold_candidate_cannot_replace_a_newer_fold_generation() 
 fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
     use crate::document::{
         Projection,
-        origins::{Mapping, Origins, Run, Snapshot},
+        origins::{Mapping, Origins, Run},
     };
     let member_text = "first physical line\nrepeat λ界 selected text\nlast physical line\n";
     let member = Arc::new(Snapshot {

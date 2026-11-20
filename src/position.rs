@@ -1,14 +1,52 @@
 //! Immutable positional maps shared by content preparation and view transfer.
 use crate::document::PreparedPosition;
+use crate::file_link::LinkTarget;
 use crate::resource::{FileStamp, ResourceData};
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Affinity {
     Before,
     After,
+}
+
+#[derive(Clone)]
+pub(crate) struct Snapshot {
+    pub(crate) path: PathBuf,
+    pub(crate) resource: Arc<ResourceData>,
+}
+impl Snapshot {
+    /// Whether a window visiting `visit` shows this snapshot as `displayed`'s
+    /// own text prepared under another spelling. Its relative links then
+    /// resolve from the visit (window plan, =decision-resource-alias-identity=);
+    /// included members and mounted origins keep their own authority.
+    pub(crate) fn visited_elsewhere(&self, displayed: &Arc<ResourceData>, visit: &Path) -> bool {
+        Arc::ptr_eq(&self.resource, displayed)
+            && self.resource.origin.is_none()
+            && self.path != visit
+    }
+    /// Re-anchor `target`'s relative authored base from this spelling's
+    /// directory on the directory of `visit`.
+    pub(crate) fn rebase_on_visit(&self, target: &mut LinkTarget, visit: &Path) {
+        if let (Some(from), Some(to)) = (self.path.parent(), visit.parent()) {
+            target.rebase(from, to);
+        }
+    }
+}
+pub(crate) struct Origin {
+    pub(crate) source: Arc<Snapshot>,
+    pub(crate) offset: usize,
+}
+impl Origin {
+    pub(crate) fn line_column(&self) -> (usize, usize) {
+        self.source
+            .resource
+            .line_column(self.offset)
+            .expect("validated source origin")
+    }
 }
 
 /// Worker-produced byte hint whose stamp must match the destination snapshot.

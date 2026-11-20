@@ -2,6 +2,7 @@
 use crate::document::OrgCapabilities as _;
 use crate::document::{LiteralSpan, Literals, Projection};
 use crate::org_node::{FileSpot, OrgBlock, OrgText, file_link, write_blocks};
+use crate::position::Snapshot;
 use crate::worker::WorkerPermit;
 use std::{
     borrow::Cow,
@@ -61,7 +62,7 @@ pub(crate) trait QueryEntries: Sync {
     ) -> Result<Vec<Entry>, String>;
 }
 
-type Source = crate::document::origins::Snapshot;
+type Source = Snapshot;
 use crate::document::origins::{Mapping, Origins, Run};
 fn source_text(source: &Source) -> &str {
     source.resource.text().expect("validated query input")

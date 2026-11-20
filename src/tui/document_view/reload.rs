@@ -3,6 +3,7 @@ use super::*;
 use crate::faces;
 use crate::position::Affinity;
 use crate::position::{LineMap, unique_matches};
+use crate::position::{Origin, Snapshot};
 use crate::tui::async_open::WorkerPermit;
 
 /// Geometry captured from ordinary rows or the bounded preview's body rows.
@@ -867,14 +868,14 @@ fn locate_in(
 fn saved_origin(
     exact: &crate::position::SnapshotPosition,
     path: &std::path::Path,
-) -> Option<(crate::document::origins::Origin, Affinity)> {
+) -> Option<(Origin, Affinity)> {
     match exact {
         crate::position::SnapshotPosition::Prepared(position) => {
             Some((position.origin()?, position.affinity()))
         }
         crate::position::SnapshotPosition::Literal(position) => Some((
-            crate::document::origins::Origin {
-                source: Arc::new(crate::document::origins::Snapshot {
+            Origin {
+                source: Arc::new(Snapshot {
                     path: path.to_owned(),
                     resource: position.resource().clone(),
                 }),
@@ -932,8 +933,8 @@ pub(in crate::tui) fn rebase_saved_mark(
                     _ => false,
                 };
                 if unchanged {
-                    let same = crate::document::origins::Origin {
-                        source: Arc::new(crate::document::origins::Snapshot {
+                    let same = Origin {
+                        source: Arc::new(Snapshot {
                             path: origin.source.path.clone(),
                             resource: host.clone(),
                         }),

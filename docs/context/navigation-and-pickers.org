@@ -1492,7 +1492,7 @@ preview request and the hover title therefore name the window's spelling; for an
 segments use it ahead of the backing path (=modeline::spelling=). Link follow
 and preview resolve the displayed resource's own
 relative links, and a relative =BASE-DIRECTORY= re-anchored by
-=LinkTarget::rebase=, from the visit (=origins::Snapshot::visited_elsewhere=);
+=LinkTarget::rebase=, from the visit (=position::Snapshot::visited_elsewhere=);
 included members and mounted origins keep their authority. The two worker
 same-file checks share =target_selection::same_file=, which resolves only
 the candidate against the origin's proved identity; an included member's

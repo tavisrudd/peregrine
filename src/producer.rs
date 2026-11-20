@@ -1,6 +1,7 @@
 //! Explicit immutable context for a producer's displayed packet.
 //! This identifies one containing document; it does not map packet positions.
-use crate::{document::origins::Snapshot, resource::ResourceData, worker::WorkerPermit};
+use crate::position::Snapshot;
+use crate::{resource::ResourceData, worker::WorkerPermit};
 use std::{io::Read, path::Path, sync::Arc};
 
 pub(crate) struct Context {

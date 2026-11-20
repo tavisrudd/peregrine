@@ -8,6 +8,7 @@ use super::{
     window::{FrameLayout, LinkPreviewSpace},
 };
 use crate::document::{OutlineDocument, PreparedRevision};
+use crate::position::Snapshot;
 use std::{collections::VecDeque, io, time::Duration};
 
 pub(super) mod target;
@@ -198,7 +199,7 @@ struct LayoutEpoch {
 }
 struct CachedTarget {
     resolved_target: Result<crate::file_link::LinkTarget, String>,
-    origin: Option<std::sync::Arc<crate::document::origins::Snapshot>>,
+    origin: Option<std::sync::Arc<Snapshot>>,
     target_text: String,
     target: Target,
 }
