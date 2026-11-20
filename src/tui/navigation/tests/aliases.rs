@@ -599,6 +599,30 @@ fn warm_bind_window_visits_allocates_nothing() {
     assert_eq!(allocations, 0);
 }
 
+#[test]
+fn selected_source_receives_window_visit_without_changing_document_shell() {
+    let files = Files::new("alias-source-bind");
+    let alias = files.root.join("source-alias.rs");
+    std::os::unix::fs::symlink(&files.rust, &alias).unwrap();
+    let mut nav = navigation_at(&files.a);
+    match nav
+        .follow_source_link(link_to(&files.rust, None), WIDTH, HEIGHT)
+        .unwrap()
+    {
+        Follow::Open(job) => nav.finish_source_open(wait_for_open(&job)),
+        Follow::Shown => panic!("source must open"),
+    }
+    let shell_path = nav.app.buffer.path().to_path_buf();
+    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), files.rust);
+    nav.primary.current_path = alias.clone();
+
+    nav.bind_window_visits();
+
+    assert_eq!(nav.primary.current_path, alias);
+    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), alias);
+    assert_eq!(nav.app.buffer.path(), shell_path);
+}
+
 /// Link spelling rule (supervisor's call): a link naming another spelling of
 /// the file a window shows makes that spelling the window's visit, both ways
 /// and on the in-place routes.
