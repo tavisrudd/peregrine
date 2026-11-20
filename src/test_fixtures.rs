@@ -542,11 +542,11 @@ fn test_module_declarations(text: &str) -> Vec<(&str, Option<&str>)> {
         if line.starts_with("///") {
             continue;
         }
-        let item = line
-            .strip_prefix("pub(crate) ")
-            .or_else(|| line.strip_prefix("pub(super) "))
-            .or_else(|| line.strip_prefix("pub "))
-            .unwrap_or(line);
+        let item = if line.starts_with("pub(") {
+            line.split_once(") ").map_or(line, |(_, item)| item)
+        } else {
+            line.strip_prefix("pub ").unwrap_or(line)
+        };
         if test
             && let Some(name) = item
                 .strip_prefix("mod ")

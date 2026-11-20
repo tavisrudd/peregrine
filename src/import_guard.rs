@@ -650,3 +650,7 @@ mod layers;
 #[cfg(test)]
 #[path = "import_guard/regression_tests.rs"]
 mod regression_tests;
+
+#[cfg(test)]
+#[path = "import_guard/view_branches.rs"]
+mod view_branches;

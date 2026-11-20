@@ -53,6 +53,11 @@ fn test_modules_are_owned_by_the_file_that_declares_them() {
         ),
         ("src/a/c/tests.rs", ""),
         ("src/a/c/inner.rs", ""),
+        (
+            "src/guest.rs",
+            "#[cfg(test)]\npub(in crate::tui) mod tests;\n",
+        ),
+        ("src/guest/tests.rs", ""),
     ];
     let mut owners = test_module_owners(sources);
     owners.sort();
@@ -62,6 +67,7 @@ fn test_modules_are_owned_by_the_file_that_declares_them() {
             ("src/a/b/tests.rs", "src/a/b.rs"),
             ("src/a/b/tests/nested.rs", "src/a/b.rs"),
             ("src/a_suite.rs", "src/a.rs"),
+            ("src/guest/tests.rs", "src/guest.rs"),
             ("src/tests.rs", "src/main.rs"),
         ]
     );

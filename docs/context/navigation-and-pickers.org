@@ -849,6 +849,14 @@ window owners.
   their host, including attached windows and replacement document projections.
   Source marks carry a one-based character column through =SourceMark= and
   =Mark::source_column=, independently of a document's saved visual row.
+- =src/import_guard/view_branches.rs= (test-only): the view-branch ratchet.
+  It counts explicit Buffer variants, Self variants inside Buffer, source-view
+  field selection, direct navigation fields outside their owner, and optional
+  source-view parameter/field loans. Syntax masking excludes test items,
+  comments and literals. Per-file ceilings tighten with each removal; new files
+  start at zero. Moving source transfers ceilings without increasing totals.
+  Local aliases and imported variants remain lexical limitations, not permission
+  to hide concrete-view access. Scanner regressions live beside the guard.
 - =src/import_guard.rs= (test-only): the import-direction guard. Production code
   outside the TUI does not import from =crate::tui=; the test scans the production
   part of every checkout source except the TUI itself, =crates/pere-bin/src/main.rs=, =src/lib.rs= and
