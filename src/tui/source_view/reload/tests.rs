@@ -509,6 +509,41 @@ fn capture_shares_only_a_ready_outline_of_the_view_resource() {
 }
 
 #[test]
+fn reload_shared_fold_key_keeps_all_surviving_symbols() {
+    let job = WorkerJob::spawn("Reload shared fold regression", |permit| {
+        let original = "fn a() {} fn b() {\n    // body\n}\n";
+        for changed in [
+            "fn b() {\n    // body\n}\n",
+            "fn a() {}\nfn b() {\n    // body\n}\n",
+        ] {
+            let mut old = rust_view("shared-key.rs", original);
+            ready_outline(&mut old, permit)?;
+            let a = old.outline.iter().position(|s| s.name == "a").unwrap();
+            let b = old.outline.iter().position(|s| s.name == "b").unwrap();
+            let start = old.outline[a].start_byte;
+            Arc::make_mut(&mut old.buffer.outline)[b].start_byte = start;
+            old.set_fold(b, Some(true));
+            let state = State::capture(&mut old);
+            let mut new = rust_view("shared-key.rs", changed);
+            reload_into(&state, &mut new, permit)?;
+            for symbol in new
+                .outline
+                .iter()
+                .filter(|s| s.name == "a" || s.name == "b")
+            {
+                assert!(
+                    new.folded.contains(&fold_key(symbol)),
+                    "{} must stay folded",
+                    symbol.name
+                );
+            }
+        }
+        Ok(())
+    });
+    job.wait_result().unwrap();
+}
+
+#[test]
 fn reload_with_duplicate_symbol_names_maps_as_the_parse_path() {
     let job = WorkerJob::spawn("Reload duplicate symbol regression", |permit| {
         let original = "mod a {\n    fn twin() {}\n}\nmod b {\n    fn twin() {}\n}\nfn single() {\n    // body\n}\nfn twin() {}\nfn twin() {}\n";

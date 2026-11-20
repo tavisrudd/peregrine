@@ -167,15 +167,15 @@ pub(super) struct BufferLayout<F, P> {
     pub folds: F,
     pub marks: Vec<P>,
 }
-pub(super) fn mapped_folds<K: FoldCoordinate>(
+pub(super) fn mapped_folds<K: FoldCoordinate, I: IntoIterator<Item = K>>(
     folds: &Folds<K>,
-    mut key: impl FnMut(K) -> Option<K>,
+    mut key: impl FnMut(K) -> I,
     permit: &WorkerPermit,
 ) -> Result<Folds<K>, String> {
     let mut mapped = Folds::default();
     folds.try_visit(|old, value| {
         permit.check()?;
-        if let Some(key) = key(old) {
+        for key in key(old) {
             mapped.set(key, Some(value));
         }
         Ok::<(), String>(())

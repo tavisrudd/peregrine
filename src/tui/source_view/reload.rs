@@ -576,10 +576,10 @@ impl<'a> Map<'a> {
             new_outline: view.buffer.outline.clone(),
         })
     }
-    fn fold(&self, key: SourceFoldKey) -> Option<SourceFoldKey> {
-        let (old, _) = fold_symbols(&self.old_outline, key).next()?;
-        let new = self.nodes.node(old)?;
-        self.new_outline.get(new).map(fold_key)
+    fn fold(&self, key: SourceFoldKey) -> impl Iterator<Item = SourceFoldKey> + '_ {
+        fold_symbols(&self.old_outline, key)
+            .filter_map(|(old, _)| self.nodes.node(old))
+            .filter_map(|new| self.new_outline.get(new).map(fold_key))
     }
     fn mark(&self, mut mark: SourceMark, permit: &WorkerPermit) -> Result<SourceMark, String> {
         permit.check()?;

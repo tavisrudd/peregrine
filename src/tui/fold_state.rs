@@ -234,9 +234,9 @@ impl<K: FoldCoordinate> FoldUndo<K> {
             _ => false,
         }
     }
-    pub(super) fn mapped(
+    pub(super) fn mapped<I: IntoIterator<Item = K>>(
         &self,
-        mut key: impl FnMut(K) -> Result<Option<K>, String>,
+        mut key: impl FnMut(K) -> Result<I, String>,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
         let Some(changes) = &self.changes else {
@@ -246,8 +246,9 @@ impl<K: FoldCoordinate> FoldUndo<K> {
         let mut collisions = HashSet::new();
         for (&old, &values) in &**changes {
             permit.check()?;
-            if let Some(new) = key(old)? {
-                if collisions.contains(&new) {
+            let mut targets = HashSet::new();
+            for new in key(old)? {
+                if !targets.insert(new) || collisions.contains(&new) {
                     continue;
                 }
                 if mapped.insert(new, values).is_some() {
