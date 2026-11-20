@@ -99,18 +99,7 @@ pub(super) fn install_stop(
     point: VisualPoint,
     cell_moved: bool,
 ) {
-    if !view.cell_point_valid(&point) {
-        return;
-    }
-    // Movement can change a cell within a tab or wide glyph without changing
-    // the source byte. It still cancels temporary visibility restoration.
-    if let Some(state) = view.visibility_state() {
-        state.explicit_motion();
-        if cell_moved {
-            state.record_cell_motion();
-        }
-    }
-    view.put_cell_point(point);
+    view.install_stop(point, cell_moved);
 }
 
 fn install(runtime: &mut SessionRuntime, stop: cursor_motion::OwnedStop, goal: Option<usize>) {

@@ -407,6 +407,24 @@ pub(super) trait CursorWindow {
         false
     }
     fn put_cell_point(&mut self, _point: VisualPoint) {}
+    /// Validate and install one proved stop through the concrete window adapter.
+    /// The provided method keeps its three owner calls direct even when the
+    /// caller borrows the window through a selected-view trait object.
+    fn install_stop(&mut self, point: VisualPoint, cell_moved: bool) {
+        if !self.cell_point_valid(&point) {
+            return;
+        }
+        // Movement can change a cell within a tab or wide glyph without changing
+        // the source byte. It still cancels temporary visibility restoration.
+        if let Some(state) = self.visibility_state() {
+            state.explicit_motion();
+            if cell_moved {
+                state.record_cell_motion();
+            }
+        }
+        self.put_cell_point(point);
+    }
+
     #[cfg(test)]
     fn character_point(&self) -> Option<(&str, usize)>;
     /// The buffer's text, borrowed, which point's bytes index; absent while
