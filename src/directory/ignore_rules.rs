@@ -12,16 +12,23 @@
 //! Directories without ignore files or a repository add no frame. The scanner
 //! passes what the directory's own listing showed, so names it proves absent
 //! cost no probe.
-use crate::{platform::ffi::OsStrExt, worker::WorkerPermit};
+use crate::{
+    loading::SnapshotError,
+    paths::{GitExcludesCache, StartupPaths, startup_paths},
+    platform::ffi::OsStrExt,
+    resource::FileStamp,
+    worker::WorkerPermit,
+};
 use ignore::{
     Match,
     gitignore::{Gitignore, GitignoreBuilder},
 };
 use std::{
     ffi::OsStr,
-    fs::FileType,
-    io::BufRead,
+    fs::{self, FileType},
+    io::{BufRead, Error, ErrorKind},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 /// One directory's compiled ignore files.
@@ -308,63 +315,61 @@ const SIDECAR_BYTES: usize = 1024 * 1024;
 fn global_excludes_path(permit: &WorkerPermit) -> std::io::Result<Option<PathBuf>> {
     // Startup capture authorizes configuration I/O. Pre-startup callers have
     // no admitted global rules; normal CLI dispatch always captures first.
-    let Some(paths) = crate::paths::startup_paths() else {
+    let Some(paths) = startup_paths() else {
         return Ok(None);
     };
-    paths.global_excludes_path(permit, ignore::gitignore::gitconfig_excludes_path)
+    cached_global_excludes_path(paths, permit, ignore::gitignore::gitconfig_excludes_path)
 }
 
-impl crate::paths::StartupPaths {
-    fn global_excludes_path(
-        &self,
-        permit: &WorkerPermit,
-        lookup: impl FnOnce() -> Option<PathBuf>,
-    ) -> std::io::Result<Option<PathBuf>> {
-        let stamps = admit_git_config(
-            self.git_config.iter().flatten().map(PathBuf::as_path),
-            permit,
-            |path| std::fs::metadata(path),
-        )?;
-        let previous = {
-            let cache = self
-                .git_excludes_cache
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            if let Some(cached) = cache.as_ref().filter(|cached| cached.stamps == stamps) {
-                return Ok(cached.path.clone());
-            }
-            cache.clone()
-        };
-        // The dependency reads the environment live; the viewer never changes it
-        // after startup. Diverging variables or replacement/growth after admission
-        // can still bypass this gate. This is not a bounded snapshot transaction.
-        let path = lookup();
-        let after = admit_git_config(
-            self.git_config.iter().flatten().map(PathBuf::as_path),
-            permit,
-            |path| std::fs::metadata(path),
-        );
-        permit.check().map_err(std::io::Error::other)?;
-        if !matches!(after, Ok(ref after) if *after == stamps) {
-            return Ok(path);
-        }
-        let mut cache = self
+fn cached_global_excludes_path(
+    paths: &StartupPaths,
+    permit: &WorkerPermit,
+    lookup: impl FnOnce() -> Option<PathBuf>,
+) -> std::io::Result<Option<PathBuf>> {
+    let stamps = admit_git_config(
+        paths.git_config.iter().flatten().map(PathBuf::as_path),
+        permit,
+        |path| fs::metadata(path),
+    )?;
+    let previous = {
+        let cache = paths
             .git_excludes_cache
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        // A concurrent lookup may have published newer observations.
-        if match (&*cache, previous.as_ref()) {
-            (None, None) => true,
-            (Some(current), Some(previous)) => std::sync::Arc::ptr_eq(current, previous),
-            _ => false,
-        } {
-            *cache = Some(std::sync::Arc::new(crate::paths::GitExcludesCache {
-                stamps,
-                path: path.clone(),
-            }));
+        if let Some(cached) = cache.as_ref().filter(|cached| cached.stamps == stamps) {
+            return Ok(cached.path.clone());
         }
-        Ok(path)
+        cache.clone()
+    };
+    // The dependency reads the environment live; the viewer never changes it
+    // after startup. Diverging variables or replacement/growth after admission
+    // can still bypass this gate. This is not a bounded snapshot transaction.
+    let path = lookup();
+    let after = admit_git_config(
+        paths.git_config.iter().flatten().map(PathBuf::as_path),
+        permit,
+        |path| fs::metadata(path),
+    );
+    permit.check().map_err(std::io::Error::other)?;
+    if !matches!(after, Ok(ref after) if *after == stamps) {
+        return Ok(path);
     }
+    let mut cache = paths
+        .git_excludes_cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    // A concurrent lookup may have published newer observations.
+    if match (&*cache, previous.as_ref()) {
+        (None, None) => true,
+        (Some(current), Some(previous)) => Arc::ptr_eq(current, previous),
+        _ => false,
+    } {
+        *cache = Some(Arc::new(GitExcludesCache {
+            stamps,
+            path: path.clone(),
+        }));
+    }
+    Ok(path)
 }
 
 /// Metadata admission only: all actual configuration parsing stays in ignore.
@@ -372,9 +377,7 @@ fn admit_git_config<'a>(
     paths: impl IntoIterator<Item = &'a Path>,
     permit: &WorkerPermit,
     mut metadata: impl FnMut(&Path) -> std::io::Result<std::fs::Metadata>,
-) -> std::io::Result<Vec<Option<crate::resource::FileStamp>>> {
-    use crate::loading::SnapshotError;
-    use std::io::{Error, ErrorKind};
+) -> std::io::Result<Vec<Option<FileStamp>>> {
     let mut stamps = Vec::new();
     for path in paths {
         permit.check().map_err(Error::other)?;

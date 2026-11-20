@@ -1,7 +1,7 @@
 use super::*;
 
-fn config_paths(root: &Path, global: Option<&Path>) -> crate::paths::StartupPaths {
-    crate::paths::StartupPaths::new(None, None, Ok(root.to_owned()), |name| match name {
+fn config_paths(root: &Path, global: Option<&Path>) -> StartupPaths {
+    StartupPaths::new(None, None, Ok(root.to_owned()), |name| match name {
         "GIT_CONFIG_GLOBAL" => global.map(|path| path.as_os_str().to_owned()),
         "GIT_CONFIG_SYSTEM" => Some(root.join("system").into_os_string()),
         _ => None,
@@ -23,21 +23,18 @@ fn stale_excludes_lookup_is_not_cached_after_symlink_replacement() {
     let paths = config_paths(&tree.0, Some(&config));
     let permit = WorkerPermit::for_test();
     assert_eq!(
-        paths
-            .global_excludes_path(&permit, || {
-                std::fs::remove_file(&config).unwrap();
-                symlink(&b, &config).unwrap();
-                Some(b.clone())
-            })
-            .unwrap(),
+        cached_global_excludes_path(&paths, &permit, || {
+            std::fs::remove_file(&config).unwrap();
+            symlink(&b, &config).unwrap();
+            Some(b.clone())
+        })
+        .unwrap(),
         Some(b.clone())
     );
     std::fs::remove_file(&config).unwrap();
     symlink(&a, &config).unwrap();
     assert_eq!(
-        paths
-            .global_excludes_path(&permit, || Some(a.clone()))
-            .unwrap(),
+        cached_global_excludes_path(&paths, &permit, || Some(a.clone())).unwrap(),
         Some(a)
     );
 }
@@ -58,9 +55,7 @@ fn stale_excludes_lookup_cannot_overwrite_newer_publications_after_aba() {
     symlink(&a, &config).unwrap();
     let paths = config_paths(&tree.0, Some(&config));
     let permit = WorkerPermit::for_test();
-    paths
-        .global_excludes_path(&permit, || Some(a.clone()))
-        .unwrap();
+    cached_global_excludes_path(&paths, &permit, || Some(a.clone())).unwrap();
     std::fs::remove_file(&config).unwrap();
     symlink(&b, &config).unwrap();
     let (started_tx, started_rx) = std::sync::mpsc::channel();
@@ -69,13 +64,12 @@ fn stale_excludes_lookup_cannot_overwrite_newer_publications_after_aba() {
         let paths = &paths;
         let b = &b;
         let old = scope.spawn(move || {
-            paths
-                .global_excludes_path(&WorkerPermit::for_test(), || {
-                    started_tx.send(()).unwrap();
-                    release_rx.recv().unwrap();
-                    Some(b.clone())
-                })
-                .unwrap()
+            cached_global_excludes_path(paths, &WorkerPermit::for_test(), || {
+                started_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                Some(b.clone())
+            })
+            .unwrap()
         });
         started_rx.recv().unwrap();
         for target in [&c, &a, b] {
@@ -83,9 +77,7 @@ fn stale_excludes_lookup_cannot_overwrite_newer_publications_after_aba() {
             symlink(target, &config).unwrap();
             if target != b {
                 assert_eq!(
-                    paths
-                        .global_excludes_path(&permit, || Some(target.clone()))
-                        .unwrap(),
+                    cached_global_excludes_path(paths, &permit, || Some(target.clone())).unwrap(),
                     Some(target.clone())
                 );
             }
@@ -95,9 +87,7 @@ fn stale_excludes_lookup_cannot_overwrite_newer_publications_after_aba() {
     });
     let fresh = tree.0.join("fresh");
     assert_eq!(
-        paths
-            .global_excludes_path(&permit, || Some(fresh.clone()))
-            .unwrap(),
+        cached_global_excludes_path(&paths, &permit, || Some(fresh.clone())).unwrap(),
         Some(fresh)
     );
 }
@@ -110,12 +100,11 @@ fn excludes_lookup_reuses_admitted_configs_and_invalidates_changes() {
     let permit = WorkerPermit::for_test();
     let calls = std::cell::Cell::new(0);
     let scan = || {
-        paths
-            .global_excludes_path(&permit, || {
-                calls.set(calls.get() + 1);
-                Some(config.clone())
-            })
-            .unwrap()
+        cached_global_excludes_path(&paths, &permit, || {
+            calls.set(calls.get() + 1);
+            Some(config.clone())
+        })
+        .unwrap()
     };
     assert_eq!(scan(), Some(config.clone()));
     assert_eq!(scan(), Some(config.clone()));
@@ -141,12 +130,11 @@ fn concurrent_excludes_lookups_do_not_hold_the_cache_lock_while_parsing() {
             let paths = &paths;
             let barrier = &barrier;
             scope.spawn(move || {
-                paths
-                    .global_excludes_path(&WorkerPermit::for_test(), || {
-                        barrier.wait();
-                        None
-                    })
-                    .unwrap();
+                cached_global_excludes_path(paths, &WorkerPermit::for_test(), || {
+                    barrier.wait();
+                    None
+                })
+                .unwrap();
             });
         }
     });

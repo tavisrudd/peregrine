@@ -996,7 +996,8 @@ retain kernel waiting; this fact does not change polling or adoption.
   Its immutable =StartupPaths= holds captured home, Git config candidates and
   the process working directory.
   Environment retains the same Arc that the neutral startup path owner exposes;
-  directory rules consume it without importing the TUI. Before startup capture,
+  directory rules consume it through their own cached lookup function without
+  importing the TUI. Before startup capture,
   callers have no admitted global rules. The home-display helper retains its
   existing pre-startup HOME fallback, including captured absence afterward.
   =working_directory=, =absolute_path= (=std::path::absolute= against the
