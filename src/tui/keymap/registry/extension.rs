@@ -1,6 +1,7 @@
 //! Manifest adaptation into the one registry transaction. Reading, pinning and
 //! executable validation remain extension-host responsibilities.
 use super::*;
+use crate::document::OrgCapabilities as _;
 use crate::ext::manifest::{Capability, Manifest};
 use crate::mode::ModeCapabilities as _;
 
