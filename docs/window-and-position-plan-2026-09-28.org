@@ -1593,6 +1593,14 @@ and colour follow the source-view wrap sigil under card C895).
   about their text (where preparation may safely restart, what a screenful
   needs), and the shared code owns the behaviour. Work and design on
   [[file:../notes/C1348/index.org][C1348]].
+  - <<decision-viewport-first-gate>> Plan answers (Tavis, 2026-11-19):
+    whole-file passes that run at byte speed (read, UTF-8 validation, line
+    index, the Org skeleton and the Markdown line classifier) may stay on the
+    first-frame path if they are fast, meaning the ten-times fixtures still
+    meet the first-frame budget of =decision-startup=. The selected window's
+    separate document and source view fields stay for now, behind one
+    accessor (left to the agent). A source view's header breadcrumb that is
+    not ready stays blank until it is, rather than showing a pending state.
 
 
 ** Compiled startup image

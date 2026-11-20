@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1350
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-19, answering C1348's plan question: on a deep link into a source file the breadcrumb should be blank until ready (window plan decision-viewport-first-gate)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f679-09c1-7664-9c4e-1977a79108bd
+:ADDED: [2026-11-19 Thu 18:01]
+:END:
+#+title: C1350 — Source header breadcrumb stays blank until the outline is ready
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f679-09c1-7664-9c4e-197662f5a1fd
+:ADDED: [2026-11-19 Thu 18:01]
+:END:
+
+Where: the header line of a source view, at the moment a deep link opens
+a file at a line far below its top (startup =FILE:LINE=, a link follow, an
+xref jump).
+
+Today: the source view's first frame comes before its outline, which is parsed
+in the background (C618 moved it off the first-frame path). Until the outline
+lands, the header is drawn with a =pending= input
+([[file-rev:12bff90bd:src/tui/header_line.rs][HeaderInputs]], set from
+=!outline_ready= in [[file-rev:12bff90bd:src/tui/source_view.rs][SourceView]]),
+and it then changes to the breadcrumb of the enclosing symbols. What the
+pending header shows has to be checked first.
+
+Why it matters: Tavis's answer to the C1348 plan (window plan
+=decision-viewport-first-gate=): the breadcrumb stays blank until it is ready,
+rather than showing any pending state. This only matters for deep links, where
+the target has enclosing symbols; at the top of a file the breadcrumb is empty
+anyway.
+
+Target: on a deep link, the header's breadcrumb area is blank in every frame
+before the outline lands, then shows the exact breadcrumb. No loading text, no
+partial or guessed breadcrumb.
+
+Reuse: =HeaderInputs::pending= already marks the state; the header line code
+in =src/tui/header_line.rs= draws it.
+
+Origin: Tavis, 2026-11-19, answering the C1348 plan
+([[file:../C1348/index.org][C1348]]).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f679-09c1-7664-9c4e-19750898ddca
+:ADDED: [2026-11-19 Thu 18:01]
+:END:
+
+Allowed paths: the header line and the source view's header inputs, and their
+tests. Gate: a test of the header drawn while the outline is pending shows a
+blank breadcrumb; checked in a real terminal on a deep link into a large
+source file at desktop and phone width.
+
+* TODO Blank breadcrumb while pending
+:PROPERTIES:
+:ID: org:01a1f679-09c1-7664-9c4e-19745dad1c9c
+:ADDED: [2026-11-19 Thu 18:01]
+:END:
+
+Check what the pending header shows today, make it blank, add the
+regression test.

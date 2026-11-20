@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1348
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state STARTED → WAITING [2026-11-19 Thu 17:49]
   Note: Plan revised after re-review; needs Tavis's approval and three answers (gate budget reading, app/source_view split, source breadcrumb card)
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card state WAITING → TODO [2026-11-19 Thu 18:01]
+  Note: Plan approved by Tavis; implementation after C1308's move
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -247,5 +251,9 @@ finding and how the revised plan answers it:
 | Markdown should not wait for C1308                                       | The Markdown slice is independent of C1308                                          |
 | =*log*= and =*help*= inherit Org; entry views, =git show=, narrowing      | Covered or exempted explicitly                                                      |
 
-Open for Tavis: the gate's budget reading, keeping the =app= / =source_view=
-split, and whether the source view's pending breadcrumb gets its own card.
+Tavis approved the plan on 2026-11-19 (window plan
+=decision-viewport-first-gate=): byte-speed passes stay if the ten-times
+fixtures meet the budget; the =app= / =source_view= split stays behind one
+accessor; the source breadcrumb stays blank until ready on deep links
+([[file:../C1350/index.org][C1350]]). Implementation follows C1308's move, per
+the lane order.

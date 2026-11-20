@@ -53,7 +53,8 @@ re-review findings that reshaped this plan are under the card's re-review task.
   family, measured on the ten-times fixture, and the first frame of every
   ten-times fixture meets the 16 ms budget of =decision-startup= at 100
   columns, or the card records the excess per pass. Parse-speed whole-file
-  passes leave the first-frame path. Tavis to confirm this reading of the gate.
+  passes leave the first-frame path. Tavis approved this reading
+  (window plan =decision-viewport-first-gate=).
 
 * Org text
 :PROPERTIES:
@@ -166,8 +167,8 @@ instead of running the reference parser a second time.
   readiness. Source approximate rows set it too.
 - One accessor returns the selected view as the shared traits, replacing the
   =source_view= branches in the frame hold and presenter that this work
-  touches. The =Navigation.app= / =Navigation.source_view= split stays; Tavis to
-  confirm.
+  touches. The =Navigation.app= / =Navigation.source_view= split stays
+  (=decision-viewport-first-gate=).
 - The buffer owns the one exact job and its adoption, since folds and the
   preparation are shared by every window on the buffer. Each window owns only
   its visible ranges and re-anchors when the buffer adopts.
@@ -201,8 +202,8 @@ instead of running the reference parser a second time.
 - Source views keep C618's partial layout and approximate rows; the syntax
   restart rules stay in the engines, which every language already shares. The
   source view's pending header breadcrumb on a deep first frame is a recorded
-  exception to "first-frame text matches", with its own card if Tavis wants it
-  closed.
+  exception to "first-frame text matches"; per =decision-viewport-first-gate=
+  it stays blank until ready ([[file:../C1350/index.org][C1350]]).
 - Directory and zoxide entry views are already viewport-first through
   =EntrySource= (listings, not text): exempt.
 - Provider-backed views (=git show= commit views) wait for the child process's
@@ -304,5 +305,3 @@ like the source view's approximate rows.
   card.
 - Rendering a section with folded bodies skipped may need a renderer change;
   slice 3 proves or refutes it on the overview fixture first.
-- For Tavis: the gate's budget reading, keeping the =app= / =source_view=
-  split, and whether the source view's pending breadcrumb gets its own card.
