@@ -87,25 +87,39 @@ pub(super) fn settle_fold_return(nav: &mut Navigation) {
     }
 }
 
-/// `f <digit>` and `f <arrow>`, and their `M-x` names: set the shown
-/// buffer's fold depth (see [`App::depth_folds`]). A large buffer stages
-/// the change like the other fold commands. Source symbol nesting supplies
-/// levels to the shared plan; boundary symbols fold their whole contents.
+type FoldDepthResult = Result<Option<(bool, Folds, Option<usize>)>, &'static str>;
+
+/// Fold-depth publication supplied by a buffer's view.
+pub(super) trait FoldDepth {
+    fn change_fold_depth(&mut self, command: ViewCommand) -> FoldDepthResult;
+}
+
+impl FoldDepth for App {
+    fn change_fold_depth(&mut self, command: ViewCommand) -> FoldDepthResult {
+        let folded = self.depth_folds(command)?;
+        if let Some(change) = self.staged_fold_change(folded.clone(), FoldLanding::Heading) {
+            Ok(Some(change))
+        } else {
+            self.apply_folds(folded, FoldLanding::Heading);
+            Ok(None)
+        }
+    }
+}
+
+impl FoldDepth for SourceView {
+    fn change_fold_depth(&mut self, command: ViewCommand) -> FoldDepthResult {
+        self.fold_depth(command);
+        Ok(None)
+    }
+}
+
+/// `f <digit>` and `f <arrow>` apply the shared fold-depth plan.
 pub(super) fn run_fold_depth(nav: &mut Navigation, command: ViewCommand) {
     nav.refresh_buffer_state();
-    if let Some(view) = nav.source_view.as_mut() {
-        view.fold_depth(command);
-    } else {
-        match nav.app.depth_folds(command) {
-            Ok(folded) => match nav
-                .app
-                .staged_fold_change(folded.clone(), FoldLanding::Heading)
-            {
-                Some(change) => stage_view_change(nav, change),
-                None => nav.app.apply_folds(folded, FoldLanding::Heading),
-            },
-            Err(message) => nav.echo(message.to_owned()),
-        }
+    match nav.selected_view_mut().change_fold_depth(command) {
+        Ok(Some(change)) => stage_view_change(nav, change),
+        Ok(None) => {}
+        Err(message) => nav.echo(message.to_owned()),
     }
 }
 

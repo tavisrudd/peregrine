@@ -88,7 +88,7 @@ fn shown_depth_skips_headings_under_a_subtree_fold() {
     assert_eq!(depth(1, DepthText::Shown), 1);
     // A body fold hides no heading.
     assert_eq!(Folds::from([10]).shown_depth(headings), 2);
-    assert_eq!(Folds::new().shown_depth([]), 0);
+    assert_eq!(Folds::<usize>::new().shown_depth([]), 0);
 }
 
 #[test]

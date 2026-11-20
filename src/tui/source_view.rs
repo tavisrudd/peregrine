@@ -20,6 +20,7 @@ use super::canvas::{self, Canvas, Patch, Style};
 use super::fold_state::{FoldUndo, SharedFoldState, SourceFoldKey};
 use super::frame_state::{SOURCE_DEMAND_DIRTY, SOURCE_RESULTS_DIRTY};
 use super::header_line::{HeaderAnchor, HeaderLine, HeaderOutline, HeaderVisibility, WithHeader};
+use super::keymap::Command as ViewCommand;
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
@@ -27,7 +28,8 @@ use super::motion::{
 };
 use super::narrowing::Narrowing;
 use super::outline_tree::{
-    Companion, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch, TreeViewport, TreeWindow,
+    Companion, OutlineFoldEntries, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch,
+    TreeViewport, TreeWindow, fold_children, fold_depth_plan,
 };
 pub(super) use super::search_ui::{QueryEdit, edit_query};
 use super::search_ui::{
@@ -4332,7 +4334,7 @@ impl SourceView {
         self.set_fold(index, Some(folded));
     }
 
-    pub(super) fn fold_depth(&mut self, command: super::keymap::Command) {
+    pub(super) fn fold_depth(&mut self, command: ViewCommand) {
         let range = self.entry_range();
         let top = range
             .clone()
@@ -4341,22 +4343,20 @@ impl SourceView {
             .unwrap_or(0);
         let headings: Vec<_> = range
             .clone()
-            .map(|node| (node, self.buffer.outline[node].depth - top + 1))
+            .map(|node| {
+                let symbol = &self.buffer.outline[node];
+                (fold_key(symbol), symbol.depth - top + 1)
+            })
             .collect();
-        let mut current = crate::folds::Folds::new();
-        for node in range.clone() {
-            if self.folded.contains(&fold_key(&self.buffer.outline[node])) {
-                current.insert(node);
-            }
-        }
-        let folds = super::outline_tree::fold_depth_plan(&headings, &current, command);
+        let folds = fold_depth_plan(&headings, &self.folded, command);
         for node in range.clone() {
             self.folded.remove(&fold_key(&self.buffer.outline[node]));
         }
         for node in range {
             let symbol = &self.buffer.outline[node];
-            if folds.contains(&node) && symbol.end_line > symbol.line {
-                self.folded.insert(fold_key(symbol));
+            let key = fold_key(symbol);
+            if folds.contains(&key) && symbol.end_line > symbol.line {
+                self.folded.insert(key);
             }
         }
         self.rebuild_visibility(self.visible_row().saturating_sub(self.top));
@@ -4373,16 +4373,16 @@ impl SourceView {
         let scope = self.entry_range();
         let screen_offset = self.visible_row().saturating_sub(self.top);
         let mut changed = false;
-        let applicable = super::outline_tree::fold_children(
+        let applicable = fold_children(
             self.buffer.outline.as_ref(),
             index,
             fold,
             |index| scope.contains(&index),
-            |index, fold| {
+            |key, fold| {
                 changed |= if fold {
-                    self.folded.insert(fold_key(&self.buffer.outline[index]))
+                    self.folded.insert(key)
                 } else {
-                    self.folded.remove(&fold_key(&self.buffer.outline[index]))
+                    self.folded.remove(&key)
                 };
             },
         );
@@ -9518,9 +9518,10 @@ struct SourceTreeEntries<'a> {
     ready: bool,
     folded: &'a Folds<SourceFoldKey>,
 }
-impl super::outline_tree::OutlineFoldEntries for Vec<pere_syntax::outline::Symbol> {
-    fn fold_key(&self, entry: usize) -> usize {
-        entry
+impl OutlineFoldEntries for Vec<Symbol> {
+    type Key = SourceFoldKey;
+    fn fold_key(&self, entry: usize) -> Self::Key {
+        fold_key(&self[entry])
     }
     fn foldable(&self, entry: usize) -> bool {
         self[entry].end_line > self[entry].line

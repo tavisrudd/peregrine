@@ -84,7 +84,10 @@ fn child_folds_use_the_supplied_scope_when_point_is_outside_entries() {
                 |entry| (0..2).contains(&entry),
                 |key, fold| edits.push((key, fold))
             ));
-            assert_eq!(edits, [(0, fold), (1, fold)]);
+            assert_eq!(
+                edits,
+                [(outline.fold_key(0), fold), (outline.fold_key(1), fold)]
+            );
         }
     }
 }

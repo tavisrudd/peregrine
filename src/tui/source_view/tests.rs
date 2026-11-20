@@ -1,5 +1,6 @@
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
+use crate::folds::Fold;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
@@ -1849,11 +1850,15 @@ fn source_companion_fold_depth_hides_descendants_and_restores_them() {
         assert_eq!(view.tree_levels.len(), 5);
         for (command, count) in [
             (Command::FoldLevel(1), 2),
+            (Command::FoldLevel(2), 4),
+            (Command::FoldLevel(1), 2),
             (Command::FoldMoreLevels, 4),
             (Command::FoldFewerLevels, 2),
             (Command::FoldLevel(0), 5),
         ] {
-            view.fold_depth(command);
+            let selected: &mut dyn SelectedView = &mut view;
+            assert!(selected.change_fold_depth(command).unwrap().is_none());
+            assert!(view.folded.iter().all(|(_, value)| value == Fold::Subtree));
             window::reflect_contents_point(&mut view);
             assert!(view.tree_focused());
             assert_eq!(view.tree_levels.len(), count);
@@ -1878,6 +1883,33 @@ fn source_companion_fold_depth_hides_descendants_and_restores_them() {
         assert_eq!(allocations, 0);
         fs::remove_file(path).unwrap();
     }
+}
+
+#[test]
+fn source_depth_folds_nested_symbols_starting_on_the_same_line() {
+    use super::super::keymap::Command;
+    let source = "mod a { mod b {\n fn leaf() {\n  let x = 1;\n }\n} }\n";
+    let (mut view, path) = open_ready("same-line-fold-depth", "rs", source, None);
+    let a = view
+        .outline
+        .iter()
+        .find(|symbol| symbol.name == "a")
+        .unwrap();
+    let b = view
+        .outline
+        .iter()
+        .find(|symbol| symbol.name == "b")
+        .unwrap();
+    assert_eq!(a.line, b.line);
+    let (a, b) = (fold_key(a), fold_key(b));
+    assert_ne!(a, b);
+    view.fold_depth(Command::FoldLevel(1));
+    assert_eq!(view.folded.get(a), Some(Fold::Subtree));
+    view.fold_depth(Command::FoldLevel(2));
+    assert_eq!(view.folded.get(a), None);
+    assert_eq!(view.folded.get(b), Some(Fold::Subtree));
+    assert!(view.visible.row_of(2).is_none());
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]

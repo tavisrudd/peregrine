@@ -4,12 +4,15 @@ use super::Canvas;
 use super::Orderless;
 use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
+use super::keymap::Command;
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows,
 };
 use super::search_ui::{SearchSelection, match_patch_with};
 use crate::faces;
+use crate::folds::{DepthText, Folds};
+use std::hash::Hash;
 use std::{
     borrow::Cow,
     ops::Range,
@@ -185,13 +188,11 @@ pub(crate) struct TreeGutter {
     pub marker: Option<char>,
 }
 
-pub(super) fn fold_depth_plan(
-    headings: &[(usize, usize)],
-    current: &crate::folds::Folds,
-    command: super::keymap::Command,
-) -> crate::folds::Folds {
-    use super::keymap::Command;
-    use crate::folds::{DepthText, Folds};
+pub(super) fn fold_depth_plan<K: Copy + Eq + Hash>(
+    headings: &[(K, usize)],
+    current: &Folds<K>,
+    command: Command,
+) -> Folds<K> {
     let deepest = headings.iter().map(|(_, level)| *level).max().unwrap_or(1);
     let now = current.shown_depth(headings.iter().copied());
     let shown = match command {
@@ -209,7 +210,8 @@ pub(super) fn fold_depth_plan(
 
 /// Fold coordinates and eligibility supplied by a buffer's outline.
 pub(super) trait OutlineFoldEntries: OutlineLevels {
-    fn fold_key(&self, entry: usize) -> usize;
+    type Key: Copy;
+    fn fold_key(&self, entry: usize) -> Self::Key;
     fn has_parent(&self, entry: usize) -> bool {
         self.parent(entry, 0..entry).is_some()
     }
@@ -221,12 +223,12 @@ pub(super) trait OutlineFoldEntries: OutlineLevels {
 /// Fold every descendant, leaving its root open. A nested leaf has no
 /// children; a top-level leaf or absent selection applies to the supplied
 /// whole-outline scope. The UI owner applies edits to its existing fold store.
-pub(super) fn fold_children(
-    outline: &impl OutlineFoldEntries,
+pub(super) fn fold_children<O: OutlineFoldEntries>(
+    outline: &O,
     selected: Option<usize>,
     fold: bool,
     in_scope: impl Fn(usize) -> bool,
-    mut set: impl FnMut(usize, bool),
+    mut set: impl FnMut(O::Key, bool),
 ) -> bool {
     let subtree = selected.map(|index| (index, outline.subtree_end(index)));
     let (root, entries) = match subtree {

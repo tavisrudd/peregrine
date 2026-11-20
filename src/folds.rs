@@ -243,6 +243,45 @@ impl<K: Copy + Eq + Hash> Folds<K> {
         self.0.as_ref().map_or(0, |map| map.len()) != before
     }
 
+    /// The folds that show exactly levels 1 to `shown` of `headings`, each
+    /// an offset and a level (1 is the top), in document order:
+    /// [`Fold::at_depth`] for every heading. `shown` below 1 counts as 1.
+    pub(crate) fn to_depth(
+        headings: impl IntoIterator<Item = (K, usize)>,
+        shown: usize,
+        text: DepthText,
+    ) -> Self {
+        let shown = shown.max(1);
+        let mut headings = headings.into_iter().peekable();
+        let mut folds = Self::new();
+        while let Some((offset, level)) = headings.next() {
+            let children = headings.peek().is_some_and(|(_, next)| *next > level);
+            if let Some(fold) = Fold::at_depth(level, shown, text, children) {
+                folds.map_mut().insert(offset, fold);
+            }
+        }
+        folds
+    }
+
+    /// The deepest level a heading shows at among `headings` (offsets and
+    /// levels, in order): a heading below a subtree or children fold is
+    /// hidden and does not count. 0 without headings.
+    pub(crate) fn shown_depth(&self, headings: impl IntoIterator<Item = (K, usize)>) -> usize {
+        let mut hiding: Option<usize> = None;
+        let mut deepest = 0;
+        for (offset, level) in headings {
+            if hiding.is_some_and(|folded| level > folded) {
+                continue;
+            }
+            hiding = None;
+            deepest = deepest.max(level);
+            if self.get(offset).is_some_and(Fold::hides_headings) {
+                hiding = Some(level);
+            }
+        }
+        deepest
+    }
+
     /// The folded keys and their values, in no particular order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (K, Fold)> + '_ {
         self.0
@@ -284,45 +323,6 @@ impl Folds {
         self.map_mut()
             .retain(|offset, fold| !(range.contains(offset) && opens(*fold)));
         self.0.as_ref().map_or_default(|map| map.len()) != before
-    }
-
-    /// The folds that show exactly levels 1 to `shown` of `headings`, each
-    /// an offset and a level (1 is the top), in document order:
-    /// [`Fold::at_depth`] for every heading. `shown` below 1 counts as 1.
-    pub(crate) fn to_depth(
-        headings: impl IntoIterator<Item = (usize, usize)>,
-        shown: usize,
-        text: DepthText,
-    ) -> Self {
-        let shown = shown.max(1);
-        let mut headings = headings.into_iter().peekable();
-        let mut folds = Self::new();
-        while let Some((offset, level)) = headings.next() {
-            let children = headings.peek().is_some_and(|(_, next)| *next > level);
-            if let Some(fold) = Fold::at_depth(level, shown, text, children) {
-                folds.map_mut().insert(offset, fold);
-            }
-        }
-        folds
-    }
-
-    /// The deepest level a heading shows at among `headings` (offsets and
-    /// levels, in order): a heading below a subtree or children fold is
-    /// hidden and does not count. 0 without headings.
-    pub(crate) fn shown_depth(&self, headings: impl IntoIterator<Item = (usize, usize)>) -> usize {
-        let mut hiding: Option<usize> = None;
-        let mut deepest = 0;
-        for (offset, level) in headings {
-            if hiding.is_some_and(|folded| level > folded) {
-                continue;
-            }
-            hiding = None;
-            deepest = deepest.max(level);
-            if self.get(offset).is_some_and(Fold::hides_headings) {
-                hiding = Some(level);
-            }
-        }
-        deepest
     }
 
     /// `RET`, `Left` and `Right` on a heading: `Some(true)` folds its

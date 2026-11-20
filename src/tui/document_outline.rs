@@ -1,6 +1,7 @@
 //! Document outline data, presentation and the document companion adapter.
 //! Generic tree behavior lives in outline_tree and window.
 
+use super::outline_tree::OutlineFoldEntries;
 use super::*;
 use crate::faces;
 
@@ -213,7 +214,8 @@ impl OutlineLevels for Vec<OutlineItem> {
         self[entry].level
     }
 }
-impl outline_tree::OutlineFoldEntries for Vec<OutlineItem> {
+impl OutlineFoldEntries for Vec<OutlineItem> {
+    type Key = usize;
     fn fold_key(&self, entry: usize) -> usize {
         self[entry].offset
     }

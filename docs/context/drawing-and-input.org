@@ -1579,8 +1579,10 @@ Tree-only views and viewport previews answer with their selected position.
   symbols. The shared =fold_children= operation selects descendants, opens
   their root and edits every eligible fold through =OutlineFoldEntries=.
   Document adapters supply heading byte offsets, cached parent facts and their
-  narrowed fallback scope; source adapters supply symbol indices, the current
-  narrowed fallback range and multiline eligibility. Absent selection uses
+  narrowed fallback scope; source adapters supply byte-and-depth fold keys, the
+  current narrowed fallback range and multiline eligibility. Depth commands
+  dispatch through the selected view, and large document changes still stage.
+  Absent selection uses
   this same fallback for preamble, inter-entry gaps and trailing source text.
   The existing UI owners retain fold storage, point landing and staged rendering.
   Tree movement, mouse hits and search use the projected rows.

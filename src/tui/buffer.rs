@@ -9,6 +9,7 @@
 //! lands. The behaviour built on them, such as the picker preview in
 //! `preview.rs`, is written once against these traits.
 
+use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
 use std::time::{Duration, Instant};
 
@@ -608,6 +609,7 @@ pub(super) trait SelectedView:
     + super::selectable::Selectable
     + super::PositionData
     + CommandEffects
+    + FoldDepth
 {
     fn embedded_code_work(&mut self) -> Option<&mut dyn EmbeddedCodeWork> {
         None
