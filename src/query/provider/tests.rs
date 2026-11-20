@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::OutlineDocument;
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 static NEXT: AtomicUsize = AtomicUsize::new(0);

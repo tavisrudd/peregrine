@@ -1,9 +1,17 @@
 //! Org-owned native query preparation. Evaluation never owns a viewer facade.
-use super::*;
+use super::{QueryIndex, Source, dependencies, evaluate, has_queries, source_text};
 use crate::document::Escapes;
+use crate::document::OrgCapabilities as _;
+use crate::document::Projection;
 use crate::mode::runtime::{self, Provider};
 use crate::resource::ResourceData;
+use crate::worker::WorkerPermit;
 use std::sync::Mutex;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 const INTERVAL: Duration = Duration::from_secs(2);
 

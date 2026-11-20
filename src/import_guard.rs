@@ -104,6 +104,40 @@ fn crate_edges(path: &str, text: &str) -> BTreeSet<String> {
     edges
 }
 
+/// Guarded modules use explicit imports so aliases and globs cannot hide edges.
+fn import_form_problems(path: &str, text: &str) -> Vec<String> {
+    let code = production_code(text);
+    let imports = regex::Regex::new(r"\buse\s+([^;]*);").unwrap();
+    let aliases = regex::Regex::new(r"\bas\s+([A-Za-z_][A-Za-z_0-9]*)").unwrap();
+    let mut problems = Vec::new();
+    for found in imports.captures_iter(&code) {
+        let statement = &found[1];
+        if statement.contains('*') {
+            problems.push(format!("{path} uses a glob import: {statement}"));
+        }
+        // Two established type aliases are explicit, not module aliases. All
+        // other named aliases are rejected; `as _` cannot be referenced.
+        let known_type_alias = matches!(
+            (path, statement.trim()),
+            (
+                "src/latex.rs",
+                "pulldown_latex::{Parser as MathParser, RenderConfig, Storage, push_mathml}"
+            ) | (
+                "src/directory/content.rs",
+                "crate::search_pattern::syntax::MatchScope as ContentScope"
+            )
+        );
+        if !known_type_alias
+            && aliases
+                .captures_iter(statement)
+                .any(|alias| &alias[1] != "_")
+        {
+            problems.push(format!("{path} uses a named import alias: {statement}"));
+        }
+    }
+    problems
+}
+
 fn tui_edges(path: &str, text: &str) -> BTreeSet<String> {
     crate_edges(path, text)
         .into_iter()

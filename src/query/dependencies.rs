@@ -1,6 +1,11 @@
 //! Dependency checks and fresh evaluation, always under a worker permit.
-use super::*;
-use std::time::SystemTime;
+use super::{MAX_BYTES, MAX_FILES, QueryIndex};
+use crate::worker::WorkerPermit;
+use std::time::{Duration, SystemTime};
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Stamp {

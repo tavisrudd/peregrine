@@ -1,6 +1,7 @@
 use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
 use super::{Children, EntryKind, Facts, Limit, Limits, Node, Policy};
 use crate::entry_source::{EntryLoad, OwnedSnapshot};
+use crate::event_trace::{self, AttributeValue};
 use crate::paths::excluded_listing_path;
 use crate::platform::ffi::OsStrExt;
 use crate::worker::{WorkerJob, WorkerPermit};
@@ -971,7 +972,7 @@ fn start_navigation_capped(
 ) -> Result<StartedScan, String> {
     // Stages name the startup listing's phases for the interaction trace; each
     // covers whole directory enumerations, so none is recorded per entry.
-    let _root_stage = crate::event_trace::stage("directory root read");
+    let _root_stage = event_trace::stage("directory root read");
     let mut scanner = Scanner::new(root, policy, limits, permit)?;
     let step = scanner.visit_next_capped(Some(cap), permit)?;
     Ok(StartedScan {
@@ -987,13 +988,12 @@ impl StartedScan {
     /// between directories so accepted children stay sorted and form
     /// contiguous ranges.
     pub(super) fn finish(self, budget: usize, permit: &WorkerPermit) -> Result<EntryLoad, String> {
-        use crate::event_trace::{self as trace, AttributeValue};
         let Self {
             mut scanner,
             mut more,
             cap,
         } = self;
-        let prefix_stage = trace::stage("directory prefix scan");
+        let prefix_stage = event_trace::stage("directory prefix scan");
         let mut attempts = 1;
         let mut enumerations = usize::from(more);
         // Read only directories the first frame lists children of; the rest
@@ -1011,15 +1011,15 @@ impl StartedScan {
             attempts += 1;
             enumerations += usize::from(step != Step::Idle);
         }
-        trace::attribute(
+        event_trace::attribute(
             "pere.directory.suspended",
             AttributeValue::U64(u64::from(scanner.suspended.is_some())),
         );
-        trace::attribute(
+        event_trace::attribute(
             "pere.directory.enumerations",
             AttributeValue::U64(enumerations as u64),
         );
-        trace::attribute(
+        event_trace::attribute(
             "pere.directory.nodes",
             AttributeValue::U64(scanner.facts.len() as u64),
         );
@@ -1038,12 +1038,12 @@ impl StartedScan {
         // The rest of the traversal is follow-up work: its task span outlives the
         // interaction that started it and is not one of its foreground barriers.
         let discovery = WorkerJob::spawn_waking("entry-discovery", move |permit| {
-            let copy_stage = trace::stage("directory prefix copy");
+            let copy_stage = event_trace::stage("directory prefix copy");
             scanner.facts = Facts::clone(&published);
             drop(published);
             drop(copy_stage);
             let facts = scanner.finish(permit)?;
-            trace::attribute(
+            event_trace::attribute(
                 "pere.directory.nodes",
                 AttributeValue::U64(facts.len() as u64),
             );

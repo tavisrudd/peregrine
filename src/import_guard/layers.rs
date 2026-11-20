@@ -8,7 +8,7 @@
 //! `pere-syntax`; the application reaches them only as development
 //! dependencies, and the binary lists their packages.
 
-use super::{crate_edges, tui_edges};
+use super::{crate_edges, import_form_problems, tui_edges};
 use crate::test_fixtures::{
     is_test_only_source, manifest_dependencies, manifest_package, production_code, sources,
     workspace_dependencies, workspace_manifests,
@@ -160,7 +160,7 @@ fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
         return Vec::new();
     }
     let code = production_code(text);
-    let mut problems = Vec::new();
+    let mut problems = import_form_problems(path, &code);
     if Regex::new(r"\bModeCapabilities\b").unwrap().is_match(&code) {
         problems.push(format!("{path} names the viewer lookup"));
     }
@@ -261,10 +261,13 @@ fn directory_boundary_problems(path: &str, text: &str) -> Vec<String> {
     {
         return Vec::new();
     }
-    tui_edges(path, text)
-        .into_iter()
-        .map(|edge| format!("{path} names viewer {edge}"))
-        .collect()
+    let mut problems = import_form_problems(path, text);
+    problems.extend(
+        tui_edges(path, text)
+            .into_iter()
+            .map(|edge| format!("{path} names viewer {edge}")),
+    );
+    problems
 }
 
 #[test]
@@ -292,5 +295,28 @@ fn directory_boundary_rejects_viewer_import_forms() {
                 "missed {source}"
             );
         }
+    }
+}
+
+#[test]
+fn guarded_modules_reject_globs_and_module_aliases() {
+    for (path, source) in [
+        ("src/directory.rs", "use crate::*;"),
+        ("src/directory.rs", "use super::*;"),
+        ("src/directory/scan.rs", "use super::super::*;"),
+    ] {
+        assert!(
+            !directory_boundary_problems(path, source).is_empty(),
+            "missed {source}"
+        );
+    }
+    for source in [
+        "use crate::mode as m; use m::*;",
+        "use crate::mode; use mode::*;",
+    ] {
+        assert!(
+            !org_lookup_problems("src/render/fused.rs", source).is_empty(),
+            "missed {source}"
+        );
     }
 }
