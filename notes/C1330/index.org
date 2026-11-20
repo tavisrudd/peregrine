@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1330
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-17
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,37 @@
 :ID: org:01a1ec70-5fc8-7137-8f91-819ee0871e62
 :ADDED: [2026-11-17 Tue 19:15]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 06:18]--[2026-11-20 Fri 06:54] => 0:36
+CLOCK: [2026-11-20 Fri 07:04]--[2026-11-20 Fri 07:38] => 0:34
+CLOCK: [2026-11-20 Fri 07:58]--[2026-11-20 Fri 08:16] => 0:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 06:18]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 06:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 06:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-in [2026-11-20 Fri 07:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 07:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-in [2026-11-20 Fri 07:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Clock-out [2026-11-20 Fri 08:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+- Card state STARTED → DONE [2026-11-20 Fri 08:30]
+  Note: 69bc31b74 0ae3526e0 paragraph motion from generated rows
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 #+title: C1330 — Paragraph motion from the Title row
 #+date: 2026-11-17
@@ -65,9 +92,183 @@ an Org file land on the expected rows; the same from other generated rows
 (metadata rows, if any); tmux check in an Org file at desktop and phone
 width.
 
-* TODO Paragraph motion from generated rows
+* DONE Paragraph motion from generated rows
 :PROPERTIES:
 :ID: org:01a1ec70-5fc8-7137-8f91-819b64a3bfce
 :ADDED: [2026-11-17 Tue 19:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 06:54] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f91b-cc8f-7221-9898-5896abce7382
+:END:
 
+
+The generated copies occupy bytes after the body but display before it. The
+shared paragraph scan therefore sees a generated point after the body. Extend
+the existing window position capability to identify that display boundary, and
+have the shared motion move to the first positioned body row in the forward
+direction while leaving backward motion at the front. Keep ordinary source
+paragraph scanning unchanged. Exercise the keys on a repository Org file and
+other generated rows, and retain Markdown and source coverage.
+
+The generated rows are prepared text after the body, displayed at the front.
+The shared paragraph command checks the first body row from the window when
+point is in that front matter; backward motion remains there. Inline Org
+fixtures exercise the title and both card metadata rows through the keys, and
+the existing Markdown and source cases remain covered. The regression on the
+unmodified implementation sent backward motion to the end of the document.
+
+At 100 and 54 columns, a private terminal showed backward motion staying on
+the title and forward motion landing on the first body row. The instruction
+guard passed on the latest comparison; its untouched-path median changes
+stayed within 0.011%, with no latency measurement.
+
+Backward motion makes no row-boundary query. Forward motion checks the first
+row after the generated region, and uses indexed visibility mapping when that
+row has no position. A long run of unpositioned table borders tests the query
+bound without allocations. All paragraph landings use the shared point and
+visibility path.
+
+At 100 and 54 columns, a private terminal with title, groups and dependency
+front matter kept point on the title for =C-<up>= and moved it to the body
+heading for =C-<down>=. Opened screenshots showed the heading selected at both
+widths. A separate title followed directly by a table border moved to its
+first table cell on =C-<down>=. The table regression failed on the preceding
+implementation.
+
+The changes are in commits =15f5363ee= and =931e387af=. The rebased tree
+passed the workspace ledger, paragraph tests, formatting and clippy.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f945-679c-70b0-91de-0d776194a2a2
+:ADDED: [2026-11-20 Fri 07:03]
+:END:
+
+Fix first: =4181a78f6=. One P2: the new lookup exceeds the requested
+scan bound when the body begins with unpositioned rows.
+
+1. P2: [[file-rev:4181a78f6:src/tui/document_view/position.rs][paragraph_body_row]],
+   lines 772–777, scans every displayed row until one has a non-generated
+   position. Body decorations are not generated front matter, but they have
+   no such position. A temporary extension of the existing motion fixture
+   prepares a title followed by table-rule rows and one positioned table
+   cell. With 16 rules the result is row 17; with 4,096 it is row 4,097.
+   The sequential =find= therefore performs 4,097 boundary queries for one
+   generated title row. Both directions pay this cost: the shared command
+   calls the lookup before checking =forward= at
+   [[file-rev:4181a78f6:src/tui/motion.rs][move_paragraph_in]], lines 647–649.
+   Repeated backward motion, although a no-op, rescans that body each time.
+   Publish the first positioned body boundary with the existing layout row
+   index, or use an existing indexed successor query. Keep the per-key
+   lookup independent of unpositioned body length and add this scan-bound
+   case to the fixture; zero allocation alone does not establish that bound.
+
+The intended title behaviour works. The real control-arrow resolver and
+executor regression fails with base production restored: backward motion
+lands on row 1,285 instead of row 0. Only an unused default trait method is
+retained to compile the new direct-lookup test. With fixed production, all
+31 existing paragraph-related tests pass, including metadata rows at both
+widths, zero-allocation lookup, Markdown and source command behaviour. Only
+the added scan-bound probe fails. Temporary source changes are restored.
+
+The shared motion uses a default capability and introduces no mode branch.
+Source keeps the default None; Markdown has no generated region and follows
+its old scan. The new Org path moves through the existing window-row setter.
+Documentation describes the new boundary behaviour.
+
+A private terminal on the repository renderer context confirms the
+control-arrow sequence reaches the first body paragraph at 100 and 54
+columns. Opened screenshots show the current-line cell on that paragraph;
+the title remains above it and wrapping is intact. The fixed unit cases
+separately establish backward no-op behaviour on each metadata row. The
+private server and viewers are stopped.
+
+The recorded fast comparison passes all six cases, with paired medians
+within 0.020%. Its patch is range-diff identical to this rebased commit;
+its source tree has a full workspace ledger pass. These are untouched-path
+instruction checks, not a measurement of the pathological title lookup or
+of latency.
+
+*** Narrow re-review
+:PROPERTIES:
+:ID: org:01a1f96e-95f4-716e-b094-ecf5ce9b474b
+:ADDED: [2026-11-20 Fri 07:48]
+:END:
+
+Land: =0f1c93f14=. The P2 scan-bound finding is closed; no new findings.
+
+The document capability reads the stored =meta_rows= boundary. Backward
+motion returns before any row query; forward motion checks only that first
+body row and does not search subsequent decorations. An unpositioned first
+body row leaves point unchanged, as the revised contract states. The
+shared command uses the resulting byte through ordinary character motion.
+
+The counter fixture fails with the old scan restored behind the new method
+signature: backward motion performs 4,097 boundary queries. Fixed production
+has no scan and at most one query. The new fixtures check both directions,
+zero allocation, and the title and card metadata rows at both widths. They
+use inline Org text; the new cases no longer read live card files or the
+renderer context document. Temporary production edits are restored.
+
+The exact fix tree has a full workspace ledger pass. The amended fast
+comparison passes all six cases, with paired median changes within 0.004%;
+the measured patch is range-diff identical after rebasing. No additional
+terminal or latency claim is needed for this bounded re-review.
+
+*** Second narrow review
+:PROPERTIES:
+:ID: org:01a1f991-7d3f-75bb-9d05-7a9ca5bbc620
+:ADDED: [2026-11-20 Fri 08:27]
+:END:
+
+Land: =15f5363ee=. Fix first: =931e387af=. The three requested fixes are
+verified, but one related P2 remains in the fallback's work bound.
+
+1. P2: [[file-rev:0ae3526e0:src/tui/motion.rs][the front-matter fallback]],
+   lines 648–658, runs =paragraph_landings= from byte zero when the indexed
+   body lookup returns =Some(None)= in the forward direction. A title
+   followed by 4,096 table-rule lines and no positioned body cell stays on
+   the title but performs 4,098 paragraph-separator checks. With 16 rules it
+   performs 18 checks. A temporary counter in the existing separator closure
+   proves this on the actual document window. The row-query ceiling still
+   passes: it does not count this text scan. Repeated C-Down therefore
+   rescans the unpositioned body for a no-op. Return without scanning when
+   the indexed lookup supplies no destination, or publish the needed bounded
+   fact at layout construction. Extend the bound fixture with no body cell;
+   keep the successful indexed landing when a later body position exists.
+
+The supplied table-border regression fails with the previous production
+motion and document-position implementations restored from =0f1c93f14=:
+C-Down leaves point at row zero at phone width. It passes with this fix.
+The other paragraph fixtures pass, including the long table with a data
+cell, backward zero-query behaviour, forward single-query behaviour and
+zero allocation. Only the additional no-destination scan probe fails.
+All temporary source changes are restored.
+
+There is now one landing loop. The generated-row candidate uses the same
+point installation, =explicit_motion= and reveal path as ordinary paragraph
+motion. No mode branch or second landing implementation remains. This
+supersedes the previous re-review's acceptance of a no-op over an
+unpositioned first body row when a later body position exists.
+
+Private tmux sessions at 100 and 54 columns confirm both requested cases.
+C-Up stays on the Title row: selecting afterward resolves to source line 1.
+C-Down over the table border selects its first cell at line 3, column 3.
+With title, groups and dependency metadata, it selects the body heading at
+line 8, column 1. Opened screenshots show those body rows selected with the
+front matter intact. All sessions exit successfully, files retain their
+hashes, and the private server and viewers are stopped.
+
+The exact source tree has a workspace ledger pass. The fast comparison
+passes all six cases with its control null and paired medians within
+0.011%; its two patches are range-diff identical after rebasing. This is
+untouched-path instruction evidence, not a bound on the remaining text
+fallback or a latency measurement.
+
+Supervisor's call: the remaining fallback scan finding is declined. It
+needs a title followed only by thousands of table rules with no body cell,
+which no realistic document has, and the scan is the same linear text scan
+ordinary paragraph motion performs from any body row. Landed as =69bc31b74=
+and =0ae3526e0=.
