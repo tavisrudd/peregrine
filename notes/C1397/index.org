@@ -1,0 +1,63 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1397
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1327, 2026-11-20
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
+:ID: org:01a1f9a1-e1c4-7591-bc65-f1a0762e8270
+:ADDED: [2026-11-20 Fri 08:44]
+:END:
+#+title: C1397 — Markdown closing-hash and setext headings lack exact positions
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f9a1-e1c4-7591-bc65-f19f44e25965
+:ADDED: [2026-11-20 Fri 08:44]
+:END:
+
+Where: Markdown buffers, the =S= selection on heading rows, marks and the
+editor handoff.
+
+Today a Markdown heading written as =## Title= maps each prepared byte to an
+exact source byte, so =S= on it selects exactly (C1327). Headings with a
+closing hash sequence (=## Title ##=) or in setext form (=Title= underlined
+with ====== or =-----=) are rewritten to Org headings of a different line
+length, so their rows keep only an anchor position: =S= refuses and the
+editor handoff opens the line start instead of the column.
+
+Why it matters: these heading forms are common in older READMEs; the same
+key works on one heading and refuses on the next.
+
+Target: the Markdown projection emits real origins for these two rewrites
+from its own edit list, so =S= and the handoff land exactly; no
+same-length heuristic in =Origins::identity=.
+
+Reuse: =Origins= and its =Substituted= mapping in
+[[file-rev:0f57fd6b7:src/document/origins.rs][origins.rs]], and the C1327
+regressions in the loop harness.
+
+Origin: left out of C1327's scope (2026-11-20).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f9a1-e1c4-7591-bc65-f19e7bf04972
+:ADDED: [2026-11-20 Fri 08:44]
+:END:
+
+Allowed paths: the Markdown projection and =src/document/origins.rs=, their
+tests. Done when: =S= on a closing-hash and on a setext heading selects
+exactly, regressions fail on main, terminal check at 100 and 54 columns.
+
+* TODO Markdown closing-hash and setext headings lack exact positions
+:PROPERTIES:
+:ID: org:01a1f9a1-e1c3-76f6-82f6-c96023d27411
+:ADDED: [2026-11-20 Fri 08:44]
+:END:
+
+Emit origins for the two heading rewrites; stop and record if the projection
+has no edit list that can carry them.
