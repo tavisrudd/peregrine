@@ -234,22 +234,22 @@ but not the author's conclusions) found the direction right and the first
 draft unsound in its contract and too uniform across Org and Markdown. Each
 finding and how the revised plan answers it:
 
-| Finding                                                                  | Disposition in the revised plan                                                     |
-|--------------------------------------------------------------------------+-------------------------------------------------------------------------------------|
-| A slice-built preparation is a new revision; "revision exact" was false  | Contract restated in source positions; Markdown swaps through the reload transfer   |
-| Org text needs no slice: identity projection, headings reset the scanner | Org skeleton plus a section render of the whole preparation; no swap                |
-| Markdown fences and lists cannot be found by a bounded backward search   | Forward line classifier from line 1, budgeted as a byte-speed pass                  |
-| Breadcrumb, card rows, base directories, custom IDs, fill column         | All in the Org skeleton; the source view's breadcrumb is a recorded exception       |
-| One contiguous range cannot express an overview-folded first screen      | Visible ranges from the skeleton; the cap counts shown bytes                        |
-| The exact job belongs to the buffer, not the window                      | The buffer owns the exact job; windows own their ranges                             |
-| Commands during preparation were undefined                               | They wait in =Navigation::stage_wait=; in-window commands run                       |
-| Moving the source view onto a shared owner moved no number               | Dropped; the source view keeps C618's code                                          |
-| =Declarations= in =pere-core= would name modes                           | Dropped; facts stay in the Org skeleton and the Markdown classifier                 |
-| Code-span checks at render time put I/O on the UI thread                 | Checks for the slice on the open worker, the rest in the exact job                  |
-| The "wait for exact" fallback broke the gate silently                    | Literal blocks start mid-block provisionally; large tables and lists are recorded   |
-| The gate's reading could never fail                                      | Byte-speed passes are budgeted against the 16 ms first frame                        |
-| Markdown should not wait for C1308                                       | Not taken: every slice follows C1308's move, per Tavis's lane order                 |
-| =*log*= and =*help*= inherit Org; entry views, =git show=, narrowing      | Covered or exempted explicitly                                                      |
+| Finding                                                                  | Disposition in the revised plan                                                   |
+|--------------------------------------------------------------------------+-----------------------------------------------------------------------------------|
+| A slice-built preparation is a new revision; "revision exact" was false  | Contract restated in source positions; Markdown swaps through the reload transfer |
+| Org text needs no slice: identity projection, headings reset the scanner | Org skeleton plus a section render of the whole preparation; no swap              |
+| Markdown fences and lists cannot be found by a bounded backward search   | Forward line classifier from line 1, budgeted as a byte-speed pass                |
+| Breadcrumb, card rows, base directories, custom IDs, fill column         | All in the Org skeleton; the source view's breadcrumb is a recorded exception     |
+| One contiguous range cannot express an overview-folded first screen      | Visible ranges from the skeleton; the cap counts shown bytes                      |
+| The exact job belongs to the buffer, not the window                      | The buffer owns the exact job; windows own their ranges                           |
+| Commands during preparation were undefined                               | They wait in =Navigation::stage_wait=; in-window commands run                     |
+| Moving the source view onto a shared owner moved no number               | Dropped; the source view keeps C618's code                                        |
+| =Declarations= in =pere-core= would name modes                           | Dropped; facts stay in the Org skeleton and the Markdown classifier               |
+| Code-span checks at render time put I/O on the UI thread                 | Checks for the slice on the open worker, the rest in the exact job                |
+| The "wait for exact" fallback broke the gate silently                    | Literal blocks start mid-block provisionally; large tables and lists are recorded |
+| The gate's reading could never fail                                      | Byte-speed passes are budgeted against the 16 ms first frame                      |
+| Markdown should not wait for C1308                                       | Not taken: every slice follows C1308's move, per Tavis's lane order               |
+| =*log*= and =*help*= inherit Org; entry views, =git show=, narrowing     | Covered or exempted explicitly                                                    |
 
 Tavis approved the plan on 2026-11-19 (window plan
 =decision-viewport-first-gate=): byte-speed passes stay if the ten-times
