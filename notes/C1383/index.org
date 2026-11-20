@@ -13,6 +13,11 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1361
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 03:25]--[2026-11-20 Fri 03:26] => 0:01
+CLOCK: [2026-11-20 Fri 03:28]--[2026-11-20 Fri 03:50] => 0:22
+CLOCK: [2026-11-20 Fri 03:58]--[2026-11-20 Fri 04:09] => 0:11
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
@@ -21,6 +26,24 @@
 - Card state TODO → STARTED [2026-11-20 Fri 03:25]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 03:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
+- Clock-out [2026-11-20 Fri 03:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
+- Clock-in [2026-11-20 Fri 03:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
+- Clock-out [2026-11-20 Fri 03:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
+- Clock-in [2026-11-20 Fri 03:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
+- Clock-out [2026-11-20 Fri 04:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f87d-2e9c-72c2-a4c8-d1798b5f966b
 :END:
 #+title: C1383 — Selected-view facts and window identity
 #+date: 2026-11-20
@@ -83,3 +106,172 @@ anchor-support query may need a default-none =LineLinks= fact; it must not be
 implemented as a view-kind predicate. The rejection diagnostic that explicitly
 reports =source_view= remains an identified residual until the enum disappears;
 only its shared cursor-fact loan converts.
+
+** Proposed slices
+:PROPERTIES:
+:ID: org:01a1f87e-98f9-71ad-a2d2-b15fcaa4cafd
+:ADDED: [2026-11-20 Fri 03:26]
+:END:
+
+The existing owners are =SelectedView= in
+[[file-rev:abec0cd86:src/tui/buffer.rs][buffer capabilities]], =ModeRuntimeOwner= on each interpretation,
+=WithHeader= in [[file-rev:abec0cd86:src/tui/header_line.rs][header line]],
+=Fit=, =CompanionView=, =CursorWindow= and =LineLinks=. No parallel facts
+record or view-kind accessor is needed. The selected resource loan does not
+replace the store's active-identity validation or the prepared snapshot proof.
+
+1. Mode and resource. Add =BufferFacts= loans and delegate the existing
+   =ModeRuntimeOwner= loan through =SelectedView=. Convert
+   [[file-rev:abec0cd86:src/tui/navigation.rs][Navigation]] =Buffer::mode_runtime_owner= and =major_mode=
+   (V/E), =Buffer::resource_data= (V), =Navigation::major_mode= and
+   resource admission (S/Q/B), and
+   [[file-rev:abec0cd86:src/tui.rs][command_context]] resource and update queries (S/Q/B/N/A).
+   Keep =resource_snapshot= store-based: its active identity check is its
+   authority; callers consume its result without changing that check. Add
+   default-none anchor support to =LineLinks= and use its existing preview
+   fact in =command_context= (S/Q/B/N/A). Convert the shared cursor validity
+   loan in the rejection diagnostic while retaining its explicit source flag.
+   Paths: buffer capabilities, Navigation, document and source adapters, the
+   root, diagnostic if applicable, tests and the ratchet.
+
+2. Header. Split the object-safe header loans from the existing =WithHeader=
+   owner, retaining its generic =with_header= operation on top. Route
+   =Navigation::header= and =header_mut= through the selected view
+   (S/Q/B). Paths: header line, buffer capabilities, document chrome, source
+   adapter, Navigation, tests and the ratchet.
+
+3. Window facts and identity. Use the existing =Narrowing= semantics through
+   a selected-window fact; retain Navigation's partial zoom outside the
+   document adapter and ignore it for source unless its invariant is proved.
+   Bind the selected =WindowRef= through the window capability on top of
+   the unconditional document shell identity update. Convert =command_context= narrowing (S/Q/B/N/A),
+   =name_selected_window= (S/B), and =bind_window_visits= only after the
+   existing ownership and revision checks (S/B). Route position witness via
+   the existing cursor/command witness owner with the supplied layout intact
+   ([[file-rev:abec0cd86:src/tui/cell_map.rs][cell map]] S/Q/B); route frontend tree focus through
+   =CompanionView= (S/Q/B/N/A). Use =Fit= for bootstrap layout (A); pass source layout defaults into =Navigation::new_initial=, or leave
+   both bootstrap reads unchanged; no source view exists there yet (A). Convert minor
+   mode tree focus and explicit preview to existing selected capabilities
+   (S/Q/B/N/A). The existing document =selected_input_mode= returns only
+   Minibuffer for searches, whereas =window_minor_mode= distinguishes entry,
+   tree search, line and heading searches and tree focus. Add a separate default =window_key_mode= method with the current
+   document priority verbatim and source delegation; leave
+   =selected_input_mode= and its callers unchanged. Test each mode, including
+   entries together with search. Wait for C1373 before this slice or exclude
+   its tree-search handlers.
+   Paths: buffer and window capabilities, Navigation, root, document and
+   source adapters, bootstrap, cell map, frontend, input orchestration, tests
+   and the ratchet.
+
+Each commit tightens every changed ceiling in
+[[file-rev:abec0cd86:src/import_guard/view_branches.rs][the branch ratchet]], records its net line change, and runs the required
+focused tests, format, clippy and docs checks. The fast guard runs on core 18
+for each slice. Its per-key paths are Org, source and interaction statistics:
+Left/Right at 170 columns and Up/Down at 54 columns, with an interleaved A/A
+null. Accept up to 0.05% on untouched paths as layout; investigate larger
+changes. Run long jobs detached and poll their logs. Real-terminal checks cover
+selected document/source, tree, searches, split windows and preview at both
+widths; finish with the exact-tree workspace ledger after rebase.
+
+The supervisor approved these slices with the constraints above. The first
+commit lowers Navigation V by 4, E by 2 and S/Q/B by 2; its reload module
+lowers S/B by 1. Root command context lowers S/Q/B/N/A by 4. The header
+commit targets Navigation S/B -2 and Q -1. The window
+slice targets Navigation S/B -2 for naming and visits, root S/Q/B/N/A -1
+for narrowing, cell map S/Q/B -1, frontend S/Q/B/N/A -1, and input
+orchestration S/Q/B/N/A for each converted selector. Exact ceilings are
+reconciled with current main and the guard's lexical inventory per slice.
+
+For later work: =window_input= accepts Tree and EntrySearch even though the
+document's =selected_input_mode= never returns either. This slice preserves
+that existing behavior.
+
+Slice 1 (=ab8f11fba=) keeps active-resource validation in the store and
+selected interpretation mode, resource and runtime loans together. The
+core-18 fast guard reported regressions on the narrow source and statistics
+cases, but all six median instruction deltas were within the supervisor's
+0.05% untouched-path layout allowance (largest +0.031%); the largest paired
+geometric delta was +0.047%. The guard's statistical verdict and sampled
+null variation limit finer conclusions. Focused mode-switch and ratchet
+tests and both clippy configurations passed.
+
+Slice 2 (=d4c11349a=) lends the selected header through the existing shared
+header operation. The document and source header selection regression,
+header-focused tests, ratchet and both clippy configurations passed. A private
+terminal showed document and source contents and movement at 100 and 54
+columns; the source wrapped at phone width and the modelines named the
+selected files. C1373 remained active at this handoff, so the third slice
+is left for its landing.
+
+The header slice's core-18 fast guard passed; median instruction changes
+were within 0.04% on its six movement cases, with null variation limiting
+interpretation of smaller differences. The rebased tip passed the workspace
+test ledger, formatting, dependency policy and clippy with and without the
+extension feature.
+
+** Review 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f89b-5af0-75c4-9594-5deb22c3fde4
+:ADDED: [2026-11-20 Fri 03:58]
+:END:
+
+Verdicts: =ab8f11fba= fix first; =d4c11349a= fix first. One P3
+import-rule defect across the two commits; no functional defect found.
+
+1. P3: [[file-rev:d4c11349a:src/tui/navigation/tests.rs][new pointer assertions, lines 2565–2581]]
+   add inline std::ptr paths for runtime/header identity. The new
+   [[file-rev:d4c11349a:src/tui/buffer.rs][SelectedView bound, line 623]]
+   likewise names HeaderAccess through an inline module path. Import the
+   pointer helpers/module and HeaderAccess at module top, then use those
+   names. Existing nearby inline paths are debt, not a template for these
+   additions.
+
+The reductions are real reuse of the existing selected-view accessor,
+not branches moved to another helper. Slice 1 lowers Navigation V by four,
+E by two and S/Q/B by two; reload S/B by one; root S/Q/B/N/A by four.
+Slice 2 lowers Navigation S/B by two and Q by one. Patterns are unchanged,
+and no ceiling is raised. The metrics overlap and must not be summed.
+The +53 total text-line delta buys this boundary reduction; the independent
+production/test counter reports +20/+6 then +9/+6, respectively.
+
+Selected source mode/resource/runtime still win when both source and the
+document shell exist. The facade runtime loans reach the same runtime
+objects, with the same default lifecycle methods as their interpretations.
+Resource snapshot acceptance remains store-based. Anchor and preview
+support preserve the source default-false and document policies.
+HeaderAccess lends the same selected header, and WithHeader retains its
+single generic take/call/restore body. No dynamic call is introduced inside
+a per-row loop. Input-mode priority, selected_input_mode, partial_zoom,
+unconditional document-shell naming and bootstrap remain untouched for
+slice 3 under the approved ownership constraints.
+
+Both core-18 comparisons use matched slice inputs and interleaved nulls.
+Slice 1 has three statistical regression verdicts: wide source, narrow
+source and narrow Stats. Its largest paired median is +0.03053 percent,
+and largest geometric increase +0.04728 percent, within the approved
+0.05-percent allowance. This is allowance-based acceptance, not a passed
+statistical guard. The header comparison passes all six cohorts; paired
+medians range from -0.03062 to +0.01252 percent. Wide Org's geometric
+increase is +0.05790 percent with a +0.00424-percent paired median and
+0.23525-percent maximum null deviation; that spread limits finer claims.
+No measurement was repeated.
+
+The exact-tip workspace ledger is present, with the worker's covering tests
+and ordinary/ext clippy results recorded. The extended retained-mode test
+checks mutable/immutable header identity and runtime/resource loans while
+both facades exist. Private terminal checks cover Org and Rust, fundamental
+mode round trips, selected file information, movement, scrolling, resize
+and split focus at 100 and 54 columns. All opened screenshots show correct
+Org breadcrumbs or source function headers and intact Unicode wrapping.
+Long pathnames hide the mode label at phone width; widening verifies mode
+identity before returning to the phone viewport. Fixtures remain unchanged,
+no external opener ran, and the private server/viewers are stopped.
+No pre-existing bug is added to this review.
+
+The review fix (=73627d991=) adds a command-context regression with a
+selected fundamental-mode source and an inactive query-enabled document
+shell. Their update, anchor, preview and resource eligibility answers differ,
+so selecting the shell for any of those facts fails the test. The imports
+named in review now use module-level declarations.
+The focused regression, formatting, ordinary and extension clippy, and the
+exact-tip workspace test ledger passed. Slice 3 remains pending C1373.
