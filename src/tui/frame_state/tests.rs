@@ -7,6 +7,7 @@ use crate::test_fixtures::catalog;
 use crate::tui::buffer::LineLinks;
 use crate::tui::command_context;
 use crate::tui::file_info::FileInfo;
+use crate::tui::narrowing::Narrowing;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 mod registration;
 
@@ -318,6 +319,13 @@ fn native_search_command_context_keeps_the_invoking_owner() {
 fn command_context_uses_selected_source_instead_of_document_shell() {
     let fixture = Fixture::new("selected-source-command-context");
     let mut session = session(&fixture, 100);
+    assert!(!command_context(&session).narrowed);
+    session.navigation.partial_zoom = true;
+    assert!(command_context(&session).narrowed);
+    session.navigation.partial_zoom = false;
+    session.navigation.app.narrowed_to = Some(0);
+    assert!(command_context(&session).narrowed);
+    session.navigation.app.narrowed_to = None;
     let visit = session.navigation.toggle_fundamental_mode(100, 30);
     session.navigation.finish_visit_for_test(visit, 100, 30);
     assert_eq!(session.navigation.major_mode(), &FUNDAMENTAL_MODE);
@@ -342,8 +350,12 @@ fn command_context_uses_selected_source_instead_of_document_shell() {
     assert!(!shell.buffer.resource().can_reload());
     assert!(!FileInfo::supported(shell.buffer.resource()));
 
+    // The inactive shell and its partial zoom cannot narrow the source view.
+    session.navigation.app.narrowed_to = Some(0);
+    session.navigation.partial_zoom = true;
     let selected = session.navigation.selected_view();
     let context = command_context(&session);
+    assert!(!context.narrowed);
     assert_eq!(
         context.update_supported,
         selected.mode_runtime().supports_update()
@@ -358,6 +370,12 @@ fn command_context_uses_selected_source_instead_of_document_shell() {
     assert!(!context.link_preview_supported);
     assert!(context.reload_supported);
     assert!(context.info_supported);
+
+    let mut rust = rust_session(&fixture, 100);
+    let source = rust.navigation.source_view.as_mut().unwrap();
+    source.wait_for_frame_fixture();
+    source.narrow_to_subtree().unwrap();
+    assert!(command_context(&rust).narrowed);
 }
 
 #[test]

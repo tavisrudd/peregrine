@@ -645,6 +645,8 @@ pub(super) trait SelectedView:
     fn outline_unavailable(&self) -> Option<&str>;
     fn claim_diagnostics(&self) -> Option<&[String]>;
     fn scroll_body_enabled(&self) -> bool;
+    /// Whether this window is narrowed; partial zoom belongs to navigation.
+    fn window_narrowed(&self, partial_zoom: bool) -> bool;
     fn selected_input_mode(&self) -> Option<super::keymap::Mode>;
     fn selected_search_command(
         &mut self,

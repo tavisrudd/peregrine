@@ -115,7 +115,9 @@ and both parsers keep it in their existing owners. On the direct path,
 source constructors.
 
 The selected-window loop borrows one =SelectedView= capability bundle from
-=Navigation=. Its wheel eligibility combines provider prompt/viewport facts
+=Navigation=. The selected window supplies narrowing eligibility; navigation
+passes its partial-zoom state, which source views disregard. Its wheel
+eligibility combines provider prompt/viewport facts
 with the last presented body geometry; =wheel_pane= still performs the scroll.
 The shared outline notice policy retains buffer echo and frame pulse/expiry
 options, so each existing caller keeps its presentation. Flash timing uses the

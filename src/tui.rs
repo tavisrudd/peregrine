@@ -1,5 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
+use self::buffer::SelectedView;
 use self::fold_state::FoldUndo;
 use crate::command_name::NameDisplay;
 use crate::document::OrgCapabilities as _;
@@ -3133,6 +3134,9 @@ impl buffer::SelectedView for App {
             && self.tree_search().is_none()
             && self.viewport_preview.is_none()
     }
+    fn window_narrowed(&self, partial_zoom: bool) -> bool {
+        partial_zoom || self.narrowed_to.is_some()
+    }
     fn selected_input_mode(&self) -> Option<keymap::Mode> {
         (self.search().is_some() || self.tree_search().is_some())
             .then_some(keymap::Mode::Minibuffer)
@@ -3882,7 +3886,7 @@ struct DocumentNarrowing<'a> {
 
 impl Narrowing for DocumentNarrowing<'_> {
     fn narrowed(&self) -> bool {
-        self.nav.partial_zoom || self.nav.app.narrowed_to.is_some()
+        self.nav.app.window_narrowed(self.nav.partial_zoom)
     }
 
     fn narrow_to_subtree(&mut self) -> Result<(), String> {
@@ -4723,10 +4727,7 @@ fn command_context(runtime: &frame_state::SessionRuntime) -> keymap::CommandCont
         .selected_view()
         .companion()
         .is_some_and(|tree| tree.shown);
-    context.narrowed = nav.source_view.as_ref().map_or_else(
-        || nav.partial_zoom || nav.app.narrowed_to.is_some(),
-        SourceView::narrowed,
-    );
+    context.narrowed = nav.selected_view().window_narrowed(nav.partial_zoom);
     let support = survey::support(nav);
     context.whole_file = support.whole_file;
     context.file_edit = support.file_edit;

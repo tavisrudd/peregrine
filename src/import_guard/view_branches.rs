@@ -14,7 +14,7 @@ type Counts = [usize; 8];
 // A/N: nav or navigation app/source_view fields outside navigation's module;
 // T: Option<&[mut] [qualified]SourceView> in parameters and fields.
 const CEILINGS: &[(&str, Counts)] = &[
-    ("src/tui.rs", [0, 0, 34, 27, 30, 77, 34, 1]),
+    ("src/tui.rs", [0, 0, 33, 26, 29, 76, 33, 1]),
     ("src/tui/bootstrap.rs", [0, 0, 0, 0, 0, 2, 0, 0]),
     ("src/tui/cell_map.rs", [0, 0, 1, 1, 1, 0, 0, 0]),
     ("src/tui/commands.rs", [0, 0, 3, 2, 2, 14, 3, 0]),
