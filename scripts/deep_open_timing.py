@@ -19,11 +19,10 @@ fresh state directory, so every launch is cold.
 
 Fixtures come from Git, written under --root (default: deep-open-timing in the
 fixture directory, ~/.cache/peregrine-fixtures or PERE_FIXTURE_CACHE): big.rs is
-src/tui/source_view.rs at FIXTURE_REV, huge.rs is four copies of it, and mode.rs
-is src/mode.rs at MODE_REV, a small file whose startup should be near the
-non-TTY peek time. They are written only when a file or the fixtures.json stamp
-is missing or names other revisions; a run that finds them writes nothing
-there. Per-run home directories go under PERE_PERF_CACHE (default
+src/tui/source_view.rs at FIXTURE_REV, huge-mixed.rs joins distinct pinned
+source files, and mode.rs is src/mode.rs at MODE_REV, a small file whose startup should be near the
+non-TTY peek time. They are written only when their verified content or the fixtures.json stamp
+is missing or stale; a run that finds them writes nothing there. Per-run home directories go under PERE_PERF_CACHE (default
 ~/.cache/peregrine) in tmp/ and are removed after each run.
 
 Needs pyte; run it through the repository's Nix Python, for example:
@@ -46,7 +45,6 @@ from pathlib import Path
 import shutil
 import statistics
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -57,9 +55,6 @@ from interaction_latency_check import TimingViewer, drain_until
 from interaction_stats_check import wait_dump
 from startup_interaction_check import startup_attribution
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from bench import source_heavy_fixture
-
 FIXTURE_REV = "4a8b2f56"
 FIXTURE_PATH = "src/tui/source_view.rs"
 MODE_REV = "4001e96e"
@@ -68,7 +63,7 @@ DEEP_NAME = "native_source_mark_fallback_keeps_native_selection_and_wheel_policy
 # name, width, arguments ({} is the fixture directory), keyword, name on the target line
 CASES = (
     ("deep15k", 120, ["{}/big.rs:15103"], "fn", DEEP_NAME),
-    ("deep61k", 120, ["{}/huge.rs:60892"], "fn", DEEP_NAME),
+    ("deep61k", 120, ["{}/huge-mixed.rs:{deep_line}"], "fn", DEEP_NAME),
     ("deep15k-phone", 50, ["{}/big.rs:15103"], "fn", DEEP_NAME),
     ("mid15k", 120, ["{}/big.rs:7354"], "mod", "embedded_tests"),
     ("peek-mode", 120, ["peek", "function_lines", "{}/mode.rs"], "fn", "function_lines"),
@@ -76,21 +71,18 @@ CASES = (
 ACCEPTANCE = ("deep15k", "deep61k")
 
 
-FIXTURE_NAMES = ("big.rs", "huge.rs", "mode.rs")
 STAMP_NAME = "fixtures.json"
 
 
 STARTUP_REV = "5e90614e2"
 STARTUP_FILES = {
-    "large.org": ("notes/C600/index.org",
-                  "c4ef1978940216fca33bd5a7bfbcf709bd862db6e8bf130cc8bb2d1db80dbf2c"),
+    "large.org": ("notes/C600/index.org", fixture_cache.FILES["notes/C600/index.org"]),
     "large.md": ("README.md", "eeaabcc6c5543474a89e26d662fcf0c7cf7d635714ca02154f03aeb3fcf7e791"),
     "large.rs": ("src/tui.rs", "7fef701580e39556ecc12387ce2d95791612cc91b608b5a4d4552b7a86d1f76a"),
 }
-SYNTHETIC_SHA = "8207ff1537028d335aae881d618c7c235f4bd3b9f648c5b34bbc35ce706ddd46"
 STARTUP_CASES = {
-    "synthetic.org": ("org-mode", ("TODO Item 0", "A short paragraph", "case-0"),
-                      ("fn", "case_0"), (0, 1)),
+    "navigation.org": ("org-mode", ("Navigation and pickers", "selected provider"),
+                       ("through", "Navigation::selected_view"), (0, 0)),
     "large.org": ("org-mode", ("Context", "The user requested an ADR-style"),
                   ("CANCELLED", "C600"), (0, 1)),
     "large.md": ("markdown-mode", ("peregrine", "terminal viewer for Org", "Install"),
@@ -103,28 +95,25 @@ STARTUP_CASES = {
 def startup_fixtures(root: Path) -> None:
     """Materialize and verify the pinned startup comparison files."""
     root.mkdir(parents=True, exist_ok=True)
-    synthetic = root / "synthetic.org"
-    if not synthetic.exists():
-        source_heavy_fixture(synthetic, 380)
-    assert hashlib.sha256(synthetic.read_bytes()).hexdigest() == SYNTHETIC_SHA
-    repo = Path(__file__).resolve().parent.parent
-    for name, (path, expected) in STARTUP_FILES.items():
+    inputs = {name: (STARTUP_REV, path, digest)
+              for name, (path, digest) in STARTUP_FILES.items()}
+    path = "docs/context/navigation-and-pickers.org"
+    inputs["navigation.org"] = (fixture_cache.REV, path, fixture_cache.FILES[path])
+    for name, (rev, path, expected) in inputs.items():
         fixture = root / name
-        if not fixture.exists():
-            fixture.write_bytes(subprocess.run(
-                ["git", "-C", str(repo), "show", f"{STARTUP_REV}:{path}"],
-                check=True, capture_output=True).stdout)
-        assert hashlib.sha256(fixture.read_bytes()).hexdigest() == expected, fixture
+        data = fixture_cache.pinned(rev, path, expected).read_bytes()
+        if not fixture.exists() or fixture.read_bytes() != data:
+            fixture.write_bytes(data)
 
 
 # Real Org files and headings, pinned to the same main revision.
-VIEWPORT_ORG_REV = "62a2537607b9"
+VIEWPORT_ORG_REV = fixture_cache.REV
 VIEWPORT_ORG = {
-    "card": ("notes/C600/index.org", "c4ef1978940216fca33bd5a7bfbcf709bd862db6e8bf130cc8bb2d1db80dbf2c", 4681, "Colored source baseline", "C600 — Spike viewport", None),
-    "navigation": ("docs/context/navigation-and-pickers.org", "eb0557e59bc94c1231b34319faf3e41a2df9cf4a26097af0de03c295110cf476", 3206, "Link companion", "Navigation and pickers", None),
-    "drawing": ("docs/context/drawing-and-input.org", "d90153500bb562519913b079f76e52f40c5b6e47572ddd897a4842772dbfc476", 3130, "Line wrapping and horizontal continuation", "Drawing and input", None),
-    "review": ("notes/C1/report--code-review-2026-09-28.org", "8f90dd3b1b470130d98e87f9f84942d32bac602d1e08dc99883af7c0dd4ccab3", 2356, "Docs currency", "org-view code review", None),
-    "window": ("docs/window-and-position-plan-2026-09-28.org", "9ce76425a9174778428c75bb05397f764a4dcc4689f1bdfe98081ee0bf59393d", 2412, "Decisions and gates for pere", "Source positions and multiple windows", None),
+    "card": ("notes/C600/index.org", fixture_cache.FILES["notes/C600/index.org"], 4681, "Colored source baseline", "C600 — Spike viewport", None),
+    "navigation": ("docs/context/navigation-and-pickers.org", fixture_cache.FILES["docs/context/navigation-and-pickers.org"], 3206, "Link companion", "Navigation and pickers", None),
+    "drawing": ("docs/context/drawing-and-input.org", fixture_cache.FILES["docs/context/drawing-and-input.org"], 3130, "Line wrapping and horizontal continuation", "Drawing and input", None),
+    "review": ("notes/C1/report--code-review-2026-09-28.org", fixture_cache.FILES["notes/C1/report--code-review-2026-09-28.org"], 2356, "Docs currency", "org-view code review", None),
+    "window": ("docs/window-and-position-plan-2026-09-28.org", fixture_cache.FILES["docs/window-and-position-plan-2026-09-28.org"], 2412, "Decisions and gates for pere", "Source positions and multiple windows", None),
     "source-card": ("notes/C894/index.org", "936033d8a7ef594cf684315dac627b408ae05a07c9deeb4304441f81cac31c51", 2888, "Review 2026-10-24 code-block fix", "C894 — Keep the UI core", None),
     "archive": ("notes/peregrine/archive-log.org", "f7c93664aae372063912e040c92379132bdc00bd5dcc6531d3ff55b4935c2f4c", 1160, "meta", "peregrine lane archive log", "Written by c set"),
 }
@@ -133,19 +122,12 @@ VIEWPORT_ORG = {
 def viewport_fixtures(root: Path) -> dict[str, dict]:
     """Build the viewport campaign from pinned real files and other fixtures."""
     fixtures(root)
-    repo = Path(__file__).resolve().parent.parent
-    readme = subprocess.run(["git", "-C", str(repo), "show", "cde932b7f:README.md"],
-                            check=True, capture_output=True).stdout
-    assert hashlib.sha256(readme).hexdigest() == (
-        "522d54052c56afe3c1e4fc95bea23f6613753b4449208d375ceff17391c993ba")
+    readme = fixture_cache.pinned(fixture_cache.REV, "README.md",
+                                  fixture_cache.FILES["README.md"]).read_bytes()
     rust = (root / "big.rs").read_bytes()
-    assert hashlib.sha256(rust).hexdigest() == (
-        "d8b342841a2b542f15f761aa37dd396729db7c4efc429902d6c0dbe9a8dd3634")
     cases = {}
     for family, (path, digest, line, heading, marker, deep_marker) in VIEWPORT_ORG.items():
-        data = subprocess.run(["git", "-C", str(repo), "show", f"{VIEWPORT_ORG_REV}:{path}"],
-                              check=True, capture_output=True).stdout
-        assert hashlib.sha256(data).hexdigest() == digest, path
+        data = fixture_cache.pinned(VIEWPORT_ORG_REV, path, digest).read_bytes()
         assert heading.encode() in data.splitlines()[line - 1], path
         name = f"viewport-{family}.org"
         target = root / name
@@ -167,9 +149,7 @@ def viewport_fixtures(root: Path) -> dict[str, dict]:
          "40ffad2095ee87a178b29ab9f7b190f754bf4f02c8f791c231fc5a9702e3d452", "md",
          "Unreleased"),
     ):
-        data = subprocess.run(["git", "-C", str(repo), "show", f"{VIEWPORT_ORG_REV}:{path}"],
-                              check=True, capture_output=True).stdout
-        assert hashlib.sha256(data).hexdigest() == digest, path
+        data = fixture_cache.pinned(VIEWPORT_ORG_REV, path, digest).read_bytes()
         sources[family] = (data, suffix, marker)
     for family, (data, suffix, marker) in sources.items():
         for scale in ((1, 4, 10) if family == "rust" else (1, 10)):
@@ -301,23 +281,27 @@ def validate_startup(report: dict, case: tuple, path: Path) -> tuple[dict, list[
 
 
 def fixtures(root: Path) -> None:
-    """Write the fixture files under ROOT only when missing or stamped for other revisions."""
+    """Materialize the checked source fixtures and retain the existing oracle input."""
     stamp = {"FIXTURE_REV": FIXTURE_REV, "FIXTURE_PATH": FIXTURE_PATH, "MODE_REV": MODE_REV}
     stamp_path = root / STAMP_NAME
     try:
         found = json.loads(stamp_path.read_text()) == stamp
     except (OSError, ValueError):
         found = False
-    if found and all((root / name).is_file() for name in FIXTURE_NAMES):
-        return
-    repo = Path(__file__).resolve().parent.parent
-    text = subprocess.run(["git", "-C", str(repo), "show", f"{FIXTURE_REV}:{FIXTURE_PATH}"],
-                          check=True, capture_output=True).stdout
-    mode = subprocess.run(["git", "-C", str(repo), "show", f"{MODE_REV}:src/mode.rs"],
-                          check=True, capture_output=True).stdout
+    text = fixture_cache.pinned(FIXTURE_REV, FIXTURE_PATH,
+        "d8b342841a2b542f15f761aa37dd396729db7c4efc429902d6c0dbe9a8dd3634").read_bytes()
+    mode = fixture_cache.pinned(MODE_REV, "src/mode.rs",
+        "11327da12e864ab927facdbb0612f63aa6f7bc090e4a37e7c62d76b94cecc26a").read_bytes()
     root.mkdir(parents=True, exist_ok=True)
-    contents = {"big.rs": text, "huge.rs": text * 4, "mode.rs": mode,
+    tui_path = "src/tui.rs"
+    tui = fixture_cache.pinned(fixture_cache.REV, tui_path,
+                               fixture_cache.FILES[tui_path]).read_bytes()
+    contents = {"big.rs": text, "huge.rs": text * 4,
+                "huge-mixed.rs": b"\n".join((text, tui, mode, text)), "mode.rs": mode,
                 STAMP_NAME: (json.dumps(stamp, indent=2) + "\n").encode()}
+    if found and all((root / name).is_file() and (root / name).read_bytes() == data
+                     for name, data in contents.items()):
+        return
     for name, data in contents.items():  # the stamp is last: it vouches for the files
         temporary = root / f".{name}.{os.getpid()}.tmp"
         temporary.write_bytes(data)
@@ -703,9 +687,14 @@ def main() -> None:
         startup_fixtures(args.root)
         args.stages = True
     else:
-        cases = [c for c in CASES if c[0] in wanted]
         args.root.mkdir(parents=True, exist_ok=True)
         fixtures(args.root)
+        huge = (args.root / "huge-mixed.rs").read_bytes()
+        target = huge.rfind(("fn " + DEEP_NAME).encode())
+        assert target >= 0, "deep source target missing"
+        deep_line = huge[:target].count(b"\n") + 1
+        cases = [(name, width, [arg.replace("{deep_line}", str(deep_line)) for arg in argv],
+                  keyword, symbol) for name, width, argv, keyword, symbol in CASES if name in wanted]
     samples: dict[tuple[str, str], list[float]] = {}
     placeholders: dict[str, int] = {}
     names = [binary.name for binary in args.binary]

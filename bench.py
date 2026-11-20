@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure Org rendering against a retained binary on generated input."""
+"""Measure Org rendering against a retained binary on a pinned real input."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from pathlib import Path
 import statistics
 import subprocess
 import time
+
+from scripts import fixture_cache
 
 # Paths default to this checkout, so the scripts run from any directory.
 ROOT = Path(__file__).resolve().parent
@@ -124,7 +126,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=ROOT / "target/release/pere")
     parser.add_argument("--control", type=Path)
-    parser.add_argument("--headings", type=int, default=5000)
+    parser.add_argument("--headings", type=int, default=None)
     parser.add_argument("--mixed", action="store_true", help="include tables and source blocks in every heading")
     parser.add_argument("--source-heavy", action="store_true", help="generate 80 source blocks and wrapping tables")
     parser.add_argument("--rounds", type=int, default=7)
@@ -132,19 +134,27 @@ def main() -> None:
     parser.add_argument("--perf", action="store_true", help="also compare CPU counters")
     parser.add_argument("--cache", action="store_true", help="also compare cache counters")
     args = parser.parse_args()
-    if args.headings < 1 or args.rounds < 1 or args.warmup < 0:
+    if (args.headings is not None and args.headings < 1) or args.rounds < 1 or args.warmup < 0:
         parser.error("--headings and --rounds must be positive, --warmup not negative")
 
-    document = ROOT / "target/bench/generated.org"
-    headings = 80 if args.source_heavy else args.headings
-    org_id = source_heavy_fixture(document) if args.source_heavy else fixture(document, headings, args.mixed)
+    if args.headings is not None or args.mixed or args.source_heavy:
+        document = ROOT / "target/bench/generated.org"
+        headings = 80 if args.source_heavy else (args.headings or 5000)
+        org_id = source_heavy_fixture(document) if args.source_heavy else fixture(document, headings, args.mixed)
+        heading = f"* Item {headings - 1}"
+    else:
+        path = "notes/C600/index.org"
+        document = fixture_cache.pinned(fixture_cache.REV, path, fixture_cache.FILES[path])
+        org_id = "org:01a145d6-1830-7297-a2d6-3dc2157edcdc"
+        headings = None
+        heading = "* DONE Colored source baseline"
     binaries = {"candidate": args.candidate}
     if args.control:
         binaries["control"] = args.control
     cases = {
         "full_plain": ["--plain", "--width", "100", str(document)],
         "zoom_id": ["--zoom", "--jump", f"id:{org_id}", "--print", str(document)],
-        "zoom_heading": ["--zoom", "--jump", f"heading: * Item {headings - 1}", "--print", str(document)],
+        "zoom_heading": ["--zoom", "--jump", f"heading: {heading}", "--print", str(document)],
         "tree_outline": ["--tree", str(document)],
     }
     results = {}
@@ -194,7 +204,10 @@ def main() -> None:
                     event: int(statistics.median(values)) if values else None
                     for event, values in counts[name].items()
                 }
-    print(json.dumps({"headings": headings, "mixed": args.mixed, "source_heavy": args.source_heavy, "rounds": args.rounds, "cases": results}, indent=2))
+    print(json.dumps({"headings": headings, "mixed": args.mixed, "source_heavy": args.source_heavy,
+                      "synthetic": headings is not None, "input": str(document),
+                      "sha256": hashlib.sha256(document.read_bytes()).hexdigest(),
+                      "rounds": args.rounds, "cases": results}, indent=2))
 
 
 if __name__ == "__main__":

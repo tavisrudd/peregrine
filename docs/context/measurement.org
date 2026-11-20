@@ -111,8 +111,9 @@ receipt timestamp. This is a correctness observer, not an 8 ms acceptance claim.
 first completed frame whose target line shows its keyword and name in different
 syntax colours, and separately to the first frame showing the target text. Cases
 open line 15,103 of =src/tui/source_view.rs= at a pinned revision (desktop and
-phone widths), line 60,892 of four copies of it, a mid-file line, and a TTY
-=peek= of a small =src/mode.rs=. Fixtures are written from Git under
+phone widths), the same deep target after a join of distinct pinned source
+files (the historical =deep61k= case), a mid-file line, and a TTY =peek= of
+a small =src/mode.rs=. Fixtures are written from Git under
 =deep-open-timing/= in the fixture directory (=~/.cache/peregrine-fixtures=, a
 real directory on the main disk; =PERE_FIXTURE_CACHE= overrides it) and only when
 a file or the =fixtures.json= revision stamp is missing or stale; a run that
@@ -132,8 +133,9 @@ their exact rows recoloured).
 startup attribution checks for pinned explicit-file Org, Markdown and Rust
 fixtures at 100 and 54 columns. It distinguishes first synchronized-frame
 receipt, fixture content and styling readiness, and main-entry-to-successful
-flush. The source-heavy generated Org file uses 380 blocks from the pinned
-benchmark generator; it does not reconstruct the historical C90 fixture.
+flush. The former generated source-heavy startup fixture is superseded by
+[[file:../../notes/C1379/index.org][C1379]]: the campaign uses the pinned
+navigation context document with visible text and styling markers.
 Each case requires its own body markers, styling, visible cursor, matching
 startup request, destination and mode, expected cursor position, and a
 successful startup event and flush. Named stages share that startup trace and
@@ -705,6 +707,8 @@ checks that both profile keys agree. Benchmarks read these frozen copies;
 they never execute a build output that another build can replace. Small deltas
 are investigated by rerunning the same copies.
 
+The following 2026-10-24 calibration is superseded by
+[[file:../../notes/C1379/index.org][C1379]] and is retained as history.
 Calibration on 2026-10-24 used independent fast builds of =3ab97ebe9eb4=,
 Rust 1.99.0, native CPU code and core 17. With kernel waits, all six quick
 cases passed the existing corrected equivalence tests. The largest absolute
@@ -817,10 +821,11 @@ Temporary roots bridge staging to the profile's garbage-collection root.
 :END:
 
 =scripts/bench_ab.py CONTROL CANDIDATE= applies the rules in =performance.org= to =--print=
-workloads. Its default corpus is the main repository documents plus a
-generated multi-megabyte Org file with long source blocks and wrapping tables
-(=source_heavy_fixture= in =bench.py=, =--synthetic-blocks= sets its size).
-Each document is printed at widths 100 and 54, at N and 2N, with three arms
+workloads. Its default corpus is digest-checked real files at a pinned Git
+revision, including the README, context documents and large Org cards. The
+optional =--synthetic-blocks= is explicit and defaults to zero. Each input is
+printed at widths 100 and 54, alone and joined with a distinct real file of the
+same format, with three arms
 per round in the rotating order of rule 4 of =performance.org= after one discarded warm-up, pinned
 to =--cpu= (default 18) with address randomization off. Rounds also rotate
 through corpus paths of =--layouts= different lengths (default 6), per
@@ -834,8 +839,9 @@ without failing and does not make incomplete evidence complete. With
 frames over 8 ms; that harness's background syntax worker shares the pinned
 core with the UI thread (=--scroll-cpus= widens it), so frames over budget in
 cold cases reflect that preemption on every arm. It writes =receipt.json=,
-=summary.txt=, raw rows and the generated synthetic document to
-=~/.cache/peregrine/ab/<stamp>-<label>/=. The runs read corpus copies from
+=summary.txt= and raw rows to =~/.cache/peregrine/ab/<stamp>-<label>/=.
+=--print-instructions-only= collects user instructions without wall times or
+cycles. The runs read corpus copies from
 =ab-corpus/<digest>/= in the fixture directory (=~/.cache/peregrine-fixtures=,
 overridden by =PERE_FIXTURE_CACHE=), named by the content, so every receipt of
 the same corpus uses the same paths and receipts compare with each other.
@@ -891,7 +897,7 @@ Print instruction comparisons and their A/A null use =instructions:u=. The
 summary also shows the separate =instructions:k= candidate ratio as a kernel
 diagnostic; cycles still include user and kernel work. The receipt's
 =print_counter_policy= names these roles, and raw rows retain both counts at
-N and 2N. The kernel counter is optional: the harness probes once with
+N and N plus the distinct joined file. The kernel counter is optional: the harness probes once with
 =perf stat -e instructions:k true=, and when the host refuses it (as
 =perf_event_paranoid=2= does after a reboot) it drops the event from the
 request, records =kernel_diagnostic= and =kernel_counter= as =unavailable= in
@@ -903,11 +909,13 @@ a =:u= suffix; rows keep the requested names and list perf's names under
 kernel together and cannot be compared directly to the user-only figures.
 
 The summary lists, per document and width, output parity, the candidate over
-control user instruction ratio of the per-copy cost with its range over rounds,
-the user null ratio, kernel and cycle ratios, the control's user instructions
-per copy, and its own per-copy range over rounds (the layout band). Read the
-candidate median against the spread of the null, which depends on the
-content, and against the layout band. For the synthetic Org file on
+control user instruction ratio of the incremental joined-file cost with its range over rounds,
+the user null ratio, kernel and cycle ratios, and the control's incremental
+user instructions and range over rounds (the layout band). Read the candidate
+median against the spread of the null and the layout band. The following
+historical synthetic-corpus nulls are superseded by
+[[file:../../notes/C1379/index.org][C1379]]; old and new instruction counts
+are not directly comparable. For the synthetic Org file on
 2026-09-29 (C6 port control 6229172 against candidate 0406e03, which changes
 no =--print= code, =~/.cache/peregrine/ab/20260929T090959-c45-a2/=) the
 candidate ranged over 0.9974 to 1.0106 at 54 columns with median 1.0013, and
@@ -991,6 +999,8 @@ standard paired/one-sample t power model described by
 [[https://www.statsmodels.org/dev/generated/statsmodels.stats.power.TTestPower.power.html][statsmodels]],
 with standard-library numerical integration and tested central-t tails.
 
+The following pilot is historical and superseded by
+[[file:../../notes/C1379/index.org][C1379]]'s pinned-real-file CPU 20 pilot.
 The pinned pilot used release revision =2f0ba403bd53=, Rust 1.99.0, CPU 18,
 on a normally loaded host on 2026-10-22. These are total UI instructions per
 16-key run, before division by keys. C and N use immediate response-gated
@@ -1184,18 +1194,19 @@ choom -n 1000 -- python3 scripts/bench_ab.py CONTROL CANDIDATE --motion --cpu 18
 =scripts/bench_ab.py CONTROL CANDIDATE --picker= adds a find-file picker
 workload. =--picker-only= runs it without print/perf or source-scroll work.
 The picker mode requires =pyte= to replay complete synchronized PTY frames.
-It generates sorted Org files with distinct body markers, waits for the full
-listing and initial preview, then sends Down keys at a fixed interval without
+It uses a pinned archive of the repository's notes tree and each selected
+file's real title as the preview marker. It waits for the full listing and
+initial preview, then sends Down keys at a fixed interval without
 waiting for a response to each key. Each arm has a discarded warm-up before
 interleaved rounds in the same six rotating orders as the print comparison.
 
-The defaults are 200 files, 100 repeated body lines per file and 30 Down keys at 12 ms
-intervals, at 100×30 and 54×30. =--picker-files=, =--picker-lines=,
-=--picker-keys=, =--picker-interval-ms= and =--picker-sizes= select the workload.
+The default archive supplies its actual file count; 30 Down keys at 12 ms
+intervals run at 100×30 and 54×30. =--picker-keys=, =--picker-interval-ms=
+and =--picker-sizes= select the workload.
 The key count must stay below the file count so selection never wraps. The
 corpus is content-addressed under the performance cache; the receipt records
 its hash, dimensions, key schedule, binary provenance and per-round load.
-Generated files live in a short =f/= root inside the digest directory, keeping
+Archived files live in a short =f/= root inside the tree directory, keeping
 the picker prompt wide enough for query input at phone width.
 Each arm opens the first corpus file explicitly, waits for its body marker in a
 complete PTY frame, then invokes =M-x find-project-file= explicitly. This keeps
@@ -1244,8 +1255,8 @@ one character per configured interval. It accepts ASCII letters, digits and
 hyphens, so the prompt's path separator can be identified even when the root
 path contains a colon. This workload is for all-match queries:
 the final query must leave every corpus file listed and land on the first
-file's body marker, or the run fails. For example, =file-= matches every file
-in the generated picker corpus. Each query latency ends at the first
+file's body marker, or the run fails. A query that does not match every
+archived file cannot be used for this all-match workload. Each query latency ends at the first
 complete PTY frame showing that exact cumulative query prefix; skipped frames
 are counted as coalesced query edits. The final query-preview latency ends at a
 frame showing the complete query and the selected item's body marker. Raw rows

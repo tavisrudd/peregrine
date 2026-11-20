@@ -10,9 +10,8 @@ Method (performance.org, "Measurement and acceptance"):
 - every run is pinned to one core with ``taskset -c CPU``, runs with address
   randomization off (``setarch -R``; ``--aslr`` keeps it), and is counted with
   ``perf stat -x,`` on an event set that fits the PMU without multiplexing;
-- every document is measured at size N and at 2N (the same content twice),
-  and per-copy figures are the 2N minus N difference, which removes process
-  startup;
+- every document is measured alone and joined with a distinct real document
+  of the same format; the difference reduces fixed process startup cost;
 - rounds rotate through corpus paths of different lengths (``--layouts``),
   because the input path changes the heap layout and with it the
   user instruction count of the same binary on the same content (by up to 1.6
@@ -61,8 +60,8 @@ The run fails (exit 1) when output hashes or scroll parity differ between
 arms, when any requested scroll record is incomplete, or when a scroll run
 fails, or a picker run misses its final selection/preview, unless
 ``--allow-diff`` is given. Receipts, raw rows and the generated
-synthetic document go to ``~/.cache/peregrine/ab/<stamp>-<label>/``; the corpus
-copies that runs read go to ``ab-corpus/<digest>/`` in the fixture directory
+optional explicitly generated synthetic document go to
+``~/.cache/peregrine/ab/<stamp>-<label>/``; the corpus copies that runs read go to ``ab-corpus/<digest>/`` in the fixture directory
 (``~/.cache/peregrine-fixtures``, or ``PERE_FIXTURE_CACHE``), written only when
 missing and shared by every receipt of the same corpus (see ``prepare_corpus``).
 """
@@ -74,6 +73,7 @@ import codecs
 import csv
 import datetime as dt
 import hashlib
+import io
 import itertools
 import json
 import math
@@ -91,6 +91,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import tarfile
 import termios
 import time
 import unittest
@@ -100,7 +101,6 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 from bench import source_heavy_fixture  # noqa: E402
 import fixture_cache  # noqa: E402
-from directory_markers import PREVIEW_PREFIX, preview_marker  # noqa: E402
 
 CACHE = Path(os.environ.get("PERE_PERF_CACHE", Path.home() / ".cache/peregrine"))
 KERNEL_EVENT = "instructions:k"
@@ -170,13 +170,13 @@ FRAME_END = b"\x1b[?2026l"
 PICKER_START_KEYS = b"\x1bxfind-project-file\r"
 
 
-def picker_observation(display: list[str]) -> tuple[int, int, set[int], str] | None:
+def picker_observation(display: list[str], markers: list[str]) -> tuple[int, int, set[int], str] | None:
     """Read selection/query from the prompt, previews only from the body above it."""
     for row, text in enumerate(display):
         match = re.search(r"(\d+)/(\d+)\s+Find file\b(.*)$", text)
         if match:
-            previews = {int(value) for line in display[1:row]
-                        for value in re.findall(re.escape(PREVIEW_PREFIX) + r"(\d{6})", line)}
+            previews = {index for index, marker in enumerate(markers)
+                        if any(marker in line for line in display[:row])}
             prompt = match[3]
             if prompt.endswith(":"):
                 query = ""
@@ -198,7 +198,7 @@ def picker_ready(frame: dict, selected: int, total: int, preview: int, query: st
 def picker_source_presented(display: list[str], marker: str) -> bool:
     """Require the explicit startup file's body before invoking find-project-file."""
     return (any(marker in line for line in display)
-            and picker_observation(display) is None)
+            and not any(re.search(r"\d+/\d+\s+Find file\b", line) for line in display))
 
 
 def startup_prompt_surface(display: list[str]) -> str | None:
@@ -284,21 +284,34 @@ def prepare_content_tree(root: Path, rev: str) -> tuple[Path, str, str]:
     return staged_fixture(fixture_cache.root() / "typing-content" / tree[:16], build), commit, tree
 
 
-def prepare_picker_corpus(files: int, lines: int) -> tuple[Path, str]:
-    """Deterministic filenames and body markers distinguish a candidate from its preview."""
-    digest = hashlib.sha256(f"picker-v4 files={files} lines={lines}".encode()).hexdigest()
-
-    def build(staging_root: Path) -> None:
-        for index in range(files):
-            (staging_root / f"file-{index:06}.org").write_text(
-                f"* Preview item {index}\n{preview_marker(index)}\n"
-                + "Preview body text.\n" * lines)
-    root = staged_fixture(fixture_cache.root() / "ab-corpus" / digest[:16], build)
-    content_hash = hashlib.sha256()
-    for path in sorted(root.glob("*.org")):
-        content_hash.update(path.name.encode())
-        content_hash.update(path.read_bytes())
-    return root, content_hash.hexdigest()
+def prepare_picker_corpus() -> tuple[Path, str, list[Path], list[str]]:
+    """Use the pinned notes archive and the real titles of its first choices."""
+    expected = "fc8b213391181166008b71219ea65954d4f0a6df6a7a7d0c14812a5493edb8d5"
+    archive = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar",
+                              fixture_cache.REV, "notes"], check=True, capture_output=True).stdout
+    if hashlib.sha256(archive).hexdigest() != expected:
+        raise ValueError("pinned notes archive digest mismatch")
+    root, _, tree = prepare_content_tree(REPO / "notes", fixture_cache.REV)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for member in tar:
+            if not member.name.startswith("notes/"):
+                continue
+            cached = root / member.name.removeprefix("notes/")
+            if member.isfile():
+                entry = tar.extractfile(member)
+                if not cached.is_file() or entry is None or cached.read_bytes() != entry.read():
+                    raise ValueError(f"cached picker file mismatch: {cached}")
+            elif member.issym() and (not cached.is_symlink() or os.readlink(cached) != member.linkname):
+                raise ValueError(f"cached picker link mismatch: {cached}")
+    source = root / "file-picker-regression-2026-09-28.md"
+    files = [source, *sorted(path for path in root.rglob("*")
+                            if path.is_file() and path.suffix in (".org", ".md", ".py", ".patch")
+                            and path != source)]
+    markers = ["File picker long-list experiment"]
+    for path in files[1:]:
+        match = re.search(r"(?im)^#\+title:\s*(.+)$", path.read_text())
+        markers.append(match.group(1)[:18] if match else "")
+    return root, tree, files, markers
 
 
 def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: Path, env: dict) -> dict:
@@ -322,7 +335,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
         os.setsid()
         fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
 
-    source = root / "file-000000.org"
+    source = args.picker_sources[0]
     command = [*([] if args.aslr else ["setarch", "-R"]), "taskset", "-c", str(args.cpu),
                "choom", "-n", "1000", "--", str(binary), "--tui", str(source)]
     spawned_ns = time.perf_counter_ns()
@@ -358,7 +371,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
             end += len(FRAME_END)
             stream.feed(decoder.decode(bytes(pending[:end])))
             del pending[:end]
-            observed = picker_observation(screen.display)
+            observed = picker_observation(screen.display, args.picker_markers)
             if observed:
                 frame = {"at_ns": time.perf_counter_ns(), "selected": observed[0],
                          "total": observed[1], "previews": sorted(observed[2]),
@@ -374,7 +387,7 @@ def picker_run(args, binary: Path, root: Path, size: tuple[int, int], capture: P
 
     try:
         with capture.open("wb") as terminal:
-            while not picker_source_presented(screen.display, preview_marker(0)):
+            while not picker_source_presented(screen.display, args.picker_markers[0]):
                 read_frames(.1)
             source_ready_ns = time.perf_counter_ns()
             picker_started_ns = time.perf_counter_ns()
@@ -562,9 +575,11 @@ def run_startup_comparison(args, arms: dict[str, Path], out: Path, env: dict) ->
     project = fixture / "project"
     project.mkdir()
     (project / ".git").mkdir()
-    names = [f"startup-{index:02}.org" for index in range(4)]
-    for index, name in enumerate(names):
-        (project / name).write_text(f"* Startup {index}\nStartup fixture body {index}.\n")
+    paths = DEFAULT_DOCS[:4]
+    names = [Path(path).name for path in paths]
+    for path, name in zip(paths, names):
+        source = fixture_cache.pinned(fixture_cache.REV, path, fixture_cache.FILES[path])
+        shutil.copyfile(source, project / name)
     results = {}
     try:
         with (out / "raw-startup.jsonl").open("w") as raw:
@@ -625,7 +640,13 @@ def run_startup_comparison(args, arms: dict[str, Path], out: Path, env: dict) ->
 
 
 def run_picker(args, arms, out, env) -> dict:
-    root, digest = prepare_picker_corpus(args.picker_files, args.picker_lines)
+    root, digest, sources, markers = prepare_picker_corpus()
+    args.picker_files = len(sources)
+    args.picker_sources, args.picker_markers = sources, markers[:args.picker_keys + 1]
+    if args.picker_keys >= args.picker_files or any(not marker for marker in args.picker_markers):
+        raise ValueError("pinned picker selections need distinct visible titles")
+    if len(set(args.picker_markers)) != len(args.picker_markers):
+        raise ValueError("pinned picker preview titles are not unique")
     results = {}
     with (out / "raw-picker.jsonl").open("w") as raw:
         for size in args.picker_sizes:
@@ -695,8 +716,9 @@ def run_picker(args, arms, out, env) -> dict:
                                 "previews_during_run": summarize([len(row["previews_during_run"]) for row in values]),
                                 "coalesced_selections": summarize([row["coalesced_selections"] for row in values]),
                             } for arm, values in samples.items()}}
-    return {"corpus_dir": str(root), "sha256": digest, "files": args.picker_files,
-            "lines_per_file": args.picker_lines, "keys": args.picker_keys,
+    return {"corpus_dir": str(root), "git_tree": digest,
+            "archive_sha256": "fc8b213391181166008b71219ea65954d4f0a6df6a7a7d0c14812a5493edb8d5",
+            "files": args.picker_files, "revision": fixture_cache.REV, "keys": args.picker_keys,
             "interval_ms": args.picker_interval_ms, "query": args.picker_query, "sizes": results}
 
 
@@ -948,38 +970,32 @@ class PickerTests(unittest.TestCase):
             self.assertNotEqual(prepare_content_tree(checkout / "sub", "HEAD")[0], first)
             self.assertEqual(prepare_content_tree(checkout / "sub", commit)[0], first)
 
-    def test_picker_corpus_uses_short_visible_root(self):
-        from unittest.mock import patch
-
-        CACHE.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
-                patch.dict(os.environ, {"PERE_FIXTURE_CACHE": directory}):
-            root, digest = prepare_picker_corpus(2, 1)
-            self.assertEqual(root.name, "f")
-            layout_key = hashlib.sha256(b"picker-v4 files=2 lines=1").hexdigest()
-            self.assertEqual(root.parent.name, layout_key[:16])
-            self.assertEqual(len(digest), 64)
-            self.assertEqual(sorted(path.name for path in root.glob("*.org")),
-                             ["file-000000.org", "file-000001.org"])
+    def test_picker_corpus_uses_real_pinned_tree(self):
+        root, digest, files, markers = prepare_picker_corpus()
+        self.assertEqual(root.name, "f")
+        self.assertEqual(digest, "81341b0dd2debacef4a30a8b3e352036e15332d9")
+        self.assertEqual(len(files), 1474)
+        self.assertEqual(files[0].name, "file-picker-regression-2026-09-28.md")
+        self.assertTrue(markers[1].startswith("C1 — Code review"))
 
     def test_prompt_and_body_are_distinct(self):
-        self.assertEqual(picker_observation([preview_marker(19), preview_marker(1), "2/20  Find file: ",
-                                             f"file-000002.org {preview_marker(2)}"]), (2, 20, {1}, ""))
+        markers = ["Preview 0", "Preview 1", "Preview 2"]
+        self.assertEqual(picker_observation(["header", "Preview 1", "2/20  Find file: ",
+                                             "Preview 2"], markers), (2, 20, {1}, ""))
 
     def test_prompt_includes_query_for_completed_frame_timing(self):
-        self.assertEqual(picker_observation(["header", preview_marker(19),
-                                             "2/50000  Find file: file-"]),
-                         (2, 50000, {19}, "file-"))
+        self.assertEqual(picker_observation(["header", "Real title", "2/50000  Find file: file-"],
+                                            ["Real title"]), (2, 50000, {0}, "file-"))
 
     def test_prompt_root_precedes_query(self):
-        self.assertEqual(picker_observation(["header", preview_marker(19),
-                                             "2/50000  Find file /tmp/root:part: file-"]),
-                         (2, 50000, {19}, "file-"))
+        self.assertEqual(picker_observation(["header", "Real title",
+                                             "2/50000  Find file /tmp/root:part: file-"],
+                                            ["Real title"]), (2, 50000, {0}, "file-"))
 
     def test_prompt_with_root_colon_and_empty_query(self):
-        self.assertEqual(picker_observation(["header", preview_marker(19),
-                                             "1/20  Find file /tmp/root:part:"]),
-                         (1, 20, {19}, ""))
+        self.assertEqual(picker_observation(["header", "Real title",
+                                             "1/20  Find file /tmp/root:part:"],
+                                            ["Real title"]), (1, 20, {0}, ""))
 
     def test_picker_ready_rejects_mixed_preview_markers(self):
         frame = {"selected": 1, "total": 20, "previews": [0, 1], "query": "file-"}
@@ -990,10 +1006,10 @@ class PickerTests(unittest.TestCase):
 
     def test_picker_source_marker_precedes_xf_transition(self):
         self.assertTrue(picker_source_presented(
-            [preview_marker(0), "source body"], preview_marker(0)))
+            ["Real title", "source body"], "Real title"))
         self.assertFalse(picker_source_presented(
-            [preview_marker(0), "1/20 Find file: "], preview_marker(0)))
-        self.assertFalse(picker_source_presented(["source body"], preview_marker(0)))
+            ["Real title", "1/20 Find file: "], "Real title"))
+        self.assertFalse(picker_source_presented(["source body"], "Real title"))
         self.assertEqual(PICKER_START_KEYS, b"\x1bxfind-project-file\r")
 
     def test_startup_readiness_keeps_surfaces_distinct_and_requires_fixture(self):
@@ -1005,7 +1021,7 @@ class PickerTests(unittest.TestCase):
         self.assertIsNone(startup_prompt_surface(["initializing"]))
 
     def test_missing_prompt_is_not_a_selection(self):
-        self.assertIsNone(picker_observation(["2/20", preview_marker(1)]))
+        self.assertIsNone(picker_observation(["2/20", "Real title"], ["Real title"]))
 
     def test_nearest_rank_and_missing_samples(self):
         self.assertIsNone(percentiles([]))
@@ -1031,7 +1047,7 @@ class PickerTests(unittest.TestCase):
 
         CACHE.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
-                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
+                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash", [Path(str(i)) for i in range(20)], [f"Title {i}" for i in range(20)])), \
                 patch(__name__ + ".picker_run", side_effect=sample):
             result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
             self.assertEqual(calls, [*ARMS, *itertools.chain.from_iterable(ORDERS)])
@@ -1043,7 +1059,7 @@ class PickerTests(unittest.TestCase):
             self.assertEqual(result["comparison"]["query_final_preview_ms"]["null"]["median"], 1)
             self.assertEqual(result["comparison"]["final_preview_ms"]["null"]["median"], 1)
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
-                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
+                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash", [Path(str(i)) for i in range(20)], [f"Title {i}" for i in range(20)])), \
                 patch(__name__ + ".picker_run", side_effect=[TimeoutError("warmup"), *[sample(args, Path("x"), None, None, None, {}) for _ in range(20)]]):
             result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
             self.assertFalse(result["complete"])
@@ -1060,7 +1076,7 @@ class PickerTests(unittest.TestCase):
                     "query_final_preview_ms": None}
 
         with tempfile.TemporaryDirectory(dir=CACHE) as directory, \
-                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash")), \
+                patch(__name__ + ".prepare_picker_corpus", return_value=(Path(directory), "hash", [Path(str(i)) for i in range(20)], [f"Title {i}" for i in range(20)])), \
                 patch(__name__ + ".picker_run", side_effect=no_query_frames):
             result = run_picker(args, arms, Path(directory), {})["sizes"]["100x30"]
             self.assertFalse(result["complete"])
@@ -1101,7 +1117,7 @@ def layout_dir(layout: int) -> str:
 
 
 def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tuple[Path, list[dict]]:
-    """Write each document at N (one copy) and 2N (two copies) under every
+    """Write each document at N and N plus another real file under every
     layout directory of ``<fixture cache>/ab-corpus/<digest>``, named by the content.
     Nothing is written when that directory exists.
 
@@ -1117,19 +1133,39 @@ def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tu
         source_heavy_fixture(synthetic, blocks)
         docs = [*docs, synthetic]
     contents = [doc.read_bytes() for doc in docs]
+    additions = [next(((other_doc, value) for other_doc, value in
+                       zip(docs[index + 1:] + docs[:index],
+                           contents[index + 1:] + contents[:index])
+                       if other_doc.suffix == doc.suffix), (doc, content))
+                 for index, (doc, content) in enumerate(zip(docs, contents))]
     digest = hashlib.sha256(f"layouts={layouts}\n".encode())
     for doc, content in zip(docs, contents):
         digest.update(f"{doc.name}\n{len(content)}\n".encode())
         digest.update(content)
-    root = fixture_cache.root() / "ab-corpus" / digest.hexdigest()[:16]
+    primary = fixture_cache.root() / "ab-corpus" / digest.hexdigest()[:16]
+    for root in (primary, primary.with_name(primary.name + "-joined")):
+        if not root.exists() or all(
+            (one := root / layout_dir(0) / "x1" / str(index) / doc.name).is_file()
+            and one.read_bytes() == content
+            and (two := root / layout_dir(0) / "x2" / str(index) / doc.name).is_file()
+            and two.read_bytes() == content + b"\n" + additions[index][1]
+            for index, (doc, content) in enumerate(zip(docs, contents))
+        ):
+            break
+    else:
+        raise ValueError("cached corpus does not match its pinned contents")
     staging = None
     if not root.exists():
         root.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=f".{root.name}-", dir=root.parent))
     corpus = []
     for index, (doc, content) in enumerate(zip(docs, contents)):
+        other_doc, other = additions[index]
         entry = {"index": index, "name": doc.name, "source": str(doc), "bytes": len(content),
-                 "sha256": hashlib.sha256(content).hexdigest(), "paths": {}}
+                 "sha256": hashlib.sha256(content).hexdigest(),
+                 "additional_source": str(other_doc),
+                 "additional_sha256": hashlib.sha256(other).hexdigest(),
+                 "synthetic": bool(blocks and doc == synthetic), "paths": {}}
         for copies in (1, 2):
             # One directory per document index keeps the file name (and so
             # the format detection) while two documents may share a name.
@@ -1139,7 +1175,7 @@ def prepare_corpus(docs: list[Path], blocks: int, out: Path, layouts: int) -> tu
                     target = staging / relative
                     target.parent.mkdir(parents=True, exist_ok=True)
                     if layout == 0:
-                        target.write_bytes(content * copies)
+                        target.write_bytes(content if copies == 1 else content + b"\n" + other)
                         first = target
                     else:
                         os.link(first, target)
@@ -1158,18 +1194,21 @@ def perf_run(binary: Path, args: list[str], cpu: int, timeout: float, aslr: bool
     with tempfile.NamedTemporaryFile("r", suffix=".csv") as counters:
         # Address randomization moves user-mode instruction counts by about
         # 0.1 per cent between identical runs; with it off they agree to ~10 ppm.
-        events = perf_events()
+        instructions_only = bool(env and env.get("PERE_BENCH_INSTRUCTIONS_ONLY"))
+        events = ["instructions:u"] if instructions_only else perf_events()
         command = [*([] if aslr else ["setarch", "-R"]), "taskset", "-c", str(cpu), "perf", "stat", "-x,", "-o", counters.name,
                    "-e", ",".join(events), "--", str(binary), *args]
-        started = time.perf_counter_ns()
+        started = None if instructions_only else time.perf_counter_ns()
         result = subprocess.run(command, capture_output=True, timeout=timeout, env=env)
-        wall_ns = time.perf_counter_ns() - started
+        wall_ns = None if started is None else time.perf_counter_ns() - started
         if result.returncode:
             raise SystemExit(f"{' '.join(command)} failed:\n{result.stderr.decode(errors='replace')}")
-        row = {"wall_ms": wall_ns / 1e6, "sha256": hashlib.sha256(result.stdout).hexdigest(),
+        row = {"sha256": hashlib.sha256(result.stdout).hexdigest(),
                "output_bytes": len(result.stdout),
                "output_sgr": bool(re.search(rb"\x1b\[[0-9;]*m", result.stdout)),
                "enabled": {}}
+        if wall_ns is not None:
+            row["wall_ms"] = wall_ns / 1e6
         row["counted"] = []  # perf's own names: a host that blocks kernel counting reports `cycles` as `cycles:u`
         for reported, (count, enabled) in counter_rows(counters.read()).items():
             event = reported if reported in events else reported.removesuffix(":u")
@@ -1425,6 +1464,8 @@ def run_print(args, arms, corpus, out, environment) -> tuple[dict, list[float], 
     metrics = [metric for metric in
                ("instructions:u", KERNEL_EVENT, "cycles", "branches", "branch-misses", "page-faults", "wall_ms")
                if metric != KERNEL_EVENT or kernel_counter_available()]
+    if getattr(args, "print_instructions_only", False):
+        metrics = ["instructions:u"]
     samples = {}  # (doc index, width, arm, copies) -> list of rows, index = round
     layouts = {}  # round -> corpus path layout
     loads = []
@@ -1722,34 +1763,40 @@ def fmt_kernel_ratio(ratio: dict) -> str:
     return fmt_ratio(ratio[KERNEL_EVENT]) if KERNEL_EVENT in ratio else KERNEL_COUNTER_UNAVAILABLE
 
 
-def print_counter_receipt(picker_only: bool) -> dict:
-    """The counter roles; the kernel diagnostic reads `unavailable` when this host refuses it."""
+def print_counter_receipt(picker_only: bool, instructions_only: bool = False) -> dict:
+    """Describe requested counter roles, including an omitted kernel diagnostic."""
     if picker_only:
         return {"print_counter_policy": None}
     policy = PRINT_COUNTER_POLICY.copy()
-    if not kernel_counter_available():
+    if instructions_only:
+        policy["kernel_diagnostic"] = "not requested"
+    elif not kernel_counter_available():
         policy["kernel_diagnostic"] = KERNEL_COUNTER_UNAVAILABLE
     return {"print_counter_policy": policy}
 
 
 def print_counter_report(results: dict) -> list[str]:
-    kernel = ("Kernel instructions are a separate diagnostic; cycles include user and kernel work."
+    only_user = bool(results) and all(set(result["ratio"]) == {"instructions:u"}
+                                      for result in results.values())
+    kernel = ("Instruction-only run; no cycles, kernel counters or wall-time measurement."
+              if only_user else
+              "Kernel instructions are a separate diagnostic; cycles include user and kernel work."
               if kernel_counter_available() else
               "Kernel instructions are unavailable on this host (perf_event_paranoid blocks instructions:k); "
               "cycles and the other unqualified counters count user mode only.")
     lines = [
-        "per-copy (2N - N) ratios, median [min, max] over rounds; user instructions drive the comparison.",
+        "incremental (N+M - N) ratios, median [min, max] over rounds; user instructions drive the comparison.",
         kernel,
         "Rounds rotate the corpus path; the control's per-copy range shows its layout spread:",
         f"{'document@width':<52} {'parity':<6} {'user cand/ctl':<30} {'user null':<30} "
-        f"{'kernel cand/ctl':<30} {'cycles cand/ctl':<30} {'Muser/copy':>11}  {'ctl over rounds':<18}",
+        f"{'kernel cand/ctl':<30} {'cycles cand/ctl':<30} {'Muser/added':>11}  {'ctl over rounds':<18}",
     ]
     for key, result in results.items():
         control = result["per_copy"]["instructions:u"]["control"]
         lines.append(
             f"{key:<52} {'ok' if result['parity'] else 'DIFF':<6} "
             f"{fmt_ratio(result['ratio']['instructions:u']):<30} {fmt_ratio(result['null']['instructions:u']):<30} "
-            f"{fmt_kernel_ratio(result['ratio']):<30} {fmt_ratio(result['ratio']['cycles']):<30} "
+            f"{fmt_kernel_ratio(result['ratio']):<30} {fmt_ratio(result['ratio'].get('cycles')):<30} "
             + (f"{control['median'] / 1e6:>11.2f}  "
                f"[{control['min'] / control['median']:.5f}, {control['max'] / control['median']:.5f}]"
                if control else f"{'-':>11}"))
@@ -1852,7 +1899,7 @@ def main() -> int:
                         help="corpus document (repeatable; default: repository docs)")
     parser.add_argument("--tree", action="store_true",
                         help="compare canonical outline output instead of document contents")
-    parser.add_argument("--synthetic-blocks", type=int, default=400,
+    parser.add_argument("--synthetic-blocks", type=int, default=0,
                         help="source blocks in the generated Org file at size N (0 to skip)")
     parser.add_argument("--widths", type=lambda text: [int(x) for x in text.split(",")], default=[100, 54])
     parser.add_argument("--rounds", type=int, default=6,
@@ -1866,20 +1913,20 @@ def main() -> int:
     parser.add_argument("--out", type=Path, help="receipt directory (default under ~/.cache/peregrine/ab)")
     parser.add_argument("--control-tests", type=Path, help="retained test executable of the control")
     parser.add_argument("--candidate-tests", type=Path, help="test executable of the candidate")
-    parser.add_argument("--scroll-file", type=Path, default=REPO / "src/tui/source_view.rs")
+    parser.add_argument("--scroll-file", type=Path, default=None)
     parser.add_argument("--scroll-sizes", default="100x30,54x30",
                         type=lambda text: [tuple(int(v) for v in size.split("x")) for size in text.split(",")])
     parser.add_argument("--scroll-rounds", type=int, default=6)
     parser.add_argument("--scroll-cpus", help="taskset -c list for scroll runs (default: --cpu); the "
                         "background syntax worker shares these cores with the UI thread")
+    parser.add_argument("--print-instructions-only", action="store_true",
+                        help="measure only user instructions in the print corpus")
     parser.add_argument("--uncolored", action="store_true",
                         help="measure plain --print output (default: --print --pretty with CLICOLOR_FORCE=1)")
     parser.add_argument("--picker", action="store_true", help="also measure find-file keys and previews (requires pyte)")
     parser.add_argument("--picker-only", action="store_true", help="measure picker without print/perf or scroll runs")
     parser.add_argument("--startup-only", action="store_true",
                         help="compare no-argument first-frame, prompt and small-list readiness at 100/54 columns")
-    parser.add_argument("--picker-files", type=int, default=200)
-    parser.add_argument("--picker-lines", type=int, default=100)
     parser.add_argument("--picker-keys", type=int, default=30)
     parser.add_argument("--picker-interval-ms", type=float, default=12,
                         help="interval between picker keys; no wait for each response")
@@ -1903,6 +1950,11 @@ def main() -> int:
     from scripts.bench_motion import add_arguments
     add_arguments(parser)
     args = parser.parse_args()
+    if args.print_instructions_only and (args.motion or args.picker or args.picker_only
+                                         or args.startup_only or args.control_tests
+                                         or args.candidate_tests or args.picker_typing
+                                         or args.picker_typing_tree):
+        parser.error("--print-instructions-only applies only to the print corpus")
     if not args.motion and (args.motion_instructions_only or args.motion_socket or args.motion_keys != 32
                             or args.motion_unpinned or args.motion_counter != "instructions"):
         parser.error("motion options require --motion")
@@ -1920,9 +1972,9 @@ def main() -> int:
         except ImportError:
             parser.error("--startup-only requires pyte; see docs/context/measurement.org")
     if args.picker:
-        if (not 1 <= args.picker_keys < args.picker_files or args.picker_lines < 1
-                or not math.isfinite(args.picker_interval_ms) or args.picker_interval_ms <= 0):
-            parser.error("picker needs 1 <= keys < files, positive lines and a positive interval")
+        if (args.picker_keys < 1 or not math.isfinite(args.picker_interval_ms)
+                or args.picker_interval_ms <= 0):
+            parser.error("picker needs positive keys and a positive interval")
         if args.picker_query and not re.fullmatch(r"[A-Za-z0-9-]+", args.picker_query):
             parser.error("--picker-query must contain only ASCII letters, digits and hyphens")
         if any(len(size) != 2 or size[0] < 40 or size[1] < 16 for size in args.picker_sizes):
@@ -1945,12 +1997,21 @@ def main() -> int:
     stamp = dt.datetime.now().strftime("%Y%m%dT%H%M%S")
     out = args.out or CACHE / "ab" / f"{stamp}-{args.label}"
     out.mkdir(parents=True, exist_ok=True)
-    docs = [REPO / doc for doc in DEFAULT_DOCS] if args.docs is None else [doc.resolve() for doc in args.docs]
+    docs = ([fixture_cache.pinned(fixture_cache.REV, path, fixture_cache.FILES[path])
+             for path in [*DEFAULT_DOCS, "notes/C600/index.org",
+                          "docs/context/drawing-and-input.org"]]
+            if args.docs is None else [doc.resolve() for doc in args.docs])
+    if args.scroll_file is None:
+        path = "src/tui/source_view.rs"
+        args.scroll_file = fixture_cache.pinned(fixture_cache.REV, path, fixture_cache.FILES[path])
     if args.layouts < 1:
         parser.error("--layouts must be at least 1")
     arms = {"control": args.control.resolve(), "candidate": args.candidate.resolve(),
             "control-null": args.control.resolve()}
     environment, faces = benchmark_environment(out)
+    environment.pop("PERE_BENCH_INSTRUCTIONS_ONLY", None)
+    if args.print_instructions_only:
+        environment["PERE_BENCH_INSTRUCTIONS_ONLY"] = "1"
 
     if args.picker_typing or args.picker_typing_tree:
         args.picker_typing = args.picker_typing or []
@@ -2017,7 +2078,7 @@ def main() -> int:
                     "python": sys.version},
         "print_color": None if args.picker_only else not args.uncolored,
         "print_policy": None if args.picker_only else print_policy(args.uncolored, args.tree),
-        **print_counter_receipt(args.picker_only),
+        **print_counter_receipt(args.picker_only, args.print_instructions_only),
         "faces": faces,
         "host": {"node": platform.node(), "kernel": platform.release(),
                  "perf_event_paranoid": Path("/proc/sys/kernel/perf_event_paranoid").read_text().strip(),
@@ -2026,9 +2087,10 @@ def main() -> int:
         "arms": {"control": manifest_row(arms["control"]), "candidate": manifest_row(arms["candidate"])},
         "tests": ({"control": manifest_row(args.control_tests.resolve()),
                    "candidate": manifest_row(args.candidate_tests.resolve())} if args.control_tests else None),
-        "events": None if args.picker_only else ",".join(perf_events()),
-        "kernel_counter": None if args.picker_only else (KERNEL_EVENT if kernel_counter_available()
-                                                         else KERNEL_COUNTER_UNAVAILABLE),
+        "events": None if args.picker_only else ("instructions:u" if args.print_instructions_only
+                                                     else ",".join(perf_events())),
+        "kernel_counter": None if args.picker_only or args.print_instructions_only else (
+            KERNEL_EVENT if kernel_counter_available() else KERNEL_COUNTER_UNAVAILABLE),
         "aslr": args.aslr,
         "enabled_min_percent": enabled_min,
         "rounds": args.rounds,

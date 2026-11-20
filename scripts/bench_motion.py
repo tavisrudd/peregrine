@@ -22,8 +22,10 @@ import unittest
 
 if __package__:
     from .process_finalization import finalize
+    from . import fixture_cache
 else:
     from process_finalization import finalize
+    import fixture_cache
 
 SIZES = ((170, 48), (54, 30))
 SURFACES = ("docs/context/render.org", "src/tui.rs", "*interaction-stats*")
@@ -41,25 +43,27 @@ QUICK_CLAIMS = ("regression", "improvement", "equivalence")
 TARGET_POWER = 0.9
 EFFECT_BOUND = 0.01
 NULL_BOUND = 0.005
-# Pinned A/A calibration: clean release 2f0ba403bd53, Rust 1.99.0, CPU 18,
-# 2026-10-22. Preserve the per-run counts so SD/power need no cache artifact.
+# Pinned A/A calibration: release 62a2537607b9, Rust 1.100.0, CPU 20,
+# 2026-11-19, real pinned surfaces. Preserve pairs for SD/power calculation.
 PILOT_PAIRS = {
-    'docs/context/render.org@170x48/left-right': ((4143892, 4144343), (4144153, 4144153), (4144131, 4143878)),
-    'src/tui.rs@170x48/left-right': ((7845092, 7845394), (7845091, 7846581), (7845716, 7845072)),
-    '*interaction-stats*@170x48/left-right': ((3648088, 3648113), (3648084, 3648200), (3647845, 3647828)),
-    'docs/context/render.org@54x30/up-down': ((2655534, 2655517), (2658593, 2656877), (2655517, 2655840)),
-    'src/tui.rs@54x30/up-down': ((5165110, 5165139), (5167699, 5165089), (5165173, 5165091)),
-    '*interaction-stats*@54x30/up-down': ((2453008, 2452200), (2451738, 2452071), (2452814, 2452074)),
+    'docs/context/render.org@170x48/left-right': ((1762088, 1762040), (1761785, 1761784), (1761794, 1762264)),
+    'src/tui.rs@170x48/left-right': ((1376327, 1376244), (1376248, 1376326), (1376379, 1376581)),
+    '*interaction-stats*@170x48/left-right': ((1622090, 1622041), (1621930, 1622186), (1621929, 1621928)),
+    'docs/context/render.org@54x30/up-down': ((2110831, 2110832), (2110831, 2110879), (2110879, 2111807)),
+    'src/tui.rs@54x30/up-down': ((2076696, 2076777), (2076778, 2076744), (2076779, 2076696)),
+    '*interaction-stats*@54x30/up-down': ((1838982, 1838462), (1838461, 1838461), (1838461, 1839581)),
 }
+
+
 PILOT_LOG_SD = {name: statistics.stdev(math.log(n / c) for c, n in pairs)
                 for name, pairs in PILOT_PAIRS.items()}
 PILOT_RUN_SECONDS = {
-    'docs/context/render.org@170x48/left-right': 1.555112,
-    'src/tui.rs@170x48/left-right': 1.606912,
-    '*interaction-stats*@170x48/left-right': 2.207852,
-    'docs/context/render.org@54x30/up-down': 1.487945,
-    'src/tui.rs@54x30/up-down': 1.556344,
-    '*interaction-stats*@54x30/up-down': 1.979204,
+    'docs/context/render.org@170x48/left-right': 1.483146,
+    'src/tui.rs@170x48/left-right': 1.611452,
+    '*interaction-stats*@170x48/left-right': 2.036149,
+    'docs/context/render.org@54x30/up-down': 1.422396,
+    'src/tui.rs@54x30/up-down': 1.511708,
+    '*interaction-stats*@54x30/up-down': 1.933136,
 }
 
 
@@ -1029,7 +1033,8 @@ class Viewer:
 
 
 def source_target(repo, surface):
-    path = repo / ("docs/context/render.org" if surface == "*interaction-stats*" else surface)
+    relative = "docs/context/render.org" if surface == "*interaction-stats*" else surface
+    path = fixture_cache.pinned(fixture_cache.REV, relative, fixture_cache.FILES[relative])
     for line, text in enumerate(path.read_text().splitlines(), 1):
         if (len(text) >= 65 and
             (text.startswith("//") if path.suffix == ".rs" else
@@ -1389,7 +1394,7 @@ class MotionTests(unittest.TestCase):
         self.assertAlmostEqual(pilot_sd_upper(1), 10.93157365829251)
         plan = quick_power_plan()
         self.assertEqual({name: item["rounds"] for name, item in plan.items()},
-                         dict(zip(PILOT_LOG_SD, (4, 4, 3, 8, 6, 6))))
+                         dict(zip(PILOT_LOG_SD, (4, 4, 4, 5, 3, 9))))
         for name, item in plan.items():
             self.assertEqual(len(PILOT_PAIRS[name]), 3)
             self.assertGreaterEqual(item["power_at_1_percent"], TARGET_POWER)

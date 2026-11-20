@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import io
+import json
+from contextlib import redirect_stdout
 from pathlib import Path
 import shutil
 import sys
@@ -13,6 +16,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench_ab  # noqa: E402
+import bench_motion  # noqa: E402
+import bench  # noqa: E402
 import directory_tree_fixture  # noqa: E402
 import fixture_cache  # noqa: E402
 
@@ -54,7 +59,48 @@ class FixtureWriteOnceTests(unittest.TestCase):
             self.assertEqual(fixture_cache.root(), Path.home() / ".cache/peregrine-fixtures")
 
     def test_picker_corpus(self):
-        self.assert_second_call_writes_nothing(lambda: bench_ab.prepare_picker_corpus(3, 2))
+        self.assert_second_call_writes_nothing(lambda: bench_ab.prepare_picker_corpus())
+
+    def test_picker_cache_rejects_changed_archived_file(self):
+        root, _, _, _ = bench_ab.prepare_picker_corpus()
+        (root / "C1/index.org").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "cached picker file mismatch"):
+            bench_ab.prepare_picker_corpus()
+
+    def test_pinned_fixture_rejects_wrong_or_corrupt_digest(self):
+        path = "README.md"
+        digest = fixture_cache.FILES[path]
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            fixture_cache.pinned(fixture_cache.REV, path, "0" * 64)
+        target = fixture_cache.pinned(fixture_cache.REV, path, digest)
+        target.write_text("corrupt")
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            fixture_cache.pinned(fixture_cache.REV, path, digest)
+
+    @unittest.skipIf(deep_open_timing is None, "needs pyte")
+    def test_startup_default_never_generates_synthetic(self):
+        with patch.object(bench, "source_heavy_fixture", side_effect=AssertionError("synthetic")):
+            deep_open_timing.startup_fixtures(self.root / "startup")
+        self.assertFalse((self.root / "startup/synthetic.org").exists())
+        self.assertIn("navigation.org", deep_open_timing.STARTUP_CASES)
+
+    def test_standalone_default_never_generates_synthetic(self):
+        output = io.StringIO()
+        with patch.object(bench, "source_heavy_fixture", side_effect=AssertionError("synthetic")), \
+                patch.object(bench, "fixture", side_effect=AssertionError("synthetic")), \
+                patch.object(bench, "run", return_value=(0.01, "digest")), \
+                patch.object(sys, "argv", ["bench.py", "--rounds", "1", "--warmup", "0"]), \
+                redirect_stdout(output):
+            bench.main()
+        self.assertFalse(json.loads(output.getvalue())["synthetic"])
+
+    def test_ab_default_never_generates_synthetic(self):
+        out = Path(self.temp.name) / "out"
+        with patch.object(bench_ab, "source_heavy_fixture", side_effect=AssertionError("synthetic")), \
+                patch.object(bench_ab, "run_print", side_effect=RuntimeError("reached real corpus")), \
+                patch.object(sys, "argv", ["bench_ab.py", "a", "b", "--out", str(out)]):
+            with self.assertRaisesRegex(RuntimeError, "reached real corpus"):
+                bench_ab.main()
 
     def test_document_corpus(self):
         doc = Path(self.temp.name) / "doc.org"
@@ -63,6 +109,24 @@ class FixtureWriteOnceTests(unittest.TestCase):
         self.assert_second_call_writes_nothing(
             lambda: bench_ab.prepare_corpus([doc], 0, out, 2))
         self.assertTrue(any(row[0].startswith("ab-corpus/") for row in listing(self.root)))
+
+    def test_stress_join_uses_distinct_real_input(self):
+        a = Path(self.temp.name) / "a.org"
+        b = Path(self.temp.name) / "b.org"
+        a.write_text("* First document\n")
+        b.write_text("* Different document\n")
+        _, corpus = bench_ab.prepare_corpus([a, b], 0, Path(self.temp.name), 1)
+        joined = Path(corpus[0]["paths"][(2, 0)]).read_bytes()
+        self.assertEqual(joined, a.read_bytes() + b"\n" + b.read_bytes())
+        self.assertEqual(corpus[0]["additional_source"], str(b))
+
+    def test_motion_surface_ignores_live_checkout_changes(self):
+        fake = Path(self.temp.name) / "checkout"
+        (fake / "src").mkdir(parents=True)
+        (fake / "src/tui.rs").write_text("changed checkout")
+        target, source = bench_motion.source_target(fake, "src/tui.rs")
+        self.assertNotIn(str(fake), target)
+        self.assertEqual(source["sha256"], fixture_cache.FILES["src/tui.rs"])
 
     def test_directory_tree(self):
         cache = fixture_cache.root() / "directory-trees"
@@ -82,7 +146,12 @@ class FixtureWriteOnceTests(unittest.TestCase):
         root = fixture_cache.root() / "deep-open-timing"
         self.assert_second_call_writes_nothing(lambda: deep_open_timing.fixtures(root))
         self.assertEqual(sorted(path.name for path in root.iterdir()),
-                         ["big.rs", "fixtures.json", "huge.rs", "mode.rs"])
+                         ["big.rs", "fixtures.json", "huge-mixed.rs", "huge.rs", "mode.rs"])
+        mixed = (root / "huge-mixed.rs").read_bytes()
+        self.assertIn((root / "mode.rs").read_bytes(), mixed)
+        self.assertIn(fixture_cache.pinned(fixture_cache.REV, "src/tui.rs",
+                                           fixture_cache.FILES["src/tui.rs"]).read_bytes(), mixed)
+        self.assertEqual(mixed.count(("fn " + deep_open_timing.DEEP_NAME).encode()), 2)
         (root / "fixtures.json").write_text("{}")  # a stale stamp regenerates
         deep_open_timing.fixtures(root)
         self.assertIn("FIXTURE_REV", (root / "fixtures.json").read_text())
