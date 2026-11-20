@@ -2,10 +2,15 @@
 //! Generic tree behavior lives in outline_tree and window.
 
 use super::async_open::WorkerPermit;
+use super::half_page;
+use super::interaction_context;
+use super::keymap::{Command as KeyCommand, Mode as KeyMode};
 use super::outline_tree::{OutlineFoldEntries, TreeLabelSnapshot, TreeLabelWork};
+use super::search_ui::{SearchTabAction, interpret_search_command};
 use super::*;
 use crate::faces;
 use crate::retirement::Retired;
+use crossterm::event::KeyEvent;
 use std::ops::Range;
 
 pub(super) struct OutlineItem {
@@ -1534,24 +1539,19 @@ impl App {
 
     pub(in crate::tui) fn tree_search_input_command(
         &mut self,
-        command: Option<crate::tui::keymap::Command>,
-        key: Option<crossterm::event::KeyEvent>,
+        command: Option<KeyCommand>,
+        key: Option<KeyEvent>,
     ) -> bool {
         let Some(tree) = self.tree_window() else {
             return false;
         };
-        let page_step = crate::tui::half_page(tree.height) as isize;
-        let Some(action) = crate::tui::search_ui::interpret_search_command(
-            command,
-            key,
-            page_step,
-            crate::tui::search_ui::SearchTabAction::Ignore,
-        ) else {
+        let page_step = half_page(tree.height) as isize;
+        let Some(action) =
+            interpret_search_command(command, key, page_step, SearchTabAction::Ignore)
+        else {
             return false;
         };
-        crate::tui::interaction_context::implementation(
-            crate::tui::keymap::Mode::TreeSearch.name(),
-        );
+        interaction_context::implementation(KeyMode::TreeSearch.name());
         self.apply_tree_search_action(action, command, key);
         window::synchronize_companion(self);
         true

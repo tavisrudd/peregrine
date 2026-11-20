@@ -587,3 +587,16 @@ pub(in crate::tui) fn each_case<T: Copy>(cases: &[(&str, T)], mut run: impl FnMu
         }
     }
 }
+
+/// A shared outline with its only target at entry 40.
+pub(in crate::tui) fn unique_tree_search_fixture(render: impl Fn(usize, bool) -> String) -> String {
+    (0..80).map(|index| render(index, index == 40)).collect()
+}
+
+/// Start a tree query through the same keys a user enters.
+pub(in crate::tui) fn search_unique_tree_target(mut send: impl FnMut(KeyEvent)) {
+    send(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    for ch in "unique_target".chars() {
+        send(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+    }
+}

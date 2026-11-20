@@ -2,7 +2,10 @@
 
 use crate::tui::outline_tree::TreeSearchOwner;
 
-use super::support::{app, narrowing_command};
+use super::support::{
+    app, narrowing_command, search_unique_tree_target, unique_tree_search_fixture,
+};
+use crate::alloc_count::count_allocations;
 use crate::headless::{print_tree, print_zoomed_contents};
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
@@ -770,14 +773,14 @@ fn later_tree_search_keystrokes_allocate_nothing_per_heading() {
             let labelled = app.outline.iter().filter(|item| !item.preamble).count();
             assert_eq!(tree.labels.builds, labelled, "one label per heading");
             assert_eq!(tree.labels.batches, labelled);
-            let (_, idle_allocations) = crate::alloc_count::count_allocations(|| {
+            let (_, idle_allocations) = count_allocations(|| {
                 for _ in 0..20 {
                     assert!(!app.tree_label_result_ready());
                     assert!(!app.poll_tree_labels());
                 }
             });
             assert_eq!(idle_allocations, 0, "idle readiness polling allocated");
-            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let ((), allocations) = count_allocations(|| {
                 app.key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
             });
             assert!(!app.tree_search().unwrap().matches.is_empty());
@@ -820,7 +823,7 @@ fn tree_search_keystroke_cost_harness() {
         keys.extend((0..3).map(|_| KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)));
         for (index, key) in keys.into_iter().enumerate() {
             let before = crate::alloc_count::thread_cpu_time();
-            let ((), allocations) = crate::alloc_count::count_allocations(|| {
+            let ((), allocations) = count_allocations(|| {
                 app.key(key);
             });
             let cpu = crate::alloc_count::thread_cpu_time() - before;
@@ -865,23 +868,17 @@ fn cut_heading_rows_end_with_an_ellipsis_and_fitting_rows_do_not() {
 
 #[test]
 fn no_movement_tree_step_keeps_recentered_document_screen() {
-    let text = (0..80)
-        .map(|i| {
-            format!(
-                "* Heading {i}{}\n",
-                if i == 40 { " unique_target" } else { "" }
-            )
-        })
-        .collect::<String>();
+    let text = unique_tree_search_fixture(|i, target| {
+        format!(
+            "* Heading {i}{}\n",
+            if target { " unique_target" } else { "" }
+        )
+    });
     let mut app = App::new(&text, Path::new("step.org"), 100, 20);
     app.enter_tree();
-    app.tree_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::NONE));
-    for ch in "unique_target".chars() {
-        app.tree_search_input_command(
-            None,
-            Some(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
-        );
-    }
+    search_unique_tree_target(|key| {
+        app.key(key);
+    });
     app.wait_tree_labels();
     assert_eq!(app.tree_search().unwrap().matches, [40]);
     app.tree_search_input_command(Some(ViewCommand::Recenter), None);
@@ -920,7 +917,7 @@ fn warm_tree_search_steps_allocate_nothing() {
     app.wait_tree_labels();
     app.tree_search_step(1, false);
     app.tree_search_step(-1, false);
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+    let (_, allocations) = count_allocations(|| {
         app.tree_search_step(1, false);
         app.tree_search_step(-1, false);
     });
@@ -929,20 +926,18 @@ fn warm_tree_search_steps_allocate_nothing() {
 
 #[test]
 fn tree_search_step_restores_match_after_wheel_moves_cursor() {
-    let text = (0..80)
-        .map(|i| {
-            format!(
-                "* Heading {i}{}\n",
-                if i == 40 { " unique_target" } else { "" }
-            )
-        })
-        .collect::<String>();
+    let text = unique_tree_search_fixture(|i, target| {
+        format!(
+            "* Heading {i}{}\n",
+            if target { " unique_target" } else { "" }
+        )
+    });
     for command in [ViewCommand::MenuNext, ViewCommand::SelectionEnd] {
         let mut app = App::new(&text, Path::new("step-wheel.org"), 100, 20);
         app.enter_tree();
-        app.start_tree_search(false);
-        app.tree_search_mut().unwrap().query = "unique_target".into();
-        app.refresh_tree_search();
+        search_unique_tree_target(|key| {
+            app.key(key);
+        });
         app.wait_tree_labels();
         assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
         let wheel = MouseEvent {

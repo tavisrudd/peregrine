@@ -1178,14 +1178,17 @@ pub(super) trait TreeSearchOwner {
     }
 
     fn tree_search_named_command(&mut self, command: Command) -> bool {
-        use Command as C;
         let Some(companion) = self.search_companion() else {
             return false;
         };
         let direction = match command {
-            C::IsearchForward | C::IsearchReverse => {
+            Command::IsearchForward | Command::IsearchReverse => {
                 companion.tree.recenter.reset();
-                let direction = if command == C::IsearchReverse { -1 } else { 1 };
+                let direction = if command == Command::IsearchReverse {
+                    -1
+                } else {
+                    1
+                };
                 if let Some(search) = &mut companion.search {
                     search.direction = direction;
                     self.tree_search_step(direction, false);
@@ -1194,9 +1197,15 @@ pub(super) trait TreeSearchOwner {
                 }
                 return true;
             }
-            C::PageDown | C::HalfPageDown | C::HalfPageUp if companion.search.is_some() => {
+            Command::PageDown | Command::HalfPageDown | Command::HalfPageUp
+                if companion.search.is_some() =>
+            {
                 companion.tree.recenter.reset();
-                if command == C::HalfPageUp { -1 } else { 1 }
+                if command == Command::HalfPageUp {
+                    -1
+                } else {
+                    1
+                }
             }
             _ => return false,
         };
@@ -1210,14 +1219,13 @@ pub(super) trait TreeSearchOwner {
         command: Option<Command>,
         key: Option<KeyEvent>,
     ) {
-        use SearchKeyAction as A;
         match action {
-            A::Recenter => {
+            SearchKeyAction::Recenter => {
                 if let Some(mut tree) = self.search_window() {
                     tree.recenter();
                 }
             }
-            A::Cancel => {
+            SearchKeyAction::Cancel => {
                 if let Some(search) = self.clear_tree_search()
                     && let Some(companion) = self.search_companion()
                 {
@@ -1225,7 +1233,7 @@ pub(super) trait TreeSearchOwner {
                     companion.tree.top = search.origin_top;
                 }
             }
-            A::Accept => {
+            SearchKeyAction::Accept => {
                 if self
                     .search_companion()
                     .is_some_and(|tree| tree.search_ready())
@@ -1233,7 +1241,7 @@ pub(super) trait TreeSearchOwner {
                     self.clear_tree_search();
                 }
             }
-            A::Direction(direction) => {
+            SearchKeyAction::Direction(direction) => {
                 if let Some(search) = self
                     .search_companion()
                     .and_then(|tree| tree.search.as_mut())
@@ -1242,15 +1250,15 @@ pub(super) trait TreeSearchOwner {
                 }
                 self.tree_search_step(direction as isize, false);
             }
-            A::Endpoint(last) => self.tree_search_endpoint(last),
-            A::Step { amount, wrap } => self.tree_search_step(amount, wrap),
-            A::Page(amount) => self.tree_search_step(amount, false),
-            A::Edit | A::EditCommand(_) => {
+            SearchKeyAction::Endpoint(last) => self.tree_search_endpoint(last),
+            SearchKeyAction::Step { amount, wrap } => self.tree_search_step(amount, wrap),
+            SearchKeyAction::Page(amount) => self.tree_search_step(amount, false),
+            SearchKeyAction::Edit | SearchKeyAction::EditCommand(_) => {
                 let changed = self
                     .search_companion()
                     .and_then(|tree| tree.search.as_mut())
                     .is_some_and(|search| {
-                        if matches!(action, A::Edit) {
+                        if matches!(action, SearchKeyAction::Edit) {
                             key.is_some_and(|key| {
                                 search_ui::edit_query(
                                     &mut search.query,
@@ -1271,7 +1279,7 @@ pub(super) trait TreeSearchOwner {
                     self.refresh_tree_search();
                 }
             }
-            A::Complete | A::Ignore => {}
+            SearchKeyAction::Complete | SearchKeyAction::Ignore => {}
         }
     }
 }
@@ -1326,26 +1334,22 @@ impl OutlineMotion for TreeWindow<'_> {
 /// Apply the shared row motions available while a companion tree has focus.
 /// Views keep their own companion state, while this adapter owns the motion
 /// semantics for both document and source trees.
-pub(super) fn named_tree_motion(
-    tree: &mut TreeWindow<'_>,
-    command: super::keymap::Command,
-) -> bool {
-    use super::keymap::Command as C;
+pub(super) fn named_tree_motion(tree: &mut TreeWindow<'_>, command: Command) -> bool {
     match command {
-        C::NextItem | C::LineDown => tree.move_point(1),
-        C::PreviousItem | C::LineUp => tree.move_point(-1),
-        C::NextSibling => tree.sibling_entry(true),
-        C::PreviousSibling => tree.sibling_entry(false),
-        C::UpHeading => tree.up_entry(),
-        C::Start => tree.point_to_start(),
-        C::End => tree.point_to_end(),
-        C::PageDown => tree.apply_move(Move::Page),
-        C::HalfPageDown => tree.apply_move(Move::HalfPages(1)),
-        C::HalfPageUp => tree.apply_move(Move::HalfPages(-1)),
-        C::Recenter => tree.recenter(),
+        Command::NextItem | Command::LineDown => tree.move_point(1),
+        Command::PreviousItem | Command::LineUp => tree.move_point(-1),
+        Command::NextSibling => tree.sibling_entry(true),
+        Command::PreviousSibling => tree.sibling_entry(false),
+        Command::UpHeading => tree.up_entry(),
+        Command::Start => tree.point_to_start(),
+        Command::End => tree.point_to_end(),
+        Command::PageDown => tree.apply_move(Move::Page),
+        Command::HalfPageDown => tree.apply_move(Move::HalfPages(1)),
+        Command::HalfPageUp => tree.apply_move(Move::HalfPages(-1)),
+        Command::Recenter => tree.recenter(),
         _ => return false,
     }
-    if command != C::Recenter {
+    if command != Command::Recenter {
         tree.tree.recenter.reset();
     }
     true
