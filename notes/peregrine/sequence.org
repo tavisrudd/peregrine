@@ -80,7 +80,6 @@ the move lands, and C1348's re-review, approval and implementation follow on
 the split layout. C1348's review and C1308's plan are both read-only and
 could overlap, but C1308's plan reads better after the review.
 
-- [[file:../C1308/index.org][C1308]] — pere-org crate: the Org renderer and Org package leave the library (plan after C1348's review; Tavis's go-ahead first).
 - [[file:../C1348/index.org][C1348]] — Viewport-first preparation: implement the approved plan, slices in order (after C1308's move; Tavis approved 2026-11-19).
 - [[file:../C1309/index.org][C1309]] — pere-directory crate (after C1308).
 
