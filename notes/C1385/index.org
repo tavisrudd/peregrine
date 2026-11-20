@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1385
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1361 branch-site inventory, 2026-11-20
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:ID: org:01a1f810-2b13-72c4-a66c-2f7563cef00c
+:ADDED: [2026-11-20 Fri 01:26]
+:GROUPS: C1351
+:DEPENDS_ON: C1361 C1384
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- DEPENDS_ON (none) → C1361 C1384 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+#+title: C1385 — Entry hosts and picker adapters
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f810-2b13-72c4-a66c-2f74a13801fa
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Global, generated directory entry windows, overlays and picker invocation.
+Callers access the document host's entries directly and pass both view fields to
+picker adapters. Generic commands therefore depend on document storage even when
+the shared preview engine owns the behavior. The target is optional entry-host
+access from the selected provider. Reuse Buffer::entry_window, the retained
+provider's entry-controller loan; PickerPanel, which supplies preview panel
+intent; Selectable, which captures a focused selection; and the existing shared
+preview engine.
+
+[[file-rev:3709d2ba5:src/tui/buffer.rs][Shared view capabilities]]
+
+Origin: C1361 branch-site inventory, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f810-2b13-72c4-a66c-2f73ac013f05
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Plan member: refine allowed paths per commit before dispatch. Follow the C1361
+branch-site ratchet. Each commit must lower its named metric, keep behavior and
+authority unchanged, retain regression coverage and record net lines. Follow the
+standing performance and real-terminal gates.
+
+Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
+selected-window storage replacement and enum retirement.
+
+* TODO Entry hosts and picker adapters
+:PROPERTIES:
+:ID: org:01a1f810-2b13-72c4-a66c-2f7255a2b6ed
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+add an =EntryHost::entry_window= loan with a default = None= and route Buffer's
+accessor through it; convert entry dirtying and invocation hooks first. Convert
+overlay/current-location capture through Navigation's existing =location=, and
+picker wheel through =CompanionView= or the existing named mouse capability.
+Convert retained entry provider configuration via the optional entry loan,
+removing the four entry-view E destructures separately from its one constructor.
+Expose only missing small mark-preview facts, such as drawer presentation,
+through its owner; do not expand the preview engine into another view
+dispatcher.

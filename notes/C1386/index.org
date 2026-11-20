@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1386
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1361 branch-site inventory, 2026-11-20
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:ID: org:01a1f810-2b9f-71a4-b1d7-b3df65894b54
+:ADDED: [2026-11-20 Fri 01:26]
+:GROUPS: C1351
+:DEPENDS_ON: C1361 C1385
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- DEPENDS_ON (none) → C1361 C1385 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+#+title: C1386 — Frame paint and readiness capabilities
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f810-2b9f-71a4-b1d7-b3de6d941e6d
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Global, selected-window drawing, fitting and readiness in the frame loop. These
+paths still select document/source implementations, while parked windows expose
+related operations through Buffer. An incorrect conversion can publish
+incomplete geometry or refresh a provider at the wrong barrier. The target is
+the existing complete-frame transaction through small capabilities. Reuse
+WindowPaint, which paints and stages witnesses; StyledRows, which supplies
+styling readiness; Fit, which supplies layout; and EmbeddedCodeWork, which
+observes optional document preparation. DocumentBuffer retains StageSlot, its
+asynchronous geometry preparation slot, and the theme generation for which that
+stage was attempted.
+
+[[file-rev:3709d2ba5:src/tui/buffer.rs][Shared view capabilities]]
+
+Origin: C1361 branch-site inventory, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f810-2b9f-71a4-b1d7-b3ddbf2ecae2
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Plan member: refine allowed paths per commit before dispatch. Follow the C1361
+branch-site ratchet. Each commit must lower its named metric, keep behavior and
+authority unchanged, retain regression coverage and record net lines. Follow the
+standing performance and real-terminal gates.
+
+Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
+selected-window storage replacement and enum retirement.
+
+* TODO Frame paint and readiness capabilities
+:PROPERTIES:
+:ID: org:01a1f810-2b9f-71a4-b1d7-b3dc9b8ca14a
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+expose =WindowPaint= through SelectedView and convert selected leaf drawing and
+pointer-shape hover facts. Then move the shared background poll/readiness
+questions behind a small =ViewWork= interface: =poll_background(interval)=,
+=waiting_background(policy)= and =geometry_pending=. Convert each Buffer method
+and its selected caller in its own commit, preserving provisional-preview
+policy. A separate staged window capability owns =fit_parked= and
+=poll_geometry=; the adapter must retain DocumentBuffer's asynchronous stage
+slot and theme-attempt state. App alone does not own those facts. Do not equate
+=App::reflow_pending= with =Buffer::geometry_pending= or assume plain =Fit::fit=
+replaces staging.
+
+Finally convert =VisibleStyledRows= and =settle_windows=, retaining one refresh
+and every existing overlay/presentation barrier. Coordinate the root's
+=stage_ends= consumers with landed C1370 instead of editing that in-flight cut.
+Keep cursor replay permits and successful-flush witness publication in their
+present owners.

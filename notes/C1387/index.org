@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1387
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1361 branch-site inventory, 2026-11-20
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:ID: org:01a1f810-2bf8-7761-ae5b-673459523ffe
+:ADDED: [2026-11-20 Fri 01:26]
+:GROUPS: C1351
+:DEPENDS_ON: C1361 C1386
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- DEPENDS_ON (none) → C1361 C1386 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+#+title: C1387 — Link origin facts and activation
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f810-2bf8-7761-ae5b-67333a7f20fb
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Global, ordinary and other-window link activation. Enter already asks a shared
+link capability, but activation still selects source/document entry points and
+borrows the document shell for prepared facts. Generic link behavior therefore
+retains knowledge of view storage. The target is a borrowed origin capability
+feeding the same request classifier and executor. Reuse LineLinks, which
+supplies the selected link; StorePoint, which supplies physical/editor position;
+and the guarded link transaction, which admits worker results only for the
+captured origin.
+
+[[file-rev:3709d2ba5:src/tui/buffer.rs][Shared view capabilities]]
+
+Origin: C1361 branch-site inventory, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f810-2bf8-7761-ae5b-6732c362b8ab
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Plan member: refine allowed paths per commit before dispatch. Follow the C1361
+branch-site ratchet. Each commit must lower its named metric, keep behavior and
+authority unchanged, retain regression coverage and record net lines. Follow the
+standing performance and real-terminal gates.
+
+Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
+selected-window storage replacement and enum retirement.
+
+* TODO Link origin facts and activation
+:PROPERTIES:
+:ID: org:01a1f810-2bf8-7761-ae5b-673184e1662e
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+first add a =LinkOrigin= query exposing physical/editor origin and an optional
+prepared target at the captured position, then convert normal and other-window
+activation together. Separately expose source-local search as a small optional
+operation, retaining its loaded revision instead of reopening a disk file.
+Convert the remaining root follow paths one named operation per commit. Preserve
+same-buffer prepared landing, historical/controller origin, failed-placement
+policy and stale completion rejection. Do not replace Source/Document branching
+with a renamed enum of those two origins.

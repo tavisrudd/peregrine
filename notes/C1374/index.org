@@ -94,3 +94,22 @@ or supported-operation questions it needs.
 Stop and record if preserving a difference needs copied behavior instead of
 an option or if a product decision is required. Do not add another input
 interpreter or move query lifecycle policy back out of its shared owner.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1f811-1f20-70f4-ae04-57652403412d
+:ADDED: [2026-11-20 Fri 01:27]
+:END:
+
+** Accessor inventory, 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f811-1f20-70f4-ae04-5764604b306e
+:ADDED: [2026-11-20 Fri 01:27]
+:END:
+
+The C1361 inventory assigns mark-ring pop, discard and pulse operations
+here beside the ordinary command controller. Reuse BufferMarks, the
+buffer-local mark-ring capability, and exact mark/landing contracts.
+Convert root mark popping and picker facts without losing fold-return
+ownership. Preserve current document/source pulse differences explicitly
+until an authorized product decision changes them.

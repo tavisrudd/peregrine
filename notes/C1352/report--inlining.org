@@ -1,0 +1,424 @@
+#+title: Hot paths and inlining
+
+* Placement decisions
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6fb92e0e7f3
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+The audit follows main =3709d2ba5f= and the target graph in
+[[file-rev:3709d2ba5f:notes/C1351/report--crate-end-state.org][the crate end-state review]].
+The sole probe is =382a702c8=, a scratch-only display-run move. It must
+never land. The unannotated probe regresses both fast motion and retained
+release print instruction counts. Do not land that move unchanged. Inline/body
+availability needs attention at the actual hot crossings; ThinLTO alone
+does not erase this move's cost. Instruction comparisons and the approved
+quiet-window rebuild baseline are complete.
+Call frequency below follows the loop structure, not sampled function-hit
+counts. The probe measures total instructions; it does not measure the
+glyph move or promise a speedup for untested boundaries.
+
+Display runs belong in =pere-render=: their ranges and correspondence
+operations describe displayed text independently of Org. Glyph geometry
+belongs in =pere-text=, including the cursor, advancement enum and width
+helpers. The latter already call =pere_text::tab_width= and
+=unicode-width=. Add the width dependency to that owner when implementing
+its move; do not duplicate tab rules or create a peer dependency between
+bottom-layer crates. The current layer rule is in
+[[file-rev:3709d2ba5f:src/import_guard/layers.rs][layers.rs, lines 22–30]].
+Putting glyph widths in =pere-render= instead requires an explicit graph
+change that places it above =pere-text=; that is a different decision.
+
+C1354 relocates these implementations into root library modules, without
+crossing a crate boundary. It changes the probe's starting locations, not
+the ownership or inlining conclusions. Its root =provenance= module maps
+to =pere-render=; its =glyph_width= module maps to =pere-text=. The
+remaining =glyph_len= helper belongs with glyph geometry at that move.
+
+Generic immutable rows, validated text, positions, folds and published
+lookup indexes belong in =pere-buffer=. Org parsing and its renderer stay
+in =pere-org=. Keep renderer entry points coarse: preparation/reflow may
+call a mode renderer once per region; drawing and movement consume
+published concrete buffer facts without calling an Org parser per row.
+
+* Draw crossings
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6fa8478fc94
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+** Glyph advancement
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f94fff392a
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/tui/canvas.rs][Canvas::write_text_in, lines 2120–2256]]
+constructs =GlyphColumns= once per placement, advances an unmapped ASCII
+stretch at once, handles tabs separately, and calls =push= per decoded
+scalar in mapped text or the Unicode fallback. This is not a call per
+unmapped ASCII byte. The cursor and its private geometry helpers should
+move together to =pere-text=.
+
+[[file-rev:3709d2ba5f:src/render.rs][GlyphColumns, lines 6589–6705]]
+already marks =push= with =inline(always)= for shared hot loops; preserve
+that existing annotation. Use ordinary =#[inline]= for =new=, =column=,
+=allows_ascii_run=, =ascii_run= and =tab= when exported. Make the tiny
+private predicates used by the exported body available too. Do not force
+inline the larger rare emoji-width work merely because it shares a file.
+
+The =visible_width= scan at lines 6466–6587 measures labels, segments and
+chrome, with ASCII/SGR and Unicode paths. Keep its private helpers beside
+it; do not blanket-inline the entire scan. Stable label widths belong at
+the label writer, rather than being recomputed per frame. The small
+=continues_glyph= predicate is an inline candidate. =glyph_len= at line
+6707 is consumed per visited glyph by
+[[file-rev:3709d2ba5f:src/tui/source_view.rs][source_glyphs, lines 508–535]];
+keep it beside those geometry helpers and use ordinary =#[inline]= if
+its exported call remains material in the fast tier.
+
+** Correspondence runs
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f8c763e1f4
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/tui/canvas.rs][canvas boundaries, lines 1932–1958 and 2448–2460]]
+read =Run::boundary= at admitted map endpoints. This is bounded endpoint
+work, not a second source scan per painted cell.
+[[file-rev:3709d2ba5f:src/render/provenance.rs][Run methods, lines 24–49]]
+=source_slice=, =boundary= and =Kind::has_source= are tiny non-generic
+bodies: export them with ordinary =#[inline]= from =pere-render=.
+
+The generic emission wrappers, including =copy_if=, =hidden_if= and
+=replacement_if=, already export generic bodies. Body availability alone
+does not guarantee inlining: ordinary =#[inline]= on these small hot
+wrappers is a candidate when the real move addresses the probe cost.
+Their non-generic
+coalescing helper =push= and ordinary =copy= are separate candidates for
+=#[inline]= so constant recording policies can still simplify across the
+boundary. Keep the full composition/indexing loops beside their run data;
+do not force-inline =compose_classified=, =compose_window_classified= or
+=index_segment=. Org-specific emission policy stays at its Org writer;
+generic range composition has one owner.
+
+** Published row reads
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f7f4f9510d
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/tui/document_view/paint.rs][document paint, lines 214–312]]
+reads =row=, =plain_row= and row metadata for visible rows. Retained body
+reuse bypasses this work when possible; it is not a whole-document scan
+per frame. The row data and getters belong in =pere-buffer=, leaving
+renderer-private conversion work in =pere-org=.
+
+[[file-rev:3709d2ba5f:src/render.rs][RenderOutput getters, lines 2428–2481]]
+contains =row_actions=, =row_faces=, =row_count=, =row=, =plain_row=,
+=plain_rows= and =links=. Preserve =row='s existing =#[inline]= and make
+the similarly small exported borrow/index getters available with ordinary
+=#[inline]=. Keep concrete borrowed row access; do not introduce dynamic
+dispatch per row or clone owned text to cross the boundary.
+
+The existing leaf-crate crossings are useful controls:
+[[file-rev:3709d2ba5f:crates/pere-render/src/cell.rs][StyledCell, lines 75–84]]
+already exposes small inline equality/word operations.
+[[file-rev:3709d2ba5f:crates/pere-render/src/overlay.rs][PaintPlan::paint, line 117]]
+and [[file-rev:3709d2ba5f:crates/pere-render/src/surface.rs][frame composition]]
+keep their span/cell loops with their data. These existing boundaries need
+no new blanket annotations or replacement implementations.
+
+* Per-key crossings
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f6278880d0
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+** Positions and text
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f5481aa50e
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/document.rs][prepared positions, lines 407–487]]
+contains revision identity, byte/affinity accessors, =position= and shared
+prepared-document access. Move these generic facts to =pere-buffer=.
+Use ordinary =#[inline]= on the small identity and borrowing accessors.
+The same applies to
+[[file-rev:3709d2ba5f:src/position.rs][LiteralPosition and SnapshotPosition, lines 33–109]]:
+byte, affinity, resource and snapshot-identity reads are leaf operations.
+The generic verdict helper already makes its body available across crates.
+
+[[file-rev:3709d2ba5f:src/resource.rs][ResourceBytes, lines 26–37]]
+and =SharedText= at lines 470–479 expose validated text and shared backing.
+Keep validation at the loader and move the generic representation to
+=pere-buffer=. Inline the small dereference/borrow/accessor bodies; never
+rescan UTF-8 or look up an external cache on each key.
+
+[[file-rev:3709d2ba5f:src/document.rs][PreparedPosition::origin, lines 441–462]]
+reaches [[file-rev:3709d2ba5f:src/document/origins.rs][origin resolution, lines 306–343]].
+This binary search is per accepted address/hit, not per glyph. Keep its
+published index with the buffer and call it as a bounded operation; do not
+blanket-inline its search or recover origins through filesystem work.
+
+** Row and action indexes
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f4c35bac2f
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/tui/document_view/position.rs][position callers, lines 127–785]]
+uses =row_for_position=, =nearest_visible=, =plain_boundary=,
+=contains=, =row_boundary=, =display_boundary=, =presented_boundary= and
+=position_at_plain_byte=. Their implementations in
+[[file-rev:3709d2ba5f:src/render.rs][RenderOutput, lines 1040–1751]]
+include real searches and correspondence checks. Put these generic
+algorithms with row indexes in =pere-buffer=; export concrete operations,
+not callbacks into Org. Their larger bodies need no blanket annotation.
+=row_position_runs= at line 1342 similarly searches once and visits the
+intersecting runs during projection/painting.
+
+[[file-rev:3709d2ba5f:src/document/actions.rs][PreparedActions::at, line 101]]
+searches already-published action spans. Move that neutral lookup to the
+buffer; providers and mode-specific action preparation stay at load time.
+
+** Folds and literal views
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f31c7ee4b1
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/folds.rs][Folds and Fold]]
+contains generic =Folds<K>= reads/writes/iteration, which already export
+their generic bodies. Do not add redundant annotations to every generic
+method. Small non-generic =Fold= predicates at lines 136–148 are ordinary
+inline candidates. Keep window/rebase/merge algorithms as coarse operations
+with the fold owner; do not create view-specific copies.
+
+[[file-rev:3709d2ba5f:src/document.rs][LiteralView, lines 145–203]]
+borrows a published span index. =is_empty=, =len= and short accessors can
+be inline in =pere-buffer=; keep overlap/intersection searches with their
+owner. An opaque iterator return type alone does not make its factory a
+generic function whose body is automatically exported.
+
+* Reflow crossings
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f2755125e9
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+[[file-rev:3709d2ba5f:src/tui/document_view/projection.rs][reflow, lines 1002–1290]]
+reaches =render_rows= and =PositionRenderer::render_positioned= once per
+rendered region. This is the appropriate =pere-org= boundary. Keep the
+large renderer, inline parsing, fused emission and table layout together;
+no inline attribute is needed on the whole entry point. The published
+=RenderOutput= row representation moves to =pere-buffer=, while Org
+conversion construction remains private to its producer. Avoid per-row
+trait-object callbacks between those owners.
+
+[[file-rev:3709d2ba5f:src/render.rs][ParagraphLayout::for_document, line 2581]]
+captures the mode dialect, keyword faces, heading display and document
+fill column. The render entry separately borrows literals and TODO facts
+and builds =MetaRows::of= once per region. Keep Org-specific
+interpretation at document preparation/reflow, with its writer supplying
+captured facts. Do not move mode-capability lookup, structure scans or
+metadata collection into paint/getter calls.
+[[file-rev:3709d2ba5f:src/tui/document_view/projection.rs][source prepare_projection, line 35]]
+uses the existing literal projector and source worker facts; move neutral
+projection/row operations to the buffer, leaving syntax in =pere-syntax=.
+The API boundary is region preparation, not a syntax query per row.
+
+[[file-rev:3709d2ba5f:src/tui/window.rs][window render_width, line 364]]
+wraps [[file-rev:3709d2ba5f:src/render.rs][render_width, line 219]].
+Cursor reservation and terminal/window clamping are window layout policy,
+not an Org or text-width rule. Keep one policy owner with window layout;
+if that tiny clamp is exported, ordinary =#[inline]= is sufficient.
+
+* Profile policy
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f1e909ce24
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+The retained release tier is authoritative for a crate move: it matches
+production optimization and ThinLTO. The fast tier remains an early guard
+within its own profile. Compare control and candidate inside each profile;
+never interpret absolute fast-versus-release counts as a move regression.
+
+[[file-rev:3709d2ba5f:Cargo.toml][the release profile]]
+uses optimization level 3, ThinLTO and 16 codegen units.
+[[file-rev:3709d2ba5f:.cargo/bench-fast.toml][the fast profile]]
+uses level 2, no LTO, 256 codegen units and incremental compilation for
+workspace code. Losing a non-generic body across a crate boundary can
+therefore affect it differently. Its dependency overrides do not turn
+workspace code into the release profile.
+
+The [[https://doc.rust-lang.org/std/attribute.inline.html][Rust inline documentation]]
+describes an optimization hint and cross-crate body availability, not a
+guarantee. Generic bodies are already available. The pinned compiler's
+[[https://github.com/rust-lang/rust/blob/0ef1bc386059596dada8fb65b50425aab2ea637a/compiler/rustc_mir_transform/src/cross_crate_inline.rs][cross-crate policy]]
+accepts explicit inline hints before its incremental-compilation early
+exit; inferred small-leaf eligibility is considered only afterward.
+Thus small exported hot bodies need deliberate annotations in the fast
+profile. Do not assume all non-generic functions are inferred inline, or
+that every large function needs an attribute. Preserve existing justified
+annotations, prefer ordinary =#[inline]= for the leaf families above, and
+accept changes using retained release evidence and parity.
+
+* Probe and comparisons
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6f0d6ae3c0f
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+The probe moves the existing display-run implementation to =pere-render=,
+with explicit application imports preserving its integration fixture.
+No second run type, new dispatch layer or implementation variant is added.
+Its existing generic policies and function bodies remain the same; it adds
+no inline annotations. The application keeps its test-only classifier;
+the composition visitor hook is exposed for the existing integration test.
+
+The fast binary retains separate =Run::boundary=, =Run::source_slice= and
+=Kind::has_source= routines; the retained release binary has no separate
+linked routines for these methods. Both retain =copy= and =push=.
+This is consistent with different cross-crate optimization, without
+attributing the entire measured cost to those leaf methods. Generic body
+availability and ThinLTO do not guarantee the former call-site result.
+The real move must resolve its measured costs and repeat its gate; this
+single unannotated probe does not test an annotation fix.
+
+Formatting, covering provenance tests and workspace clippy pass. Retained
+release control and candidate use the same pinned compiler, native target
+and recipe: Rust 1.100.0, native target, release ThinLTO with 16 codegen
+units, against the separately matched fast-profile arms.
+
+The fast quick gate on core 18 reports regressions in every case. Paired
+geometric instruction ratios are 1.01774 / 1.01247 / 1.01577 for document,
+source and generated-view horizontal motion at 170 columns, and
+1.01847 / 1.01512 / 1.01043 for vertical motion at 54 columns. The largest
+observed A/A deviation is below 0.09%. These are UI-thread instructions
+per key with kernel wait, not elapsed-time results.
+
+Retained release print uses =bench_ab.py --print-instructions-only=, six
+rotating arm orders and six path layouts at 100 and 54 columns. Every
+output hash agrees. Median candidate/control ratios across the corpus are
+1.00204–1.02676. For the performance corpus at 100 columns the ratio is
+1.02676, while its null is 1.00001; this is not explained by the observed
+A/A spread. The small ADR case has a wider null spread and should not
+supply the primary size estimate.
+
+Mapped relayout uses the existing =relayout_harness= with the pinned real
+[[file-rev:3709d2ba5f:docs/context/render.org][renderer context document]],
+at 100 and 54 columns. Count =instructions:u=
+for four and eight relayouts, subtract, and divide by four to remove most
+setup work. Discard one warm-up pair per arm and rotate all six arm
+orders. At 100 columns the paired median is 1.00573, range
+1.00482–1.00665; the null range is 0.99970–1.00287. At 54 columns the
+median is 1.00476, range 1.00475–1.00599; null 1.00000–1.00123. Published
+row/link counts agree. These are observed instruction ratios, without a
+formal equivalence or latency claim.
+
+The existing source-scroll sweep uses the pinned real
+[[file-rev:3709d2ba5f:examples/link-test/source.rs][source fixture]],
+100x30 and 54x30 viewports, and all six rotating arm orders after one
+warm-up per arm. Its existing comparison routine checks the complete
+arrow/page/wheel, cold/settled matrix. An external instruction-only perf
+wrapper counts each existing test process; no application or harness code
+changes. The counts include setup and background workers,
+so they are not UI-thread instructions per scroll event.
+
+Every settled movement hash and supported settled painted-frame hash
+agrees. The complete cold parity gate fails: page/wheel movement already
+varies across repeated control runs at both widths; 54-column cold arrow
+movement also differs across the full arm matrix. Cold paint has no
+complete coverage. Therefore this run cannot establish cold semantic
+parity or an instruction equivalence claim. Whole-process paired ranges
+are 0.924–1.056 at 100 columns versus null 0.924–1.048, and 0.981–1.001
+at 54 columns versus null 0.963–1.021. They are inconclusive; neither a
+speedup nor a regression is inferred from those noisy totals. Keep the
+cold-harness gap explicit when selecting the eventual move's gate.
+
+All requested instruction events are fully enabled without multiplexing.
+No latency or wall-time result decides the instruction comparisons.
+The main-checkout Org corpus passes
+reference parity at 100, 54 and 30 columns, marker-visible parity and
+plain-output preservation with this report present.
+
+Reproduce the probe by retaining =3709d2ba5f= and =382a702c8= with
+[[file-rev:3709d2ba5f:scripts/retain-bin.sh][retain-bin.sh --tests]].
+Run [[file-rev:3709d2ba5f:scripts/bench_fast.py][bench_fast.py]]
+with those revisions and =--cpu 18=. Pass the retained release binaries to
+[[file-rev:3709d2ba5f:scripts/bench_ab.py][bench_ab.py]]
+with =--print-instructions-only --cpu 18=, keeping its default corpus,
+rounds and path layouts. For relayout, invoke the retained test executable
+with =relayout_harness --ignored --nocapture --test-threads=1=, supply
+=PERE_RELAYOUT_FILE=, =PERE_RELAYOUT_COLS= and =PERE_RELAYOUT_REPS= as
+above, and wrap it with =perf stat -e instructions:u= on core 18 with ASLR
+disabled. For source scrolling, the same external counter wraps each
+existing =run_scroll= subprocess; retain its ordinary matrix/parity
+comparison and discard its timing fields. Use default benchmark faces,
+immutable fixture copies from the stated control revision, and one
+warm-up plus the six control/probe/null permutations. No cache artifact
+is required to reproduce the comparison.
+
+* Crate-move gate
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6ef0135191e
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+For a move touching existing draw/reflow/input paths, run the fast quick
+instruction guard and retained release comparisons with identical fixtures,
+compiler and native target; interleave the A/A null in each tier. Release
+coverage comprises coloured print output and mapped relayout at 100 and
+54 columns, plus the existing source-scroll sweep with arrow, page and
+wheel movement in cold and settled preparation. Require output hashes,
+movement hashes and supported settled-paint hashes to agree. Cold runs do
+not prove painted-cell parity. Unsupported settled paint is a limitation,
+not evidence of parity. Add affected real command/motion coverage when the
+move changes a per-key boundary.
+
+Instruction-only print, reflow and source-scroll comparisons do not need a
+quiet-window GO for this audit. Latency distributions and rebuild timings
+do. Keep user instructions distinct from whole-process counts and from
+wall time; do not report source-scroll process counts as UI-thread counts.
+
+* Rebuild baseline
+:PROPERTIES:
+:ID: org:01a1f81d-252b-70b0-897e-c6eea0bbcaf2
+:ADDED: [2026-11-20 Fri 01:40]
+:END:
+
+The supervisor-approved quiet window on 2026-11-20 measured exactly the six
+baselines below. The control is main =3709d2ba5f=, before the probe, with
+normal dev/test/clippy profiles, the same compiler, target and flags.
+Each rebuild follows one isolated one-line edit in
+[[file-rev:3709d2ba5f:src/render/table.rs][render/table.rs]]
+or [[file-rev:3709d2ba5f:src/tui/file_info.rs][tui/file_info.rs]].
+Each command is warmed before its edit, and the source is restored between
+measurements. All commands and restoration checks pass; no patch remains.
+
+| Edited file        | Dev build | Test compile | Clippy |
+|--------------------+-----------+--------------+--------|
+| =render/table.rs=  |    6.34 s |      12.16 s | 7.69 s |
+| =tui/file_info.rs= |    6.20 s |      19.60 s | 7.39 s |
+
+These are single observations, without a confidence interval or an A/B
+build-speed claim. They measure present-crate invalidation, not the final
+crate graph's build time. Build-lock queue wait was below one millisecond
+and is excluded from the command times.
+
+The commands are =build -p pere-bin --bin pere=,
+=test --workspace --no-run= and
+=clippy --workspace --all-targets -- -D warnings=,
+all through =scripts/guarded-cargo= with six build jobs, the pinned
+compiler, the same worktree target and no added Rust flags. Record guarded
+Cargo command wall time, including fingerprint and link work, with the
+build lock already held; record queue wait separately. The test baseline
+measures compilation and linking, excluding test execution. The table
+edit changes
+=line.trim().starts_with("|-")= to =line.trim_start().starts_with("|-")=;
+the file-information edit changes =self.job.is_some()= to
+=self.job.as_ref().is_some()=. Both preserve behaviour and change the
+source/MIR input; no production patch is retained.

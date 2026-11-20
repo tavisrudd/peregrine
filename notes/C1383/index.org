@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1383
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1361 branch-site inventory, 2026-11-20
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:ID: org:01a1f810-10b4-74bd-9c5d-44e47a6c1a2c
+:ADDED: [2026-11-20 Fri 01:26]
+:GROUPS: C1351
+:DEPENDS_ON: C1361
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- DEPENDS_ON (none) → C1361 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+#+title: C1383 — Selected-view facts and window identity
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f810-10b4-74bd-9c5d-44e3f9849fab
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Global, command eligibility and window bookkeeping in the viewer. Callers select
+document or source fields to obtain mode, resource, header, narrowing and window
+identity. This duplicates provider selection and can read an inactive document
+shell. The target is borrowed selected-provider facts, with existing frame,
+window and resource authority preserved. Reuse SelectedView, the active-window
+capability bundle; StorePoint, which lends physical point facts; CompanionView,
+which exposes tree state; Fit, which supplies layout; and ModeRuntimeOwner,
+which lends the interpretation's activation and cancellation runtime.
+
+[[file-rev:3709d2ba5:src/tui/buffer.rs][Shared view capabilities]]
+
+Origin: C1361 branch-site inventory, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f810-10b4-74bd-9c5d-44e222e7bac5
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Plan member: refine allowed paths per commit before dispatch. Follow the C1361
+branch-site ratchet. Each commit must lower its named metric, keep behavior and
+authority unchanged, retain regression coverage and record net lines. Follow the
+standing performance and real-terminal gates.
+
+Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
+selected-window storage replacement and enum retirement.
+
+* TODO Selected-view facts and window identity
+:PROPERTIES:
+:ID: org:01a1f810-10b4-74bd-9c5d-44e1d49761d2
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+first expose =ModeRuntimeOwner= (the runtime loan) through SelectedView and add
+a small =BufferFacts= trait with =major_mode= and =resource= loans; convert
+Navigation's mode/resource reads and command-context consumers. Second add
+=header= / =header_mut= loans to a header capability and convert Navigation's
+two header selectors. Third add =narrowed= and =bind_window(WindowRef)= to the
+appropriate window capabilities; convert command eligibility and visit/frame
+naming without changing attachment validation. Keep source and prepared snapshot
+proof types intact.
+
+Targets include the root's =command_context=, bootstrap's two app reads,
+frontend, cell-map witness selection, input minor-mode facts, and Navigation's
+=major_mode=, =resource_snapshot= and =name_selected_window=.
+=selected_input_mode= already exists: check that its EntrySearch and tree
+priority matches =window_minor_mode= before deleting that duplicate. An
+anchor-support query may need a default-none =LineLinks= fact; it must not be
+implemented as a view-kind predicate. The rejection diagnostic that explicitly
+reports =source_view= remains an identified residual until the enum disappears;
+only its shared cursor-fact loan converts.

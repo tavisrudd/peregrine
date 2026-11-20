@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1352
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 01:14]--[2026-11-20 Fri 01:30] => 0:16
+CLOCK: [2026-11-20 Fri 01:38]--[2026-11-20 Fri 01:59] => 0:21
+CLOCK: [2026-11-20 Fri 02:05]--[2026-11-20 Fri 02:08] => 0:03
+CLOCK: [2026-11-20 Fri 02:46]--[2026-11-20 Fri 02:49] => 0:03
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - Card state TODO → STARTED [2026-11-20 Fri 01:12]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 01:14]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 01:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-in [2026-11-20 Fri 01:38]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 01:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-in [2026-11-20 Fri 02:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 02:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-in [2026-11-20 Fri 02:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Clock-out [2026-11-20 Fri 02:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- Card state STARTED → DONE [2026-11-20 Fri 02:51]
+  Note: Report notes/C1352/report--inlining.org; probe archived as archive/C1352-probe
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
@@ -79,11 +113,73 @@ Read-only except one throwaway probe on a scratch branch. Output in
   =src/tui/file_info.rs=.
 Needed only before C1358.
 
-* TODO Hot call inventory and policy
+* DONE Hot call inventory and policy
 :PROPERTIES:
 :ID: org:01a1f6b4-8a6e-7456-975b-5b144cb781a6
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 02:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+:END:
 
 List the crossing calls by tracing the draw, paint and reflow paths;
 measure call counts where unclear; decide placement or annotation per call.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a1f808-6902-70e2-a400-a88e89074df6
+:ADDED: [2026-11-20 Fri 01:17]
+:END:
+Audit main =3709d2ba5f= against the epic's target graph. Existing shared
+owners are display provenance in =src/render/provenance.rs=, glyph geometry
+in =src/render.rs=, immutable text/positions in =src/document.rs= and
+=src/position.rs=, and retained cells in =pere-render=. Trace their draw,
+reflow and command callers and assign each crossing a crate owner and an
+inline/body-availability decision. Preserve concrete retained row reads.
+
+The sole throwaway probe moves the existing display-run implementation to
+=pere-render= on =codex/codex-3/C1352-probe=, with no copied behavior or glyph
+move. Use explicit exports to keep the application's existing integration
+tests at their present owner; retain test-only instrumentation there when
+it depends on application rendering. Probe commits are scratch evidence.
+Changes are limited to the moved module, its crate declaration, the
+application import/test adapter and required route/manifest wiring.
+
+Compare the same control and moved implementation within each profile:
+the fast quick instruction gate and the retained release print/reflow and
+source-scroll set, each with an interleaved A/A null on core 18. Inspect
+small exported bodies and compiler policy before deciding annotations;
+no blanket inline annotations or extra architecture variants. Output and
+movement/settled-paint parity remain required, with observer limits stated.
+
+Before the move, warm the normal dev, test and clippy targets. Measure each
+rebuild after one isolated one-line edit in render/table.rs and in
+file_info.rs, restoring the first file before editing the second. Keep the
+same compiler, target and flags, and report build-lock wait separately from
+compiler work. Wall-time build and scroll observations await a quiet-host
+measurement GO; instruction-only comparisons do not require one.
+
+Write the inventory, placement decisions, profile policy, probe result,
+benchmark recipe and rebuild baseline in report--inlining.org. Validate the
+Org corpus, mark this task done through c, clock out and mail research:.
+Branch reviews pause this work immediately.
+
+** Rebuild measurement window
+:PROPERTIES:
+:ID: org:01a1f82b-0b57-76b7-ae4e-592f9810e354
+:ADDED: [2026-11-20 Fri 01:55]
+:END:
+
+The [[id:org:01a1f81d-252b-70b0-897e-c6fb92e0e7f3][hot path audit]]
+records the call inventory, crate placement, inline policy and sole scratch
+probe. Its unannotated move regresses fast motion and retained release
+print/reflow instruction counts; the eventual move must resolve those
+costs. Settled source-scroll movement/paint parity agrees, while cold
+movement varies within the control arm and cannot establish cold parity.
+
+The supervisor-approved quiet window completed all six rebuild baselines.
+The report records the exact edits, commands, times and limitations. Every
+command passed, queue wait was excluded, and both edits were restored.
+The scratch-only probe remains on its branch and must never land.

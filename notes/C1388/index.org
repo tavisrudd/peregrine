@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1388
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1361 branch-site inventory, 2026-11-20
+:CREATED_BY: gpt-6.1-sol-medium
+:SESSION_ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:ID: org:01a1f810-2c53-7370-86a3-2fe758288195
+:ADDED: [2026-11-20 Fri 01:26]
+:GROUPS: C1351
+:DEPENDS_ON: C1360 C1361 C1387
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- DEPENDS_ON (none) → C1360 C1361 C1387 [2026-11-20 Fri 01:27]
+  Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+:END:
+#+title: C1388 — Visibility, survey and fill-column capabilities
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f810-2c53-7370-86a3-2fe611fc1844
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Global, fold dispatch, survey and fill-column commands in contents windows.
+These commands read document fields directly, sometimes after a source check.
+Generic command dispatch therefore depends on view storage and can duplicate
+fold behavior. The target is shared dispatch over small mode facts, with current
+unsupported-command refusals preserved. Reuse FoldDepth, which supplies fold
+commands; CursorWindow, which owns cursor visibility; LandOnMark, which places
+saved positions; and existing mode capabilities for document facts. Mark-ring
+pop/discard/pulse work belongs to C1374, the ordinary window command dispatcher.
+
+[[file-rev:3709d2ba5:src/tui/buffer.rs][Shared view capabilities]]
+
+Origin: C1361 branch-site inventory, 2026-11-20.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f810-2c53-7370-86a3-2fe57b55b5cf
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+Plan member: refine allowed paths per commit before dispatch. Follow the C1361
+branch-site ratchet. Each commit must lower its named metric, keep behavior and
+authority unchanged, retain regression coverage and record net lines. Follow the
+standing performance and real-terminal gates.
+
+Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
+selected-window storage replacement and enum retirement.
+
+* TODO Visibility, survey and fill-column capabilities
+:PROPERTIES:
+:ID: org:01a1f810-2c53-7370-86a3-2fe495ffaddc
+:ADDED: [2026-11-20 Fri 01:26]
+:END:
+
+convert cursor projection capture and existing =selected_named_command=
+delegation first. Add an optional fold-change transaction capability exposing
+the current capture/apply result, then convert fold restoration and viewport
+command routing together. Keep exact fold-return ownership. Mark-ring operations
+are outside this card and remain on C1374.
+
+Survey needs a borrowed =survey_facts= query and its existing guarded write
+owner, not a source-kind test. Fill column needs a small capability for its
+effective value, file default and setter. Implement each optional capability and
+its first dispatch conversion as one commit, with default unsupported answers
+preserving today's command eligibility. Do not merge fold representations or
+implement single-view storage on this member.

@@ -93,3 +93,21 @@ and structural key mapping on the existing workers.
 Preparation cannot publish folds, replace peer marks or consume a provider
 before accepted placement. Stop and record if the transaction cannot keep
 those existing authorities without changes outside the allowed paths.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1f811-1ef0-7374-8b21-7d7b3c82aaf1
+:ADDED: [2026-11-20 Fri 01:27]
+:END:
+
+** Accessor inventory, 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f811-1ef0-7374-8b21-7d7a0ab66d5e
+:ADDED: [2026-11-20 Fri 01:27]
+:END:
+
+The C1361 inventory assigns opaque owner-built reload state here. Provide
+capture, still_current and prepare operations through the existing
+restoration transaction, with producer-specific structural facts. Preserve
+the worker permit, admission guards and deferred publication of shared
+folds and marks. This is not another provider lease or opening protocol.

@@ -79,3 +79,25 @@ first if the rewrite exceeds a few commits.
 Replace the swap with one window record per window, so the selected window
 is only an ID; measure the one-window path against the swap route and keep
 it within noise.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a1f811-1ebe-74bd-8849-9340847e6cbd
+:ADDED: [2026-11-20 Fri 01:27]
+:END:
+
+** Accessor inventory, 2026-11-20
+:PROPERTIES:
+:ID: org:01a1f811-1ebe-74bd-8849-933f1a2c5b87
+:ADDED: [2026-11-20 Fri 01:27]
+:END:
+
+Clone, retirement and provider ownership remain here from the C1361
+inventory. Reuse the existing attached-window restoration contract to
+capture facades only where passive landing and worker/publication guards
+are equivalent. Add small visit-spelling, shared-state refresh and work
+cancellation operations as needed alongside runtime suspension. Preserve
+provider leases, frame/window identities, peer folds and marks. Convert
+typed publication closures through owner-built operations. Keep provider
+extraction, alternate storage, split/join and placeholder installation in
+this ownership rewrite; do not hide them behind concrete-view getters.
