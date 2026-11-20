@@ -62,9 +62,10 @@ chunk/outline readiness. Each attached window has its own demand membership,
 mailbox epoch and width-dependent caches; one window cannot consume another
 window's results. A tree summon waits for outline publication through the shared
 companion controller; a second toggle cancels it. Publication opens the tree
-only in the selected window and drops the request for a parked window.
-Styling-only preparation leaves outline adoption to the selected or parked poll,
-which supplies that selection fact. Source folds and local marks belong to the
+only when its next selection-aware poll finds that window selected and in plain
+input mode; a parked window drops the request. Styling preparation adopts the
+outline without resolving the request, which keeps the selection-aware poll
+armed. Source folds and local marks belong to the
 shared interpretation.
 The registry protocol is described in
 [[id:org:01a0f3ca-7958-75a7-b9ca-8e159292bf9c][navigation modules]].

@@ -1609,9 +1609,9 @@ The tree is hidden until `t` summons it. From 100 columns and eight contents
 rows, it appears beside the contents, separated by the `vertical-border` face.
 The tree takes 30 percent of the width, between 28 and 48 columns. At smaller
 sizes the focused window fills the screen. There is one shared modeline.
-If an outline is still being prepared, `t` opens the tree when it is ready.
-Press `t` again to cancel that request. A request is discarded if another
-window is selected when the outline arrives.
+If an outline is still being prepared, `t` requests the tree when it is ready.
+Press `t` again to cancel that request. The request is applied when the view is
+next polled as the selected window, and discarded if it is polled while parked.
 
 Opening or focusing the tree preserves the contents cursor, viewport, and breadcrumb header.
 Moving the tree selection then previews its heading or symbol in the contents.

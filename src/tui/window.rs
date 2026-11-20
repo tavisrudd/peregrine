@@ -6,6 +6,7 @@ use std::{io, time::Instant};
 
 use super::{
     Mark,
+    buffer::SelectedView,
     canvas::Canvas,
     keymap::Command,
     motion::{Moved, OutlineMotion, PointMotion},
@@ -1895,14 +1896,14 @@ fn draw_companion_header(canvas: &mut Canvas, rect: Rect, selected: bool) {
     region.patch(0, 0, painted, super::canvas::Patch::face(face));
 }
 
-/// The mode answers where an outline entry lands. Movement, synchronization,
-/// preview origins and focus transitions are shared window behaviours.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PendingCompanion {
     Show,
     Focus,
 }
 
+/// The mode answers where an outline entry lands. Movement, synchronization,
+/// preview origins and focus transitions are shared window behaviours.
 pub(super) trait CompanionView:
     OutlineMotion + super::buffer::Fit + super::buffer::LinkHover
 {
@@ -1953,7 +1954,7 @@ fn defer_companion(view: &mut dyn CompanionView, action: PendingCompanion) -> bo
         return false;
     }
     if let Some(pending) = view.pending_companion() {
-        *pending = if pending.is_some() {
+        *pending = if *pending == Some(action) {
             None
         } else {
             Some(action)
@@ -1963,9 +1964,12 @@ fn defer_companion(view: &mut dyn CompanionView, action: PendingCompanion) -> bo
     false
 }
 
-pub(super) fn resolve_pending_companion(view: &mut dyn CompanionView, selected: bool) {
+pub(super) fn resolve_pending_companion(view: &mut dyn SelectedView, selected: bool) {
     let pending = view.pending_companion().and_then(Option::take);
-    if selected && let Some(action) = pending {
+    if selected
+        && view.selected_input_mode().is_none()
+        && let Some(action) = pending
+    {
         match action {
             PendingCompanion::Show => {
                 companion_command(view, Command::ToggleTree);

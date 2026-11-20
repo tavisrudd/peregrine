@@ -2,6 +2,7 @@ use super::super::frame_state::tests::{Fixture, rust_session};
 use super::super::header_line::WithHeader;
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
+use super::super::window::focus_companion;
 use crate::alloc_count::count_allocations;
 use crate::position::Affinity;
 
@@ -5940,7 +5941,7 @@ fn pending_companion_summon_waits_for_complete_outline() {
                 .is_some_and(|text| text.contains("still loading"))
         );
         assert!(!view.tree.shown);
-        view.adopt_outline(Ok(Arc::new(outline)), true);
+        view.adopt_outline(Ok(Arc::new(outline)), Some(true));
         frame.begin_frame(width, 30);
         view.draw(&mut frame).unwrap();
         let screen = (0..30)
@@ -5958,7 +5959,7 @@ fn pending_companion_summon_waits_for_complete_outline() {
         view.outline_ready = false;
         view.named_input_command(Command::ToggleTree);
         view.named_input_command(Command::ToggleTree);
-        view.adopt_outline(Ok(Arc::new(outline)), true);
+        view.adopt_outline(Ok(Arc::new(outline)), Some(true));
         assert!(!view.tree.shown, "second toggle cancels the summon");
         view.install_outline(prepare_outline(Vec::new(), view.total, view.major_mode));
         view.set_tree_only(true);
@@ -5970,6 +5971,76 @@ fn pending_companion_summon_waits_for_complete_outline() {
             .join("\n");
         assert!(screen.contains("No symbols found"), "{screen}");
         fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn pending_companion_respects_search_and_focus_requests() {
+    for width in [100, 54] {
+        let (mut view, path) = open_ready("pending-search", "rs", "fn first() {}\n", None);
+        view.resize(width, 30);
+        let outline = PreparedOutline {
+            symbols: take(&mut view.outline),
+            parents: take(&mut view.outline_parents),
+            at_line: take(&mut view.outline_at_line),
+        };
+        view.outline_ready = false;
+        view.named_input_command(Command::ToggleTree);
+        view.named_input_command(Command::IsearchForward);
+        view.adopt_outline(Ok(Arc::new(outline)), Some(true));
+        assert!(
+            !view.tree.shown,
+            "search keeps its contents at width {width}"
+        );
+        assert!(view.search().is_some());
+        assert!(view.pending_companion.is_none());
+        fs::remove_file(path).unwrap();
+
+        let (mut view, path) = open_ready("pending-focus", "rs", "fn first() {}\n", None);
+        view.resize(width, 30);
+        let outline = PreparedOutline {
+            symbols: take(&mut view.outline),
+            parents: take(&mut view.outline_parents),
+            at_line: take(&mut view.outline_at_line),
+        };
+        view.outline_ready = false;
+        view.named_input_command(Command::ToggleTree);
+        focus_companion(&mut view, true, false);
+        view.adopt_outline(Ok(Arc::new(outline)), Some(true));
+        assert!(
+            view.tree.shown && view.tree_only(),
+            "focus request at width {width}"
+        );
+        fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn styling_adopts_outline_before_resolving_pending_companion() {
+    for width in [100, 54] {
+        for selected in [true, false] {
+            let (mut view, path) = open_ready("pending-style", "rs", "fn first() {}\n", None);
+            view.resize(width, 30);
+            assert!(view.request.outline().is_some());
+            view.outline_ready = false;
+            view.named_input_command(Command::ToggleTree);
+            buffer::StyledRows::visible_rows_styled(&mut view);
+            assert!(
+                view.outline_ready,
+                "styling must adopt the ready outline at {width}"
+            );
+            assert!(!view.tree.shown);
+            assert!(view.pending_companion.is_some());
+            assert_ne!(view.optional_work() & SOURCE_RESULTS_DIRTY, 0);
+            if selected {
+                view.poll();
+            } else {
+                view.poll_parked();
+            }
+            assert_eq!(view.tree.shown, selected, "selection at width {width}");
+            assert!(view.pending_companion.is_none());
+            fs::remove_file(path).unwrap();
+        }
     }
 }
 

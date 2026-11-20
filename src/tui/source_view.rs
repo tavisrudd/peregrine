@@ -2720,7 +2720,7 @@ impl SourceView {
             if !self.outline_ready && self.request.outline_started() {
                 self.request.wait_outline();
                 if let Some(outline) = self.request.outline() {
-                    self.adopt_outline(outline, true);
+                    self.adopt_outline(outline, Some(true));
                 } else {
                     panic!("{what}: the outline worker ended");
                 }
@@ -6320,7 +6320,11 @@ impl SourceView {
     }
 
     /// Admit the shared terminal outline outcome in this window.
-    fn adopt_outline(&mut self, outline: Result<Arc<PreparedOutline>, Arc<str>>, selected: bool) {
+    fn adopt_outline(
+        &mut self,
+        outline: Result<Arc<PreparedOutline>, Arc<str>>,
+        selected: Option<bool>,
+    ) {
         match outline {
             Ok(outline) => self.install_outline((*outline).clone()),
             Err(error) => {
@@ -6330,7 +6334,9 @@ impl SourceView {
                 self.jump_awaiting_outline = None;
             }
         }
-        resolve_pending_companion(self, selected);
+        if let Some(selected) = selected {
+            resolve_pending_companion(self, selected);
+        }
     }
 
     /// The installed outline's shared arrays, when it is ready without failure.
@@ -6454,7 +6460,11 @@ impl SourceView {
     }
 
     fn poll_for_window(&mut self, selected: bool) -> bool {
-        let changed = self.poll_preparation(Some(selected));
+        let mut changed = self.poll_preparation(Some(selected));
+        if self.outline_ready && self.pending_companion.is_some() {
+            resolve_pending_companion(self, selected);
+            changed = true;
+        }
         let changed = self.poll_search_work() || changed;
         if changed {
             // Adoption owns paint invalidation. Offscreen cache/search progress
@@ -6537,7 +6547,6 @@ impl SourceView {
         }
         if collect
             && !self.outline_ready
-            && let Some(selected) = selected
             && let Some(outline) = self.request.outline()
         {
             self.adopt_outline(outline, selected);
@@ -6775,6 +6784,7 @@ impl SourceView {
         let (committed, consumed) = self.source_result_readiness();
         if committed != consumed
             || (!self.outline_ready && self.outline_started)
+            || (self.outline_ready && self.pending_companion.is_some())
             || self.results_backlog
             || self.projection_job.is_some()
             || self.literal_style_job.is_some()
