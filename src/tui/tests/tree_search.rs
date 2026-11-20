@@ -8,7 +8,7 @@ use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::tests::support as appearance;
 use crate::tui::{App, Canvas};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use std::path::Path;
 
 fn hold_tree_labels(app: &mut App) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
@@ -51,6 +51,11 @@ fn first_tree_search_edit_returns_while_label_producer_is_held() {
     );
     app.tree_search_input_command(Some(ViewCommand::MenuNext), None);
     app.tree_search_input_command(Some(ViewCommand::MenuAccept), None);
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(
+        app.tree_search().is_some(),
+        "Enter cannot accept pending labels"
+    );
     let tree = app.tree_cache.as_mut().unwrap();
     let end = tree.range_end;
     assert!(!tree.state.click(
@@ -920,4 +925,38 @@ fn warm_tree_search_steps_allocate_nothing() {
         app.tree_search_step(-1, false);
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn tree_search_step_restores_match_after_wheel_moves_cursor() {
+    let text = (0..80)
+        .map(|i| {
+            format!(
+                "* Heading {i}{}\n",
+                if i == 40 { " unique_target" } else { "" }
+            )
+        })
+        .collect::<String>();
+    let mut app = App::new(&text, Path::new("step-wheel.org"), 100, 20);
+    app.enter_tree();
+    app.start_tree_search(false);
+    app.tree_search_mut().unwrap().query = "unique_target".into();
+    app.refresh_tree_search();
+    app.wait_tree_labels();
+    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
+    let wheel = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 0,
+        row: 1,
+        modifiers: KeyModifiers::NONE,
+    };
+    for _ in 0..10 {
+        assert!(app.tree_mouse(wheel));
+    }
+    assert_ne!(app.tree_cache.as_ref().unwrap().cursor, 40);
+    app.tree_search_input_command(Some(ViewCommand::MenuNext), None);
+    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.tree_search().is_none());
+    assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 40);
 }

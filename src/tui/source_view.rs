@@ -39,8 +39,9 @@ use super::motion::{
 };
 use super::narrowing::Narrowing;
 use super::outline_tree::{
-    Companion, OutlineFoldEntries, TreeEntries, TreeRows, TreeSearch as SourceTreeSearch,
-    TreeSearchOwner, TreeViewport, TreeWindow, fold_children, fold_depth_plan,
+    Companion, OutlineFoldEntries, TreeEntries, TreeLabelSnapshot, TreeLabelWork, TreeRows,
+    TreeSearch as SourceTreeSearch, TreeSearchOwner, TreeViewport, TreeWindow, fold_children,
+    fold_depth_plan,
 };
 pub(super) use super::search_ui::{QueryEdit, edit_query};
 use super::search_ui::{
@@ -354,7 +355,7 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
     where
         Self: 'a;
 
-    fn row_range(&self) -> std::ops::Range<usize> {
+    fn row_range(&self) -> Range<usize> {
         self.view.search_row_range()
     }
 
@@ -1921,7 +1922,7 @@ pub(super) struct SourceLabelSnapshot {
     gate: Option<Arc<super::outline_tree::tests::LabelGate>>,
 }
 
-impl super::outline_tree::TreeLabelSnapshot for SourceLabelSnapshot {
+impl TreeLabelSnapshot for SourceLabelSnapshot {
     type Key = SourceLabelKey;
     type Labels = Retired<Vec<String>>;
 
@@ -1929,7 +1930,7 @@ impl super::outline_tree::TreeLabelSnapshot for SourceLabelSnapshot {
         self.key.clone()
     }
 
-    fn prepare(self, permit: &crate::worker::WorkerPermit) -> Result<Self::Labels, String> {
+    fn prepare(self, permit: &WorkerPermit) -> Result<Self::Labels, String> {
         #[cfg(test)]
         if let Some(gate) = self.gate {
             gate.hold();
@@ -2144,7 +2145,7 @@ pub(super) struct SourceView {
     point_part: Option<(usize, usize)>,
     literal_columns: ProjectionColumns,
     projection_job: Option<WorkerJob<Retired<projection::Reflow>>>,
-    projection_recovery_window: Option<std::ops::Range<usize>>,
+    projection_recovery_window: Option<Range<usize>>,
     projection_recovery_opening: Option<Option<usize>>,
     /// A failed request stays windowed until its geometry or policy changes.
     projection_failed: bool,
@@ -2152,7 +2153,7 @@ pub(super) struct SourceView {
     projection_request_policy: Option<(bool, super::line_layout::WrapOptions)>,
     /// Lines of the adopted projection when it is a partial window, laid
     /// out around the viewport while the complete projection is prepared.
-    projection_window: Option<std::ops::Range<usize>>,
+    projection_window: Option<Range<usize>>,
     projection_opening: Option<(usize, bool)>,
     projection_header_end: Option<usize>,
     projection_header_pending: bool,
@@ -2163,7 +2164,7 @@ pub(super) struct SourceView {
     tree_lines: TreeRows,
     tree_labels: TreeRows,
     tree_label_identity: Option<SourceLabelKey>,
-    tree_label_work: super::outline_tree::TreeLabelWork<SourceLabelSnapshot>,
+    tree_label_work: TreeLabelWork<SourceLabelSnapshot>,
     #[cfg(test)]
     tree_label_gate: Option<Arc<super::outline_tree::tests::LabelGate>>,
     tree_projection: super::outline_tree::TreeProjection,
@@ -3158,7 +3159,7 @@ impl SourceView {
             tree_lines: TreeRows::default(),
             tree_labels: TreeRows::default(),
             tree_label_identity: None,
-            tree_label_work: super::outline_tree::TreeLabelWork::default(),
+            tree_label_work: TreeLabelWork::default(),
             #[cfg(test)]
             tree_label_gate: None,
             tree_projection: super::outline_tree::TreeProjection::default(),
@@ -3827,11 +3828,11 @@ impl SourceView {
     }
 
     /// The line indices the viewport shows.
-    fn viewport_lines(&self) -> Option<std::ops::Range<usize>> {
+    fn viewport_lines(&self) -> Option<Range<usize>> {
         self.viewport_lines_at(self.frame_layout().content_top(self.top))
     }
 
-    fn viewport_lines_at(&self, first: usize) -> Option<std::ops::Range<usize>> {
+    fn viewport_lines_at(&self, first: usize) -> Option<Range<usize>> {
         let end = (first + self.viewport())
             .min(self.visible.len)
             .max(first + 1);
@@ -3878,7 +3879,7 @@ impl SourceView {
         self.project_window(lines)
     }
 
-    fn project_window(&mut self, lines: std::ops::Range<usize>) -> bool {
+    fn project_window(&mut self, lines: Range<usize>) -> bool {
         let Some((wrapped, options)) = self.projection_request_policy else {
             return false;
         };
@@ -3936,11 +3937,7 @@ impl SourceView {
 
     /// Reuse the existing reflow job for a window-only recovery. Text remains
     /// byte-bounded; every whole-file count/map/vector is built on the worker.
-    fn prepare_recovery_window(
-        &mut self,
-        window: std::ops::Range<usize>,
-        viewport: std::ops::Range<usize>,
-    ) {
+    fn prepare_recovery_window(&mut self, window: Range<usize>, viewport: Range<usize>) {
         let opening = self.opening_line().map(|line| line - 1);
         if self.projection_job.is_some()
             && self.projection_recovery_opening == Some(opening)
@@ -5022,7 +5019,7 @@ impl SourceView {
         }
     }
 
-    fn search_row_range(&self) -> std::ops::Range<usize> {
+    fn search_row_range(&self) -> Range<usize> {
         let (from, to) = self.zoom_extent().unwrap_or((1, self.buffer.total));
         from..to.min(self.buffer.total).saturating_add(1)
     }
@@ -8268,7 +8265,7 @@ impl OutlineMotion for SourceView {
     }
 
     /// The zoomed symbol's subtree while zoomed.
-    fn entry_range(&self) -> std::ops::Range<usize> {
+    fn entry_range(&self) -> Range<usize> {
         match self.zoom {
             Some(zoom) => zoom..self.buffer.outline.subtree_end(zoom),
             None => 0..self.buffer.outline.len(),
@@ -9613,7 +9610,7 @@ impl TreeSearchOwner for SourceView {
     fn search_window(&mut self) -> Option<TreeWindow<'_>> {
         Some(self.symbol_tree())
     }
-    fn label_work(&mut self) -> Option<&mut super::outline_tree::TreeLabelWork<Self::Snapshot>> {
+    fn label_work(&mut self) -> Option<&mut TreeLabelWork<Self::Snapshot>> {
         Some(&mut self.tree_label_work)
     }
     fn label_key(&self) -> Option<SourceLabelKey> {
@@ -9639,19 +9636,13 @@ impl TreeSearchOwner for SourceView {
     fn prepare_labels_checked(&mut self, permit: &WorkerPermit) -> Result<(), String> {
         let key = self.label_key().unwrap();
         if !self.labels_complete(&key) {
-            let labels = super::outline_tree::TreeLabelSnapshot::prepare(
-                self.label_snapshot(key.clone()),
-                permit,
-            )?;
+            let labels = TreeLabelSnapshot::prepare(self.label_snapshot(key.clone()), permit)?;
             self.tree_label_work.cancel();
             self.install_tree_labels(key, labels);
         }
         Ok(())
     }
-    fn with_search_entries<R>(
-        &self,
-        f: impl FnOnce(&dyn TreeEntries, std::ops::Range<usize>) -> R,
-    ) -> R {
+    fn with_search_entries<R>(&self, f: impl FnOnce(&dyn TreeEntries, Range<usize>) -> R) -> R {
         let entries = SourceTreeEntries {
             symbols: self.buffer.outline.as_ref(),
             projection: &self.tree_projection,

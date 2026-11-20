@@ -1,19 +1,22 @@
 //! One outline tree controller, over the entries a buffer exposes.
 #[cfg(test)]
 use super::Canvas;
-use super::Orderless;
 use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
 use super::keymap::Command;
+use super::message_log::Echo;
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows,
 };
-use super::search_ui::{SearchSelection, match_patch_with};
+use super::search_ui::{self, QueryEdit, SearchKeyAction, SearchSelection, match_patch_with};
+use super::{Orderless, half_page};
 use crate::faces;
 use crate::folds::{DepthText, Folds};
 use crate::glyph_width::visible_width;
 use crate::retirement::Retired;
+use crate::worker::WorkerPermit;
+use crossterm::event::KeyEvent;
 use std::hash::Hash;
 use std::{
     borrow::Cow,
@@ -97,7 +100,7 @@ pub(super) trait TreeLabelSnapshot: Send + 'static {
     type Labels: Send + 'static;
 
     fn key(&self) -> Self::Key;
-    fn prepare(self, permit: &crate::worker::WorkerPermit) -> Result<Self::Labels, String>;
+    fn prepare(self, permit: &WorkerPermit) -> Result<Self::Labels, String>;
 }
 
 /// The tree's single cancellable preparation and its compatibility key.
@@ -963,14 +966,11 @@ pub(super) trait TreeSearchOwner {
         key: <Self::Snapshot as TreeLabelSnapshot>::Key,
         labels: <Self::Snapshot as TreeLabelSnapshot>::Labels,
     );
-    fn prepare_labels_checked(
-        &mut self,
-        permit: &crate::worker::WorkerPermit,
-    ) -> Result<(), String>;
+    fn prepare_labels_checked(&mut self, permit: &WorkerPermit) -> Result<(), String>;
     fn with_search_entries<R>(&self, f: impl FnOnce(&dyn TreeEntries, Range<usize>) -> R) -> R;
     fn search_origin(&self, search: &TreeSearch) -> usize;
     fn search_clamps(&self) -> bool;
-    fn search_echo(&mut self) -> &mut Option<super::message_log::Echo>;
+    fn search_echo(&mut self) -> &mut Option<Echo>;
 
     fn cancel_label_work(&mut self) {
         if let Some(work) = self.label_work() {
@@ -1038,7 +1038,7 @@ pub(super) trait TreeSearchOwner {
     fn refresh_tree_search_matches(
         &mut self,
         preview: bool,
-        permit: Option<&crate::worker::WorkerPermit>,
+        permit: Option<&WorkerPermit>,
     ) -> Result<(), String> {
         if self
             .search_companion()
@@ -1154,8 +1154,10 @@ pub(super) trait TreeSearchOwner {
         let Some(search) = companion.search.as_mut() else {
             return;
         };
-        if search.step(amount, wrap) {
-            let row = search.matches[search.selected];
+        let moved = search.step(amount, wrap);
+        if let Some(row) = search.matches.get(search.selected).copied()
+            && (moved || companion.tree.cursor != row)
+        {
             self.place_tree_search_match(row);
         }
     }
@@ -1180,7 +1182,7 @@ pub(super) trait TreeSearchOwner {
         let Some(rows) = self.search_window().map(|window| window.height) else {
             return;
         };
-        self.tree_search_step(direction * super::half_page(rows) as isize, false);
+        self.tree_search_step(direction * half_page(rows) as isize, false);
     }
 
     fn tree_search_named_command(&mut self, command: Command) -> bool {
@@ -1212,11 +1214,11 @@ pub(super) trait TreeSearchOwner {
 
     fn apply_tree_search_action(
         &mut self,
-        action: super::search_ui::SearchKeyAction,
+        action: SearchKeyAction,
         command: Option<Command>,
-        key: Option<crossterm::event::KeyEvent>,
+        key: Option<KeyEvent>,
     ) {
-        use super::search_ui::{self, QueryEdit, SearchKeyAction as A};
+        use SearchKeyAction as A;
         match action {
             A::Recenter => {
                 if let Some(mut tree) = self.search_window() {
@@ -1383,7 +1385,7 @@ pub(super) enum SearchAction {
 impl TreeSearch {
     /// The same search commands, with the existing query editor selected explicitly.
     #[cfg(test)]
-    pub fn key(&mut self, key: crossterm::event::KeyEvent, editable: bool) -> SearchAction {
+    pub fn key(&mut self, key: KeyEvent, editable: bool) -> SearchAction {
         use super::{
             keymap::typed_char,
             search_ui::{selection_key_direction, selection_key_wrap},

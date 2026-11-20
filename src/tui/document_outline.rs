@@ -1,10 +1,12 @@
 //! Document outline data, presentation and the document companion adapter.
 //! Generic tree behavior lives in outline_tree and window.
 
-use super::outline_tree::OutlineFoldEntries;
+use super::async_open::WorkerPermit;
+use super::outline_tree::{OutlineFoldEntries, TreeLabelSnapshot, TreeLabelWork};
 use super::*;
 use crate::faces;
 use crate::retirement::Retired;
+use std::ops::Range;
 
 pub(super) struct OutlineItem {
     pub(super) preamble: bool,
@@ -105,7 +107,7 @@ pub(super) struct TreeOutline {
     /// Plain search labels by outline node, without fold markers, so they
     /// survive fold changes; filled for every projected heading at once.
     pub(super) labels: TreeRows,
-    label_work: outline_tree::TreeLabelWork<DocumentLabelSnapshot>,
+    label_work: TreeLabelWork<DocumentLabelSnapshot>,
     label_identity: Option<DocumentLabelKey>,
     labels_cover_all: bool,
     #[cfg(test)]
@@ -177,7 +179,7 @@ impl TreeOutline {
         self.hover_epoch = self.hover_epoch.wrapping_add(1);
         true
     }
-    fn row_link_range(&self, row: usize) -> std::ops::Range<usize> {
+    fn row_link_range(&self, row: usize) -> Range<usize> {
         let first = self.links.partition_point(|(entry, _)| *entry < row);
         let last = first + self.links[first..].partition_point(|(entry, _)| *entry == row);
         first..last
@@ -259,7 +261,7 @@ pub(super) struct DocumentLabelKey {
     outline: std::sync::Weak<Vec<OutlineItem>>,
     folded: Folds,
     generation: u64,
-    range: std::ops::Range<usize>,
+    range: Range<usize>,
     width: usize,
     theme: u64,
     headings: crate::render::HeadingDisplay,
@@ -299,7 +301,7 @@ pub(super) struct DocumentLabelSnapshot {
 #[cfg(test)]
 use super::outline_tree::tests::LabelGate;
 
-impl outline_tree::TreeLabelSnapshot for DocumentLabelSnapshot {
+impl TreeLabelSnapshot for DocumentLabelSnapshot {
     type Key = DocumentLabelKey;
     type Labels = Retired<Vec<String>>;
 
@@ -307,7 +309,7 @@ impl outline_tree::TreeLabelSnapshot for DocumentLabelSnapshot {
         self.key.clone()
     }
 
-    fn prepare(self, permit: &crate::worker::WorkerPermit) -> Result<Self::Labels, String> {
+    fn prepare(self, permit: &WorkerPermit) -> Result<Self::Labels, String> {
         let headings = self.key.headings;
         let renderer = HeadingLabels {
             source: &self.source,
@@ -907,7 +909,7 @@ impl outline_tree::PreambleEntry for OutlineItem {
 /// records from that owner and fold state is not an input to source facts.
 pub(super) fn prepared_outline_items(
     document: &OutlineDocument,
-    range: std::ops::Range<usize>,
+    range: Range<usize>,
     show_drawers: bool,
     include_preamble: bool,
 ) -> Vec<OutlineItem> {
@@ -917,12 +919,12 @@ pub(super) fn prepared_outline_items(
 
 pub(super) fn prepared_outline_items_checked(
     document: &OutlineDocument,
-    range: std::ops::Range<usize>,
+    range: Range<usize>,
     show_drawers: bool,
     include_preamble: bool,
-    permit: Option<&async_open::WorkerPermit>,
+    permit: Option<&WorkerPermit>,
 ) -> Result<Vec<OutlineItem>, String> {
-    let mut check = || permit.map_or(Ok(()), async_open::WorkerPermit::check);
+    let mut check = || permit.map_or(Ok(()), WorkerPermit::check);
     check()?;
     let facts = document.structure();
     let headings = facts.headings_in_range(range.clone(), show_drawers);
@@ -1072,7 +1074,7 @@ pub(super) fn build_tree_outline(
         hover_surface: None,
         hover_epoch: 0,
         labels: TreeRows::default(),
-        label_work: outline_tree::TreeLabelWork::default(),
+        label_work: TreeLabelWork::default(),
         label_identity: None,
         labels_cover_all: false,
         #[cfg(test)]
@@ -1150,7 +1152,7 @@ impl App {
             hover_surface: None,
             hover_epoch: 0,
             labels: TreeRows::default(),
-            label_work: outline_tree::TreeLabelWork::default(),
+            label_work: TreeLabelWork::default(),
             label_identity: None,
             labels_cover_all: false,
             #[cfg(test)]
@@ -1191,7 +1193,7 @@ fn fill_heading_labels(
     renderer: &HeadingLabels<'_>,
     outline: &[OutlineItem],
     nodes: &[usize],
-    permit: Option<&super::async_open::WorkerPermit>,
+    permit: Option<&WorkerPermit>,
     mut fill: impl FnMut(&[usize], Vec<String>),
 ) -> Result<(), String> {
     let batch_size = if permit.is_some() { 1 } else { LABEL_BATCH };
@@ -1296,7 +1298,7 @@ impl App {
     /// cancellation between headings. Fold markers are appended at lookup.
     pub(in crate::tui) fn prepare_tree_labels(
         &mut self,
-        permit: Option<&super::async_open::WorkerPermit>,
+        permit: Option<&WorkerPermit>,
     ) -> Result<(), String> {
         let width = self.tree_width();
         let labels = heading_labels!(self, width);
@@ -1783,7 +1785,7 @@ impl TreeSearchOwner for App {
     fn search_window(&mut self) -> Option<TreeWindow<'_>> {
         self.tree_window()
     }
-    fn label_work(&mut self) -> Option<&mut outline_tree::TreeLabelWork<Self::Snapshot>> {
+    fn label_work(&mut self) -> Option<&mut TreeLabelWork<Self::Snapshot>> {
         self.tree_cache.as_mut().map(|tree| &mut tree.label_work)
     }
     fn label_key(&self) -> Option<DocumentLabelKey> {
@@ -1820,10 +1822,7 @@ impl TreeSearchOwner for App {
             tree.labels_cover_all = true;
         }
     }
-    fn prepare_labels_checked(
-        &mut self,
-        permit: &super::async_open::WorkerPermit,
-    ) -> Result<(), String> {
+    fn prepare_labels_checked(&mut self, permit: &WorkerPermit) -> Result<(), String> {
         self.prepare_tree_labels(Some(permit))?;
         let identity = self.tree_label_key();
         if let Some(tree) = &mut self.tree_cache {
@@ -1833,10 +1832,7 @@ impl TreeSearchOwner for App {
         }
         Ok(())
     }
-    fn with_search_entries<R>(
-        &self,
-        f: impl FnOnce(&dyn TreeEntries, std::ops::Range<usize>) -> R,
-    ) -> R {
+    fn with_search_entries<R>(&self, f: impl FnOnce(&dyn TreeEntries, Range<usize>) -> R) -> R {
         let tree = self.tree_cache.as_ref().expect("search has a tree");
         f(
             &DocumentTreeLabels {
