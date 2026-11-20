@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1335
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Discovered while checking C1334 (2026-11-18); the deployed main binary fails the same way
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,30 @@
 :ID: org:01a1f03e-787a-7201-8940-75a88ea7e7a5
 :ADDED: [2026-11-18 Wed 12:59]
 :END:
+:CLOCK:
+CLOCK: [2026-11-20 Fri 07:13]--[2026-11-20 Fri 07:23] => 0:10
+CLOCK: [2026-11-20 Fri 07:44]--[2026-11-20 Fri 07:50] => 0:06
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-20 Fri 07:13]
   Agent: opus-5.5-medium
   Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Clock-in [2026-11-20 Fri 07:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Clock-out [2026-11-20 Fri 07:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Clock-in [2026-11-20 Fri 07:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Clock-out [2026-11-20 Fri 07:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- Card state STARTED → DONE [2026-11-20 Fri 07:50]
+  Note: 30239ee11 checker restored; both widths pass
+  Agent: opus-5.5-medium
+  Session-ID: 93d81b8b-2edb-4705-b7b4-bed94dd9b638
 :END:
 #+title: C1335 — pick_cli_check first case fails: Tab, Tab, Enter does not return alpha.txt and beta.txt
 #+date: 2026-11-18
@@ -52,10 +72,26 @@ Origin: discovered while checking C1334 (2026-11-18).
 
 Gate: =scripts/pick_cli_check.py= passes at desktop and phone width.
 
-* TODO Restore the standalone picker checker
+* DONE Restore the standalone picker checker
 :PROPERTIES:
 :ID: org:01a1f03e-787a-7201-8940-75a5bedbadaa
 :ADDED: [2026-11-18 Wed 12:59]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-20 Fri 07:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+:END:
 
 Find the first diverging output, decide picker or checker, fix and rerun.
+
+The picker collected both files in order in a private terminal. The fixture
+used the cache symlink spelling while the process cwd used its physical
+spelling, so the byte-preserving text encoder returned absolute paths. The
+checker now uses the physical spelling, as the zoxide checker already does.
+
+C1277 made file-only directory rows context and directory-only the startup
+listing for directory targets. The checker now selects the needed entry kinds
+and recognizes empty-selection and retained-preview states. The complete PTY
+checker passed at 100 and 54 columns. The filesystem rejected invalid UTF-8
+names, so its raw filename PTY cases were skipped.
