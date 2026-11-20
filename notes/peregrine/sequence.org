@@ -144,7 +144,6 @@ Cross-checkout fixture contamination follows the viewer-facing defects.
 - [[file:../C1347/index.org][C1347]] — =M-.= dumb-jump fails: rg stdout capture incomplete (Tavis, 2026-11-19).
 - [[file:../C1349/index.org][C1349]] — Source tree companion shows a "Parsing outline…" loading text (found by C1348's review).
 - [[file:../C1350/index.org][C1350]] — Source header breadcrumb stays blank until the outline is ready on deep links (Tavis, 2026-11-19).
-- [[file:../C1379/index.org][C1379]] — Benchmark corpora use real pinned files instead of synthetic content (Tavis, 2026-11-19; after C1369).
 - [[file:../C1370/index.org][C1370]] — Org first frame ends early when the first stage is mostly hidden metadata (after C1369; real-file case from its baseline).
 
 ** 2. Small fixes
