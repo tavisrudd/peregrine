@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1351
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: NEXT
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :ID: org:01a1f6b4-8a29-72f3-8501-22b2b8bc1816
 :ADDED: [2026-11-19 Thu 19:06]
+:END:
+:LOGBOOK:
+- Card state TODO → NEXT [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C1351 — Architectural clarity: one buffer model, Org below the viewer
 #+date: 2026-11-19
@@ -77,11 +82,14 @@ Origin: Tavis, 2026-11-19, from C1308's plan and the Fable review.
 :END:
 
 Members are listed live under the members heading below, with their
-prerequisites; =c 1351 members= shows readiness and blockers. The order runs
-from the hot-path audit and the in-library cuts, through the =pere-buffer= and
-=pere-org= crate moves and their explicit imports, to C1348's viewport-first
-work, the fold-set merge, views behind traits, the duplicate inventory and the
-inversion.
+prerequisites; =c 1351 members= shows readiness and blockers. Deduplication
+starts at once beside the in-library cuts: the duplicate inventory, the
+branch-site ratchet and the fold-set merge need no crate. The layers are then
+separated and guarded inside the library; the =pere-buffer= and =pere-org=
+crate moves follow as a mechanical confirmation of the guarded boundary, each
+with its import commit; C1348's viewport-first work, the startup slot, the
+open entry point, retiring the view enum and the inversion come last. The
+first wave has priority A.
 
 Rules for every member: it names the duplicate it removes or the boundary it
 proves, and the number it holds (tests, goldens, a ratchet, a benchmark); no
@@ -91,9 +99,13 @@ tier and its A/A null, per C1352's findings; a member that does not move its
 number says so and stops. There is no card for "unify the views": the one-view
 end state arrives through duplicate-removal cards that C1362 lists.
 
-Gate for the group: every member DONE or CANCELLED; the viewer names no
-=pere-org= item, or the card records why the group stopped at the
-=pere-org= resting point.
+Membership grows as the plan cards (C1355, C1361, C1363) and the duplicate
+inventory (C1362) file their slices as members. Gate for the group: every
+member DONE or CANCELLED; the branch-site ratchet of C1361 at its floor; every
+duplicate C1362 lists closed or cancelled with a reason; the viewer names no
+=pere-org= item, or the card records why the group stopped at the =pere-org=
+resting point. The group stays NEXT while it runs, never STARTED, so its
+sequence entry keeps the members' position.
 
 * Members
 :PROPERTIES:

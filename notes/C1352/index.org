@@ -57,9 +57,24 @@ Origin: Tavis, 2026-11-19, on the epic.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Read-only research and measurement; no production change. Allowed
-output: =notes/C1352/=. Gate: the list of crossing hot calls with a decision
-for each, and the benchmark set named for C1354, C1358 and C1308.
+Read-only except one throwaway probe on a scratch branch. Output in
+=notes/C1352/=. Gate:
+- the list of calls that would cross a new boundary, each with a placement or
+  =#[inline]= decision;
+- which benchmark tier is authoritative for crate moves, and whether the
+  fast tier (its own profile, possibly without link-time optimization) needs
+  annotations to stay comparable with release, which uses thin link-time
+  optimization;
+- the crate placement of the display runs and glyph widths C1354 relocates
+  (glyph widths call =pere-text= and =unicode-width=, and =pere-render= shares
+  the bottom layer with =pere-text=);
+- one probe: the display-run move on a scratch branch, compared on both tiers
+  with the A/A null;
+- the benchmark set each crate move runs;
+- a build baseline for the later build-time pass: dev, test and clippy
+  rebuild after a one-line edit in =src/render/table.rs= and in
+  =src/tui/file_info.rs=.
+Needed only before C1358.
 
 * TODO Hot call inventory and policy
 :PROPERTIES:

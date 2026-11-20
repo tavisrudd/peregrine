@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8d50-719d-a15d-644d66c504c2
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1348 C1361
+:DEPENDS_ON: C1308 C1348 C1368
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -20,6 +20,15 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - DEPENDS_ON C1361 → C1348 C1361 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1348 C1361 → C1348 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1348 → C1308 C1348 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1308 C1348 → C1308 C1348 C1368 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -59,10 +68,12 @@ Origin: the Fable end-state review, 2026-11-19.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Plan first, after C1348 and C1361; stop at the =pere-org= resting point
-if the fact-struct split would make most Org commits edit =pere-buffer=
-(measure from the log first). Gate: the library names no =pere_org= item;
-release tier within its A/A null on reflow workloads.
+Plan card. Gate: Tavis approves the plan and its slices are filed as
+member cards of C1351, each with a named deletion or boundary and a number.
+Stop at the =pere-org= resting point if the fact-struct split would make most
+Org commits edit =pere-buffer= (measure from the log first). The plan covers
+the fact structs, the =org_node= builder, and the viewer modes whose parent is
+=org-mode=.
 
 * TODO Plan the inversion
 :PROPERTIES:

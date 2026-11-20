@@ -1,0 +1,70 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1364
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of the C1351 epic plan, 2026-11-19 (Tavis approved applying it)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6c4-6026-722d-826e-a2bf550f9a7f
+:ADDED: [2026-11-19 Thu 19:23]
+:GROUPS: C1351
+:DEPENDS_ON: C1355
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1355 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1364 — Position types stop naming the prepared document
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6c4-6026-722d-826e-a2be07f037a5
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Where: global, the position types the generic modules use:
+=PreparedPosition= and =PreparedRevision= in [[file-rev:62ed13520:src/document.rs][src/document.rs]], named by
+=position= and =navigation_target=.
+
+Today: =PreparedPosition= holds a =PreparedRevision=, which wraps the whole
+prepared document, so the generic position code depends on the Org document
+type; =navigation_target= also names =OutlineDocument=.
+
+Why it matters: the last edge from the generic layer of [[file:../C1351/index.org][the architectural clarity epic (C1351)]] into Org
+code; it can move only once the prepared document is split (C1355).
+
+Target: the position and revision types beside =position=, over the generic
+prepared text from C1355, with revision identity unchanged;
+=navigation_target= names no Org type.
+
+Reuse: C1355's split.
+
+Origin: the epic review, 2026-11-19 (split from the generic-edges card).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6c4-6026-722d-826e-a2bdb6de8479
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Allowed paths: =src/position.rs=, =src/navigation_target.rs=,
+=src/document.rs= and callers' imports. Gate: no behaviour change; position,
+reload and render-cache tests; the generic modules import nothing from
+=crate::document=.
+
+* TODO Move the position types
+:PROPERTIES:
+:ID: org:01a1f6c4-6026-722d-826e-a2bc1d21d230
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Move the types, repoint the callers, check with =rg=.
+

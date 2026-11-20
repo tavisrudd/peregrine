@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1368
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of the C1351 epic plan, 2026-11-19 (Tavis approved applying it)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6c4-612c-76b0-b7ad-15e0daa44bce
+:ADDED: [2026-11-19 Thu 19:23]
+:GROUPS: C1351
+:DEPENDS_ON: C1361 C1366 C1367
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1367 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1367 → C1366 C1367 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1366 C1367 → C1361 C1366 C1367 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1368 — Retire the document and source view enum and fields
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6c4-612c-76b0-b7ad-15dfbbd2d475
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Where: global, the =Buffer::{Document, Source}= enum and the selected
+window's =app= and =source_view= fields in [[file-rev:62ed13520:src/tui/navigation.rs][src/tui/navigation.rs]].
+
+Today: after C1361 moves callers onto the shared accessors, the enum and the
+two fields remain as storage, together with the per-kind open and startup
+paths that C1366 and C1367 merge.
+
+Why it matters: the last of the view-split plumbing in [[file:../C1351/index.org][the architectural clarity epic (C1351)]].
+
+Target: windows and the buffer store hold views through the shared traits;
+the enum and the two fields are gone; C1361's ratchet reaches its floor.
+
+Reuse: C1361's accessors, C1366's slot, C1367's entry point.
+
+Origin: the epic review, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6c4-612c-76b0-b7ad-15de07a0a7f0
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Gate: the enum and the two fields are deleted; the ratchet count at
+zero; tests; first-frame and C618 numbers hold.
+
+* TODO Retire the enum and the fields
+:PROPERTIES:
+:ID: org:01a1f6c4-612c-76b0-b7ad-15ddda2180cf
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Replace the storage, delete the enum and the fields.
+

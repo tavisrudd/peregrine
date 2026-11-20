@@ -266,3 +266,33 @@ accessor; the source breadcrumb stays blank until ready on deep links
 ([[file:../C1350/index.org][C1350]]). Implementation follows C1308's move, per
 the lane order; the re-review and approval ran before C1308's plan, so the plan
 is checked again against the split layout before its first slice.
+
+* TODO Slices 0 and 1: fixtures and direct document removals
+:PROPERTIES:
+:ID: org:01a1f6c6-41a0-77b3-903f-4ece59c4c0f2
+:ADDED: [2026-11-19 Thu 19:25]
+:END:
+
+Per the plan; slices 2 and 5 are C1366 and C1367.
+
+* TODO Slice 3: Org skeleton, section first frame and the restart capability
+:PROPERTIES:
+:ID: org:01a1f6c6-41a0-77b3-903f-4ecde86b6f49
+:ADDED: [2026-11-19 Thu 19:25]
+:END:
+
+Includes declaring =restart_before= once beside the buffer traits, with the
+Org skeleton as its first implementation and the source engines' existing
+restart rules as the second.
+
+* TODO Slice 4: Markdown classifier and slice projection
+:PROPERTIES:
+:ID: org:01a1f6c6-41a0-77b3-903f-4ecc85cf4509
+:ADDED: [2026-11-19 Thu 19:25]
+:END:
+
+* TODO Slice 6: splits and in-place follows off the UI thread
+:PROPERTIES:
+:ID: org:01a1f6c6-41a0-77b3-903f-4ecbc392b03c
+:ADDED: [2026-11-19 Thu 19:25]
+:END:

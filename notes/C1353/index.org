@@ -10,9 +10,13 @@
 :ID: org:01a1f6b4-8ab0-75e8-83e5-d0323164eedd
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
+:CARD_PRIORITY: A
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- CARD_PRIORITY (none) → A [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -26,34 +30,37 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Where: global, the mode capability lookup in [[file-rev:cc526ce1b:src/mode.rs][src/mode.rs]]
+Where: global, the mode capability lookup in [[file-rev:62ed13520:src/mode.rs][src/mode.rs]]
 (=ModeCapabilities=) used across the library.
 
 Today: one trait mixes lookups only Org code uses (=document=, =prepare=,
-=prepare_with=, =org_source=, =startup_visibility=, =query_blocks=,
-=query_entries=, =elements=, =keyword_faces=, =render_preview=,
-=create_runtime=) with viewer lookups (=entries=, =special=, =generator= and
-others). =create_runtime= and the loader ask the viewer-only =special()=
-question. Helper types used only by the renderer cluster (=GeneratedContent=,
-=LoadedText=, =mode_for_resource_in=, =toggled_mode_for_resource=,
-=org_source_globs_in=) live in =mode.rs=, and =directory/ignore_rules.rs=
-adds an inherent method to =paths::StartupPaths=.
+=prepare_with=, =startup_visibility=, =query_blocks=, =query_entries=,
+=elements=, =keyword_faces=, =render_preview=, =create_runtime=) with viewer
+lookups (=entries=, =special=, =generator= and others). =create_runtime= and
+the resource loader (=loading.rs=, the =is_special()= check) ask the
+viewer-only =special()= question. Helper types used only by the renderer
+cluster (=GeneratedContent=, =LoadedText=, =mode_for_resource_in=,
+=toggled_mode_for_resource=) live in =mode.rs=; =paths= reads
+=mode::hidden_extensions=; =directory/ignore_rules.rs= adds an inherent method
+to =paths::StartupPaths=.
 
-Why it matters: these are the only edges from the Org cluster up into the
-library; while they exist the layers cannot be told apart or moved
-([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
+Why it matters: these are edges from the Org cluster up into the library;
+while they exist the layers cannot be told apart or moved ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
 
 Target: an Org half of the lookup (=OrgCapabilities=, implemented once for
-=MajorMode=) beside the Org code, and the viewer half staying; =create_runtime=
-and the loader use =MajorMode::is_session_buffer= (an existing test pins that
-it agrees with =special()= for every mode); the helper types sit with their
-owners; the =StartupPaths= method becomes a free function. No behaviour
-changes.
+=MajorMode=) beside the Org code and the viewer half staying; =create_runtime=
+and the resource loader use =MajorMode::is_session_buffer= (an existing test
+pins that it agrees with =special()= for every mode); the helper types sit
+with their owners; the hidden-extension list moves to the listing code in
+=paths=, installed by each fixture catalog; the =StartupPaths= method becomes a
+free function. The Org ID resolution in =paths= (=org_source_globs_in=,
+=org_source()=) is C1356's. No behaviour changes.
 
-Reuse: =MajorMode::is_session_buffer= in =pere-core=; the existing capability
-key machinery.
+Reuse: =MajorMode::is_session_buffer= in =pere-core=; the capability key
+machinery.
 
-Origin: the C1308 dependency survey, 2026-11-19.
+Origin: the C1308 dependency survey, 2026-11-19; scope adjusted by the epic
+review.
 
 * Scope and gate
 :PROPERTIES:

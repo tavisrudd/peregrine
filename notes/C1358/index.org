@@ -59,9 +59,14 @@ Origin: the Fable end-state review, 2026-11-19.
 :END:
 
 Allowed paths: the new crate, the moved modules, manifests, lock files,
-=flake.nix=, the guards and test fixtures. Gate: goldens unchanged; workspace
-tests; the release-tier comparison C1352 names, within its A/A null; one move
-commit kept mechanical.
+=flake.nix=, the guards, test fixtures and the docs that route moved files
+(=AGENTS.md= code layout, =#+routes:= lines). The layer list gains the
+=pere-buffer= row between =pere-runtime= and =pere-syntax=. Display runs and
+glyph widths go where C1352 decided. The move commit is mechanical, with root
+re-exports; the second commit replaces them with explicit imports and
+removes them, in a quiet window. C1357's module rule for the generic set is
+deleted in favour of the manifest rule. Gate: goldens unchanged; workspace
+tests; the release-tier comparison C1352 names, within its A/A null.
 
 * TODO Create pere-buffer and move the generic layer
 :PROPERTIES:
@@ -70,3 +75,12 @@ commit kept mechanical.
 :END:
 
 Create the crate, move the modules, add the guards, run the benchmarks.
+
+* TODO Explicit imports for pere-buffer
+:PROPERTIES:
+:ID: org:01a1f6c6-0e7d-755e-b843-6281f9235c0b
+:ADDED: [2026-11-19 Thu 19:25]
+:END:
+
+Replace the root re-exports with imports at the top of each module and remove them.
+

@@ -56,8 +56,9 @@ mode and the Org package (=outline-mode=, =org-mode=, =markdown-mode=).
 
 Today: it lives in the library beside the viewer. By the time this card
 starts, the epic's earlier members have removed every edge from it up into
-the library (C1353), moved the generic buffer layer it depends on into
-=pere-buffer= (C1358), and guarded the boundary (C1357).
+the library and between it and the generic layer (C1353, C1356, C1364),
+moved the generic buffer layer into =pere-buffer= (C1358), and guarded the
+boundary (C1357).
 
 Why it matters: Org becomes a separate layer of the architecture
 ([[file:../C1351/index.org][the architectural clarity epic (C1351)]], window
@@ -65,7 +66,7 @@ plan =decision-architecture-first=); its tests run without the viewer.
 
 Target: =crates/pere-org= on =pere-buffer= and =pere-syntax=, with the viewer
 still depending on it (the inversion is C1363); the move lands with root
-re-exports, replaced by C1359.
+re-exports, which this card's second task replaces with explicit imports.
 
 Reuse: the =pere-modes= crate pattern (layers, manifest checks, test-support
 feature, fixture catalog); the dependency survey under the plan below.
@@ -79,7 +80,8 @@ Origin: C1251's plan, 2026-11-17; narrowed into the epic on 2026-11-19.
 :END:
 
 Allowed paths: the new crate, the moved modules, manifests, lock files,
-=flake.nix=, guards and fixtures. Gate: golden loader and bindings tables
+=flake.nix=, guards, fixtures and the docs that route moved files. C1357's
+module rule for the Org set is deleted in favour of the manifest rule. Gate: golden loader and bindings tables
 unchanged; =cargo test -p pere-org= runs the renderer tests without compiling
 the viewer; workspace tests; the release-tier comparison C1352 names, within
 its A/A null. The move commit stays mechanical.
@@ -92,174 +94,25 @@ its A/A null. The move commit stays mechanical.
 
 Create the crate, move the modules, add the guards, run the benchmarks.
 
-** Plan
+The superseded first plan, with its module inventory and the cuts it
+found, is in [[file:report--dependency-survey.org][the dependency survey]].
+
+* TODO Count the renderer tests on the application catalog
 :PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-11a5465c8f16
-:ADDED: [2026-11-19 Thu 18:44]
+:ID: org:01a1f6c6-0e12-7086-be4b-1702426741ba
+:ADDED: [2026-11-19 Thu 19:25]
 :END:
 
-Superseded as a whole by the epic (C1351) and its review; kept for the
-module inventory and the cuts it found. Read at main =edf0cd692=.
-Revised after Tavis's answers of 2026-11-19: only part of the viewer should
-depend on =pere-org=, and every crate reference ends up explicit, imported at
-the top of each module (the import rule in =AGENTS.md=).
+Count the renderer tests that use the application fixture catalog
+(=test_fixtures::CATALOG= in =src/document/tests.rs=, =src/query/provider/tests.rs=
+and others) before the move, and decide whether =pere-org= dev-depends on
+=pere-lang= (a layer row) or those tests stay in the library.
 
-*** Why one crate is not enough
+* TODO Explicit imports for pere-org
 :PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-11a47b523da9
-:ADDED: [2026-11-19 Thu 18:44]
+:ID: org:01a1f6c6-0e12-7086-be4b-1701b1cbd1fd
+:ADDED: [2026-11-19 Thu 19:25]
 :END:
 
-Moving the whole renderer cluster into one =pere-org= crate below the library
-would leave the entire viewer depending on it, so every Org edit would still
-rebuild the viewer. The cluster mixes two things:
-
-- Generic buffer infrastructure that every view uses: resources and loading,
-  paths and file links, positions, search patterns, navigation targets, the
-  frontend transport, the prepared-text model (=PreparedRevision=,
-  =PreparedPosition=, =Affinity=, origins and the generated region), display
-  provenance runs and glyph widths.
-- Org and Markdown proper: their projections, the Org scan and structure
-  facts, the renderer, queries, LaTeX, Org nodes, Org target selection, the
-  mode runtime that serves Org query blocks, survey mode and the Org package.
-
-The viewer's core mostly uses the first kind. Of its Org-module references,
-the source view, =buffer.rs=, the canvas and the header use provenance runs,
-glyph widths, =Affinity= and =PreparedRevision=. The modules that use Org
-proper are the document view, the document outline, the mark picker and some
-selection, link and search code, plus about thirty viewer files that name the
-document view type through the =Buffer::{Document, Source}= enum and
-=Navigation.app=.
-
-*** Target layering
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-11a3fe33b9d2
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-#+begin_example
-pere-core <- pere-runtime <- pere-syntax <- pere-modes, pere-lang
-pere-render (cells, provenance runs, glyph widths)
-        ^
-pere-buffer (resource, loading, paths, positions, prepared text, links, search)
-        ^                         ^
-     pere-org              viewer core (windows, buffers as traits, frames,
-        ^                    canvas, keymap, source view, pickers)
-        |                         ^
-        +---- document view ------+
-                    ^
-     application (packages, generated buffers, mode statics) <- pere-bin
-#+end_example
-
-An Org edit then rebuilds =pere-org=, the document view and the thin
-application; a viewer-core edit rebuilds neither =pere-org= nor
-=pere-buffer=. Crate names are proposals.
-
-*** Steps, each its own card
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-11a223f88deb
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-1. =pere-buffer=, the generic layer (this card's first part). Display
-   provenance runs and glyph widths join =pere-render=. Resource, loading,
-   paths, positions, file links, search patterns, navigation targets, the
-   frontend transport, =producer= and =input_safety= move to a new crate with
-   the prepared-text model. The design problem is the prepared document:
-   =PreparedDocument= holds generic text, origins, literals and the generated
-   region, and also the Org structure facts in a lazily built slot. The plan
-   for this step splits it into a generic prepared text in =pere-buffer= and
-   Org facts that =pere-org= attaches. The few generic-to-Org edges are
-   =paths= calling =org_scan::org_id_in_file=, and =navigation_target= naming
-   =OutlineDocument=; each moves to its Org owner or inverts.
-2. =pere-org=, the Org layer (this card's second part), on top of
-   =pere-buffer=, with the cuts already found: split the mode capability
-   lookup trait into an Org half (=OrgCapabilities=, the eleven methods the
-   cluster calls) and a viewer half; =create_runtime= and the loader use
-   =MajorMode::is_session_buffer= instead of the viewer's =special()=; helper
-   types move to their owners; the one foreign impl block on =StartupPaths=
-   becomes a free function. The source view's few Org uses go first: syntax
-   theme colours and extra-syntax lookup move to the syntax layer, Org link
-   syntax in source comments to =pere-buffer='s link code, and source symbol
-   selection to the source outline code.
-3. Views behind traits (new card, plan first). The viewer core stops naming
-   the document view type: the =Buffer::{Document, Source}= enum and the
-   selected window's =app= / =source_view= fields give way to views reached
-   through the shared buffer and window traits, as the architecture rules ask.
-   C1348's selected-view accessor is the first step of this, so the C1348
-   answer to keep the split is temporary.
-4. The document view crate (new card): the document view, document outline
-   and the document half of the mark picker move above =pere-org= and the
-   viewer core; the application composes them with the mode packages.
-
-*** Imports
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-11a18e2b31c3
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-Each move first lands with root re-exports, so the library's existing paths
-keep compiling and the move commit stays mechanical. A follow-up commit per
-crate replaces the re-exports with explicit imports at the top of each
-module (=use pere_org::render::…=), then removes the re-exports. Inline
-=crate::…= paths in the moved files are rewritten as imports in the same
-follow-up.
-
-*** Facts for the moves
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-11a0b5c0c3e7
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-| Group                                                              | Production lines | Goes to       |
-|--------------------------------------------------------------------+------------------+---------------|
-| Provenance runs, glyph widths                                      | small            | =pere-render= |
-| =resource=, =loading=, =paths=, =position=, =file_link=             | 2,400            | =pere-buffer= |
-| =search_pattern=, =navigation_target=, =frontend=                  | 4,500            | =pere-buffer= |
-| =producer=, =input_safety=, prepared-text model                    | to measure       | =pere-buffer= |
-| =render= (rest), =document= (rest), =org_scan=, =query=, =latex=   | about 30,000     | =pere-org=    |
-| =org_node=, =folds=, =target_selection=, =key_column=              | 2,000            | =pere-org=    |
-| =mode/runtime=, =mode/survey=, the Org package                     | 1,400            | =pere-org=    |
-
-=folds= is placed with Org for now; folds belong to the buffer, so step 1's
-plan checks whether the fold set itself is generic. Library modes that are
-children of =org-mode= (=*log*=, =*help*=, selections, interaction
-statistics, inspection, =files-mode=) and =directory-mode= name Org statics and
-viewer types, so they live in the application crate after step 4. No code
-cycle blocks any step; the guards (layer list, package sources, manifest
-checks with planted cases, =flake.nix= source list, lock files) follow the
-=pere-modes= pattern for each new crate.
-
-*** Gate
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-119f144349cb
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-Per step: golden loader and bindings tables unchanged; workspace tests;
-release-tier pinned comparison with its A/A null. For the whole: an Org edit
-leaves the viewer core =Fresh= and a viewer-core edit leaves =pere-org= and
-=pere-buffer= =Fresh= (=cargo build -v=), with dev, test and clippy rebuild
-times measured before and after.
-
-*** C1348
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-119e19305fa7
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-C1348's viewport-first implementation waits for steps 1 and 2 only. Its Org
-skeleton pass and Markdown line classifier land in =pere-org=; its readiness
-flag and open entry point in the viewer core; its UI-thread assertion needs a
-"this is the UI thread" flag in =pere-runtime=.
-
-*** Questions for Tavis
-:PROPERTIES:
-:ID: org:01a1f6a0-a894-764b-97d3-119d06f1c9ed
-:ADDED: [2026-11-19 Thu 18:44]
-:END:
-
-1. This four-step layering, with steps 3 and 4 as their own cards after this
-   one?
-2. Step 3 replaces the =app= / =source_view= split, so the C1348 answer to keep
-   it becomes "keep it until step 3". Agreed?
+Replace the root re-exports with imports at the top of each module and remove
+them, in a quiet window.

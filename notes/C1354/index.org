@@ -10,7 +10,6 @@
 :ID: org:01a1f6b4-8afa-773d-99b9-f86c94650dd1
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1352
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -19,8 +18,11 @@
 - DEPENDS_ON (none) → C1352 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1352 → (none) [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
-#+title: C1354 — Display runs and glyph widths move to pere-render
+#+title: C1354 — Display runs and glyph widths leave the Org renderer
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -30,23 +32,24 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Where: global, display-row types the whole viewer uses: the display
-runs in [[file-rev:cc526ce1b:src/render/provenance.rs][src/render/provenance.rs]] and the glyph-width helpers
-(=visible_width=, =GlyphColumns=, =GlyphAdvance=) in [[file-rev:cc526ce1b:src/render.rs][src/render.rs]].
+Where: global, display-row facts the whole viewer uses: the display
+runs in [[file-rev:62ed13520:src/render/provenance.rs][src/render/provenance.rs]] and the glyph-width helpers
+(=visible_width=, =GlyphColumns=, =GlyphAdvance=) in [[file-rev:62ed13520:src/render.rs][src/render.rs]].
 
 Today: they sit inside the Org renderer module, so the source view, the buffer
 traits, the canvas and the header import =render= to get them.
 
-Why it matters: they are generic cell and row facts, not Org; leaving them in
-the renderer makes every view depend on Org code ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
+Why it matters: they are generic row facts, not Org; in the renderer they make
+every view depend on Org code ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
 
-Target: both in =pere-render= (the existing leaf crate for cell types), named
-there by every caller; behaviour and output unchanged.
+Target: both leave =render= for their own top-level library modules, and every
+caller imports them from there. No crate boundary is crossed here; C1352
+decides their crate placement and C1358 executes it.
 
-Reuse: =crates/pere-render=; C1352's benchmark set for this boundary (these
-types are on the draw path).
+Reuse: the existing modules as they are; the fast benchmark guard.
 
-Origin: the C1308 dependency survey, 2026-11-19.
+Origin: the C1308 dependency survey; re-scoped by the epic review,
+2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -54,15 +57,15 @@ Origin: the C1308 dependency survey, 2026-11-19.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Allowed paths: =crates/pere-render=, =src/render.rs=,
-=src/render/provenance.rs= and their callers' imports. Gate: fmt, clippy,
-workspace tests; the release-tier comparison C1352 names for this boundary,
-within its A/A null.
+Allowed paths: =src/render.rs=, =src/render/provenance.rs=, the new
+modules, their callers' imports, and the docs that route these files. Gate: no
+output change; fmt, clippy, covering tests; the fast benchmark guard.
 
-* TODO Move display runs and glyph widths
+* TODO Relocate display runs and glyph widths
 :PROPERTIES:
 :ID: org:01a1f6b4-8afa-773d-99b9-f86907d1439c
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Move the types, import them by crate name, run the named benchmarks.
+Move each into its own module, import it at the top of each caller.
+

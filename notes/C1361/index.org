@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8ccf-7652-adcc-8aa49a0fa7df
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1348
+:CARD_PRIORITY: A
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -19,8 +19,14 @@
 - DEPENDS_ON (none) → C1348 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1348 → (none) [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- CARD_PRIORITY (none) → A [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
-#+title: C1361 — Views behind traits: retire the document and source branches
+#+title: C1361 — Views behind traits: branch sites onto the shared accessors
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -30,26 +36,29 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Where: global, window and buffer plumbing: the
-=Buffer::{Document, Source}= enum and the selected window's =app= and
-=source_view= fields in [[file-rev:cc526ce1b:src/tui/navigation.rs][src/tui/navigation.rs]], and their branches in
-windows, reload, frame state and the presenter.
+Where: global, window and buffer plumbing that branches between the
+two view kinds: the =Buffer::{Document, Source}= enum and the selected
+window's =app= and =source_view= fields in [[file-rev:62ed13520:src/tui/navigation.rs][src/tui/navigation.rs]], and
+their uses in windows, reload, cursor dispatch, frame state and the presenter.
 
-Today: about 280 branch sites across about 32 files choose between the two
-view types, though both implement the same shared traits.
+Today: accessors that return the view through the shared traits already
+exist (=Buffer::selected_view= and =view= around line 573, and
+=Navigation::selected_view= around line 1990, over the =SelectedView= trait in
+=src/tui/buffer.rs=), but many callers still branch: about 110 uses of
+=Buffer::Document= or =Buffer::Source= in 8 production files, and about 70
+branches on the =source_view= field (=is_some()=, =if let Some=, =match=,
+=as_ref=, =as_mut=, =take=) in 15 files.
 
-Why it matters: the branches are the plumbing of the accidental view split
-([[file:../C1351/index.org][the architectural clarity epic (C1351)]]); each one is a place where generic behaviour knows the view kind,
-against the architecture rules.
+Why it matters: each branch is a place where generic behaviour knows the view
+kind, the plumbing of the accidental split ([[file:../C1351/index.org][the architectural clarity epic (C1351)]]).
 
-Target: views reached through the shared buffer and window traits; the enum
-and the two fields retired. C1348 brings the selected-view accessor and one
-open entry point first; this card finishes. A ratchet test counts the branch
-sites and only lets the count go down.
+Target: callers reach the view through the shared accessors and traits; a
+ratchet test counts the branch sites by written-down patterns and only lets
+the count go down. Retiring the enum and the two fields is C1368.
 
-Reuse: the traits in [[file-rev:cc526ce1b:src/tui/buffer.rs][src/tui/buffer.rs]]; C1348's accessor.
+Reuse: the existing accessors and the traits in =src/tui/buffer.rs=.
 
-Origin: the C1308 plan and the Fable end-state review, 2026-11-19.
+Origin: the C1308 plan; corrected by the epic review, 2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -57,14 +66,24 @@ Origin: the C1308 plan and the Fable end-state review, 2026-11-19.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Plan first, in slices that each lower the count. Gate per slice: the
-ratchet count goes down; tests; first-frame and C618 numbers unchanged. Stop
-when a slice lowers no count.
+Gate per slice: the ratchet count goes down; tests; no behaviour change.
+Stop when a slice lowers no count. Plan card: its slices are filed as member
+cards of C1351 when they grow past one commit.
 
-* TODO Ratchet and slice plan
+* TODO Branch-site ratchet
 :PROPERTIES:
 :ID: org:01a1f6b4-8ccf-7652-adcc-8aa1abd1dd0c
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Add the counting ratchet, then plan the slices.
+Write the counted patterns, add the ratchet test, record the starting
+count.
+
+* TODO Slice plan
+:PROPERTIES:
+:ID: org:01a1f6c6-0e99-72ee-945b-2856a91be8e7
+:ADDED: [2026-11-19 Thu 19:25]
+:END:
+
+Group the branch sites into slices that each lower the count.
+

@@ -77,12 +77,10 @@ Tavis set up the architectural clarity epic on 2026-11-19 (window plan
 Org below the viewer, the document and source view split removed one
 duplicate at a time. Clarity and deduplication come first; build time is
 revisited later. Members run in their dependency order (=c 1351 members=);
-C1308, C1309 and C1348 are members. The first wave has no prerequisites.
+C1308, C1309 and C1348 are members. The group stays NEXT so its members
+nest under it; the first wave carries priority A.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1352/index.org][C1352]] — Hot paths that would cross the new crate boundaries (research, first).
-- [[file:../C1353/index.org][C1353]] — Split the mode capability lookup into Org and viewer halves.
-- [[file:../C1355/index.org][C1355]] — Split the prepared document: plan first, Tavis approves.
 
 The user promoted the extension host slices (2026-11-09), in this order after
 C1105.

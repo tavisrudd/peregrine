@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1367
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of the C1351 epic plan, 2026-11-19 (Tavis approved applying it)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:ID: org:01a1f6c4-60e6-7571-bcef-3de22c117241
+:ADDED: [2026-11-19 Thu 19:23]
+:GROUPS: C1351
+:DEPENDS_ON: C1348
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON (none) → C1348 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+:END:
+#+title: C1367 — One open entry point for every route
+#+date: 2026-11-19
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f6c4-60e6-7571-bcef-3de1535b9803
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Where: global, every route that opens a buffer: startup, link follow,
+find-file, return to a closed buffer, mode switch, reload, generated buffers,
+previews.
+
+Today: six near-identical source-view worker closures in
+[[file-rev:62ed13520:src/tui/async_open.rs][src/tui/async_open.rs]] build a view, place the target and wait for the
+first screenful, with copies in navigation and reload; documents do the same
+through other functions (=prepare_document=, =prepare_generated_open=,
+=open_return_document=, the mode-switch job).
+
+Why it matters: the largest plumbing duplicate of the view split in [[file:../C1351/index.org][the architectural clarity epic (C1351)]];
+it is C1348's slice 5 ([[file:../C1348/index.org][C1348]]), and C1368 needs it.
+
+Target: one open entry point that loads, picks the view through the mode
+loader, prepares the first screenful, places the target and returns; routes
+choose only the target and the demand.
+
+Reuse: the existing open jobs and the preview loader.
+
+Origin: C1348's plan slice 5; filed as its own card by the epic review,
+2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f6c4-60e6-7571-bcef-3de0d1647c38
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Gate: the closures and document open paths it replaces are deleted;
+first-frame numbers and C618's numbers hold; link follow, return, reload,
+generated and preview routes checked in a real terminal.
+
+* TODO Plan the entry point and its slices
+:PROPERTIES:
+:ID: org:01a1f6c4-60e6-7571-bcef-3ddf874b16f3
+:ADDED: [2026-11-19 Thu 19:23]
+:END:
+
+Map each route onto the entry point; file slices if it exceeds a few commits.
+

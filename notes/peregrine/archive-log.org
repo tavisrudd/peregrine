@@ -1153,6 +1153,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-19 Thu 11:41] [[file:../C1343/index.org][C1343]] — d0fce8ee6
 - [2026-11-19 Thu 13:31] [[file:../C1344/index.org][C1344]] — 43b37faa4
 - [2026-11-19 Thu 15:18] [[file:../C1345/index.org][C1345]] — commits e17ae500d^..3066a3b65: zone, pool-thread zone, lazy identity, off-thread placement, review fixes
+- [2026-11-19 Thu 19:25] [[file:../C1359/index.org][C1359]] — CANCELLED: Folded into C1358 and C1308 as their import tasks (epic review)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

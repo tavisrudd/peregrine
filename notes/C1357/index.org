@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8bc6-7526-aa16-44fbf375ffcc
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1353 C1354 C1356
+:DEPENDS_ON: C1353 C1354 C1356 C1364 C1365
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -25,6 +25,12 @@
 - DEPENDS_ON C1353 C1354 → C1353 C1354 C1356 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1353 C1354 C1356 → C1353 C1354 C1356 C1364 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1353 C1354 C1356 C1364 → C1353 C1354 C1356 C1364 C1365 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
 #+title: C1357 — Layer guard for generic and Org modules inside the library
 #+date: 2026-11-19
@@ -36,22 +42,27 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Where: global, the import guard in [[file-rev:cc526ce1b:src/import_guard][src/import_guard]].
+Where: global, the import guard in [[file-rev:62ed13520:src/import_guard.rs][src/import_guard.rs]].
 
-Today: the guard checks crate layers but not modules inside the library, so
-nothing stops a generic module from naming Org code again after C1353, C1354
-and C1356 remove those edges.
+Today: the guard already scans library modules for edges into the viewer
+(=tui_edges= and its allowed-edge list, with planted cases), but it has no
+rule for the generic and Org module sets, so nothing stops a generic module
+from naming Org code again after C1353, C1354, C1356, C1364 and C1365.
 
 Why it matters: the guard proves the layering of [[file:../C1351/index.org][the architectural clarity epic (C1351)]] holds before any
-manifest exists, and it documents the layers.
+crate exists, and documents the layers.
 
-Target: a module layer list in the import guard: the generic modules name no
-Org module; Org modules name no viewer module and only the Org half of the mode
-lookup; planted cases show each rule fails when broken.
+Target: the existing edge scanner extended to two module sets: the generic
+modules (C1358's move list) name no Org module and no viewer module; Org
+modules (C1308's move list) name no viewer module and only the Org half of the
+mode lookup; mode package modules name no viewer item. Planted cases show
+each rule fails when broken. Each later crate move deletes the module rule it
+replaces with a manifest rule.
 
-Reuse: the existing layer guard and its planted-case pattern.
+Reuse: =tui_edges=, the allowed-edge list and the planted-case pattern.
 
-Origin: the Fable end-state review, 2026-11-19.
+Origin: the Fable end-state review; corrected by the epic review,
+2026-11-19.
 
 * Scope and gate
 :PROPERTIES:

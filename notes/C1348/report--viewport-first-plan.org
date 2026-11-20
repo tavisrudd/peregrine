@@ -249,10 +249,10 @@ says so on the card and stops.
 |-------+-------------------------------------------------+------------------------------------------------------|
 |     0 | Fixtures and baseline                           | records numbers                                      |
 |     1 | Direct document removals                        | Org and Markdown first frame                         |
-|     2 | One startup path for both view kinds            | document first frame (terminal setup overlaps)       |
+|     2 | One startup path for both view kinds (C1366)    | document first frame (terminal setup overlaps)       |
 |     3 | Org skeleton and section first frame            | Org first frame and deep jumps at ten times size     |
 |     4 | Markdown classifier and slice projection        | Markdown first frame at ten times size               |
-|     5 | One open entry point for every route            | link follows, returns, reloads, generated, previews  |
+|     5 | One open entry point for every route (C1367)    | link follows, returns, reloads, generated, previews  |
 |     6 | Splits and in-place follows off the UI thread   | split and follow latency                             |
 
 - Slice 0: fixture pairs, each with one ten times its size: README (290 KB and
@@ -266,10 +266,17 @@ says so on the card and stops.
   structure facts instead of rescanning (twice per view today); run the
   Markdown =.git= walk under the permit; take Markdown headings from the
   projection instead of the second reference parse.
-- Slice 2: one pending startup slot typed on the buffer, not on =SourceView=.
-- Slice 3 brings the provisional flag and the selected-view accessor with
-  their first document user, and the =stage_wait= rule for structure-dependent
-  commands. It lives in the Org scan and document layer, which C1308 moves as a
+- Slices 2 and 5 are their own member cards of the epic,
+  [[file:../C1366/index.org][C1366]] (one startup slot) and
+  [[file:../C1367/index.org][C1367]] (one open entry point), because they remove
+  view-split duplicates. This card keeps slices 0, 1, 3, 4 and 6.
+- Slice 3 owns the restart capability: =restart_before= declared once beside
+  the buffer traits and implemented by the Org skeleton, the Markdown
+  classifier (slice 4) and the source engines' existing restart rules, so no
+  per-view restart path is added.
+- Slice 3 brings the provisional flag with its first document user (the
+  selected-view accessors already exist), and the =stage_wait= rule for
+  structure-dependent commands. It lives in the Org scan and document layer, which C1308 moves as a
   unit; C1308's plan accounts for the new module.
 - Every slice follows C1308's move, per the lane order Tavis set on
   2026-11-19. Before slice 0, the plan is checked again against the split

@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8d10-719c-8269-4ae82abba2a6
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1360 C1361
+:CARD_PRIORITY: A
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -20,6 +20,15 @@
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - DEPENDS_ON C1360 → C1360 C1361 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1360 C1361 → C1361 [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1361 → (none) [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- CARD_PRIORITY (none) → A [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -35,16 +44,19 @@
 
 Where: global, the document view and source view implementations.
 
-Today: besides folds (C1360) and the view plumbing (C1361), the two views
-duplicate reload transfer, search, point and position, motion, paint, marks
-and link hover; the Fable review estimates several thousand lines of parallel
-implementation.
+Today: besides folds (C1360) and the view plumbing (C1361, C1368), the two
+views each implement reload, search, point and position, motion, paint, marks
+and link hover, and produce rows with two engines (the Org renderer and the
+source view's literal projector, =LiteralProjector= in =src/tui/buffer.rs=);
+points are =LiteralPosition= in one and =PreparedPosition= in the other. Some
+of this is already shared (reload transfer through =state_transfer.rs=).
 
 Why it matters: [[file:../C1351/index.org][the architectural clarity epic (C1351)]] reaches one view only through cards that each delete a
 named duplicate; this card lists them so none is a vague "unify" card.
 
-Target: an ordered list of duplicates with size, risk and the number each
-holds, each filed as its own card in the epic.
+Target: an ordered list of duplicates, each with size, risk, what is already
+shared and the number it holds, explicitly including row production by two
+engines and the two point types; each filed as its own member card of C1351.
 
 Reuse: the view comparison in [[file:../C1351/report--crate-end-state.org][the crate end-state review]].
 

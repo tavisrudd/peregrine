@@ -10,13 +10,19 @@
 :ID: org:01a1f6b4-8c8b-7608-92ea-228794dd3042
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1358
+:CARD_PRIORITY: A
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - DEPENDS_ON (none) → C1358 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1358 → (none) [2026-11-19 Thu 19:25]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- CARD_PRIORITY (none) → A [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -32,23 +38,28 @@
 
 Where: global, folds in source views and document views.
 
-Today: source views keep folds as a =HashSet<usize>= of outline indexes with
-their own snapshot and generation ([[file-rev:cc526ce1b:src/tui/source_view.rs][src/tui/source_view.rs]]);
-document views keep =Folds= keyed by byte offset ([[file-rev:cc526ce1b:src/folds.rs][src/folds.rs]]), with
-reload transfer. Two fold implementations behind the same commands.
+Today: source views keep folds as a =HashSet<usize>= of outline indexes
+([[file-rev:62ed13520:src/tui/source_view.rs][src/tui/source_view.rs]] around line 1987), with their own shared copy,
+generation and publishing in [[file-rev:62ed13520:src/tui/source_view/visibility.rs][src/tui/source_view/visibility.rs]];
+document views keep =Folds= keyed by byte offset ([[file-rev:62ed13520:src/folds.rs][src/folds.rs]]). Reload
+transfer is already shared: =state_transfer::mapped_folds= works over the
+=FoldSnapshot= trait, which [[file-rev:62ed13520:src/tui/fold_state.rs][src/tui/fold_state.rs]] implements twice, once
+for each fold set.
 
-Why it matters: the first duplicate-removal step toward one view in
-[[file:../C1351/index.org][the architectural clarity epic (C1351)]]; source folds also lose their state on reload today because they are not
-carried by the reload transfer documents use.
+Why it matters: the first duplicate removed on the way to one view in
+[[file:../C1351/index.org][the architectural clarity epic (C1351)]]: two fold sets with two key spaces behind the same commands.
 
-Target: one fold set, =Folds= in =pere-buffer=, used by both; source folds
-keyed by the symbol's start byte; the second snapshot, generation and reload
-code deleted.
+Target: one fold set, =Folds= in =src/folds.rs=, used by both views; source
+folds keyed by the symbol's start byte; the =HashSet<usize>= state, its
+shared copy and the second =FoldSnapshot= implementation deleted. Record
+whether the Org-shaped fold kinds (=Fold::Block=, =Fold::Drawer=,
+=Folds::open_drawers=) stay in the generic set.
 
-Reuse: =Folds= (already free of crate dependencies) and the document reload
-transfer.
+Reuse: =Folds=, which has no crate dependencies; =state_transfer= and
+=fold_state=.
 
-Origin: the Fable end-state review, 2026-11-19.
+Origin: the Fable end-state review; corrected by the epic review,
+2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -56,9 +67,11 @@ Origin: the Fable end-state review, 2026-11-19.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Allowed paths: =src/folds.rs= (or its =pere-buffer= home), the source
-view's fold code, and their tests. Gate: fold tests for both views; a source
-fold survives reload; the fast benchmark guard on fold toggles; lines removed
+Allowed paths: =src/folds.rs=, the source view's fold and visibility
+code, =src/tui/fold_state.rs=, =src/tui/state_transfer.rs= and their tests.
+Gate: the =FoldSnapshot= implementation for =HashSet<usize>= is deleted and
+=SourceView= has no fold set of its own type; fold tests for both views; the
+fast benchmark guard on fold toggles and on a source scroll; lines removed
 recorded.
 
 * TODO Source views use Folds

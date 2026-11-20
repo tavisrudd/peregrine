@@ -10,9 +10,13 @@
 :ID: org:01a1f6b4-8b41-70d3-baa5-db5e4d84d697
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
+:CARD_PRIORITY: A
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- CARD_PRIORITY (none) → A [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -55,11 +59,11 @@ Origin: the Fable end-state review, 2026-11-19.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Plan first: the type split, how Org facts attach, how revision identity
-holds, the callers that change; Tavis approves before code. Allowed paths
-after approval: =src/document.rs=, =src/document/= and callers. Gate: no
-behaviour change; position, reload and render-cache tests; the fast benchmark
-guard; stop if the split needs an indirection on a per-frame path.
+Plan first. Gate for the plan: Tavis approves the type split, how Org
+facts attach, how revision identity holds, and the callers that change.
+Gate for the change: no behaviour change; position, reload and render-cache
+tests; the fast benchmark guard; stop if the split needs an indirection on a
+per-frame path.
 
 * TODO Plan the split
 :PROPERTIES:
@@ -67,5 +71,18 @@ guard; stop if the split needs an indirection on a per-frame path.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Inventory the fields and callers, design the attachment, and write the
-plan here for approval.
+Inventory every field of =PreparedDocument= (=src/document.rs= around
+lines 309 to 326: text, origins, literals, =body_len=, the generated region,
+appearance, actions, =fill_column=, =diagnostics= from the mode runtime, the
+lazily built =facts=, conversion facts, structure and TODO keywords) and of
+=OutlineDocument=, which repeats =facts=, =text= and =literals=. Design the
+attachment and write the plan here for approval.
+
+* TODO Split the prepared document
+:PROPERTIES:
+:ID: org:01a1f6c6-0e56-771f-ba30-264677da88a0
+:ADDED: [2026-11-19 Thu 19:25]
+:END:
+
+After approval: land the split as planned, one commit per step.
+

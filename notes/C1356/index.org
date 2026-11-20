@@ -10,13 +10,15 @@
 :ID: org:01a1f6b4-8b82-75f2-b4ca-49377add1a1d
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1355
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 - DEPENDS_ON (none) → C1355 [2026-11-19 Thu 19:08]
+  Agent: opus-5.5-medium
+  Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1355 → (none) [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
 :END:
@@ -30,30 +32,32 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Where: global, the generic modules of the renderer cluster (=position=,
-=navigation_target=, =paths=, =frontend=) and the source view's few uses of
-Org code.
+Where: global, the generic modules of the renderer cluster (=paths=,
+=frontend=, =position=) and the source view's few uses of Org code.
 
-Today: =position= and =navigation_target= name =document::Affinity=,
-=PreparedPosition=, =OutlineDocument= and =origins=; =paths= calls
-=org_scan::org_id_in_file=; the frontend transport names =origins::Snapshot=.
-The source view calls the renderer for syntax theme colours, extra-syntax
-lookup and Org link syntax in comments, and =target_selection= for source
-symbol selection.
+Today: =paths= holds the Org ID resolution (=resolve_input_path= and its
+helpers, around [[file-rev:62ed13520:src/paths.rs][src/paths.rs]] lines 463 to 700), which calls
+=org_scan::org_id_in_file=, =mode::org_source_globs_in= and =.org_source()=;
+=position= names =document::Affinity=; the frontend transport and
+=navigation_target= name =origins::Snapshot=, which is generic already. The
+source view calls the renderer for syntax theme colours, extra-syntax lookup
+and Org link syntax in comments, and =target_selection= for source symbol
+selection.
 
 Why it matters: after these edges go, the generic layer of [[file:../C1351/index.org][the architectural clarity epic (C1351)]] names no
-Org code and the source view names none either.
+Org code apart from the prepared-position types (C1364), and the source view
+names none.
 
-Target: the position and origin types beside =position= (after C1355 splits
-the prepared document); the Org ID lookup with its Org owner, called through
-the existing caller in the Org layer; syntax theme colours and extra-syntax
+Target: the Org ID resolution leaves =paths= for its Org owner, taking
+=org_source_globs_in= and =org_source()= with it; =Affinity= and
+=origins::Snapshot= beside =position=; syntax theme colours and extra-syntax
 lookup in the syntax layer; Org link syntax shared by source comments in the
 link code; source symbol selection with the source outline code.
 
 Reuse: =file_link= for link syntax; =source_outline= and =pere-syntax= for
 symbols and themes.
 
-Origin: the C1308 dependency survey, 2026-11-19.
+Origin: the C1308 dependency survey; split by the epic review, 2026-11-19.
 
 * Scope and gate
 :PROPERTIES:
@@ -62,7 +66,9 @@ Origin: the C1308 dependency survey, 2026-11-19.
 :END:
 
 Allowed paths: the modules named above and their callers' imports.
-Gate: no behaviour change; covering tests; one commit per edge.
+Gate: no behaviour change; covering tests; one commit per edge; =rg= shows
+the generic modules import nothing from =crate::mode=, =crate::org_scan= or
+=crate::render=, and from =crate::document= only what C1364 removes.
 
 * TODO Remove each generic-to-Org edge
 :PROPERTIES:
