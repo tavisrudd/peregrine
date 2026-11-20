@@ -1617,6 +1617,26 @@ and colour follow the source-view wrap sigil under card C895).
   holds, so it does not repeat C600. Where a crate boundary crosses a hot
   path, the loss of inlining is measured and the placement thought through
   before the move.
+- <<decision-tree-search-recenter>> User decision, 2026-11-20: a tree-search
+  step that does not move (one match, or at a clamped end) keeps the screen
+  the user placed, for example with =C-l=, in document and source trees alike;
+  the cursor still returns to the selected match if something moved it away
+  ([[file:../notes/C1373/index.org][C1373]]).
+- <<decision-palette-matcher-cost>> User decision, 2026-11-20: the =M-x=
+  palette caches its compiled matcher by query
+  ([[file:../notes/C172/index.org][C172]]) at a measured cost of about 0.1%
+  instructions per key on plain cursor motion from code-generation shifts,
+  accepted as for C1013.
+- <<decision-prepared-split>> User decision, 2026-11-20: the prepared-document
+  split ([[file:../notes/C1355/index.org][C1355]], its plan report) proceeds
+  with a concrete typed Org attachment as an interim step (a neutral
+  capability before the viewer inversion), generated rows keyed by a small
+  integer =GeneratedRowKey=, and per-section block lists produced by the
+  mode, which also fixes Markdown block detection.
+- <<decision-first-screen-large-cards>> User decision, 2026-11-20: the short
+  first screen on large cards with long metadata
+  ([[file:../notes/C1370/index.org][C1370]]) stays parked; its fix would cost
+  about 3% first-frame instructions on files over 64 KiB.
 
 
 ** Compiled startup image
