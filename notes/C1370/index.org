@@ -2,8 +2,8 @@
 :PROPERTIES:
 :CARD_ID:  C1370
 :LANE:     peregrine
-:TODO_STATE: STARTED
-:CARD_PRIORITY: C
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   Found by C1369's first-frame parity baseline (codex-4, 2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -65,8 +65,12 @@ CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:38] => 0:15
 - Clock-out [2026-11-19 Thu 22:38]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Card state STARTED → TODO [2026-11-19 Thu 22:53]
+  Note: Re-scoped to the real-file C894 first-screen case; resumes after C1369 lands
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
-#+title: C1370 — Org first frame redraws source blocks and wraps after startup
+#+title: C1370 — Org first frame ends early when the first stage is mostly hidden metadata
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -76,35 +80,38 @@ CLOCK: [2026-11-19 Thu 22:23]--[2026-11-19 Thu 22:38] => 0:15
 :ADDED: [2026-11-19 Thu 21:16]
 :END:
 
-Where: Org document views at startup (a file opened with =pere FILE=), at
-both 100 and 54 columns; seen on the synthetic Org, deep Org and overview
-fixtures and on a large source block. Markdown README, card metadata, table,
-list and Rust source fixtures do not show it.
+Where: Org document views at startup (a file opened with =pere FILE=) when the
+file is over 64 KiB, so startup first shows a section that ends at the last
+newline before 8 KiB, then fills in the whole document.
 
-Today: the first completed frame is not the final frame. In one top-of-file
-case the first frame drew a source block without its border and wrapped its
-text one way; a later frame, with point unchanged, added the border and
-rewrapped the text. The text of the screen changes after the viewer has
-already shown a complete-looking frame.
+Today: when that first 8 KiB holds less than a screenful of visible text, the
+first frame ends the screen early and the rest of the screen appears only
+after the full stage. On real files this happens with active cards whose
+=* COMMENT meta= section carries a long clock and logbook history: in
+=notes/C894/index.org= the first 7.3 KiB is that section, which folds to a
+few rows, so the first frame shows the title and part of =* Context= and the
+next paragraph and =* Scope and gate= arrive a frame later, at 100 and 54
+columns. A file whose first block runs past 8 KiB was the earlier example; it
+came from synthetic fixtures and was dropped as unrealistic (Tavis,
+2026-11-19). A second, separate cause: a deep target (=pere FILE:LINE=) first
+renders only its subtree, without file-level settings such as
+=#+startup: overview= (task below; waits for C1369's startup-fold cut).
 
-Why it matters: the user sees the document jump right after it opens. It
-breaks the rule that a pane shows only complete content (window plan
-=decision-no-loading-states=), and it blocks the viewport-first epic's
-first-frame parity gate: the baseline recorded by C1369 marks these fixtures
-as failing parity, and later C1348 slices cannot prove they keep the first
-frame exact while these cases already fail.
+Why it matters: the screen visibly grows right after opening, on files the
+user opens every day (cards), against the first-frame rule
+(=decision-no-loading-states=).
 
-Target: the first frame of an Org document equals the exact frame at the same
-target, text and cell styling, for every fixture family in C1369's set.
+Target: the first stage covers at least a screenful of visible rows, so the
+first frame equals the settled frame on the real-file fixtures of C1369
+(=scripts/deep_open_timing.py= viewport families), without a loading frame
+and without making the first stage unbounded.
 
-Reuse: C1369's fixture generator and first-frame parity observer (on its
-branch, landing with its baseline task) reproduce the failure; the existing
-source-block and wrap paths in the Org renderer own the drawing. Find which
-startup stage produces the provisional layout and why a later stage changes
-it.
+Reuse: =stage_ends= in =src/tui.rs= (picks the cut), the staged bootstrap in
+=src/tui/bootstrap.rs=, and C1369's per-case parity expectation, whose one
+remaining known failure is C894 top.
 
-Origin: found by C1369's first-frame parity baseline (codex-4, 2026-11-19);
-the counts table is under C1369's baseline task.
+Origin: C1369's first-frame parity baseline (codex-4, 2026-11-19), re-scoped
+by the supervisor after the fixtures moved to real repository files.
 
 * Scope and gate
 :PROPERTIES:
