@@ -125,7 +125,8 @@ def files(binary, fixture, width, scratch):
         view.send(b"\t")
         view.wait_text("2 selected")
         view.send(b"\r")
-        assert view.finish() == b"alpha.txt\nbeta.txt\n"
+        output = view.finish()
+        assert output == b"alpha.txt\nbeta.txt\n", output
     with Picker(binary, ["--single", "--query", "beta"], width,
                 scratch / "single", fixture) as view:
         view.wait_text("beta.txt")
@@ -289,6 +290,12 @@ def directories(binary, fixture, width, scratch):
                          "file"], width,
                 scratch / "directory-excluded", fixture) as view:
         view.wait_text("folder")
+        # File-only starts with parent directories as context; expose directory
+        # targets before testing the excluded focused root.
+        view.send(b"\x14")
+        view.wait_text("Directories:")
+        view.send(b"\x14")
+        view.wait_text("Search:")
         view.send(b"\r")
         view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
                       "narrowed directory root")
@@ -301,14 +308,18 @@ def directories(binary, fixture, width, scratch):
     with Picker(binary, [str(fixture), "--single", "--query", "folder", "--types",
                          "directory", "--format", "jsonl"], width,
                 scratch / "directory-query-cleared-root", fixture) as view:
+        view.wait_text("Directories: folder")
+        view.send(b"\x14")
         view.wait_text("Search: folder")
         view.send(b"\r")
-        view.wait_for(lambda screen: "Search: folder" not in screen and "nested.txt" in screen,
+        view.wait_for(lambda screen: "Directories:" in screen and
+                      screen.splitlines()[0].startswith("› "),
                       "narrowed directory root")
         view.send(b"nested")
-        view.wait_text("Search: nested")
+        view.wait_text("Directories: nested")
         view.send(b"\x15")
-        view.wait_for(lambda screen: "Search: nested" not in screen and "nested.txt" in screen,
+        view.wait_for(lambda screen: "Directories: nested" not in screen and
+                      screen.splitlines()[0].startswith("› "),
                       "cleared narrowed query")
         view.send(b"\r")
         record = json.loads(view.finish())
@@ -339,7 +350,8 @@ def directories(binary, fixture, width, scratch):
         view.execute("picker-review-selection")
         view.wait_text("folder")
         view.send(b"\t")
-        view.wait_text("0 selected")
+        view.wait_for(lambda screen: "Directories:" in screen and " selected" not in screen,
+                      "selection removed")
         view.send(b"\x07")
         assert view.finish(status=1) == b""
 
@@ -354,7 +366,7 @@ def directories(binary, fixture, width, scratch):
     with Picker(binary, [str(fixture), "--single", "--types", "directory",
                          "--format", "jsonl"], width,
                 scratch / "directory-root", fixture) as view:
-        view.wait_text("Search:")
+        view.wait_text("Directories:")
         view.send(b"\r")
         record = json.loads(view.finish())
         assert record["kind"] == "directory", record
@@ -395,7 +407,7 @@ def stale(binary, fixture, width, scratch):
             view.quiet()
             assert view.process.poll() is None, "validation failure closed the picker"
             view.execute("picker-clear-selection")
-            view.wait_text("0 selected")
+            view.wait_for(lambda screen: " selected" not in screen, "selection cleared")
             view.send(b"\x15beta")
             view.wait_text("beta.txt")
             view.send(b"\r")
@@ -527,6 +539,7 @@ def initial_query_startup(binary, fixture, width, scratch):
         assert "Search: /chosen/g" in view.text(), view.text()
         assert "matched-a.txt" in view.text(), view.text()
         view.send(b"\x15matched")
+        view.wait_text("Search: matched")
         view.wait_text("first result")
         assert "Search: matched" in view.text(), view.text()
         assert "Unsupported regex flags: g" not in view.text(), view.text()
@@ -715,7 +728,8 @@ def main():
     cache = Path.home() / ".cache/peregrine/scratch"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="pick-cli-", dir=cache) as temporary:
-        scratch = Path(temporary)
+        # Match the physical cwd spelling used by the picker through cache symlinks.
+        scratch = Path(temporary).resolve()
         fixture = scratch / "fixture"
         fixture.mkdir()
         (fixture / "alpha.txt").write_bytes(b"NEEDLE_ONE\nNEEDLE_TWO\nPREVIEW_ONLY\n")
