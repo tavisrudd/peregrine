@@ -53,6 +53,7 @@ pub(super) use readiness::VisitUpdate;
 #[cfg(test)]
 use std::sync::mpsc;
 
+use std::mem::take;
 use std::sync::Arc;
 use windows::{AttachedWindow, WindowState};
 
@@ -371,10 +372,7 @@ impl Buffer {
 
     /// Show this view's file under `visit` ([`Navigation::bind_window_visits`]).
     pub(super) fn visit_as(&mut self, visit: &Path) {
-        match self {
-            Buffer::Document(document) => document.app.visit_as(visit),
-            Buffer::Source(view) => view.visit_as(visit),
-        }
+        self.selected_view_mut().visit_as(visit);
     }
 
     pub(super) fn resource_data(&self) -> std::sync::Arc<crate::resource::ResourceData> {
@@ -2043,10 +2041,10 @@ impl Navigation {
                 .map(|runtime| runtime.buffer)
                 == primary.selected_id;
         if own && primary.current_revision.is_none() {
-            match &mut self.source_view {
-                Some(view) => view.visit_as(&primary.current_path),
-                None => self.app.visit_as(&primary.current_path),
-            }
+            // Lend the selected view its visit without cloning a path each frame.
+            let visit = take(&mut self.primary.current_path);
+            self.selected_view_mut().visit_as(&visit);
+            self.primary.current_path = visit;
         }
         for window in self.attached_windows.values_mut() {
             window.bind_visit();
@@ -2058,12 +2056,10 @@ impl Navigation {
     /// places and routes the selected window by the identity its view names
     /// (C675).
     fn name_selected_window(&mut self) {
-        self.app.frame_id = self.selected.frame;
-        self.app.window_id = self.selected.window;
-        if let Some(view) = &mut self.source_view {
-            view.frame_id = self.selected.frame;
-            view.window_id = self.selected.window;
-        }
+        let selected = self.selected;
+        self.app.frame_id = selected.frame;
+        self.app.window_id = selected.window;
+        self.selected_view_mut().bind_window(selected);
     }
 
     #[cfg(test)]

@@ -3134,6 +3134,9 @@ impl buffer::SelectedView for App {
             && self.tree_search().is_none()
             && self.viewport_preview.is_none()
     }
+    fn visit_as(&mut self, visit: &Path) {
+        App::visit_as(self, visit);
+    }
     fn window_narrowed(&self, partial_zoom: bool) -> bool {
         partial_zoom || self.narrowed_to.is_some()
     }

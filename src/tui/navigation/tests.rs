@@ -22,6 +22,7 @@ fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::Fram
 use super::*;
 use crate::tui::preview::PreviewOptions;
 use crate::tui::search_ui::SearchSelection;
+use crate::tui::window::{FrameId, WindowId};
 use crate::tui::{
     file_link_target,
     file_picker::FilePicker,
@@ -2575,7 +2576,23 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Pending(_)));
     assert_eq!(nav.major_mode(), &pere_syntax::prog::FUNDAMENTAL_MODE);
-    let source_header = ptr::from_ref(&nav.source_view.as_ref().unwrap().header);
+    // Naming updates both the inactive document shell and the selected source.
+    nav.app.frame_id = FrameId(9);
+    nav.app.window_id = WindowId::at(9);
+    let source = nav.source_view.as_mut().unwrap();
+    source.frame_id = FrameId(9);
+    source.window_id = WindowId::at(9);
+    nav.name_selected_window();
+    let source = nav.source_view.as_ref().unwrap();
+    assert_eq!(
+        (nav.app.frame_id, nav.app.window_id),
+        (nav.selected.frame, nav.selected.window)
+    );
+    assert_eq!(
+        (source.frame_id, source.window_id),
+        (nav.selected.frame, nav.selected.window)
+    );
+    let source_header = ptr::from_ref(&source.header);
     assert!(ptr::eq(nav.header(), source_header));
     assert!(ptr::eq(nav.header_mut(), source_header));
     let selected = nav.selected_view();

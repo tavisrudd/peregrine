@@ -8592,6 +8592,9 @@ impl buffer::SelectedView for SourceView {
     fn scroll_body_enabled(&self) -> bool {
         self.input_mode().is_none()
     }
+    fn visit_as(&mut self, visit: &Path) {
+        SourceView::visit_as(self, visit);
+    }
     fn window_narrowed(&self, _partial_zoom: bool) -> bool {
         self.narrowed()
     }

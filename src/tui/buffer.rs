@@ -19,6 +19,7 @@ use crate::position::Affinity;
 use crate::provenance::{self, Kind, Run};
 use crate::resource::ResourceData;
 use pere_core::mode::MajorMode;
+use std::path::Path;
 use std::sync::Arc;
 
 use std::time::{Duration, Instant};
@@ -645,6 +646,8 @@ pub(super) trait SelectedView:
     fn outline_unavailable(&self) -> Option<&str>;
     fn claim_diagnostics(&self) -> Option<&[String]>;
     fn scroll_body_enabled(&self) -> bool;
+    /// Bind this view to the spelling its window visits.
+    fn visit_as(&mut self, visit: &Path);
     /// Whether this window is narrowed; partial zoom belongs to navigation.
     fn window_narrowed(&self, partial_zoom: bool) -> bool;
     fn selected_input_mode(&self) -> Option<super::keymap::Mode>;

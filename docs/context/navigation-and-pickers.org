@@ -1495,7 +1495,8 @@ stays its own: =key=, =shows=, history, kills and parked keys use it, and
 =Navigation::visit_owner= finds the buffer an aliased visit names, borrowed
 and without I/O, for the =M-z= origin check (=shows_resource=) and the
 buffer list. =Navigation::bind_window_visits= is the one writer of each
-view's per-window path (=visit_as=); the modeline label names the resolved
+view's per-window path (=visit_as=), through the selected view after its
+identity and revision checks; the modeline label names the resolved
 file, the same for every spelling, while its path segments name the
 spelling and the modeline cache relays them out when it changes. The
 writer runs after a view is shown and at the start of every frame and other-window poll, so a view
