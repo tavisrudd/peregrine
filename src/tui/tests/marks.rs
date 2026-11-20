@@ -9,6 +9,32 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use std::path::Path;
 
 #[test]
+fn document_mark_insertion_retains_viewport_rows_and_newest_locations() {
+    let source = include_str!("../../../docs/context/org-links.org");
+    let mut app = App::new(source, Path::new("org-links.org"), 80, 24);
+    let first = app.mark_for_line(2, 0, 3).unwrap();
+    let mut scrolled = first.clone();
+    scrolled.screen_offset = 8;
+    app.push_mark(first.clone());
+    app.push_mark(scrolled);
+    assert_eq!(app.buffer.marks().snapshot(), vec![first.clone()]);
+
+    let mut wrapped = first.clone();
+    wrapped.visual_row += 1;
+    app.push_mark(wrapped.clone());
+    assert_eq!(app.buffer.marks().snapshot(), vec![first, wrapped]);
+
+    app.buffer.marks().clear();
+    for line in 1..=65 {
+        app.push_mark(app.mark_for_line(line, 0, 0).unwrap());
+    }
+    let retained = app.buffer.marks().snapshot();
+    assert_eq!(retained.len(), 64);
+    assert_eq!(retained.first().unwrap().source_line, 2);
+    assert_eq!(retained.last().unwrap().source_line, 65);
+}
+
+#[test]
 fn mark_ring_pops_jumps_in_order_without_recording_scrolls() {
     let source = (0..40)
         .map(|index| format!("* Heading {index}\nBody {index}.\n"))

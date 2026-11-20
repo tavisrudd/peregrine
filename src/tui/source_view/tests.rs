@@ -1,5 +1,6 @@
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
+use crate::alloc_count::count_allocations;
 use crate::document::Affinity;
 use crate::folds::Fold;
 use crate::position::LiteralPosition;
@@ -4845,7 +4846,7 @@ fn visible_lines_skip_nested_folds_without_allocating_per_line() {
 
 #[test]
 fn repeated_zoom_marks_restore_distinct_source_locations() {
-    // Repository fixture at 2a15bc2f5e93fd110754474501c621c27951f98a.
+    // Exercise the repository source navigation fixture at its connect symbol.
     let source = include_str!("../../../examples/link-test/source.rs");
     let (mut view, path) = open_ready("zoom-mark-dedup", "rs", source, None);
     let symbol = view
@@ -4854,6 +4855,7 @@ fn repeated_zoom_marks_restore_distinct_source_locations() {
         .find(|s| s.label.contains("connect"))
         .unwrap();
     let line = symbol.line;
+    assert_eq!(line, 90, "the fixture's connect symbol moved");
     view.go_to(1);
     narrowing::run(&mut view, Command::NarrowToSubtree).unwrap();
     narrowing::run(&mut view, Command::Widen).unwrap();
@@ -4870,7 +4872,7 @@ fn repeated_zoom_marks_restore_distinct_source_locations() {
     assert_eq!(view.current_mark().screen_offset, original_offset);
     assert!(view.pop_source_mark());
     assert_ne!(view.point, line);
-    std::fs::remove_file(path).unwrap();
+    fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -4931,7 +4933,7 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
         1,
         "missing proof uses physical location"
     );
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+    let (_, allocations) = count_allocations(|| {
         for _ in 0..32 {
             view.push_mark(original.clone());
         }
@@ -4945,14 +4947,14 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
     assert_eq!(view.buffer.marks.len(), 64);
     assert_eq!(view.buffer.marks.snapshot().first().unwrap().line, 2);
     let retained = view.buffer.marks.snapshot();
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+    let (_, allocations) = count_allocations(|| {
         for mark in retained.iter().cycle().take(128) {
             view.push_mark(mark.clone());
         }
     });
     assert_eq!(allocations, 0, "full ring evicts before insertion");
-    std::fs::remove_file(path).unwrap();
-    std::fs::remove_file(other_path).unwrap();
+    fs::remove_file(path).unwrap();
+    fs::remove_file(other_path).unwrap();
 }
 
 #[test]
