@@ -850,7 +850,9 @@ window owners.
   the =crate::tui= items each names (use items, groups, globs, re-exports and fully
   qualified uses) with =ALLOWED=, one entry per file and imported name.
   The shared edge scan also catches crate aliases and relative viewer paths;
-  the directory and neutral entry owners have no viewer exceptions. Root and
+  the directory and neutral entry owners have no viewer exceptions. Org-layer
+  sources reject viewer capability and mode glob imports; the Org capability
+  lookup permits only its listed mode dependencies, including relative paths. Root and
   workspace-crate sources use the same scan and exemptions. The manifest guard
   rejects application dependencies in lower crates; the =pere-bin= package is
   the named application entry and may depend on the application library. A new

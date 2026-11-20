@@ -164,8 +164,13 @@ fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
     if Regex::new(r"\bModeCapabilities\b").unwrap().is_match(&code) {
         problems.push(format!("{path} names the viewer lookup"));
     }
+    let crate_edges = crate_edges(path, &code);
+    for edge in ["mode::*", "mode::ModeCapabilities"] {
+        if crate_edges.contains(edge) {
+            problems.push(format!("{path} names viewer lookup through {edge}"));
+        }
+    }
     if path == "src/document/capabilities.rs" {
-        let crate_edges = crate_edges(&code);
         let edges: BTreeSet<_> = crate_edges
             .into_iter()
             .filter_map(|edge| {
@@ -218,6 +223,7 @@ fn org_guard_rejects_grouped_and_aliased_mode_imports() {
         "use crate::{mode as viewer_mode};",
         "use crate::mode as viewer_mode;",
         "use crate::{mode::{Special as Other}};",
+        "use super::super::mode::Special;",
     ] {
         let source = format!("{original}\n{extra}\n");
         assert!(
@@ -225,6 +231,14 @@ fn org_guard_rejects_grouped_and_aliased_mode_imports() {
             "missed {extra}"
         );
     }
+}
+
+#[test]
+fn org_guard_rejects_mode_glob() {
+    for source in ["use crate::mode::*;", "use super::super::mode::*;"] {
+        assert!(!org_lookup_problems("src/render/fused.rs", source).is_empty());
+    }
+    assert!(org_lookup_problems("src/render/fused.rs", "use super::mode::Local;").is_empty());
 }
 
 #[test]
@@ -247,7 +261,7 @@ fn directory_boundary_problems(path: &str, text: &str) -> Vec<String> {
     {
         return Vec::new();
     }
-    tui_edges(text)
+    tui_edges(path, text)
         .into_iter()
         .map(|edge| format!("{path} names viewer {edge}"))
         .collect()

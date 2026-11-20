@@ -59,7 +59,7 @@ fn is_scanned(path: &str) -> bool {
 /// qualified uses in expressions and types. A bare `crate::tui` is `self`.
 /// Limitation: after `use crate::tui;` the `tui::X` uses in that file are not
 /// tracked separately. Comment lines are ignored.
-fn crate_edges(text: &str) -> BTreeSet<String> {
+fn crate_edges(path: &str, text: &str) -> BTreeSet<String> {
     let code = production_code(text);
     let mut edges = BTreeSet::new();
     let root = regex::Regex::new(r"\bcrate\s*::").unwrap();
@@ -73,23 +73,39 @@ fn crate_edges(text: &str) -> BTreeSet<String> {
     {
         edges.insert("tui".to_owned());
     }
-    // Relative paths reaching the viewer are forbidden independently of depth.
-    let relative = regex::Regex::new(r"\bsuper\s*::").unwrap();
+    // Resolve each relative path from the Rust module containing the source.
+    let module_path = path
+        .strip_prefix("src/")
+        .or_else(|| path.split_once("/src/").map(|(_, tail)| tail))
+        .unwrap_or(path);
+    let module_path = module_path.strip_suffix(".rs").unwrap_or(module_path);
+    let mut module: Vec<_> = module_path.split('/').collect();
+    if module.last() == Some(&"mod")
+        || module.last() == Some(&"lib")
+        || module.last() == Some(&"main")
+    {
+        module.pop();
+    }
+    let relative = regex::Regex::new(r"(?:\bsuper\s*::\s*)+").unwrap();
+    let parent = regex::Regex::new(r"\bsuper\s*::").unwrap();
     for found in relative.find_iter(&code) {
-        let mut relative_edges = BTreeSet::new();
-        parse_tree(&code.as_bytes()[found.end()..], "", &mut relative_edges);
-        for edge in relative_edges {
-            let parts: Vec<_> = edge.split("::").collect();
-            if let Some(index) = parts.iter().position(|part| *part == "tui") {
-                edges.insert(parts[index..].join("::"));
-            }
+        let mut prefix = module.clone();
+        for _ in parent.find_iter(found.as_str()) {
+            prefix.pop();
         }
+        let mut relative_edges = BTreeSet::new();
+        parse_tree(
+            &code.as_bytes()[found.end()..],
+            &prefix.join("::"),
+            &mut relative_edges,
+        );
+        edges.extend(relative_edges);
     }
     edges
 }
 
-fn tui_edges(text: &str) -> BTreeSet<String> {
-    crate_edges(text)
+fn tui_edges(path: &str, text: &str) -> BTreeSet<String> {
+    crate_edges(path, text)
         .into_iter()
         .filter_map(|edge| {
             if edge == "tui" || edge == "self" {
@@ -272,7 +288,7 @@ fn actual_edges(sources: &[(&str, &str)]) -> BTreeSet<(String, String)> {
             actual.insert(((*path).to_owned(), "TerminalRelease::new".to_owned()));
         }
         if is_scanned(path) {
-            for name in tui_edges(text) {
+            for name in tui_edges(path, text) {
                 actual.insert(((*path).to_owned(), name));
             }
         }
@@ -285,7 +301,9 @@ mod tests {
     use super::*;
 
     fn edges(text: &str) -> Vec<String> {
-        tui_edges(text).into_iter().collect()
+        tui_edges("src/directory/scan.rs", text)
+            .into_iter()
+            .collect()
     }
 
     #[cfg_attr(
