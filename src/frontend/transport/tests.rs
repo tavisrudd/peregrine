@@ -1,5 +1,8 @@
 use super::protocol::Control;
 use super::*;
+use crate::loading::mode_for_resource_in;
+use crate::mode::ORG_MODE;
+use crate::test_fixtures::CATALOG;
 use std::io::BufRead;
 use std::path::Path;
 
@@ -909,9 +912,13 @@ fn canonical_aliases_share_newest_snapshot_and_change_stamp() {
     assert!(older.wait_result().err().unwrap().contains("superseded"));
     assert!(accepted.origin.as_ref().unwrap().repository.is_none());
     assert!(std::ptr::eq(
-        crate::mode::mode_for_resource(accepted.authority.as_ref().unwrap().path(), &accepted)
-            .unwrap(),
-        &crate::mode::ORG_MODE
+        mode_for_resource_in(
+            &CATALOG,
+            accepted.authority.as_ref().unwrap().path(),
+            &accepted
+        )
+        .unwrap(),
+        &ORG_MODE
     ));
     let alias = read(connection.client.clone(), "vfs://cards/C252", None);
     let alias_request = request(&mut reader);

@@ -2,13 +2,44 @@
 //! consumers. Mode selection consumes supplied metadata only at this boundary.
 use crate::frontend::{self, is_virtual};
 use crate::paths::is_stdin_buffer;
-use crate::{mode, resource::ResourceData, worker::WorkerPermit};
-use pere_core::mode::MajorMode;
+use crate::{resource::ResourceData, worker::WorkerPermit};
+use pere_core::mode::{Catalog, MajorMode};
 use std::{
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+/// The mode of a resource: its provider's MIME type, else its content.
+pub(crate) fn mode_for_resource_in(
+    catalog: &Catalog,
+    path: &Path,
+    resource: &ResourceData,
+) -> io::Result<&'static MajorMode> {
+    if let Some(mime) = &resource.mime {
+        catalog.mode_for_type(mime).map_err(io::Error::other)
+    } else {
+        Ok(catalog.mode_for_content(path, &resource.bytes))
+    }
+}
+
+/// Restore the loader's interpretation of the accepted bytes and metadata.
+/// No filesystem read is needed when toggling a retained resource.
+pub(crate) fn toggled_mode_for_resource(
+    catalog: &Catalog,
+    current: &'static MajorMode,
+    path: &Path,
+    resource: Option<&ResourceData>,
+) -> io::Result<&'static MajorMode> {
+    if current == catalog.fallback() {
+        resource.map_or_else(
+            || Ok(catalog.mode_for(path)),
+            |resource| mode_for_resource_in(catalog, path, resource),
+        )
+    } else {
+        Ok(catalog.fallback())
+    }
+}
 
 /// A special buffer's text as a tool produced it: the plain text, and the
 /// tool's styled rows of it when it styles them.
@@ -421,8 +452,7 @@ pub(crate) fn load_after_snapshot(
         .authority
         .as_ref()
         .map_or_else(|| presented, |authority| authority.path().to_owned());
-    let mode =
-        preferred.map_or_else(|| mode::mode_for_resource_in(catalog, &path, &resource), Ok)?;
+    let mode = preferred.map_or_else(|| mode_for_resource_in(catalog, &path, &resource), Ok)?;
     Ok(Envelope {
         resource,
         mode,

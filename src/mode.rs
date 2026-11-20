@@ -1192,41 +1192,10 @@ pub(crate) fn builtin_mode_for_content(path: &Path, content: &[u8]) -> &'static 
     crate::test_fixtures::CATALOG.mode_for_content(path, content)
 }
 
-/// The mode of a resource: its provider's MIME type, else its content.
-pub(crate) fn mode_for_resource_in(
-    catalog: &Catalog,
-    path: &Path,
-    resource: &crate::resource::ResourceData,
-) -> io::Result<&'static MajorMode> {
-    if let Some(mime) = &resource.mime {
-        catalog.mode_for_type(mime).map_err(io::Error::other)
-    } else {
-        Ok(catalog.mode_for_content(path, &resource.bytes))
-    }
-}
-
 /// Globs for the files whose text is Org as written, such as `*.org`,
 /// for the Org ID lookup; see [`Catalog::discovery_globs`].
 pub(crate) fn org_source_globs_in(catalog: &Catalog) -> Vec<String> {
     catalog.discovery_globs(|mode| mode.org_source())
-}
-
-/// Restore the loader's interpretation of the accepted bytes and metadata.
-/// No filesystem read is needed when toggling a retained resource.
-pub(crate) fn toggled_mode_for_resource(
-    catalog: &Catalog,
-    current: &'static MajorMode,
-    path: &Path,
-    resource: Option<&crate::resource::ResourceData>,
-) -> io::Result<&'static MajorMode> {
-    if current == catalog.fallback() {
-        resource.map_or_else(
-            || Ok(catalog.mode_for(path)),
-            |resource| mode_for_resource_in(catalog, path, resource),
-        )
-    } else {
-        Ok(catalog.fallback())
-    }
 }
 
 /// [`Catalog::mode_for_type`] over the test fixture catalog.
@@ -1309,19 +1278,6 @@ fn sniffed_binary(path: &Path) -> bool {
     };
     pere_text::looks_binary(&sample[..read])
 }
-
-/// Resource metadata is interpreted by the mode loader, never by a view.
-/// Reads only the test fixture catalog.
-#[cfg(test)]
-pub(crate) fn builtin_mode_for_resource(
-    path: &std::path::Path,
-    resource: &crate::resource::ResourceData,
-) -> std::io::Result<&'static MajorMode> {
-    mode_for_resource_in(&crate::test_fixtures::CATALOG, path, resource)
-}
-
-#[cfg(test)]
-pub(crate) use builtin_mode_for_resource as mode_for_resource;
 
 #[cfg(test)]
 pub(crate) use builtin_mode_for_content as mode_for_content;

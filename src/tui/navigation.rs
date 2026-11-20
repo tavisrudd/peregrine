@@ -17,6 +17,7 @@ pub(in crate::tui) mod reload;
 use crate::document::OrgCapabilities as _;
 #[cfg(test)]
 use crate::document::generated::GeneratedContent;
+use crate::loading::{mode_for_resource_in, toggled_mode_for_resource};
 use crate::mode::ModeCapabilities as _;
 use crate::target_selection::org_file_search_target;
 pub(super) use reload::ReloadGuard;
@@ -2659,7 +2660,7 @@ impl Navigation {
     /// Toggle the current buffer between fundamental and its loader-selected mode.
     pub(super) fn toggle_fundamental_mode(&mut self, width: usize, height: usize) -> Visit {
         let resource = self.resource_snapshot().map(|(resource, _)| resource);
-        let mode = match crate::mode::toggled_mode_for_resource(
+        let mode = match toggled_mode_for_resource(
             &self.registry.modes,
             self.major_mode(),
             &self.current_path,
@@ -5291,7 +5292,7 @@ fn prepare_document(
     let (contents, target) = match snapshot {
         Some((resource, target)) => (
             OutlineDocument::prepare_resource(
-                crate::mode::mode_for_resource_in(&context.modes, &link.path, &resource)
+                mode_for_resource_in(&context.modes, &link.path, &resource)
                     .map_err(|error| error.to_string())?,
                 resource,
                 &link.path,

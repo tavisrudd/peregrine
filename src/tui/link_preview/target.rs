@@ -1,6 +1,7 @@
 //! Immutable link facts resolved on the shared preview worker.
 
 use crate::document::{OutlineDocument, origins::Snapshot};
+use crate::loading::mode_for_resource_in;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::{
@@ -131,12 +132,8 @@ impl TargetPreparation for LinkPreparation {
                 {
                     document.mode()
                 } else {
-                    crate::mode::mode_for_resource_in(
-                        &request.registry.modes,
-                        &destination.link.path,
-                        &resource,
-                    )
-                    .map_err(|error| error.to_string())?
+                    mode_for_resource_in(&request.registry.modes, &destination.link.path, &resource)
+                        .map_err(|error| error.to_string())?
                 };
                 Ok::<_, String>((resource, mode))
             })

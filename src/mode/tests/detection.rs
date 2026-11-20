@@ -2,6 +2,7 @@
 //! fallback signatures over the fixture catalog.
 
 use super::*;
+use crate::loading::toggled_mode_for_resource;
 
 fn mode_for_content(path: &Path, content: &str) -> &'static MajorMode {
     crate::test_fixtures::CATALOG.mode_for_content(path, content.as_bytes())
@@ -141,7 +142,7 @@ fn fundamental_restore_uses_snapshot_mime_and_never_allocates() {
     );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert_eq!(
-            super::super::toggled_mode_for_resource(
+            toggled_mode_for_resource(
                 &crate::test_fixtures::CATALOG,
                 &super::super::FUNDAMENTAL_MODE,
                 path,
@@ -155,7 +156,7 @@ fn fundamental_restore_uses_snapshot_mime_and_never_allocates() {
     std::sync::Arc::get_mut(&mut resource).unwrap().mime = Some("rust".into());
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert_eq!(
-            super::super::toggled_mode_for_resource(
+            toggled_mode_for_resource(
                 &crate::test_fixtures::CATALOG,
                 &super::super::FUNDAMENTAL_MODE,
                 path,
