@@ -1,10 +1,39 @@
 //! Buffer-local mark storage and session-wide file history.
 //! Storage and navigation adapters retain their existing owners.
 use super::{App, Mark, SourceMark, SourceView};
+use crate::position::literal_verdict;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
+
+const MARK_CAPACITY: usize = 64;
+
+pub(super) trait SameLocation {
+    fn same_location(&self, other: &Self) -> bool;
+}
+
+impl SameLocation for Mark {
+    fn same_location(&self, other: &Self) -> bool {
+        Mark::same_location(self, other)
+    }
+}
+
+impl SameLocation for SourceMark {
+    fn same_location(&self, other: &Self) -> bool {
+        literal_verdict(self.exact.as_ref(), other.exact.as_ref())
+            .unwrap_or(self.line == other.line && self.column == other.column)
+    }
+}
+
+fn insert_mark<M: SameLocation>(marks: &mut Vec<M>, mark: M) {
+    if marks.last().is_some_and(|last| last.same_location(&mark)) {
+        return;
+    }
+    let excess = marks.len().saturating_add(1).saturating_sub(MARK_CAPACITY);
+    marks.drain(..excess);
+    marks.push(mark);
+}
 #[derive(Debug)]
 pub(super) struct MarkRing<M> {
     marks: Arc<Mutex<Vec<M>>>,
@@ -49,12 +78,6 @@ impl<M> MarkRing<M> {
     pub(super) fn is_empty(&self) -> bool {
         self.len() == 0
     }
-    pub(super) fn remove(&self, at: usize) -> M {
-        self.marks
-            .lock()
-            .expect("mark ring is not poisoned")
-            .remove(at)
-    }
     pub(super) fn clear(&self) {
         self.marks
             .lock()
@@ -70,6 +93,14 @@ impl<M> MarkRing<M> {
             .expect("mark ring is not poisoned")
             .iter()
             .any(predicate)
+    }
+}
+impl<M: SameLocation> MarkRing<M> {
+    pub(super) fn insert(&self, mark: M) {
+        insert_mark(
+            &mut self.marks.lock().expect("mark ring is not poisoned"),
+            mark,
+        );
     }
 }
 impl<M: PartialEq> MarkRing<M> {
@@ -126,6 +157,14 @@ pub(super) struct FileMark {
     pub(super) path: PathBuf,
     pub(super) revision: Option<String>,
     pub(super) mark: Mark,
+}
+
+impl SameLocation for FileMark {
+    fn same_location(&self, other: &Self) -> bool {
+        self.path == other.path
+            && self.revision == other.revision
+            && self.mark.same_location(&other.mark)
+    }
 }
 
 impl FileMark {
@@ -346,16 +385,7 @@ pub(super) struct GlobalMarkRing {
 
 impl GlobalMarkRing {
     pub(super) fn push(&mut self, mark: FileMark) {
-        if self.earlier_files.last().is_some_and(|last| {
-            last.path == mark.path
-                && last.revision == mark.revision
-                && last.mark.same_location(&mark.mark)
-        }) {
-            return;
-        }
-        self.earlier_files.push(mark);
-        let excess = self.earlier_files.len().saturating_sub(64);
-        self.earlier_files.drain(..excess);
+        insert_mark(&mut self.earlier_files, mark);
     }
 
     #[cfg(test)]

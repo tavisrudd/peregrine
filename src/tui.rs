@@ -1317,18 +1317,7 @@ impl App {
     }
 
     fn push_mark(&mut self, mark: Mark) {
-        if self
-            .buffer
-            .marks()
-            .last()
-            .is_some_and(|last| last.same_location(&mark))
-        {
-            return;
-        }
-        if self.buffer.marks().len() == 64 {
-            self.buffer.marks().remove(0);
-        }
-        self.buffer.marks().push(mark);
+        self.buffer.marks().insert(mark);
     }
 
     fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {

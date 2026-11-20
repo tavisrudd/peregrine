@@ -698,7 +698,11 @@ window owners.
   =mark_ring.rs= owns the shared buffer-local storage implementation and
   session-wide file-mark history operations, including source/document location
   adapters and candidate promotion. Navigation owns the global ring; buffer
-  interpretations own local rings. Leaving one attached window exports marks
+  interpretations own local rings. One bounded insertion policy suppresses a
+  consecutive mark at the same location and retains the older viewport offset.
+  Exact byte and affinity decide within one snapshot; physical coordinates
+  decide without that proof. Unpositioned document marks also compare their
+  visual rows. Local insertion holds one lock. Leaving one attached window exports marks
   without consuming the remaining window's ring. Frame
   interaction ownership is explicit. [[file:../../notes/C306/index.org][The ownership card]] records lifecycle, reload
   and runtime acceptance, including the separate Markdown observer limit.

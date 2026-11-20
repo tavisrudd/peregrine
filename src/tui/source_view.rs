@@ -4823,12 +4823,7 @@ impl SourceView {
     }
 
     fn push_mark(&mut self, mark: SourceMark) {
-        if self.buffer.marks.last() != Some(mark.clone()) {
-            self.buffer.marks.push(mark);
-            if self.buffer.marks.len() > 64 {
-                self.buffer.marks.remove(0);
-            }
-        }
+        self.buffer.marks.insert(mark);
     }
 
     pub(super) fn record_link_landing(&mut self) {

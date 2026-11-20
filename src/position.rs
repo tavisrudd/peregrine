@@ -103,8 +103,23 @@ pub(crate) fn exact_verdict(
     left: Option<&SnapshotPosition>,
     right: Option<&SnapshotPosition>,
 ) -> Option<bool> {
+    position_verdict(left, right, SnapshotPosition::same_snapshot)
+}
+
+pub(crate) fn literal_verdict(
+    left: Option<&LiteralPosition>,
+    right: Option<&LiteralPosition>,
+) -> Option<bool> {
+    position_verdict(left, right, |left, right| left.belongs_to(right.resource()))
+}
+
+fn position_verdict<T: PartialEq>(
+    left: Option<&T>,
+    right: Option<&T>,
+    same_snapshot: impl FnOnce(&T, &T) -> bool,
+) -> Option<bool> {
     let (left, right) = (left?, right?);
-    left.same_snapshot(right).then(|| left == right)
+    same_snapshot(left, right).then(|| left == right)
 }
 
 /// Unique source-line anchors, built only by the reload worker. Ambiguous or

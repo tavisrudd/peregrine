@@ -1,6 +1,8 @@
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
+use crate::document::Affinity;
 use crate::folds::Fold;
+use crate::position::LiteralPosition;
 use crate::tui::buffer::SelectedView;
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
@@ -4839,6 +4841,118 @@ fn visible_lines_skip_nested_folds_without_allocating_per_line() {
     assert_eq!(zoomed.line_at(0), Some(50));
     assert_eq!(zoomed.line_at(30), Some(80));
     assert_eq!(zoomed.line_at(31), None);
+}
+
+#[test]
+fn repeated_zoom_marks_restore_distinct_source_locations() {
+    // Repository fixture at 2a15bc2f5e93fd110754474501c621c27951f98a.
+    let source = include_str!("../../../examples/link-test/source.rs");
+    let (mut view, path) = open_ready("zoom-mark-dedup", "rs", source, None);
+    let symbol = view
+        .outline
+        .iter()
+        .find(|s| s.label.contains("connect"))
+        .unwrap();
+    let line = symbol.line;
+    view.go_to(1);
+    narrowing::run(&mut view, Command::NarrowToSubtree).unwrap();
+    narrowing::run(&mut view, Command::Widen).unwrap();
+    view.go_to(line);
+    let original_offset = view.current_mark().screen_offset;
+    narrowing::run(&mut view, Command::NarrowToSubtree).unwrap();
+    narrowing::run(&mut view, Command::Widen).unwrap();
+    view.named_input_command(Command::Recenter);
+    assert_ne!(view.current_mark().screen_offset, original_offset);
+    narrowing::run(&mut view, Command::NarrowToSubtree).unwrap();
+    narrowing::run(&mut view, Command::Widen).unwrap();
+    assert!(view.pop_source_mark());
+    assert_eq!(view.point, line);
+    assert_eq!(view.current_mark().screen_offset, original_offset);
+    assert!(view.pop_source_mark());
+    assert_ne!(view.point, line);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
+    let source = include_str!("../../../examples/link-test/source.rs");
+    let (mut view, path) = open_ready("source-mark-policy", "rs", source, None);
+    view.go_to(90);
+    let original = view.current_mark();
+    let position = original.exact.as_ref().unwrap();
+    let mut opposite = original.clone();
+    let affinity = match position.affinity() {
+        Affinity::Before => Affinity::After,
+        Affinity::After => Affinity::Before,
+    };
+    opposite.exact = LiteralPosition::new(position.resource(), position.byte(), affinity);
+    assert_ne!(opposite.exact, original.exact);
+    view.push_mark(original.clone());
+    view.push_mark(opposite);
+    assert_eq!(
+        view.buffer.marks.len(),
+        2,
+        "affinity distinguishes exact points"
+    );
+    view.buffer.marks.clear();
+    let mut next_byte = original.clone();
+    next_byte.exact = LiteralPosition::new(
+        position.resource(),
+        position.byte() + 1,
+        position.affinity(),
+    );
+    assert!(next_byte.exact.is_some());
+    view.push_mark(original.clone());
+    view.push_mark(next_byte);
+    assert_eq!(view.buffer.marks.len(), 2, "exact bytes distinguish points");
+    view.buffer.marks.clear();
+
+    let (mut other, other_path) = open_ready("source-mark-other", "rs", source, None);
+    other.go_to(90);
+    let other_mark = other.current_mark();
+    view.push_mark(original.clone());
+    view.push_mark(other_mark.clone());
+    assert_eq!(
+        view.buffer.marks.len(),
+        1,
+        "different snapshots fall back to line and column"
+    );
+    let mut other_column = other_mark;
+    other_column.column += 1;
+    view.push_mark(other_column);
+    assert_eq!(view.buffer.marks.len(), 2);
+    view.buffer.marks.pop();
+    let mut fallback = original.clone();
+    fallback.exact = None;
+    fallback.screen_offset += 1;
+    view.push_mark(fallback);
+    assert_eq!(
+        view.buffer.marks.len(),
+        1,
+        "missing proof uses physical location"
+    );
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..32 {
+            view.push_mark(original.clone());
+        }
+    });
+    assert_eq!(allocations, 0);
+    view.buffer.marks.clear();
+    for line in 1..=65 {
+        view.go_to(line);
+        view.push_mark(view.current_mark());
+    }
+    assert_eq!(view.buffer.marks.len(), 64);
+    assert_eq!(view.buffer.marks.snapshot().first().unwrap().line, 2);
+    let retained = view.buffer.marks.snapshot();
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for mark in retained.iter().cycle().take(128) {
+            view.push_mark(mark.clone());
+        }
+    });
+    assert_eq!(allocations, 0, "full ring evicts before insertion");
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(other_path).unwrap();
 }
 
 #[test]
