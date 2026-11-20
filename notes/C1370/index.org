@@ -486,7 +486,36 @@ The first screen can show the target's body before folded headings appear.
 The ten-times overview fixture reproduced that change at 100 columns; at 54
 columns a replacement won the first-frame race in the observed run.
 
-This task waits for [[file:../C1369/index.org][C1369]]'s direct cuts, which
-will put startup visibility in structure facts and provide the natural owner
-for carrying file settings into sections. Keep the individual deep-overview
-cases as C1370 known failures in the observer until this task fixes them.
+This task waits for [[file:../C1369/index.org][C1369]]'s direct cuts. The
+supervisor retained the existing section startup behavior there; carrying file
+settings into the first section remains this task's responsibility. Keep the
+individual deep-overview cases as known failures until this task fixes them.
+
+** Whole-file visibility cost
+:PROPERTIES:
+:ID: org:01a1f7c5-71de-7345-8b66-01595491d235
+:ADDED: [2026-11-20 Fri 00:04]
+:END:
+C1369 tried computing whole-file startup visibility before the first section
+render, reusing the result and mapping its folds into the section. One CPU 20
+interactive sample per arm and width gave the following process-start to
+first-frame receipt instruction counts. The control was =884262e256fb=; the
+candidate was uncommitted. These samples include racing workers and observer
+delay, so differences are not a precise attribution or latency. All deep
+first-versus-settled parity checks passed, including C894; none of these real
+files declares overview startup. The supervisor rejected this approach for
+C1369 at its stop threshold. The single-sample comparison is inconclusive:
+worker races dominated it. Re-measure with UI-thread-only instructions or an
+interleaved null before deciding whether this approach costs more.
+
+| File        | Width | Control   | Candidate | Change  |
+|-------------+-------+-----------+-----------+---------|
+| card        |    54 | 132419387 | 130037985 |  -1.80% |
+| navigation  |    54 | 172624824 | 170878173 |  -1.01% |
+| drawing     |    54 | 110393882 | 108678820 |  -1.55% |
+| review      |    54 |  96367213 |  94844121 |  -1.58% |
+| window      |   100 | 123595038 | 105952377 | -14.27% |
+| window      |    54 |  98854443 |  97625178 |  -1.24% |
+| source-card |   100 |  99159235 |  83361849 | -15.93% |
+| source-card |    54 |  81109945 |  79679751 |  -1.76% |
+| archive     |    54 | 126650957 | 126018274 |  -0.50% |

@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1381
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   C1365 follow-up (skeptical review, 2026-11-19)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f7dc-1e7f-7765-aeed-815269610fc1
+:ADDED: [2026-11-20 Fri 00:29]
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 00:29]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+- Card state TODO → STARTED [2026-11-20 Fri 00:29]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
+#+title: C1381 — Remove the entry-source compatibility re-exports in the viewer
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f7dc-1e7f-7765-aeed-815174407748
+:ADDED: [2026-11-20 Fri 00:29]
+:END:
+
+Where: global, the viewer modules that still re-export types C1365 moved
+below the viewer.
+
+Today: four compatibility re-exports keep old paths compiling:
+=pub(crate) use crate::root_policy;= in =src/tui.rs=, the moved entry-source
+and retirement items re-exported from =src/tui/entry_view.rs=,
+=PreviewSearchQuery= from =src/tui/preview.rs= and =EntryPreviewPlacement=
+from =src/tui/window.rs=. About twenty viewer files still import through
+them (=super::entry_view::Retired=, =super::root_policy::RootPolicy=).
+
+Why it matters: AGENTS.md allows such re-exports only as a stepping stone of a
+crate move, removed by the moving card or a named follow-up. They hide where
+the types now live and would carry into the crate split (C1358).
+
+Target: every caller imports the moved items from their new modules at module
+top, and the four re-exports are deleted, with no behaviour change.
+
+Reuse: the new owners =src/entry_source.rs=, =src/root_policy.rs=,
+=src/retirement.rs=.
+
+Origin: skeptical review of C1365, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f7dc-1e7f-7765-aeed-81505afa3611
+:ADDED: [2026-11-20 Fri 00:29]
+:END:
+
+Allowed paths: the viewer files that import through the re-exports
+(repoint-only edits) and the four re-exporting files. Gate: no behaviour
+change; fmt, clippy, focused tests; =rg= finds no import through the old
+paths.
+
+* TODO Remove the entry-source compatibility re-exports in the viewer
+:PROPERTIES:
+:ID: org:01a1f7dc-1e7f-7765-aeed-814ff3aaf59e
+:ADDED: [2026-11-20 Fri 00:29]
+:END:
+
+Repoint every import of the moved items to their new modules, delete the
+four re-exports, and run the checks. Repoint-only: any other change is out
+of scope.

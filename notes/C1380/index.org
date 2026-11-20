@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1380
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   C1365 follow-up (codex-1's recorded blocker, 2026-11-19)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f7dc-1e3e-7155-9f61-1e6bf15ceb0d
+:ADDED: [2026-11-20 Fri 00:29]
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 00:29]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
+#+title: C1380 — Directory snapshot trait implementations move out of the viewer
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f7dc-1e3e-7155-9f61-1e6a32442258
+:ADDED: [2026-11-20 Fri 00:29]
+:END:
+
+Where: global, the directory and entry-source layer (=src/directory*=,
+=src/entry_source.rs=) and the viewer's entry view (=src/tui/entry_view.rs=).
+
+Today: C1365 moved the entry-source types below the viewer, and a guard keeps
+=src/directory*= from naming viewer items. Two pieces stayed in the viewer:
+the =EntrySnapshot= implementation for =directory::Facts= and the directory
+query projection. Their search session uses the viewer-owned retained-query
+cache, so moving them down would point the directory layer back up at the
+viewer.
+
+Why it matters: once the generic buffer layer becomes its own crate (C1358),
+Rust's orphan rule forbids a crate implementing another crate's trait for a
+third crate's type, so these implementations must live with the directory.
+Today they also keep directory behaviour in the viewer.
+
+Target: give the retained-query cache a neutral owner below the viewer (or
+pass it in as a typed argument), then move both implementations into
+=src/directory/=, with the C1365 guard still passing and no behaviour change.
+
+Reuse: the neutral modules C1365 created (=src/entry_source.rs=,
+=src/retirement.rs=) and its import guard in =src/import_guard*=.
+
+Origin: codex-1's recorded blocker on C1365, 2026-11-19.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f7dc-1e3e-7155-9f61-1e69d4764714
+:ADDED: [2026-11-20 Fri 00:29]
+:END:
+
+Allowed paths: =src/directory*=, =src/entry_source.rs=, the retained-query
+cache's module and its callers' imports, =src/tui/entry_view.rs=, tests and
+the routed context docs. Gate: no behaviour change; directory and entry-view
+tests; the C1365 guard passes; the fast guard.
+
+* TODO Directory snapshot trait implementations move out of the viewer
+:PROPERTIES:
+:ID: org:01a1f7dc-1e3d-7633-9c02-7e210a024ec2
+:ADDED: [2026-11-20 Fri 00:29]
+:END:
+
+Find the retained-query cache's owner, give it a neutral home or pass it in,
+move the two implementations into =src/directory/=, and prove no behaviour
+change. Stop and record if the cache cannot leave the viewer without a new
+shared-state mechanism.
