@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1382
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1369's third cut, split out by the supervisor (2026-11-20)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:ID: org:01a1f7e5-1d3d-7067-908a-5f3292fd8935
+:ADDED: [2026-11-20 Fri 00:39]
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-20 Fri 00:39]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
+:END:
+#+title: C1382 — Markdown link anchors come from the projection instead of a second parse
+#+date: 2026-11-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1f7e5-1d3d-7067-908a-5f3107dd674b
+:ADDED: [2026-11-20 Fri 00:39]
+:END:
+
+Where: Markdown document views, following an internal heading link (for
+example =[text](#some-heading)=).
+
+Today: the Markdown projection already builds =heading_targets= for internal
+links while preparing the document, then drops them. Following a link calls
+the mode's =anchor_line(&str, &str)= on the raw source in
+=src/tui/navigation.rs=, which runs a second Markdown parser over the whole
+file. The two disagree on colliding explicit IDs: the projection's map keeps
+the last, the raw parser returns the first matching heading.
+
+Why it matters: two implementations of one question (where does this anchor
+land) that already disagree, and a full re-parse on every link follow in large
+Markdown files.
+
+Target: the prepared document retains the projection's heading targets with
+their source lines (first match wins, as link follow does today), link follow
+asks the prepared document, and the raw-text =anchor_line= mode method is
+removed rather than kept beside it.
+
+Reuse: the Markdown projection's =heading_targets= and the prepared-document
+facts C1369 extended (the cached startup visibility sits beside the structure
+facts).
+
+Origin: C1369's third direct cut, split out because it needs a new projection
+field and constructor wiring outside that card's paths (2026-11-20).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1f7e5-1d3d-7067-908a-5f300b15cd77
+:ADDED: [2026-11-20 Fri 00:39]
+:END:
+
+Allowed paths: the Markdown projection and =Projection= constructors,
+=src/document.rs= prepared facts, =src/tui/navigation.rs= link follow, the
+Markdown mode's =anchor_line= and its trait, tests and routed docs. Gate:
+first-match semantics kept with a colliding-ID regression; one implementation
+left; fast guard; plan first.
+
+* TODO Markdown link anchors come from the projection instead of a second parse
+:PROPERTIES:
+:ID: org:01a1f7e5-1d3d-7067-908a-5f2f4a7ee213
+:ADDED: [2026-11-20 Fri 00:39]
+:END:
+
+Plan the projection field and its default wiring, keep first-match semantics,
+repoint link follow, delete the raw-text method. Stop and record if the field
+forces per-mode code in generic projection constructors.
