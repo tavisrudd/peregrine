@@ -19,6 +19,8 @@ CLOCK: [2026-11-19 Thu 21:09]--[2026-11-19 Thu 21:10] => 0:01
 CLOCK: [2026-11-19 Thu 21:10]--[2026-11-19 Thu 21:15] => 0:05
 CLOCK: [2026-11-19 Thu 21:16]--[2026-11-19 Thu 21:22] => 0:06
 CLOCK: [2026-11-19 Thu 21:23]--[2026-11-19 Thu 21:24] => 0:01
+CLOCK: [2026-11-19 Thu 22:39]--[2026-11-19 Thu 22:50] => 0:11
+CLOCK: [2026-11-19 Thu 22:53]--[2026-11-19 Thu 22:59] => 0:06
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:39]
@@ -64,6 +66,18 @@ CLOCK: [2026-11-19 Thu 21:23]--[2026-11-19 Thu 21:24] => 0:01
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
 - Clock-out [2026-11-19 Thu 21:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 22:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 22:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-in [2026-11-19 Thu 22:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
+- Clock-out [2026-11-19 Thu 22:59]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f720-758e-7f41-a61b-22405f838aa8
 :END:
@@ -164,10 +178,10 @@ a startup cut. Code-span resolution uses =project_root=; use the existing
 No duplicate facts structure or generic mode dispatch is added.
 
 Done when:
-- [X] Reproducible fixed fixture pairs cover the card's README, Org top, deep,
-  overview and card metadata, C618 Rust, and large block,
-  table and Markdown list cases at both widths. Verify sizes and targets.
-  Generate large files from pinned revisions in the fixture cache, not the repo.
+- [X] The fixture set covers pinned real Org files at the top and deep
+  headings, real table reports and changelog, README and C618 Rust at both
+  widths. Larger cases join copies of real inputs. Verify sizes and targets;
+  generate files from pinned revisions in the fixture cache, not the repo.
 - [X] The existing observer proves completed first-frame text and cell styling
   equal the settled frame at the same target, including absence of a placeholder;
   tests reject altered frames and unexpected changes to the C1370 failures.
@@ -244,6 +258,8 @@ their styling under the C618 provisional-colour exception; document fixtures
 still require text and styling parity.
 
 ** Preliminary instruction observations
+
+Superseded for fixture selection and baseline by the real-file campaign below.
 :PROPERTIES:
 :ID: org:01a1f72b-18c6-76fb-9110-1d99c0607702
 :ADDED: [2026-11-19 Thu 21:15]
@@ -337,6 +353,9 @@ instrumentation and terminal-observation costs and do not measure SSH or
 physical display latency. The generated-log case remains assigned to C1366.
 
 ** Startup stage spans
+
+These spans use the earlier fixture set; the real-file baseline below supersedes
+that set. No real-file wall-time campaign has been run.
 :PROPERTIES:
 :ID: org:01a1f733-38e0-7063-82fb-a985720420cc
 :ADDED: [2026-11-19 Thu 21:24]
@@ -387,6 +406,82 @@ remain as described above. Generated-log opening is outside this startup
 campaign and is assigned to C1366. The fixture and observer commit is
 =09f7bdc54=; the earlier instruction table is a separate, non-quiet single-run
 baseline with the observer-lag limitation stated above.
+
+** Real-file instruction baseline
+:PROPERTIES:
+:ID: org:01a1f77d-65dc-74b4-8c0a-e41194406de9
+:ADDED: [2026-11-19 Thu 22:45]
+:END:
+
+Tavis replaced the synthetic Org, overview and giant-block inputs with seven
+real repository files. The viewport generator reads them from main revision
+=62a2537607b9= and verifies each SHA-256. It also uses the real motion and
+dispositions table reports and the crossterm changelog, with ten copies for
+the stress cases. README and C618 Rust fixtures retain their pinned inputs.
+The viewport campaign no longer invokes the separate synthetic startup
+fixture. None of the seven Org files declares overview startup. Each real Org
+file was observed at the top and at a heading near its end; the archive's only
+near-end heading is =meta=.
+
+One CPU 20 interactive sample per case and width counts user instructions from
+process start through receipt of the first completed frame and counter disable.
+The measurement includes racing workers and observer delay; it is not a
+latency measurement. The observer verifies the structure and document-view
+construction stages precede the first flush. Each case uses:
+
+#+begin_example
+taskset -c 20 perf stat -x, -e instructions:u --control fd:READ,ACK \
+  -o COUNTS -- pere --tui FILE[:DEEP_HEADING_LINE]
+#+end_example
+
+Parity compares body text and cell styling with the later settled frame; the
+C618 Rust cases compare text only under the provisional-colour exception
+above. A settled frame is the existing observer's boundary, not a separate
+exact-readiness witness. Numbers below are individual samples, not paired
+comparisons. The only observed document mismatches are C894 top at both widths;
+the explicit per-case C1370 expectation retains those two and rejects an
+unexpected pass or a new failure.
+
+| Fixture                       | Bytes   | 100 instructions | 54 instructions | 100 parity | 54 parity |
+|-------------------------------+---------+------------------+-----------------+------------+-----------|
+| card.org top                  | 308327  | 79841931         | 54567076        | pass       | pass      |
+| card.org deep                 | 308327  | 127504258        | 133751896       | pass       | pass      |
+| navigation.org top            | 243429  | 74604479         | 48602868        | pass       | pass      |
+| navigation.org deep           | 243429  | 167823581        | 174727114       | pass       | pass      |
+| drawing.org top               | 229398  | 74404122         | 48743520        | pass       | pass      |
+| drawing.org deep              | 229398  | 109305794        | 111511823       | pass       | pass      |
+| review.org top                | 190442  | 64751846         | 42462615        | pass       | pass      |
+| review.org deep               | 190442  | 96533518         | 97377178        | pass       | pass      |
+| window.org top                | 183066  | 69673804         | 54561449        | pass       | pass      |
+| window.org deep               | 183066  | 91851736         | 99705837        | pass       | pass      |
+| source-card.org top           | 166429  | 45441375         | 44787305        | differs    | differs   |
+| source-card.org deep          | 166429  | 77700284         | 82011635        | pass       | pass      |
+| archive.org top               | 143025  | 67885069         | 42821216        | pass       | pass      |
+| archive.org deep              | 143025  | 123591177        | 127765038       | pass       | pass      |
+| readme-1.md top               | 289996  | 161506031        | 141062535       | pass       | pass      |
+| readme-10.md top              | 2899960 | 690094463        | 682211987       | pass       | pass      |
+| rust-1.rs top                 | 597724  | 229007296        | 232319764       | pass       | pass      |
+| rust-1.rs deep                | 597724  | 258741248        | 255440876       | pass       | pass      |
+| rust-4.rs top                 | 2390896 | 254026358        | 310588031       | pass       | pass      |
+| rust-4.rs deep                | 2390896 | 348715239        | 296860916       | pass       | pass      |
+| rust-10.rs top                | 5977240 | 425782505        | 395718798       | pass       | pass      |
+| rust-10.rs deep               | 5977240 | 497453460        | 448339871       | pass       | pass      |
+| motion-table-1.org top        | 34406   | 48661933         | 69479450        | pass       | pass      |
+| motion-table-10.org top       | 344060  | 81284507         | 63358868        | pass       | pass      |
+| dispositions-table-1.org top  | 72767   | 40071145         | 41275479        | pass       | pass      |
+| dispositions-table-10.org top | 727670  | 92801335         | 65781623        | pass       | pass      |
+| list-1.md top                 | 36915   | 70929823         | 51286584        | pass       | pass      |
+| list-10.md top                | 369150  | 174514757        | 175579688       | pass       | pass      |
+
+The fixture update is committed as =ce0447a48= (net +33 lines). Observer
+tests pass, including digest, real heading, no synthetic startup generation,
+per-case parity guard checks, and file-specific first-screen markers. The
+archive deep target additionally checks text from beneath its heading.
+
+The earlier baseline and its wall-time spans above describe the superseded
+fixture set; no wall-time run was made for this replacement set.
+The [[file-rev:../../docs/context/measurement.org][measurement context]]
+describes the revised fixture set and its comparison boundary.
 
 * TODO Direct document removals
 :PROPERTIES:
