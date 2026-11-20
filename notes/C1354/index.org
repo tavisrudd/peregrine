@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1354
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -21,6 +21,9 @@
 - DEPENDS_ON C1352 → (none) [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- Card state TODO → STARTED [2026-11-20 Fri 01:08]
+  Agent: opus-5.5-medium
+  Session-ID: fb9118cb-5dca-4bb9-bc70-b6a63fe0f901
 :END:
 #+title: C1354 — Display runs and glyph widths leave the Org renderer
 #+date: 2026-11-19
