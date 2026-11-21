@@ -866,3 +866,7 @@ commit card notes only when no worker's fast-forward is pending.
   workspace ledger. Run tests from the cage through a reset wrapper:
   `python3 -c 'import os,signal,sys; signal.pthread_sigmask(signal.SIG_UNBLOCK,[signal.SIGUSR1]); signal.signal(signal.SIGPIPE,signal.SIG_DFL); os.execvp(sys.argv[1],sys.argv[1:])' scripts/test-ledger`
   and tell every worker so in its assignment.
+  `.git/config` is mounted read-only in the cage: `git branch -D` deletes the
+  branch but warns that it cannot drop the branch's config section, which is
+  harmless. Avoid commands that must write config (`git config`, setting an
+  upstream).
