@@ -1,26 +1,61 @@
 //! Generic ownership boundaries removed by C1356.
 
-use super::{crate_edges, import_form_problems};
-use crate::test_fixtures::sources;
+use super::{crate_edges, import_form_problems, parse_tree};
+use crate::test_fixtures::{production_code, sources};
+use regex::Regex;
+use tree_sitter::Parser;
+use tree_sitter_rust::LANGUAGE;
+
+fn neutral_problems(path: &str, source: &str, allowed: &[&str]) -> Vec<String> {
+    let mut problems = import_form_problems(path, source);
+    let code = production_code(source);
+    let mut parser = Parser::new();
+    parser
+        .set_language(&LANGUAGE.into())
+        .expect("Rust grammar loads");
+    let tree = parser.parse(&code, None).expect("Rust source parses");
+    let mut pending = vec![tree.root_node()];
+    while let Some(node) = pending.pop() {
+        if node.kind() == "mod_item" && node.child_by_field_name("body").is_some() {
+            problems.push(format!("{path} contains an inline module"));
+        }
+        let mut cursor = node.walk();
+        pending.extend(node.named_children(&mut cursor));
+    }
+    let mut edges = crate_edges(path, source);
+    let module = path
+        .strip_prefix("src/")
+        .unwrap_or(path)
+        .trim_end_matches(".rs")
+        .replace('/', "::");
+    let self_path = Regex::new(r"\bself\s*::").unwrap();
+    for found in self_path.find_iter(&code) {
+        parse_tree(&code.as_bytes()[found.end()..], &module, &mut edges);
+    }
+    for edge in edges {
+        if !allowed.contains(&edge.as_str()) {
+            problems.push(format!("{path} names unallowed edge {edge}"));
+        }
+    }
+    problems
+}
 
 fn boundary_problems(path: &str, source: &str) -> Vec<String> {
+    match path {
+        "src/document/actions.rs" => {
+            return neutral_problems(
+                path,
+                source,
+                &["document::Projection", "worker::WorkerPermit"],
+            );
+        }
+        "src/document/literals.rs" | "src/document/generated_records.rs" => {
+            return neutral_problems(path, source, &[]);
+        }
+        _ => {}
+    }
     let mut problems = import_form_problems(path, source);
     let roots: &[&str] = match path {
-        // The scanner resolves relative paths from the file module; the bare
-        // structure root also catches a nested module stepping out twice.
-        "src/document/actions.rs"
-        | "src/document/literals.rs"
-        | "src/document/generated_records.rs" => &[
-            "org_scan",
-            "render",
-            "tui",
-            "mode",
-            "document::structure",
-            "document::capabilities",
-            "document::OrgCapabilities",
-            "document::OutlineDocument",
-            "structure",
-        ],
         "src/paths.rs"
         | "src/position.rs"
         | "src/navigation_target.rs"
@@ -39,13 +74,10 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
             ),
             _ => false,
         };
-        let producer = path == "src/document/generated_records.rs"
-            && (edge == "document::generated" || edge.starts_with("document::generated::"));
         if !allowed
-            && (producer
-                || roots
-                    .iter()
-                    .any(|root| edge == *root || edge.starts_with(&format!("{root}::"))))
+            && roots
+                .iter()
+                .any(|root| edge == *root || edge.starts_with(&format!("{root}::")))
         {
             problems.push(format!("{path} names forbidden edge {edge}"));
         }
@@ -76,6 +108,27 @@ fn removed_generic_edges_stay_removed() {
 #[test]
 fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
+        (
+            "src/document/literals.rs",
+            "mod inner { use super::super::capabilities::OrgCapabilities; }",
+        ),
+        (
+            "src/document/literals.rs",
+            "mod inner { use super::super::OutlineDocument; }",
+        ),
+        (
+            "src/document/generated_records.rs",
+            "mod inner { use super::super::generated::Region; }",
+        ),
+        (
+            "src/document/literals.rs",
+            "use crate::document; type Leak = document::structure::TitleSpan;",
+        ),
+        (
+            "src/document/generated_records.rs",
+            "use crate::document; type Leak = document::generated::Region;",
+        ),
+        ("src/document/literals.rs", "type Leak = self::Anything;"),
         (
             "src/document/literals.rs",
             "use super::structure::TitleSpan;",
@@ -179,6 +232,11 @@ fn rejects_original_edges_and_indirect_import_forms() {
         );
     }
     for (path, source) in [
+        (
+            "src/document/actions.rs",
+            "use super::Projection; use crate::worker::WorkerPermit;",
+        ),
+        ("src/document/literals.rs", "use std::ops::Range;"),
         ("src/position.rs", "use crate::document::PreparedPosition;"),
         (
             "src/navigation_target.rs",

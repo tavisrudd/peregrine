@@ -899,8 +899,9 @@ window owners.
   aliases in the guarded modules. Generic position and source boundaries
   reject forbidden module prefixes, retaining only prepared positions and
   the separately tracked glyph-width reference. Neutral literal, action and
-  generated-record modules reject Org, viewer and mode-runtime edges; the
-  generated records also reject their Org producer. The Rust grammar identifies
+  generated-record modules allow only their explicitly listed internal edges
+  and reject inline modules, keeping relative path resolution unambiguous.
+  The Rust grammar identifies
   import syntax, including comments
   within imports, so aliases cannot hide viewer dependencies. Root and
   workspace-crate sources use the same scan and exemptions. The manifest guard
