@@ -858,3 +858,6 @@ commit card notes only when no worker's fast-forward is pending.
   its workers die with the supervisor's session, so have workers commit WIP
   before it ends. `quiet-wait.sh` and `ps` cannot see host processes such as
   ergodis: use pinned instruction counts, not wall-time runs, from the cage.
+  `make deploy` does not work in the cage (Tavis): after landing, ask Tavis
+  to run it on the host, and list landed-but-undeployed commits in the
+  handoff. Watch for other cage gaps and record each one here.
