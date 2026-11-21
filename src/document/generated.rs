@@ -6,7 +6,7 @@
 //! copies. Each copy keeps the file position it came from as an origin, for
 //! editor handoff only.
 
-use super::generated_records::{Copy, GeneratedRowKey, Region as Records};
+use super::generated_records::{self, Copy, GeneratedRowKey};
 use super::structure::{PropertySpan, TitleSpan};
 use super::{OutlineDocument, Projection};
 use crate::document::OrgCapabilities as _;
@@ -45,11 +45,11 @@ enum Row {
 /// Org interpretation of a prepared text's generated records.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Region<'a> {
-    records: &'a Records,
+    records: &'a generated_records::Region,
 }
 
 impl<'a> Region<'a> {
-    pub(crate) fn new(records: &'a Records) -> Self {
+    pub(crate) fn new(records: &'a generated_records::Region) -> Self {
         Self { records }
     }
 
@@ -59,7 +59,7 @@ impl<'a> Region<'a> {
     /// unless the first heading already holds it (ignoring case); a card's
     /// state shows with the title, and its `GROUPS` and `DEPENDS_ON` rows
     /// show when present.
-    pub(super) fn build(document: &OutlineDocument) -> Option<(Records, String)> {
+    pub(super) fn build(document: &OutlineDocument) -> Option<(generated_records::Region, String)> {
         let card = document.card_metadata();
         let real = |span: &PropertySpan| span.key.0 > 0;
         let title = document
@@ -108,7 +108,7 @@ impl<'a> Region<'a> {
                 value: shift(value),
             });
         }
-        Some((Records { start, copies }, tail))
+        Some((generated_records::Region { start, copies }, tail))
     }
 
     pub(crate) fn body_byte(&self, byte: usize) -> Option<usize> {
