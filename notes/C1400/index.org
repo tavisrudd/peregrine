@@ -1,0 +1,87 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1400
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-21, revisiting C1390
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ae26847-242a-495e-98b2-f09fe4232514
+:ID: org:01a1ff57-47a4-7744-bb2a-a97f1929cc2b
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+#+title: C1400 — Honour the user's bat theme when none is configured
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ff57-47a4-7744-bb2a-a97ef2926afe
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+
+Where: global. This is syntax colouring in document code blocks, source views
+and =--print= output when the peregrine theme file sets no =syntax-theme=.
+
+Today: peregrine reads a syntax theme only from the =syntax-theme= setting in
+its own theme file. With none, every path uses the built-in default
+(=DEFAULT_SYNTAX_THEME=, Monokai Extended after C1399). The linked bat
+library never reads the user's bat configuration. Only the =bat=
+command-line program reads =BAT_THEME=, =BAT_THEME_DARK=, =BAT_THEME_LIGHT=
+and the config file (=$BAT_CONFIG_PATH=, else =~/.config/bat/config=, with
+lines such as =--theme="TwoDark"=). Custom themes under
+=~/.config/bat/themes= reach bat only through its theme cache, which
+=bat cache --build= writes.
+
+Why it matters: a user who has already picked a bat theme sees different
+colours in peregrine from the ones bat shows for the same file, and has to
+configure the same choice a second time.
+
+Target: when no peregrine theme layer sets =syntax-theme=, take the theme the
+user's bat would use, and fall back to =DEFAULT_SYNTAX_THEME= only when bat
+has none either. A =syntax-theme= in the peregrine theme file still wins. The
+resolved name goes through the same validation as a configured one, so an
+unknown name is reported in =*log*=.
+
+Questions to settle before building:
+- Precedence between =BAT_THEME= and the config file's =--theme=. bat
+  lets the environment variable win.
+- =BAT_THEME_DARK= and =BAT_THEME_LIGHT= need the terminal's colour scheme.
+  bat's =bat::theme::theme(ThemeOptions)= can detect it, but detection
+  queries the terminal and so must stay off the first frame.
+- Whether to load custom themes from bat's cache
+  (=HighlightingAssets::from_cache=). The cache format is tied to bat's
+  version, and the system bat may differ from the one built into peregrine.
+
+Reuse: the composited =ThemeSettings= in =pere-core= faces, where the
+syntax-theme fallback sits; theme-name validation in =src/tui/theme.rs=;
+=syntax_theme_colours= in =src/syntax_assets.rs=; and bat's public
+=bat::theme= module (=ThemeOptions=, =ThemePreference= and the environment
+variable names). The config-file reader lives in bat's binary, not its
+library, so peregrine needs a small reader of its own for =--theme= lines.
+
+Origin: Tavis, 2026-11-21, after confirming that C1390 replaced bat's stock
+default and never read the user's bat theme.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ff57-47a4-7744-bb2a-a97def490be4
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+
+Allowed paths: the syntax-theme fallback in =pere-core= faces and in
+=src/tui/theme.rs=, =src/syntax_assets.rs=, =src/headless.rs=, their tests,
+and the README syntax-theme paragraph. Gate: with no =syntax-theme= set,
+=BAT_THEME=Nord= and a bat config file naming a theme each change the
+viewer's and the printer's colours, and a peregrine =syntax-theme= overrides
+both. The first frame gains no terminal query and no blocking file read.
+
+* TODO Honour the user's bat theme when none is configured
+:PROPERTIES:
+:ID: org:01a1ff57-47a4-7744-bb2a-a97c3ec02db5
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+
+Settle the questions in Context with Tavis, then resolve an unset
+=syntax-theme= from the user's bat configuration.

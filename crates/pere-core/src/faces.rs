@@ -1606,8 +1606,9 @@ pub struct Theme {
     pub settings: ThemeSettings,
 }
 
-/// The syntax theme used when no theme layer selects one.
-pub const DEFAULT_SYNTAX_THEME: &str = "base16-ocean.dark";
+/// The syntax theme used when no theme layer selects one: bat's own
+/// default dark theme.
+pub const DEFAULT_SYNTAX_THEME: &str = "Monokai Extended";
 
 /// A theme's display settings besides its faces, each a key beside the
 /// faces in the theme's table (see [`SETTINGS`]). In a theme they are

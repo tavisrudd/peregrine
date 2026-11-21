@@ -773,9 +773,9 @@ separate allocation cost. Source-worker lifecycle regressions live in
 - Each source interpretation has one highlight worker shared by its windows.
   Syntect workers share one immutable
   syntax set, initialized off the UI thread for the process; every worker
-  shares the syntect default theme set with document blocks
-  (=syntax_assets::default_syntax_theme=), so a tree-sitter worker loads no
-  grammar assets.
+  shares the default theme with document blocks
+  (=syntax_assets::default_syntax_theme=), unpacked alone from bat's theme
+  set, so a tree-sitter worker loads no grammar assets.
   Bat's non-Sync asset wrapper is locked only for path-to-syntax lookup;
   each worker has its own parse and highlight state, and parsing takes no
   asset lookup lock. Embedded grammars are immutable, so this cache has no

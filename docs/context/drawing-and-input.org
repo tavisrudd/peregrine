@@ -2142,8 +2142,10 @@ Tree-only views and viewport previews answer with their selected position.
   from the keys in =SETTINGS=): =syntax-theme=, the bat theme of source
   files and source blocks (=SyntaxTheme=, a name handle in core whose bat
   colours =syntax_assets::syntax_theme_colours= loads once as the handle's payload).
-  With no configured syntax theme, both source views and document blocks use
-  =base16-ocean.dark= from the shared lazy syntect theme set in =syntax_assets=.
+  With no configured syntax theme, source views, document blocks and bat's
+  printer use =DEFAULT_SYNTAX_THEME= (Monokai Extended). It loads through
+  the same interned handle and bat lookup as a configured theme
+  (=syntax_assets::default_syntax_theme=).
   The other setting is =hide-emphasis-markers=, which
   the renderer reads through =Markup= (a layout setting: the restyle renders
   and wraps again). The viewer's =src/tui/theme.rs= reads faces files and

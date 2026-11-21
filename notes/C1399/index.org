@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1399
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-21, revisiting C1390
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ae26847-242a-495e-98b2-f09fe4232514
+:ID: org:01a1ff57-4754-768d-bfc7-5b2c36a3c033
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-21 Sat 11:21]
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
+:END:
+#+title: C1399 — Default syntax theme is Monokai Extended everywhere
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a1ff57-4754-768d-bfc7-5b2b3eed40ed
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+
+Where: global. This is syntax colouring with no =syntax-theme= configured, in
+Org and Markdown code blocks, in source views and in =--print= output that
+bat highlights.
+
+Today: C1390 made document code blocks and source views share
+=base16-ocean.dark=, which comes from syntect's default theme set. =--print=
+of a bat-highlighted file still uses bat's own default, Monokai Extended
+(C1398), so the printed output and the viewer disagree.
+
+Why it matters: Tavis prefers Monokai Extended. It is also the theme bat
+users already know, and the printer already uses it.
+
+Target: one default, Monokai Extended, for all three paths (Tavis,
+2026-11-21, window plan =decision-default-syntax-theme=). The default loads
+through the same bat theme lookup and interned =SyntaxTheme= handle as a
+configured theme. That lookup unpacks only the one theme, where the syntect
+set unpacks all of its themes. The printer passes the name explicitly
+rather than relying on bat's default. This also closes C1398.
+
+Reuse: =DEFAULT_SYNTAX_THEME= in =pere-core= faces, and
+=syntax_theme_colours= and =default_syntax_theme= in
+[[file-rev:153490f9e:src/syntax_assets.rs][the shared syntax asset loader]].
+
+Origin: Tavis, 2026-11-21, revisiting C1390.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a1ff57-4754-768d-bfc7-5b2abb9dda0d
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+
+Allowed paths: =crates/pere-core/src/faces.rs=, =src/syntax_assets.rs=,
+=src/headless.rs=, their tests, the C1390 regression tests, and the docs
+that name the default. Gate: a test shows that document blocks, source views
+and the printer resolve to bat's Monokai Extended, and a terminal check of an
+Org code block and a source file.
+
+* TODO Default syntax theme is Monokai Extended everywhere
+:PROPERTIES:
+:ID: org:01a1ff57-4754-768d-bfc7-5b290561e840
+:ADDED: [2026-11-21 Sat 11:21]
+:END:
+
+Switch =DEFAULT_SYNTAX_THEME= to Monokai Extended, and load it through the
+bat theme lookup. Make the printer pass it when no theme is configured.

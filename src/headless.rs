@@ -1,5 +1,6 @@
 //! CLI formatting over immutable prepared documents and source outlines.
 use crate::document::OutlineDocument;
+use crate::faces::DEFAULT_SYNTAX_THEME;
 use crate::folds::Folds;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::render::render_view_with_source_highlighting;
@@ -131,6 +132,8 @@ pub(crate) fn print_zoomed_contents(
 
 /// The same source styling path for whole files and selected source excerpts.
 /// Output policy is resolved by the CLI; bat must not re-decide it from stdout.
+/// With no configured syntax theme it uses [`DEFAULT_SYNTAX_THEME`], as the
+/// viewer does.
 pub(crate) fn print_source_pretty(
     bytes: &[u8],
     path: &std::path::Path,
@@ -138,22 +141,31 @@ pub(crate) fn print_source_pretty(
     language: Option<&str>,
     syntax_theme: Option<&str>,
 ) -> io::Result<()> {
+    source_printer(bytes, path, color, language, syntax_theme)
+        .print()
+        .map(|_| ())
+        .map_err(|error| io::Error::other(error.to_string()))
+}
+
+/// bat's printer for [`print_source_pretty`], configured but not yet run.
+fn source_printer<'a>(
+    bytes: &'a [u8],
+    path: &std::path::Path,
+    color: bool,
+    language: Option<&'a str>,
+    syntax_theme: Option<&str>,
+) -> bat::PrettyPrinter<'a> {
     let mut printer = bat::PrettyPrinter::new();
     printer
         .input(bat::Input::from_bytes(bytes).name(path))
         .line_numbers(false)
         .header(false)
-        .colored_output(color);
+        .colored_output(color)
+        .theme(syntax_theme.unwrap_or(DEFAULT_SYNTAX_THEME));
     if let Some(language) = language {
         printer.language(language);
     }
-    if let Some(syntax_theme) = syntax_theme {
-        printer.theme(syntax_theme);
-    }
     printer
-        .print()
-        .map(|_| ())
-        .map_err(|error| io::Error::other(error.to_string()))
 }
 
 /// Printed `--tree` and `--zoom` output of a source buffer: its symbol tree,

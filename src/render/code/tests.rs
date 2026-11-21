@@ -5,8 +5,8 @@ use crate::provenance::{self, Kind, Run};
 use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
 use crate::tui::highlight_excerpt;
 use crate::worker::WorkerPermit;
+use bat::assets::HighlightingAssets;
 use std::{path::Path, ptr, sync::Arc};
-use syntect::highlighting::ThemeSet;
 
 const BLOCK: &str = "#+begin_src rust\nfn main() { let answer = \"forty-two\"; }\n#+end_src\n";
 
@@ -911,8 +911,8 @@ fn singular_blocks_colour_keywords_types_and_terms_as_the_source_view_does() {
 
 #[test]
 fn document_and_source_use_the_same_default_syntax_theme() {
-    let themes = ThemeSet::load_defaults();
-    let expected = &themes.themes["base16-ocean.dark"];
+    let bat = HighlightingAssets::from_binary();
+    let expected = bat.get_theme("Monokai Extended");
     assert_eq!(block_theme(None), expected);
     assert!(ptr::eq(block_theme(None), default_syntax_theme()));
 

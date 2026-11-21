@@ -162,7 +162,6 @@ lowest risk to highest.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C1346/index.org][C1346]] — Startup campaign styled checks fail on main (measurement tooling).
 - [[file:../C1397/index.org][C1397]] — Markdown closing-hash and setext headings lack exact positions.
-- [[file:../C1398/index.org][C1398]] — Printed bat source keeps bat's default syntax theme.
 
 ** 3. User requests and decided designs
 :PROPERTIES:
@@ -215,6 +214,7 @@ comes first in this group, in slice order.
 - [[file:../C1242/index.org][C1242]] — UI minor modes as packages over core interfaces (design; after C546).
 - [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
+- [[file:../C1400/index.org][C1400]] — Honour the user's bat theme when none is configured.
 
 ** 4. Remaining fixes
 :PROPERTIES:
