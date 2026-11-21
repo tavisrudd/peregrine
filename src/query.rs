@@ -1,6 +1,7 @@
 //! Read-only native queries. Modes supply structure; preparation owns evaluation.
 use crate::document::OrgCapabilities as _;
-use crate::document::{LiteralSpan, Literals, Projection};
+use crate::document::Projection;
+use crate::document::literals::{LiteralSpan, Literals};
 use crate::org_node::{FileSpot, OrgBlock, OrgText, file_link, write_blocks};
 use crate::position::Snapshot;
 use crate::worker::WorkerPermit;

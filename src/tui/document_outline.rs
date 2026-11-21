@@ -298,7 +298,7 @@ pub(super) struct DocumentLabelSnapshot {
     outline: Arc<Vec<OutlineItem>>,
     document: OutlineDocument,
     source: crate::resource::SharedText,
-    literals: crate::document::Literals,
+    literals: crate::document::literals::Literals,
     #[cfg(test)]
     gate: Option<Arc<LabelGate>>,
 }
@@ -402,7 +402,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
 /// tree width, so a title shows as it does in the view.
 pub(super) struct HeadingLabels<'a> {
     pub(super) source: &'a str,
-    pub(super) literals: crate::document::LiteralView<'a>,
+    pub(super) literals: crate::document::literals::LiteralView<'a>,
     pub(super) todo: &'a crate::render::TodoKeywords,
     pub(super) width: usize,
     pub(super) show_ids: bool,
@@ -1040,7 +1040,7 @@ pub(super) fn buffer_outline_items(
 #[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(super) fn build_tree_outline(
     source: &str,
-    literals: crate::document::LiteralView<'_>,
+    literals: crate::document::literals::LiteralView<'_>,
     todo: &crate::render::TodoKeywords,
     outline: &[OutlineItem],
     show_ids: bool,

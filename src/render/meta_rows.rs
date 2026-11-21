@@ -341,7 +341,7 @@ impl Iterator for PieceWords<'_> {
 fn title_glyphs(
     source: &str,
     (start, end): (usize, usize),
-    literals: (crate::document::LiteralView<'_>, usize),
+    literals: (crate::document::literals::LiteralView<'_>, usize),
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,
@@ -653,7 +653,7 @@ impl<const MAPPED: bool> Rows<'_, MAPPED> {
 #[allow(clippy::too_many_arguments)] // The rows' input and the three output arenas.
 pub(super) fn write<const MAPPED: bool>(
     rows: Option<MetaRows<'_>>,
-    literals: crate::document::LiteralView<'_>,
+    literals: crate::document::literals::LiteralView<'_>,
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,

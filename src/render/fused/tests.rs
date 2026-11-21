@@ -1,5 +1,5 @@
 use super::Fused;
-use crate::document::LiteralView;
+use crate::document::literals::LiteralView;
 use crate::folds::{Fold, Folds};
 use crate::provenance::{self, Kind, Run};
 use crate::render::{
@@ -2803,11 +2803,12 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
         highlight_source_blocks: true,
         ..viewer
     };
-    let literals = crate::document::Literals::new(vec![crate::document::LiteralSpan {
-        start: 4,
-        end: 8,
-        kind: crate::document::LiteralKind::Text,
-    }]);
+    let literals =
+        crate::document::literals::Literals::new(vec![crate::document::literals::LiteralSpan {
+            start: 4,
+            end: 8,
+            kind: crate::document::literals::LiteralKind::Text,
+        }]);
     let cases = [
         (
             input("a \\alpha b\n", 60, true, &none),

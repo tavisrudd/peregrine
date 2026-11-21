@@ -33,7 +33,7 @@ fn comment_subtrees_remain_hidden_until_the_outer_scope_ends() {
     assert_eq!(file.value("@line"), Some("7"));
     let facts = crate::document::structure::SourceFacts::build_with_context(
         text,
-        crate::document::LiteralView::NONE,
+        crate::document::literals::LiteralView::NONE,
         &Origins::default(),
         Path::new("/query"),
         None,

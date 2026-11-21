@@ -118,7 +118,8 @@ fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
 #[test]
 fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
     use crate::document::{
-        Literals, Projection,
+        Projection,
+        literals::Literals,
         origins::{Mapping, Origins, Run},
     };
     use crate::tui::{

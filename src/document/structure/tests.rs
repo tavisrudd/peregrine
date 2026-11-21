@@ -12,11 +12,12 @@ fn resolved_base(facts: &SourceFacts, offset: usize) -> Result<Option<PathBuf>, 
 fn canonical_comment_classification_agrees_in_both_providers() {
     let source = "* COMMENT\n** Hidden\n* COMMENT label\n** Also hidden\n* Visible\nLiteral body\n";
     let literal_start = source.find("Literal body").unwrap();
-    let literals = crate::document::Literals::new(vec![crate::document::LiteralSpan {
-        start: literal_start,
-        end: source.len(),
-        kind: crate::document::LiteralKind::Text,
-    }]);
+    let literals =
+        crate::document::literals::Literals::new(vec![crate::document::literals::LiteralSpan {
+            start: literal_start,
+            end: source.len(),
+            kind: crate::document::literals::LiteralKind::Text,
+        }]);
     for facts in [
         SourceFacts::build(source, None).unwrap(),
         SourceFacts::build_with_literals(source, literals.view(0..source.len()), None).unwrap(),
@@ -144,16 +145,16 @@ fn header_links_respect_literal_title_bytes_and_keep_explicit_generated_links() 
     let source = "* Prefix :: [[file:fake.org][fake]] [[file:real.org][real]]\n";
     let start = source.find("[[file:fake").unwrap();
     let end = source.find(" [[file:real").unwrap();
-    let literals = crate::document::Literals::new(vec![
-        crate::document::LiteralSpan {
+    let literals = crate::document::literals::Literals::new(vec![
+        crate::document::literals::LiteralSpan {
             start: 2,
             end: start,
-            kind: crate::document::LiteralKind::Text,
+            kind: crate::document::literals::LiteralKind::Text,
         },
-        crate::document::LiteralSpan {
+        crate::document::literals::LiteralSpan {
             start,
             end,
-            kind: crate::document::LiteralKind::Text,
+            kind: crate::document::literals::LiteralKind::Text,
         },
     ]);
     let facts =
@@ -225,11 +226,13 @@ fn card_metadata_requires_its_own_proven_meta_drawer() {
             })
         );
         let state = text.find(":TODO_STATE:").unwrap();
-        let literal = crate::document::Literals::new(vec![crate::document::LiteralSpan {
-            start: state,
-            end: state + ":TODO_STATE:".len(),
-            kind: crate::document::LiteralKind::Text,
-        }]);
+        let literal = crate::document::literals::Literals::new(vec![
+            crate::document::literals::LiteralSpan {
+                start: state,
+                end: state + ":TODO_STATE:".len(),
+                kind: crate::document::literals::LiteralKind::Text,
+            },
+        ]);
         let facts =
             SourceFacts::build_with_literals(&text, literal.view(0..text.len()), None).unwrap();
         assert_eq!(facts.card_metadata().unwrap().state, None);
@@ -431,15 +434,18 @@ fn cancellation_stops_new_record_traversal_without_partial_facts() {
         format!("* Heading\n:LOGBOOK:\n{}:END:\n", "- hidden\n".repeat(500)),
     ] {
         let mut visits = 0;
-        let result =
-            SourceFacts::build_checked(&source, crate::document::LiteralView::NONE, || {
+        let result = SourceFacts::build_checked(
+            &source,
+            crate::document::literals::LiteralView::NONE,
+            || {
                 visits += 1;
                 if visits == 8 {
                     Err("cancelled".into())
                 } else {
                     Ok(())
                 }
-            });
+            },
+        );
         assert!(matches!(result, Err(error) if error == "cancelled"));
         assert_eq!(visits, 8);
     }

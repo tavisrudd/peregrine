@@ -1,7 +1,8 @@
 use super::super::*;
 use super::document_input;
 use crate::alloc_count::count_allocations;
-use crate::document::{LiteralKind, LiteralSpan, Literals, OutlineDocument, Projection};
+use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
+use crate::document::{OutlineDocument, Projection};
 use crate::faces;
 use crate::folds::{Fold, Folds};
 use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};

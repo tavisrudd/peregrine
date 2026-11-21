@@ -128,7 +128,7 @@ pub(super) struct App {
     pub(super) window_id: window::WindowId,
     // Projection text and maps describe this window, including partial loads.
     pub(super) source: crate::resource::SharedText,
-    pub(super) literals: crate::document::Literals,
+    pub(super) literals: crate::document::literals::Literals,
     pub(super) source_byte_base: usize,
     /// The window currently holds a bounded prefix of the whole document.
     pub(super) partial_render: bool,

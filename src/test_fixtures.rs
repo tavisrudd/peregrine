@@ -115,15 +115,15 @@ pub(crate) fn protected_syntax_projection() -> crate::document::Projection<'stat
         } else {
             source.find(needle).unwrap()
         };
-        ranges.push(crate::document::LiteralSpan {
+        ranges.push(crate::document::literals::LiteralSpan {
             start,
             end: start + needle.len(),
-            kind: crate::document::LiteralKind::Text,
+            kind: crate::document::literals::LiteralKind::Text,
         });
     }
     ranges.sort_by_key(|span| span.start);
     let mut projection = crate::document::Projection::plain(std::borrow::Cow::Borrowed(source));
-    projection.literals = crate::document::Literals::new(ranges);
+    projection.literals = crate::document::literals::Literals::new(ranges);
     projection
 }
 
@@ -751,7 +751,8 @@ pub(crate) fn included_document(
     source_start: usize,
 ) -> crate::document::OutlineDocument {
     use crate::document::{
-        Literals, Projection,
+        Projection,
+        literals::Literals,
         origins::{Mapping, Origins, Run},
     };
     let member = std::sync::Arc::new(Snapshot {

@@ -80,7 +80,7 @@ pub(super) fn joined_with(
 #[test]
 fn outline_rows_share_renderer_literals_width_and_id_style() {
     use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
-    use crate::document::{LiteralKind, LiteralSpan, Literals};
+    use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
 
     let source = "* TODO *x*\n";
     let literal_start = source.find("*x*").unwrap();
@@ -120,7 +120,7 @@ fn outline_rows_share_renderer_literals_width_and_id_style() {
 #[test]
 fn outline_rows_leave_out_the_title_cut() {
     use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
-    use crate::document::{LiteralKind, LiteralSpan, Literals};
+    use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
 
     let source = "* TODO [#A] *x* :: beta *y* :tag:\n";
     let span = |text: &str| {
@@ -431,7 +431,7 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
 }
 
 use super::{ParagraphLayout, render, render_document, render_view, render_view_with_layout};
-use crate::document::LiteralView;
+use crate::document::literals::LiteralView;
 use crate::faces;
 use crate::folds::{Fold, Folds};
 use crate::mode::{MARKDOWN_MODE, ORG_MODE};
@@ -2228,11 +2228,13 @@ fn multiline_org_links_drop_any_projected_literal_overlap() {
         source.find("second").unwrap(),
         source.find("]]").unwrap(),
     ] {
-        let literals = crate::document::Literals::new(vec![crate::document::LiteralSpan {
-            start: at,
-            end: at + 1,
-            kind: crate::document::LiteralKind::Text,
-        }]);
+        let literals = crate::document::literals::Literals::new(vec![
+            crate::document::literals::LiteralSpan {
+                start: at,
+                end: at + 1,
+                kind: crate::document::literals::LiteralKind::Text,
+            },
+        ]);
         let view = render_view_with_layout(
             source,
             100,
@@ -5393,7 +5395,7 @@ fn outline_rows_keep_link_cells_and_original_targets() {
     let cut = source.find("CUT ").unwrap() - second;
     let rows = outline_rows(
         source,
-        crate::document::LiteralView::NONE,
+        crate::document::literals::LiteralView::NONE,
         &TodoKeywords::scan(source),
         [0, second].into_iter().map(|offset| OutlineRow {
             offset,

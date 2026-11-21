@@ -13,7 +13,8 @@
 //! child headings, and an enum variant the heading. A type overrides
 //! `to_org_node` (or implements `From<&T> for OrgNode`) for a nicer shape.
 
-use crate::document::{LiteralKind, LiteralSpan, Projection, validate_appearance};
+use crate::document::literals::{LiteralKind, LiteralSpan};
+use crate::document::{Projection, validate_appearance};
 use crate::mode::SourceFace;
 use crate::paths::display_home_path;
 use pere_text::sanitize_label;

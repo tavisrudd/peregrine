@@ -215,7 +215,7 @@ impl MarkSource {
                 &crate::folds::Folds::new(),
                 show_drawers,
                 crate::render::MarkupRules::Org,
-                crate::document::LiteralView::NONE,
+                crate::document::literals::LiteralView::NONE,
                 Some(todo),
             )
             .hidden_metadata

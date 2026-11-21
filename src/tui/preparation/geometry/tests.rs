@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::Literals;
+use crate::document::literals::Literals;
 use crate::position::Snapshot;
 use std::{borrow::Cow, path::Path};
 

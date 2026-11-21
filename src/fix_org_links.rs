@@ -590,7 +590,7 @@ fn plan(
         }
         let facts = crate::document::structure::SourceFacts::build_with_context(
             source,
-            crate::document::LiteralView::NONE,
+            crate::document::literals::LiteralView::NONE,
             &crate::document::origins::Origins::default(),
             path.parent().unwrap_or(&root),
             Some(permit),

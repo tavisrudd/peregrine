@@ -432,7 +432,7 @@ impl App {
                 .literals()
                 .view(0..document.len())
                 .intersecting(heading.title_range.clone())
-                .any(|span| matches!(span.kind, crate::document::LiteralKind::Code { .. }))
+                .any(|span| matches!(span.kind, crate::document::literals::LiteralKind::Code { .. }))
         {
             return;
         }

@@ -41,7 +41,7 @@ fn input<'a>(
         show_drawers: false,
         highlight_source_blocks: false,
         layout: ParagraphLayout::for_tree(decorations),
-        literals: crate::document::LiteralView::NONE,
+        literals: crate::document::literals::LiteralView::NONE,
         todo: None,
         meta: card_rows(source),
     }

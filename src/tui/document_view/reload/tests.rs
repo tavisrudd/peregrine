@@ -28,8 +28,9 @@ fn c307_content_capture_rejects_same_byte_changed_affinity() {
 
 #[test]
 fn c307_exact_saved_marks_rebase_by_occurrence_or_refuse_ambiguity() {
+    use crate::document::Projection;
+    use crate::document::literals::Literals;
     use crate::document::origins::{Mapping, Origins, Run};
-    use crate::document::{Literals, Projection};
     let member = Arc::new(Snapshot {
         path: PathBuf::from("member.org"),
         resource: crate::resource::ResourceData::new("λ selected\n".as_bytes().to_vec(), None),
@@ -142,8 +143,9 @@ fn saved_marks_rebase_by_unique_line_or_clamp_without_guessing() {
 /// Org text prepared from a member whose physical lines differ from the
 /// prepared ones, as an include or a sanitized row would.
 fn transformed(text: &str, member: &Arc<Snapshot>) -> OutlineDocument {
+    use crate::document::Projection;
+    use crate::document::literals::Literals;
     use crate::document::origins::{Mapping, Origins, Run};
-    use crate::document::{Literals, Projection};
     let rows = text
         .match_indices("λ selected\n")
         .map(|(start, row)| Run {
