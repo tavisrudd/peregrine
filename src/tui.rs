@@ -645,6 +645,9 @@ impl OutlineMotion for App {
 }
 
 impl window::WindowInput for App {
+    fn search_active(&self) -> bool {
+        self.search().is_some() || self.tree_search().is_some()
+    }
     fn minibuffer_notice(&self) -> Option<window::MinibufferNotice<'_>> {
         self.entries
             .as_ref()

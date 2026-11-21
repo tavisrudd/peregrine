@@ -8124,6 +8124,10 @@ impl super::ModelineData for SourceView {
 }
 
 impl super::PositionData for SourceView {
+    fn position_notice_allowed(&self) -> bool {
+        self.picker.is_none()
+    }
+
     fn position_path(&self) -> &Path {
         &self.buffer.path
     }
@@ -8160,12 +8164,6 @@ impl super::PositionData for SourceView {
 
     fn link_pulse_line(&self) -> Option<usize> {
         self.link_flash.as_ref().map(|pulse| pulse.line)
-    }
-}
-
-impl SourceView {
-    pub(super) fn position_notice_allowed(&self) -> bool {
-        self.search().is_none() && self.tree_search().is_none() && self.picker.is_none()
     }
 }
 
@@ -8861,7 +8859,11 @@ impl super::motion::CursorWindow for SourceView {
     }
 }
 
-impl super::window::WindowInput for SourceView {}
+impl super::window::WindowInput for SourceView {
+    fn search_active(&self) -> bool {
+        self.search().is_some() || self.tree_search().is_some()
+    }
+}
 
 impl super::window::WindowPaint for SourceView {
     fn retained_link_hits(&mut self) -> Option<&mut Vec<LinkHit>> {

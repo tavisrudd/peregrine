@@ -5,6 +5,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub(super) trait PositionData {
+    /// Whether this view permits a position notice outside search.
+    fn position_notice_allowed(&self) -> bool {
+        true
+    }
     fn position_path(&self) -> &Path;
     fn position_key(&self) -> (bool, usize);
     /// Write the position label (such as `12/340`) into `label`, which

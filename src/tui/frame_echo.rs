@@ -183,18 +183,15 @@ impl FrameEcho {
 
     /// Resolve notices from the same point as the privately composed frame.
     pub(super) fn refresh_position(&mut self, navigation: &super::Navigation, menu_active: bool) {
-        let panel_active = menu_active
-            || navigation.source_view.as_ref().map_or(
-                navigation.app.search().is_some() || navigation.app.tree_search().is_some(),
-                |view| !view.position_notice_allowed(),
-            );
+        let view = navigation.selected_view();
+        let panel_active = menu_active || view.search_active() || !view.position_notice_allowed();
         if panel_active {
             self.clear_position_notice();
         }
         if menu_active {
             self.mtime_notice = None;
         }
-        let position: &dyn PositionData = navigation.selected_view();
+        let position: &dyn PositionData = view;
         let (tree, line) = position.position_key();
         if position.link_pulse_line() == Some(line) {
             self.clear_position_notice();

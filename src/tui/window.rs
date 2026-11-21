@@ -204,6 +204,10 @@ impl<'a> MinibufferNotice<'a> {
 }
 
 pub(super) trait WindowInput {
+    /// Whether contents or outline-tree search is active.
+    fn search_active(&self) -> bool {
+        false
+    }
     fn minibuffer_notice(&self) -> Option<MinibufferNotice<'_>> {
         None
     }

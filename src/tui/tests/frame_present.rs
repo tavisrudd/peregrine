@@ -436,6 +436,60 @@ fn position_notice_refresh_reuses_its_storage_while_point_moves() {
     }
 }
 
+#[test]
+fn position_notice_respects_selected_search_menu_and_pulse() {
+    use crate::tui::buffer::PickerPanel;
+    use crate::tui::outline_tree::TreeSearchOwner;
+
+    let fixture = Fixture::new("position-notice-search");
+    for source in [false, true] {
+        for tree in [false, true] {
+            if source && tree {
+                continue;
+            }
+            let mut session = cursor_test_session(&fixture, 100, source);
+            if tree {
+                session.navigation.app.enter_tree();
+            }
+            let echo = &mut session.frame.echo;
+            echo.position_notice = Some(position_notice::PositionNotice {
+                label: "old".into(), since: Instant::now(),
+                fade: position_notice::NoticeFade::Position,
+            });
+            if tree && !source {
+                session.navigation.app.start_tree_search(false);
+            } else {
+                session.navigation.selected_view_mut().selected_named_command(ViewCommand::IsearchForward);
+            }
+            assert!(session.navigation.selected_view().search_active());
+            echo.refresh_position(&session.navigation, false);
+            assert!(echo.position_notice.is_none(), "source={source}, tree={tree}");
+        }
+        let mut session = cursor_test_session(&fixture, 100, source);
+        if !source {
+            session.navigation.app.set_picker(Some(buffer::PickerRows {
+                rows: 1, contents_only: false, current_line: false,
+            }));
+            assert!(session.navigation.selected_view().position_notice_allowed());
+        }
+        let echo = &mut session.frame.echo;
+        let notice = || position_notice::PositionNotice {
+            label: "old".into(), since: Instant::now(),
+            fade: position_notice::NoticeFade::Position,
+        };
+        echo.position_notice = Some(notice());
+        echo.mtime_notice = Some(notice());
+        echo.refresh_position(&session.navigation, true);
+        assert!(echo.position_notice.is_none());
+        assert!(echo.mtime_notice.is_none());
+        let line = session.navigation.selected_view().position_key().1;
+        *session.navigation.selected_view_mut().link_flash_mut() = Some(LinkPulse::new(line, "target".into()));
+        echo.position_notice = Some(notice());
+        echo.refresh_position(&session.navigation, false);
+        assert!(echo.position_notice.is_none());
+    }
+}
+
 /// One arrow key end to end, as `run_core` handles it: mode activation, the
 /// keymap, the cursor command and the complete presentation, with the
 /// selected buffer's cell proofs (`canvas.positions.buffer`) as production

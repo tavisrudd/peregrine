@@ -10942,3 +10942,22 @@ fn warm_guest_outline_tree_redraw_neither_allocates_nor_calls_the_guest() {
     assert!(outlines[0].len() > 100);
     assert!(outlines.iter().all(|outline| **outline == *outlines[0]));
 }
+
+#[test]
+fn position_notice_eligibility_tracks_source_picker_independently_of_search() {
+    use super::super::PositionData;
+    use super::super::window::WindowInput;
+
+    let (mut view, path) = open_ready("position-notice-picker", "rs", "fn example() {}\n", Some(1));
+    assert!(!view.search_active());
+    assert!(view.position_notice_allowed());
+    view.start_symbol_picker();
+    assert!(!view.search_active());
+    assert!(!view.position_notice_allowed());
+    assert!(view.search_input_command(Some(Command::MenuCancel), None, None));
+    assert!(view.position_notice_allowed());
+    view.set_tree_only(true);
+    view.start_tree_search(false);
+    assert!(view.search_active());
+    std::fs::remove_file(path).unwrap();
+}

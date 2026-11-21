@@ -8,7 +8,9 @@ to anything that adds a per-row or per-frame loop.
 
 The frame echo compositor owns the message row below picker panels. Picker overlays
 select a shared echo policy that preserves their own errors and frame notices while
-allowing the active buffer's message to show when those are absent.
+allowing the active buffer's message to show when those are absent. Position
+notice refresh borrows the selected view's existing search and notice-eligibility
+facts; source symbol pickers suppress the notice independently of search.
 
 Multiple-file startup begins extra work only after presenting the first
 usable file frame. Completion uses the existing echo notice and =LinkPulse=
