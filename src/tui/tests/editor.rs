@@ -1,6 +1,7 @@
 //! Click-to-source editor coordinates.
 
 use super::support::app;
+use crate::document::generated::Region;
 use crate::position::{Affinity, SnapshotPosition};
 use crate::tui::App;
 use std::path::Path;
@@ -230,7 +231,7 @@ fn preview_on_a_metadata_row_hands_the_copied_file_position() {
     let mut app = App::new(card, path, 100, 30);
     // Point on the title row's `card`, past the line start.
     let region = app.buffer.prepared_document().generated().unwrap().clone();
-    let value = region.title().unwrap().value.0;
+    let value = Region::new(&region).title().unwrap().value.0;
     let card_byte = value + "Fixture ".len();
     point_at(&mut app, card_byte);
     app.viewport_preview = app.prepare_viewport_preview(app.show_drawers, &app.folded, None);

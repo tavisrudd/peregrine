@@ -9,6 +9,7 @@
 pub(crate) mod actions;
 mod capabilities;
 pub(crate) mod generated;
+pub(crate) mod generated_records;
 pub(crate) mod literals;
 pub(crate) mod origins;
 pub(crate) mod structure;
@@ -170,7 +171,7 @@ struct PreparedDocument {
     body_len: usize,
     /// The file's own `fill-column` local, for a mode that fills.
     fill_column: Option<usize>,
-    generated: Option<generated::Region>,
+    generated: Option<generated_records::Region>,
 }
 
 impl PreparedDocument {
@@ -234,7 +235,7 @@ impl PreparedRevision {
         self.0.text.get(range)
     }
     /// The generated region of this preparation.
-    pub(crate) fn generated(&self) -> Option<&generated::Region> {
+    pub(crate) fn generated(&self) -> Option<&generated_records::Region> {
         self.0.generated.as_ref()
     }
     pub(crate) fn copied_range(
@@ -679,8 +680,8 @@ impl OutlineDocument {
     }
 
     /// The generated region after the file's text, when the document has
-    /// one ([`generated::Region`]).
-    pub(crate) fn generated(&self) -> Option<&generated::Region> {
+    /// one ([`generated_records::Region`]).
+    pub(crate) fn generated(&self) -> Option<&generated_records::Region> {
         self.prepared.generated.as_ref()
     }
 

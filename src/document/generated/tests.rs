@@ -1,5 +1,7 @@
 use super::super::{Affinity, OutlineDocument};
-use std::path::Path;
+use super::Region;
+use crate::alloc_count::count_allocations;
+use std::{path::Path, sync::Arc};
 
 const CARD: &str = "#+title: A card title\n* COMMENT meta\n:PROPERTIES:\n\
 :CARD_ID: C7\n:TODO_STATE: DONE\n:GROUPS: C3 C4\n:DEPENDS_ON: C5\n:END:\n* Body\nText\n";
@@ -30,7 +32,7 @@ fn copies_follow_the_file_text_which_views_alone_show() {
         CARD.lines().count()
     );
     assert_eq!(document.structure().headings.len(), 2);
-    let region = document.generated().unwrap();
+    let region = Region::new(document.generated().unwrap());
     let title = region.title().unwrap();
     assert_eq!(
         &document.prepared_text()[title.value.0..title.value.1],
@@ -106,7 +108,7 @@ fn a_slot_lands_on_the_same_row_clamped() {
         .unwrap()
         .place(slot, new.prepared_text())
         .unwrap();
-    let title = new.generated().unwrap().title().unwrap();
+    let title = Region::new(new.generated().unwrap()).title().unwrap();
     assert_eq!(placed, title.value.1);
     // A label byte keeps its place.
     let label = find(text, "#+title", 1) + 3;
@@ -117,5 +119,46 @@ fn a_slot_lands_on_the_same_row_clamped() {
             .place(slot, new.prepared_text())
             .unwrap(),
         title.key.0 + 1
+    );
+}
+
+#[test]
+fn missing_middle_row_ties_choose_first_and_old_positions_keep_records() {
+    let old = org(CARD);
+    let state = Region::new(old.generated().unwrap()).state().unwrap();
+    let position = old.position(state.0, Affinity::Before).unwrap();
+    let source = position.copied_origin().unwrap();
+    drop(old);
+    let target = org(&CARD.replace(":TODO_STATE: DONE\n", ""));
+    let records = target.generated().unwrap();
+    let old_records = position.revision().generated().unwrap();
+    let (placed, allocations) = count_allocations(|| {
+        records.place(
+            old_records.slot(position.byte()).unwrap(),
+            target.prepared_text(),
+        )
+    });
+    let title = Region::new(records).title().unwrap();
+    assert_eq!(placed, Some(title.key.0 - 2));
+    assert_eq!(allocations, 0);
+    let retained = position.copied_origin().unwrap();
+    assert_eq!(retained.offset, source.offset);
+    assert!(Arc::ptr_eq(&retained.source, &source.source));
+}
+
+#[test]
+fn generated_value_clamps_to_utf8_boundary() {
+    let old = org(&CARD.replace("A card title", "AB"));
+    let new = org(&CARD.replace("A card title", "é"));
+    let old_title = Region::new(old.generated().unwrap()).title().unwrap();
+    let new_title = Region::new(new.generated().unwrap()).title().unwrap();
+    let slot = old
+        .generated()
+        .unwrap()
+        .slot(old_title.value.0 + 1)
+        .unwrap();
+    assert_eq!(
+        new.generated().unwrap().place(slot, new.prepared_text()),
+        Some(new_title.value.0)
     );
 }

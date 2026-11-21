@@ -525,6 +525,9 @@ inputs count toward the query byte budget.
   Maps still cover the whole rendered projection. Frame cell arenas are bounded
   to the visible terminal image; whole-pipeline storage and cooperative
   renderer/index cancellation remain source-position work.
+- =src/document/generated_records.rs= owns generated-copy coordinates and
+  slot placement; =src/document/generated.rs= authors Org rows and interprets
+  those same records for rendering.
 - =src/document/literals.rs= owns literal annotation ranges and their views;
   =src/document/actions.rs= owns prepared-action lookup.
 - =src/document.rs=: =PreparedRevision= identifies the canonical prepared owner,

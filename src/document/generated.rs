@@ -6,11 +6,12 @@
 //! copies. Each copy keeps the file position it came from as an origin, for
 //! editor handoff only.
 
+use super::generated_records::{Copy, GeneratedRowKey, Region as Records};
 use super::structure::{PropertySpan, TitleSpan};
 use super::{OutlineDocument, Projection};
 use crate::document::OrgCapabilities as _;
 use crate::resource::NavigationContext;
-use std::{ops::Range, sync::Arc};
+use std::sync::Arc;
 
 /// Immutable generated text and its optional filesystem navigation policy.
 #[derive(Clone)]
@@ -41,44 +42,24 @@ enum Row {
     DependsOn,
 }
 
-/// One copied row: where it sits in the prepared text, the body bytes it
-/// copies, and its key and value in prepared coordinates (the state has an
-/// empty key).
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct Copy {
-    row: Row,
-    pub(super) prepared: Range<usize>,
-    pub(super) body: Range<usize>,
-    key: (usize, usize),
-    value: (usize, usize),
-}
-
-/// A place on a generated row that survives a new preparation: the row and
-/// the byte offset from its start, or from its value's start when `value`.
+/// Org interpretation of a prepared text's generated records.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Slot {
-    row: Row,
-    value: bool,
-    offset: usize,
+pub(crate) struct Region<'a> {
+    records: &'a Records,
 }
 
-/// The generated region of a prepared text: a newline the file does not
-/// hold, then each copied row followed by a newline, in row order.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct Region {
-    /// Where the region starts: the end of the file's bytes.
-    start: usize,
-    pub(super) copies: Vec<Copy>,
-}
+impl<'a> Region<'a> {
+    pub(crate) fn new(records: &'a Records) -> Self {
+        Self { records }
+    }
 
-impl Region {
     /// The region of a prepared `document` whose structure is ready, with
     /// the text it adds after the body, or `None` when it shows no
     /// generated rows. An Org file's title shows
     /// unless the first heading already holds it (ignoring case); a card's
     /// state shows with the title, and its `GROUPS` and `DEPENDS_ON` rows
     /// show when present.
-    pub(super) fn build(document: &OutlineDocument) -> Option<(Region, String)> {
+    pub(super) fn build(document: &OutlineDocument) -> Option<(Records, String)> {
         let card = document.card_metadata();
         let real = |span: &PropertySpan| span.key.0 > 0;
         let title = document
@@ -120,18 +101,22 @@ impl Region {
             tail.push('\n');
             let shift = |(a, b): (usize, usize)| (a - from + at, b - from + at);
             copies.push(Copy {
-                row,
+                row: GeneratedRowKey(row as u8),
                 prepared: at..at + value.1 - from,
                 body: from..value.1,
                 key: shift(key),
                 value: shift(value),
             });
         }
-        Some((Region { start, copies }, tail))
+        Some((Records { start, copies }, tail))
+    }
+
+    pub(crate) fn body_byte(&self, byte: usize) -> Option<usize> {
+        self.records.body_byte(byte)
     }
 
     fn row(&self, row: Row) -> Option<&Copy> {
-        self.copies.iter().find(|copy| copy.row == row)
+        self.records.row(GeneratedRowKey(row as u8))
     }
     fn property(&self, row: Row) -> Option<PropertySpan> {
         self.row(row).map(|copy| PropertySpan {
@@ -158,75 +143,6 @@ impl Region {
     /// The `DEPENDS_ON` row's key and value.
     pub(crate) fn depends_on(&self) -> Option<PropertySpan> {
         self.property(Row::DependsOn)
-    }
-
-    /// Whether prepared `byte` lies in the region (its end included).
-    pub(crate) fn contains(&self, byte: usize) -> bool {
-        byte > self.start
-    }
-
-    /// The copy of body `byte` in the region: a byte of a copied range or
-    /// its end.
-    pub(crate) fn twin(&self, byte: usize) -> Option<usize> {
-        self.copies.iter().find_map(|copy| {
-            (copy.body.start <= byte && byte <= copy.body.end)
-                .then(|| copy.prepared.start + byte - copy.body.start)
-        })
-    }
-
-    /// The body byte that region `byte` copies: inside a copied range or at
-    /// its end.
-    pub(crate) fn body_byte(&self, byte: usize) -> Option<usize> {
-        self.copy_at(byte)
-            .map(|copy| copy.body.start + byte - copy.prepared.start)
-    }
-
-    /// Where region `byte` is on its row, to find the same place in another
-    /// preparation's region.
-    pub(crate) fn slot(&self, byte: usize) -> Option<Slot> {
-        let copy = self.copy_at(byte)?;
-        let value = byte >= copy.value.0;
-        Some(Slot {
-            row: copy.row,
-            value,
-            offset: byte
-                - if value {
-                    copy.value.0
-                } else {
-                    copy.prepared.start
-                },
-        })
-    }
-
-    /// The byte at `slot` on the same row of this region, clamped to the
-    /// row's length and moved back to a character boundary of `text`, the
-    /// prepared text holding this region. When that row is gone, the start
-    /// of the nearest remaining row; `None` only for an empty region.
-    pub(crate) fn place(&self, slot: Slot, text: &str) -> Option<usize> {
-        let Some(copy) = self.row(slot.row) else {
-            let distance = |copy: &&Copy| (copy.row as isize - slot.row as isize).abs();
-            return self
-                .copies
-                .iter()
-                .min_by_key(distance)
-                .map(|copy| copy.prepared.start);
-        };
-        let from = if slot.value {
-            copy.value.0
-        } else {
-            copy.prepared.start
-        };
-        let mut byte = (from + slot.offset).min(copy.prepared.end);
-        while !text.is_char_boundary(byte) {
-            byte -= 1;
-        }
-        Some(byte)
-    }
-
-    fn copy_at(&self, byte: usize) -> Option<&Copy> {
-        self.copies
-            .iter()
-            .find(|copy| copy.prepared.start <= byte && byte <= copy.prepared.end)
     }
 }
 

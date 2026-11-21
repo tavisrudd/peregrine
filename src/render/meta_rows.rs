@@ -27,7 +27,7 @@ use unicode_width::UnicodeWidthChar;
 /// that starts at the document's first byte.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct MetaRows<'a> {
-    region: &'a Region,
+    region: Region<'a>,
     text: &'a str,
 }
 
@@ -36,7 +36,7 @@ impl<'a> MetaRows<'a> {
     /// none.
     pub(crate) fn of(document: &'a OutlineDocument) -> Option<Self> {
         Some(Self {
-            region: document.generated()?,
+            region: Region::new(document.generated()?),
             text: document.prepared_text(),
         })
     }
