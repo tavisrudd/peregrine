@@ -995,6 +995,7 @@ impl MarkPicker {
                 anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
+                source_spans: Vec::new(),
                 origins: None,
                 text: Cow::Owned(current_source.to_owned()),
                 literals: document.literals().clone(),

@@ -192,6 +192,7 @@ pub(super) fn present(
             actions: Default::default(),
             text: Cow::Owned(out),
             literals: Literals::new(literals),
+            source_spans: Vec::new(),
             origins: None,
         },
         runs,

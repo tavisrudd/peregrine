@@ -1290,6 +1290,7 @@ fn c307_literal_runs_and_retained_map_growth_are_bounded() {
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Borrowed(source),
+            source_spans: Vec::new(),
             origins: None,
             literals: Literals::new(vec![LiteralSpan {
                 start,

@@ -201,6 +201,7 @@ fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
             actions: Default::default(),
             text: Cow::Borrowed(&text),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(
                 Origins::new(
                     &text,
@@ -295,6 +296,7 @@ fn replacement(app: &App) -> App {
             actions: Default::default(),
             text: Cow::Owned("* New derived result\nnew value\n".into()),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(crate::document::origins::Origins::default()),
         },
         diagnostics: Default::default(),

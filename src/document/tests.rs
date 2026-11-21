@@ -75,6 +75,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
             actions: Default::default(),
             text: Cow::Borrowed(&text),
             literals: Default::default(),
+            source_spans: Vec::new(),
             origins: Some(origins),
         },
     )
@@ -389,6 +390,7 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
                 actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(text),
                 literals: Default::default(),
+                source_spans: Vec::new(),
                 origins: Some(
                     origins::Origins::new(
                         text,
@@ -519,6 +521,7 @@ fn c307_affinity_distinguishes_adjacent_member_boundaries() {
             actions: Default::default(),
             text: std::borrow::Cow::Borrowed("ab"),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(origins),
         },
     )
@@ -1052,7 +1055,7 @@ fn markdown_titles_and_labels_share_projected_literal_coordinates() {
 fn table_pipe_projection_keeps_literal_offsets_and_code_fences() {
     let source = "Form | Meaning\n---|---\n`a \\| b` | hé\\|\\|\n";
     for style in [Escapes::Typed, Escapes::Dropped] {
-        let (text, spans, _) = super::markdown_projection(source, None, style);
+        let (text, spans, _, _) = super::markdown_projection(source, None, style);
         let pieces: Vec<_> = spans
             .iter()
             .map(|span| (&text[span.start..span.end], span.kind))
@@ -1084,7 +1087,7 @@ fn table_pipe_projection_keeps_literal_offsets_and_code_fences() {
 fn table_link_destination_pipes_are_protected_without_being_literal() {
     let source = "| A | B |\n|---|---|\n| [x](https://e.invalid/a\\|b) | c |\n";
     for style in [Escapes::Typed, Escapes::Dropped] {
-        let (text, spans, _) = super::markdown_projection(source, None, style);
+        let (text, spans, _, _) = super::markdown_projection(source, None, style);
         let pieces: Vec<_> = spans
             .iter()
             .map(|span| (&text[span.start..span.end], span.kind))
@@ -1103,7 +1106,7 @@ fn table_link_destination_pipes_are_protected_without_being_literal() {
 #[test]
 fn table_pipe_normalization_preserves_padded_fences_and_prose_code() {
     let source = "Outside `a \\| b`.\n\n| Form | Meaning |\n|---|---|\n| `` a \\| b `` | end |\n";
-    let (text, spans, _) = super::markdown_projection(source, None, Escapes::Dropped);
+    let (text, spans, _, _) = super::markdown_projection(source, None, Escapes::Dropped);
     let pieces: Vec<_> = spans
         .iter()
         .map(|span| (&text[span.start..span.end], span.kind))
@@ -1134,7 +1137,7 @@ fn table_code_pipe_escapes_match_the_markdown_parser() {
             })
             .unwrap();
         for style in [Escapes::Dropped, Escapes::Typed] {
-            let (text, spans, _) = super::markdown_projection(&source, None, style);
+            let (text, spans, _, _) = super::markdown_projection(&source, None, style);
             let span = spans
                 .iter()
                 .find(|span| matches!(span.kind, LiteralKind::Code { .. }))
@@ -1205,7 +1208,7 @@ fn markdown_heading_links_become_shared_navigation_targets() {
 fn adjacent_heading_code_labels_keep_their_literal_boundaries() {
     for style in [Escapes::Dropped, Escapes::Typed] {
         let source = "# [`a`](one)[`b`](two)\n";
-        let (text, spans, _) = super::markdown_projection(source, None, style);
+        let (text, spans, _, _) = super::markdown_projection(source, None, style);
         assert_eq!(
             text.lines().next(),
             Some("* [[file:one][a]][[file:two][b]]")
@@ -1230,7 +1233,7 @@ fn adjacent_heading_code_labels_keep_their_literal_boundaries() {
 fn adjacent_heading_escaped_labels_keep_their_literal_boundaries() {
     for style in [Escapes::Dropped, Escapes::Typed] {
         let source = "# [a](one)[\\*](two)\n";
-        let (text, spans, _) = super::markdown_projection(source, None, style);
+        let (text, spans, _, _) = super::markdown_projection(source, None, style);
         let line = text.lines().next().unwrap();
         let label = if style == Escapes::Typed { "\\*" } else { "*" };
         let label_start = line.find(&format!("][{label}]]")).unwrap() + 2;
@@ -1428,4 +1431,47 @@ fn markdown_html_comments_render_in_the_comment_face() {
         );
     }
     assert!(!coloured.contains(&format!("{face}After.")), "{coloured:?}");
+}
+
+#[test]
+fn markdown_heading_proofs_preserve_title_columns() {
+    use super::Affinity;
+    let path = Path::new("README.md");
+    for raw in [
+        "## Installation ##\n\nRun the installer.\n",
+        "Installation\n============\n\nRun the installer.\n",
+        "Installation\n------------\n\nRun the installer.\n",
+        "## Café ##\n\nRun the installer.\n",
+    ] {
+        let document = OutlineDocument::from_source(mode_for(path), raw, path);
+        let title = if raw.contains("Café") {
+            "Café"
+        } else {
+            "Installation"
+        };
+        let prepared_at = document.find(title).unwrap();
+        let source_at = raw.find(title).unwrap();
+        for (delta, _) in title.char_indices() {
+            let origin = document
+                .position(prepared_at + delta, Affinity::Before)
+                .unwrap()
+                .copied_origin()
+                .unwrap();
+            assert_eq!(origin.offset, source_at + delta, "{raw:?}");
+        }
+        let marker = document
+            .position(0, Affinity::Before)
+            .unwrap()
+            .copied_origin()
+            .unwrap();
+        assert_eq!(marker.offset, 0, "{raw:?}");
+    }
+}
+
+#[test]
+fn markdown_formatted_heading_does_not_gain_producer_proof() {
+    let path = Path::new("README.md");
+    let raw = "## *Installation* ##\n\nRun the installer.\n";
+    let (_, _, _, spans) = super::markdown_projection(raw, Some(path), super::Escapes::Dropped);
+    assert!(spans.is_empty());
 }

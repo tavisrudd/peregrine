@@ -767,6 +767,7 @@ pub(crate) fn included_document(
             actions: Default::default(),
             text: std::borrow::Cow::Borrowed(text),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(
                 Origins::new(
                     text,

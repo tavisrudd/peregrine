@@ -4467,13 +4467,14 @@ fn readme_heading_selection_uses_the_marker() {
     let readme = include_str!("../../../README.md");
     assert!(readme.starts_with("# peregrine\n"));
     let mut heading_columns = Vec::new();
-    for (name, raw, mode, heading, expected) in [
+    for (name, raw, mode, heading, expected, exact) in [
         (
             "README.md",
             readme,
             &MARKDOWN_MODE,
             "peregrine",
             Some("README.md:1:1"),
+            true,
         ),
         (
             "heading.md",
@@ -4481,6 +4482,55 @@ fn readme_heading_selection_uses_the_marker() {
             &MARKDOWN_MODE,
             "Markdown heading",
             None,
+            true,
+        ),
+        (
+            "classic-readme.md",
+            "## Installation ##\n\nRun the installer to get started.\n",
+            &MARKDOWN_MODE,
+            "Installation",
+            Some("classic-readme.md:1:1"),
+            true,
+        ),
+        (
+            "setext-readme.md",
+            "Installation\n============\n\nRun the installer to get started.\n",
+            &MARKDOWN_MODE,
+            "Installation",
+            Some("setext-readme.md:1:1"),
+            true,
+        ),
+        (
+            "section-readme.md",
+            "Installation\n------------\n\nRun the installer to get started.\n",
+            &MARKDOWN_MODE,
+            "Installation",
+            Some("section-readme.md:1:1"),
+            true,
+        ),
+        (
+            "classic-title.md",
+            "## Installation ##\n\nRun the installer to get started.\n",
+            &MARKDOWN_MODE,
+            "Installation",
+            Some("classic-title.md:1:6"),
+            true,
+        ),
+        (
+            "setext-title.md",
+            "Installation\n============\n\nRun the installer to get started.\n",
+            &MARKDOWN_MODE,
+            "Installation",
+            Some("setext-title.md:1:4"),
+            true,
+        ),
+        (
+            "unicode-readme.md",
+            "Équipe\n======\n\nNotes for contributors.\n",
+            &MARKDOWN_MODE,
+            "Équipe",
+            None,
+            false,
         ),
         (
             "heading.org",
@@ -4488,6 +4538,7 @@ fn readme_heading_selection_uses_the_marker() {
             &ORG_MODE,
             "Org heading",
             None,
+            true,
         ),
     ] {
         let path = fixture.path(name);
@@ -4501,16 +4552,20 @@ fn readme_heading_selection_uses_the_marker() {
             Leave::BACK,
         );
         let output = Rc::new(RefCell::new(TestOutput::new()));
-        let script = Script::new(
-            Rc::clone(&output),
-            Rc::new(RefCell::new(Vec::new())),
-            [
-                Step::Frame(heading),
-                press(KeyCode::Char('S'), KeyModifiers::SHIFT),
-                Step::Frame("1 selected"),
-                press(KeyCode::Char('-'), KeyModifiers::ALT),
-            ],
-        );
+        let mut steps = vec![Step::Frame(heading)];
+        if name.ends_with("-title.md") {
+            steps.extend((0..4).map(|_| press(KeyCode::Right, KeyModifiers::NONE)));
+        }
+        steps.extend([
+            press(KeyCode::Char('S'), KeyModifiers::SHIFT),
+            Step::Frame(if exact {
+                "1 selected"
+            } else {
+                "Point has no exact position"
+            }),
+            press(KeyCode::Char('-'), KeyModifiers::ALT),
+        ]);
+        let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
         let _script = key_input::ScriptSession::start(script).unwrap();
         let mut transport = UiOutput::memory(output);
         let mut initialized = Initialized {
@@ -4527,6 +4582,10 @@ fn readme_heading_selection_uses_the_marker() {
         };
         run_core_loop(&source, None, &mut transport, &mut initialized).unwrap();
         let selected = initialized.runtime.navigation.selections.members();
+        if !exact {
+            assert!(selected.is_empty());
+            continue;
+        }
         assert_eq!(selected.len(), 1);
         let label = &selected[0].label;
         if let Some(expected) = expected {

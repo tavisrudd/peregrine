@@ -284,6 +284,7 @@ fn included_member_relative_file_uses_member_origin_and_actual_provider_key() {
                 actions: Default::default(),
                 text: Cow::Owned(raw),
                 literals: Default::default(),
+                source_spans: Vec::new(),
                 origins: Some(origins),
             },
         )

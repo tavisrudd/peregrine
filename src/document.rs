@@ -54,6 +54,7 @@ pub(crate) struct Projection<'a> {
     pub(crate) text: Cow<'a, str>,
     pub(crate) literals: Literals,
     pub(crate) origins: Option<origins::Origins>,
+    pub(crate) source_spans: Vec<(Range<usize>, origins::Mapping)>,
     pub(crate) appearance: Vec<SourceFace>,
     pub(crate) actions: actions::PreparedActions,
     /// Mode-produced anchor names and their one-based source lines.
@@ -67,6 +68,7 @@ impl<'a> Projection<'a> {
             text,
             literals: Literals::default(),
             origins: None,
+            source_spans: Vec::new(),
             appearance: Vec::new(),
             actions: Default::default(),
             anchors: Default::default(),
@@ -95,6 +97,7 @@ impl Projection<'static> {
             text: Cow::Owned(text),
             literals: Literals::new(spans),
             origins: None,
+            source_spans: Vec::new(),
             appearance: Vec::new(),
             actions: Default::default(),
             anchors: Default::default(),
@@ -448,6 +451,7 @@ impl OutlineDocument {
             text,
             literals,
             origins,
+            source_spans,
             appearance,
             actions,
             anchors,
@@ -460,14 +464,16 @@ impl OutlineDocument {
             return Err("Source mappings require sanitized prepared text".into());
         }
         // A clean owned projection can transfer its allocation directly.
-        let sanitized = match sanitized {
-            Cow::Borrowed(_) => text,
-            Cow::Owned(value) => Cow::Owned(value),
+        let (sanitized, source_spans) = match sanitized {
+            Cow::Borrowed(_) => (text, source_spans),
+            Cow::Owned(value) => (Cow::Owned(value), Vec::new()),
         };
         let text = crate::resource::SharedText::prepared(sanitized, resource.clone());
         let origins = match origins {
             Some(origins) => origins,
-            None => origins::Origins::identity(&text, path, resource.clone()),
+            None => {
+                origins::Origins::identity_with_spans(&text, path, resource.clone(), &source_spans)
+            }
         };
         origins.validate(&text)?;
         validate_appearance(&text, &appearance)?;
@@ -790,6 +796,7 @@ impl OutlineDocument {
             text,
             literals,
             origins,
+            source_spans: _,
             appearance,
             actions,
             anchors,
@@ -863,7 +870,12 @@ impl OutlineDocument {
         let text = crate::resource::SharedText::prepared(text, content.resource.clone());
         let origins = match &content.projection.origins {
             Some(origins) => origins.clone(),
-            None => origins::Origins::identity(&text, path, content.resource.clone()),
+            None => origins::Origins::identity_with_spans(
+                &text,
+                path,
+                content.resource.clone(),
+                &content.projection.source_spans,
+            ),
         };
         origins.validate(&text)?;
         validate_appearance(&text, &content.projection.appearance)?;
@@ -1101,13 +1113,14 @@ impl Document for MarkdownDocument {
         path: Option<&Path>,
         escapes: Escapes,
     ) -> Projection<'a> {
-        let (text, literals, anchors) = markdown_projection(source, path, escapes);
+        let (text, literals, anchors, source_spans) = markdown_projection(source, path, escapes);
         Projection {
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text),
             literals: Literals::new(literals),
             origins: None,
+            source_spans,
             anchors,
         }
     }
@@ -1382,17 +1395,20 @@ fn markdown_outline_source_with_path(
     source: &str,
     path: Option<&Path>,
 ) -> (String, Vec<LiteralSpan>) {
-    let (text, literals, _) = markdown_projection(source, path, Escapes::Dropped);
+    let (text, literals, _, _) = markdown_projection(source, path, Escapes::Dropped);
     (text, literals)
 }
 
 /// [`markdown_outline_source_with_path`], where `style` says whether an
 /// escaping backslash stays in the text.
-fn markdown_projection(
-    source: &str,
-    path: Option<&Path>,
-    style: Escapes,
-) -> (String, Vec<LiteralSpan>, StableHashMap<Box<str>, usize>) {
+type MarkdownProjection = (
+    String,
+    Vec<LiteralSpan>,
+    StableHashMap<Box<str>, usize>,
+    Vec<(Range<usize>, origins::Mapping)>,
+);
+
+fn markdown_projection(source: &str, path: Option<&Path>, style: Escapes) -> MarkdownProjection {
     let parser_stage = crate::event_trace::startup_stage("markdown parse and projection");
     let raw_lines: Vec<_> = source.split_inclusive('\n').collect();
     let mut lines: Vec<String> = raw_lines
@@ -1420,6 +1436,7 @@ fn markdown_projection(
         Option<String>,
         Vec<(usize, usize, LiteralKind)>,
         Vec<HeadingLink>,
+        Option<Range<usize>>,
     );
     let mut heading: Option<Heading> = None;
     type Link = (
@@ -1515,6 +1532,7 @@ fn markdown_projection(
                     id.map(|id| id.into_string()),
                     Vec::new(),
                     Vec::new(),
+                    None,
                 ));
             }
             Event::Start(Tag::Link { dest_url, .. }) => {
@@ -1539,6 +1557,11 @@ fn markdown_projection(
                     after_escape(source, range.start).then_some(LiteralKind::Escaped)
                 };
                 if let Some(heading) = &mut heading {
+                    if heading.2.is_empty() {
+                        heading.6 = Some(range.clone());
+                    } else {
+                        heading.6 = None;
+                    }
                     append_projected_label(&mut heading.2, &mut heading.4, text, literal, style);
                 }
                 if let Some(link) = &mut link {
@@ -1634,7 +1657,7 @@ fn markdown_projection(
                 heading.as_mut().unwrap().2.push('\n');
             }
             Event::End(TagEnd::Heading(_)) => {
-                if let Some((start, level, title, id, mut literals, mut title_links)) =
+                if let Some((start, level, title, id, mut literals, mut title_links, title_range)) =
                     heading.take()
                 {
                     let end = line_at(range.end.saturating_sub(1));
@@ -1660,6 +1683,7 @@ fn markdown_projection(
                         literals,
                         title_links,
                         anchor_title,
+                        title_range,
                     ));
                 }
             }
@@ -1826,10 +1850,10 @@ fn markdown_projection(
     let mut heading_targets = StableHashMap::default();
     let mut slugs = StableHashMap::default();
     let mut title_counts: StableHashMap<&str, usize> = StableHashMap::default();
-    for (_, _, _, title, _, _, _, _) in &headings {
+    for (_, _, _, title, _, _, _, _, _) in &headings {
         *title_counts.entry(title).or_insert(0) += 1;
     }
-    for (start, _, _, title, id, _, _, anchor_title) in &headings {
+    for (start, _, _, title, id, _, _, anchor_title, _) in &headings {
         let line = start + 1;
         heading_targets
             .entry(
@@ -2087,7 +2111,8 @@ fn markdown_projection(
         line_literals.sort_unstable_by_key(|span| (span.0, span.1));
     }
     let mut heading_literals = Vec::new();
-    for (start, end, level, title, _, literals, title_links, _) in &headings {
+    let mut heading_spans = Vec::new();
+    for (start, end, level, title, _, literals, title_links, _, title_range) in &headings {
         let (start, end, level) = (*start, *end, *level);
         if start >= lines.len() {
             continue;
@@ -2100,6 +2125,42 @@ fn markdown_projection(
         );
         kinds[start] = LineKind::Heading;
         lines[start] = format!("{} {title}", "*".repeat(level));
+        if let Some(range) = title_range
+            && source.get(range.clone()) == Some(title.as_str())
+            && !title.is_empty()
+            && range.start >= starts[start]
+            && range.end <= starts[start] + raw_lines[start].trim_end_matches(['\r', '\n']).len()
+            && source[starts[start]..range.start]
+                .bytes()
+                .all(|byte| byte == b'#' || byte == b' ' || byte == b'\t')
+            && source
+                [range.end..starts[start] + raw_lines[start].trim_end_matches(['\r', '\n']).len()]
+                .bytes()
+                .all(|byte| byte == b'#' || byte == b' ' || byte == b'\t')
+        {
+            let line_start = starts[start];
+            let marker_start = source[line_start..range.start]
+                .find('#')
+                .map_or(range.start, |at| line_start + at);
+            let marker_end = marker_start + level;
+            if let Some(marker) = source.get(marker_start..marker_end)
+                && marker.is_ascii()
+                && !marker.bytes().any(|byte| byte.is_ascii_control())
+            {
+                heading_spans.push((
+                    start,
+                    0..level,
+                    origins::Mapping::Substituted {
+                        start: marker_start,
+                    },
+                ));
+            }
+            heading_spans.push((
+                start,
+                level + 1..level + 1 + title.len(),
+                origins::Mapping::Copied { start: range.start },
+            ));
+        }
         heading_literals.extend(
             literals
                 .into_iter()
@@ -2194,8 +2255,13 @@ fn markdown_projection(
     let mut prepared = String::with_capacity(source.len());
     let mut literals = Vec::with_capacity(line_literals.len());
     let mut spans = line_literals.into_iter().peekable();
+    let mut source_spans = Vec::new();
+    let mut heading_spans = heading_spans.into_iter().peekable();
     for (index, (raw, line)) in raw_lines.into_iter().zip(lines).enumerate() {
         let base = prepared.len();
+        while let Some((_, range, mapping)) = heading_spans.next_if(|span| span.0 == index) {
+            source_spans.push((base + range.start..base + range.end, mapping));
+        }
         while let Some((_, from, to, kind)) = spans.next_if(|span| span.0 == index) {
             literals.push(LiteralSpan {
                 start: base + from,
@@ -2214,7 +2280,7 @@ fn markdown_projection(
         }
         prepared.push_str("#+end_src\n");
     }
-    (prepared, literals, heading_targets)
+    (prepared, literals, heading_targets, source_spans)
 }
 
 /// The byte lengths of a Markdown code span's opening and closing fences:

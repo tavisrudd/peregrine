@@ -43,6 +43,7 @@ fn canonical_content_diagnostics_survive_sections_and_report_once() {
             actions: Default::default(),
             text: Cow::Owned(resource.text().unwrap().to_owned()),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: None,
         },
         diagnostics: vec!["Prepared content warning".into()].into(),

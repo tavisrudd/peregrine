@@ -56,6 +56,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
             actions: Default::default(),
             text: std::borrow::Cow::Borrowed(text),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(origins),
         },
     )
@@ -408,6 +409,7 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
             actions: Default::default(),
             text: Cow::Owned(text.to_owned()),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
         },
         diagnostics: Default::default(),

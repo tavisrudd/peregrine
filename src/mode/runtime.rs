@@ -367,6 +367,7 @@ impl Runtime {
                     actions: projection.projection.actions,
                     text: std::borrow::Cow::Owned(projection.projection.text.into_owned()),
                     literals: projection.projection.literals,
+                    source_spans: projection.projection.source_spans,
                     origins: projection.projection.origins,
                 },
                 diagnostics: projection.diagnostics,
@@ -505,6 +506,7 @@ impl Runtime {
                             actions: projection.actions,
                             text: std::borrow::Cow::Owned(projection.text.into_owned()),
                             literals: projection.literals,
+                            source_spans: projection.source_spans,
                             origins: projection.origins,
                         };
                         let content = Content {

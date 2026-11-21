@@ -22,6 +22,7 @@ fn target(name: &str) -> Target {
                 anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
+                source_spans: Vec::new(),
                 origins: None,
                 text: Cow::Owned(format!("* {name}\nPreview body\n")),
                 literals: Default::default(),
@@ -551,6 +552,7 @@ fn long_target(name: &str) -> Target {
             actions: Default::default(),
             text: Cow::Owned(text),
             literals: Default::default(),
+            source_spans: Vec::new(),
             origins: None,
         }
         .into(),

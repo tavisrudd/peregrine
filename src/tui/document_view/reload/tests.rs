@@ -52,6 +52,7 @@ fn c307_exact_saved_marks_rebase_by_occurrence_or_refuse_ambiguity() {
                 actions: Default::default(),
                 text: std::borrow::Cow::Borrowed(text),
                 literals: Literals::default(),
+                source_spans: Vec::new(),
                 origins: Some(Origins::new(text, rows).unwrap()),
             },
         )
@@ -161,6 +162,7 @@ fn transformed(text: &str, member: &Arc<Snapshot>) -> OutlineDocument {
             actions: Default::default(),
             text: std::borrow::Cow::Borrowed(text),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(Origins::new(text, rows).unwrap()),
         },
     )

@@ -32,6 +32,17 @@ pub(crate) struct Run {
 /// never name them.
 #[derive(Clone, Default)]
 pub(crate) struct Origins(Arc<Vec<Run>>, Option<usize>);
+fn shifted(mapping: &Mapping, delta: usize) -> Mapping {
+    match mapping {
+        Mapping::Copied { start } => Mapping::Copied {
+            start: start + delta,
+        },
+        Mapping::Substituted { start } => Mapping::Substituted {
+            start: start + delta,
+        },
+        Mapping::Anchor { offset } => Mapping::Anchor { offset: *offset },
+    }
+}
 /// Worker-only unique-line lookup uses cached boundaries and checks cancellation
 /// during both long documents and very long individual line comparisons.
 fn unique_line<'a>(
@@ -503,6 +514,52 @@ impl Origins {
             }
         }
         Ok(found)
+    }
+    /// Apply producer-proved byte ranges over the ordinary line mapping.
+    pub(crate) fn identity_with_spans(
+        text: &str,
+        path: &std::path::Path,
+        resource: Arc<ResourceData>,
+        spans: &[(Range<usize>, Mapping)],
+    ) -> Self {
+        let base = Self::identity(text, path, resource);
+        if spans.is_empty() || base.0.is_empty() {
+            return base;
+        }
+        let mut runs = Vec::new();
+        for run in base.0.iter() {
+            let mut at = run.prepared.start;
+            for (span, mapping) in spans
+                .iter()
+                .filter(|(span, _)| span.start < run.prepared.end && span.end > run.prepared.start)
+            {
+                let from = span.start.max(run.prepared.start);
+                let to = span.end.min(run.prepared.end);
+                if at < from {
+                    runs.push(Run {
+                        prepared: at..from,
+                        source: run.source.clone(),
+                        mapping: shifted(&run.mapping, at - run.prepared.start),
+                    });
+                }
+                if from < to {
+                    runs.push(Run {
+                        prepared: from..to,
+                        source: run.source.clone(),
+                        mapping: shifted(mapping, from - span.start),
+                    });
+                    at = to;
+                }
+            }
+            if at < run.prepared.end {
+                runs.push(Run {
+                    prepared: at..run.prepared.end,
+                    source: run.source.clone(),
+                    mapping: shifted(&run.mapping, at - run.prepared.start),
+                });
+            }
+        }
+        Self::new(text, runs).expect("producer source spans are valid")
     }
     pub(crate) fn identity(
         text: &str,

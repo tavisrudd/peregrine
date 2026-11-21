@@ -58,6 +58,7 @@ fn mode_provider_idle_harness() {
             actions: Default::default(),
             text: Cow::Owned(text.to_owned()),
             literals: Literals::default(),
+            source_spans: Vec::new(),
             origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
         },
         diagnostics: Default::default(),
