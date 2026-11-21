@@ -3121,6 +3121,12 @@ impl buffer::ModeRuntimeOwner for App {
 }
 
 impl buffer::SelectedView for App {
+    fn echo_message(&self) -> Option<(&str, EchoKind)> {
+        self.echo_message
+            .as_ref()
+            .map(|echo| (&**echo, echo.kind()))
+    }
+
     fn outline_unavailable(&self) -> Option<&str> {
         self.outline.is_empty().then_some(buffer::NO_OUTLINE)
     }

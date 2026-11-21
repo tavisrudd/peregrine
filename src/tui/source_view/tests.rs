@@ -10961,3 +10961,24 @@ fn position_notice_eligibility_tracks_source_picker_independently_of_search() {
     assert!(view.search_active());
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn echo_capability_exposes_source_failure_as_logged() {
+    let (mut view, path) = open_ready("echo-error", "rs", "fn example() {}\n", Some(1));
+    view.error = Some("source failure".into());
+    assert_eq!(
+        SelectedView::echo_message(&view),
+        Some(("source failure", EchoKind::Logged))
+    );
+    view.set_echo(Some("notice".to_owned().into()));
+    assert_eq!(
+        SelectedView::echo_message(&view),
+        Some(("notice", EchoKind::Logged))
+    );
+    view.set_echo(None);
+    assert_eq!(
+        SelectedView::echo_message(&view),
+        Some(("source failure", EchoKind::Logged))
+    );
+    std::fs::remove_file(path).unwrap();
+}

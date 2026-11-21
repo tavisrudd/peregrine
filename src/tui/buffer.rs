@@ -12,7 +12,7 @@
 use super::header_line::HeaderAccess;
 use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
-use super::message_log::Echo;
+use super::message_log::{Echo, EchoKind};
 use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
 use crate::glyph_width::continues_glyph;
@@ -644,6 +644,8 @@ pub(super) trait SelectedView:
     + CommandEffects
     + FoldDepth
 {
+    fn echo_message(&self) -> Option<(&str, EchoKind)>;
+
     /// Optional buffer-local literal wrapping policy; rendered documents have none.
     fn line_wrap_owner(&mut self) -> Option<&mut dyn LineWrapOwner> {
         None

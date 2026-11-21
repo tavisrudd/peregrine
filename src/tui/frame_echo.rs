@@ -74,8 +74,7 @@ impl<'a> Text<'a> {
 pub(super) struct EchoSources<'a> {
     pub overlay: OverlayEcho<'a>,
     pub other_hover: Option<&'a str>,
-    pub source: Option<&'a str>,
-    pub document: Option<&'a str>,
+    pub buffer_echo: Option<&'a str>,
     pub point_information: Option<Text<'a>>,
     pub overlay_menu_active: bool,
 }
@@ -273,19 +272,11 @@ impl FrameEcho {
         let notice = self.notice.as_ref().map(|(message, _)| message.as_str());
         let left = match sources.overlay {
             OverlayEcho::Exclusive(echo) => echo.map(Text::plain),
-            OverlayEcho::Picker(echo) => echo
-                .or(notice)
-                .or(sources.source)
-                .or(sources.document)
-                .map(Text::plain),
+            OverlayEcho::Picker(echo) => echo.or(notice).or(sources.buffer_echo).map(Text::plain),
             OverlayEcho::Ordinary => notice
                 .map(Text::plain)
                 .or(hover)
-                .or(sources
-                    .other_hover
-                    .or(sources.source)
-                    .or(sources.document)
-                    .map(Text::plain))
+                .or(sources.other_hover.or(sources.buffer_echo).map(Text::plain))
                 .or(sources
                     .point_information
                     .filter(|_| prompt.prompt.is_none())),

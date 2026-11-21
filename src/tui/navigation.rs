@@ -39,6 +39,7 @@ use super::{
     buffer::{PickerPanel, PreviewView},
     display_home_path, file_location,
     mark_picker::spawn_full_mark_view_with_runtime,
+    message_log::EchoKind,
     motion::PointMotion,
     preview::{Landing, Request},
 };
@@ -1989,6 +1990,16 @@ impl Navigation {
             Some(view) => view,
             None => &mut self.app,
         }
+    }
+
+    /// Selected echo, retaining the document shell fallback for a source view.
+    pub(super) fn echo_message(&self) -> Option<(&str, EchoKind)> {
+        self.selected_view().echo_message().or_else(|| {
+            self.app
+                .echo_message
+                .as_ref()
+                .map(|echo| (&**echo, echo.kind()))
+        })
     }
 
     pub(super) fn window(&self) -> &dyn PreviewView {

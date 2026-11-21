@@ -3,7 +3,10 @@
 use super::support::text_frame as frame_of;
 use super::support::{ModelineFixture, app};
 use crate::glyph_width::visible_width;
-use crate::tui::{App, Canvas, EchoKind, buffer::EchoOwner, canvas, navigation::Navigation};
+use crate::tui::{
+    App, Canvas, EchoKind, FileLink, SourceView, buffer::EchoOwner, canvas, message_log::Echo,
+    navigation::Navigation,
+};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::{Duration, Instant};
 
@@ -428,7 +431,7 @@ fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
         search: Some("symbol:no/such".to_owned()),
         column: None,
     };
-    let view = crate::tui::SourceView::open(&link, 80, 24).unwrap();
+    let view = SourceView::open(&link, 80, 24).unwrap();
     assert_eq!(
         view.echo_message(),
         Some("source symbol \"no/such\" not found")
@@ -463,6 +466,60 @@ fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
     let _ = std::fs::remove_file(&path);
 }
 
+#[test]
+fn selected_source_without_echo_falls_back_to_document_for_frame_and_log() {
+    use crate::tui::frame_echo::OverlayEcho;
+    use crate::tui::message_log::MessageLog;
+
+    let path = std::env::temp_dir().join(format!("pere-echo-fallback-{}.rs", std::process::id()));
+    std::fs::write(&path, "fn example() {}\n").unwrap();
+    let link = FileLink {
+        path: path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let view = SourceView::open(&link, 80, 24).unwrap();
+    let mut nav = Navigation::new(App::new("", &path, 80, 24), None, false, path.clone());
+    nav.app.echo_message = Some("document fallback".to_owned().into());
+    nav.source_view = Some(view);
+    let now = Instant::now();
+    let mut frame_echo = composed_echo(now);
+    frame_echo.notice = None;
+    frame_echo.position_notice = None;
+    let mut frame = Canvas::new(80, 3);
+    let rect = canvas::Rect {
+        x: 0,
+        y: 2,
+        width: 80,
+        height: 1,
+    };
+    let mut sources = ordinary_echo_sources();
+    sources.overlay = OverlayEcho::Ordinary;
+    sources.other_hover = None;
+    sources.buffer_echo = nav.echo_message().map(|(text, _)| text);
+    frame_echo.paint(&mut frame, rect, now, sources, empty_prompt());
+    assert_eq!(frame.row_text(2).trim_end(), "document fallback");
+    let mut log = MessageLog::default();
+    log.note_current_echo(None, None, &nav);
+    assert_eq!(log.entries().count(), 1);
+    assert!(log.org_source().contains("document fallback"));
+    nav.selected_view_mut()
+        .set_echo(Some(Echo::transient("hover".into())));
+    assert_eq!(nav.echo_message(), Some(("hover", EchoKind::Transient)));
+    log.note_current_echo(None, None, &nav);
+    assert_eq!(log.entries().count(), 1);
+    nav.echo("source notice".into());
+    assert_eq!(
+        nav.echo_message(),
+        Some(("source notice", EchoKind::Logged))
+    );
+    log.note_current_echo(None, None, &nav);
+    assert_eq!(log.entries().count(), 2);
+    std::fs::remove_file(path).unwrap();
+}
+
 fn composed_echo(now: Instant) -> crate::tui::frame_echo::FrameEcho {
     crate::tui::frame_echo::FrameEcho {
         test_clock: Default::default(),
@@ -489,8 +546,7 @@ fn ordinary_echo_sources() -> crate::tui::frame_echo::EchoSources<'static> {
     crate::tui::frame_echo::EchoSources {
         overlay: crate::tui::frame_echo::OverlayEcho::Ordinary,
         other_hover: Some("parked hover"),
-        source: Some("source echo"),
-        document: Some("document echo"),
+        buffer_echo: Some("source echo"),
         point_information: Some(crate::tui::frame_echo::Text::plain("let index: usize")),
         overlay_menu_active: false,
     }
@@ -530,8 +586,8 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
         match expected {
             "frame notice" => echo.notice = None,
             "parked hover" => sources.other_hover = None,
-            "source echo" => sources.source = None,
-            "document echo" => sources.document = None,
+            "source echo" => sources.buffer_echo = Some("document echo"),
+            "document echo" => sources.buffer_echo = None,
             "let index: usize" => sources.point_information = None,
             _ => {}
         }
@@ -549,7 +605,7 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
     // Every picker uses the same frame echo row for buffer-owned messages.
     // Its own error and frame notices retain precedence.
     echo.notice = None;
-    sources.source = Some("No match");
+    sources.buffer_echo = Some("No match");
     for width in [100, 54] {
         let mut frame = Canvas::new(width, 3);
         let rect = canvas::Rect {
@@ -561,12 +617,10 @@ fn composed_frame_echo_preserves_overlay_and_view_priority() {
         sources.overlay = OverlayEcho::Picker(None);
         echo.paint(&mut frame, rect, now, sources, empty_prompt());
         assert!(frame.row_text(2).contains("No match"));
-        sources.source = None;
-        sources.document = Some("No match");
+        sources.buffer_echo = Some("No match");
         echo.paint(&mut frame, rect, now, sources, empty_prompt());
         assert!(frame.row_text(2).contains("No match"));
-        sources.source = Some("No match");
-        sources.document = Some("document echo");
+        sources.buffer_echo = Some("No match");
         sources.overlay = OverlayEcho::Picker(Some("picker error"));
         echo.paint(&mut frame, rect, now, sources, empty_prompt());
         assert!(frame.row_text(2).contains("picker error"));
@@ -584,8 +638,7 @@ fn point_information_fits_the_phone_echo_row_as_unicode_text() {
     let sources = EchoSources {
         overlay: OverlayEcho::Ordinary,
         other_hover: None,
-        source: None,
-        document: None,
+        buffer_echo: None,
         point_information: Some(crate::tui::frame_echo::Text::plain(
             "let café: Result<λ, Error> = compute_value(); with additional details",
         )),
@@ -622,8 +675,7 @@ fn point_information_yields_to_query_prefix_and_exclusive_overlay() {
     echo.position_notice = None;
     let mut sources = ordinary_echo_sources();
     sources.other_hover = None;
-    sources.source = None;
-    sources.document = None;
+    sources.buffer_echo = None;
     let mut frame = Canvas::new(54, 3);
     let rect = canvas::Rect {
         x: 0,
@@ -767,8 +819,7 @@ fn styled_point_information_preserves_colors_and_fits_without_allocations() {
         let sources = EchoSources {
             overlay: OverlayEcho::Ordinary,
             other_hover: None,
-            source: None,
-            document: None,
+            buffer_echo: None,
             point_information: Some(Text {
                 plain,
                 styled: Some(styled),

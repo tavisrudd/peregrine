@@ -537,11 +537,7 @@ fn compose_once(
     let sources = frame_echo::EchoSources {
         overlay: overlay_echo,
         other_hover,
-        source: navigation
-            .source_view
-            .as_ref()
-            .and_then(SourceView::echo_message),
-        document: navigation.app.echo_message.as_deref(),
+        buffer_echo: navigation.echo_message().map(|(text, _)| text),
         point_information: frame
             .point_information
             .echo(super::point_information::target(navigation)),

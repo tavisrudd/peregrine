@@ -8574,6 +8574,10 @@ impl buffer::ModeRuntimeOwner for SourceView {
 }
 
 impl buffer::SelectedView for SourceView {
+    fn echo_message(&self) -> Option<(&str, EchoKind)> {
+        self.echo()
+    }
+
     fn line_wrap_owner(&mut self) -> Option<&mut dyn LineWrapOwner> {
         Some(self)
     }

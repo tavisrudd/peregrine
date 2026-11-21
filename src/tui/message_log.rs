@@ -9,7 +9,6 @@ use crate::org_scan::DuplicateId;
 use crate::retirement::Retired;
 
 use super::frame_timing::FrameReport;
-use super::source_view::SourceView;
 use crate::document::Projection;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::{Generator, SessionData, Special};
@@ -366,12 +365,7 @@ impl MessageLog {
         let current = notice
             .or(picker_echo)
             .map(|text| (text, EchoKind::Logged))
-            .or_else(|| navigation.source_view.as_ref().and_then(SourceView::echo))
-            .or(navigation
-                .app
-                .echo_message
-                .as_ref()
-                .map(|echo| (&**echo, echo.kind())));
+            .or_else(|| navigation.echo_message());
         if let Some((text, kind)) = current {
             self.note_echo(text, kind);
         }
