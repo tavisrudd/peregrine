@@ -10963,6 +10963,40 @@ fn position_notice_eligibility_tracks_source_picker_independently_of_search() {
 }
 
 #[test]
+fn text_prompt_open_and_close_clear_both_view_panels() {
+    use super::super::App;
+    use super::super::Navigation;
+    use super::super::buffer::{PickerPanel, PickerRows};
+    use super::super::text_prompt::TextPrompt;
+
+    let (view, path) = open_ready("text-prompt-panels", "rs", "fn example() {}\n", Some(1));
+    let mut app = App::new("* Heading\n", &path, 80, 24);
+    let rows = Some(PickerRows {
+        rows: 2,
+        contents_only: false,
+        current_line: false,
+    });
+    app.set_picker(rows);
+    let mut nav = Navigation::new(app, None, false, path.clone());
+    nav.source_view = Some(view);
+    TextPrompt::open(nav.selected_view_mut());
+    assert_eq!(nav.app.picker_rows, Some(2));
+    assert_eq!(
+        nav.source_view.as_ref().unwrap().external_picker_rows,
+        Some(0)
+    );
+    TextPrompt::close(&mut nav);
+    assert_eq!(nav.app.picker_rows, None);
+    assert_eq!(nav.source_view.as_ref().unwrap().external_picker_rows, None);
+    nav.source_view = None;
+    TextPrompt::open(nav.selected_view_mut());
+    assert_eq!(nav.app.picker_rows, Some(0));
+    TextPrompt::close(&mut nav);
+    assert_eq!(nav.app.picker_rows, None);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn echo_capability_exposes_source_failure_as_logged() {
     let (mut view, path) = open_ready("echo-error", "rs", "fn example() {}\n", Some(1));
     view.error = Some("source failure".into());

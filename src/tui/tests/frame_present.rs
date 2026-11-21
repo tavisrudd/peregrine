@@ -1737,8 +1737,7 @@ fn echo_messages_fades_and_prompt_typing_keep_modelines() {
                 });
                 publish_with_untouched_windows(&mut session, &chrome, "notice fade only");
             }
-            text_prompt::TextPrompt::open(&mut session.navigation.app,
-                &mut session.navigation.source_view);
+            text_prompt::TextPrompt::open(session.navigation.selected_view_mut());
             session.frame.input.overlay = Overlay::TextPrompt(text_prompt::TextPrompt::new(
                 "Fill column:", "80".to_owned(), text_prompt::Purpose::FillColumn));
             settle_retention_layout(&mut session);

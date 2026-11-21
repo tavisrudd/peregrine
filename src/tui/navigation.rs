@@ -2002,6 +2002,13 @@ impl Navigation {
         })
     }
 
+    /// Restore both the document shell and the selected prompt panel.
+    pub(super) fn restore_prompt_panel(&mut self) {
+        self.app.set_picker(None);
+        // Clearing an already clear document panel is idempotent.
+        self.selected_view_mut().set_picker(None);
+    }
+
     pub(super) fn window(&self) -> &dyn PreviewView {
         self.selected_view()
     }

@@ -46,9 +46,9 @@ fn ask(nav: &mut Navigation, typed: &str, cancel: bool) -> String {
     if cancel {
         let ended = prompt.handle(&key(KeyCode::Char('g'), KeyModifiers::CONTROL));
         assert_eq!(ended, Action::Cancel);
-        TextPrompt::close(&mut nav.app, &mut nav.source_view);
+        TextPrompt::close(nav);
     } else if let Action::Accept(text) = prompt.handle(&key(KeyCode::Enter, KeyModifiers::NONE)) {
-        TextPrompt::close(&mut nav.app, &mut nav.source_view);
+        TextPrompt::close(nav);
         prompt_accepted(nav, &text);
     } else {
         panic!("RET accepts");

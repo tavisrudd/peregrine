@@ -97,10 +97,7 @@ impl Fixture {
     /// Accept the open prompt with `text`, as the minibuffer does.
     fn accept(&mut self, text: &str) {
         let prompt = self.runtime.frame.input.overlay.take_text_prompt().unwrap();
-        TextPrompt::close(
-            &mut self.runtime.navigation.app,
-            &mut self.runtime.navigation.source_view,
-        );
+        TextPrompt::close(&mut self.runtime.navigation);
         crate::tui::commands::effects::prompt_accepted(&mut self.runtime, prompt.purpose, text);
     }
     /// Settle the survey pipeline; true when a waiting quit exits.
@@ -601,10 +598,7 @@ fn cancelling_other_resumes_queued_answers_and_clear_uses_the_same_worker() {
         .take_text_prompt()
         .unwrap();
     prompt_cancelled(&mut fixture.runtime.navigation, prompt.purpose);
-    TextPrompt::close(
-        &mut fixture.runtime.navigation.app,
-        &mut fixture.runtime.navigation.source_view,
-    );
+    TextPrompt::close(&mut fixture.runtime.navigation);
     fixture.drive();
     let expected = answered(THREE, 0, Some(Answer::Yes));
     let expected = answered(&expected, 1, Some(Answer::Yes));

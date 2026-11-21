@@ -396,7 +396,7 @@ pub(super) fn open_prompt(
     let origin = Origin::capture(nav, command.identity().mode);
     nav.survey.origin = Some(origin.clone());
     nav.survey.prompt_origin = Some(origin);
-    TextPrompt::open(&mut nav.app, &mut nav.source_view);
+    TextPrompt::open(nav.selected_view_mut());
     *overlay = Overlay::TextPrompt(TextPrompt::new(
         prompt.label,
         prompt.initial,

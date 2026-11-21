@@ -14,7 +14,7 @@ type Counts = [usize; 8];
 // A/N: nav or navigation app/source_view fields outside navigation's module;
 // T: Option<&[mut] [qualified]SourceView> in parameters and fields.
 const CEILINGS: &[(&str, Counts)] = &[
-    ("src/tui.rs", [0, 0, 27, 20, 23, 70, 27, 0]),
+    ("src/tui.rs", [0, 0, 25, 20, 23, 68, 25, 0]),
     ("src/tui/bootstrap.rs", [0, 0, 0, 0, 0, 2, 0, 0]),
     ("src/tui/cell_map.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/commands.rs", [0, 0, 3, 2, 2, 14, 3, 0]),
@@ -22,7 +22,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/document_view/shared.rs", [2, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/entry_pointer.rs", [0, 0, 1, 1, 1, 6, 1, 0]),
     ("src/tui/entry_view.rs", [5, 0, 0, 0, 0, 10, 0, 0]),
-    ("src/tui/fill_column.rs", [0, 0, 2, 1, 1, 8, 2, 0]),
+    ("src/tui/fill_column.rs", [0, 0, 1, 1, 1, 7, 1, 0]),
     ("src/tui/frame_echo.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/frame_present.rs", [0, 0, 3, 3, 3, 6, 3, 0]),
     ("src/tui/frame_state.rs", [0, 0, 5, 5, 5, 12, 5, 0]),
@@ -51,7 +51,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/selectable.rs", [0, 0, 0, 0, 0, 1, 0, 0]),
     ("src/tui/session_result.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
     ("src/tui/source_view.rs", [2, 0, 0, 0, 0, 0, 0, 0]),
-    ("src/tui/survey.rs", [0, 0, 5, 4, 4, 16, 5, 0]),
+    ("src/tui/survey.rs", [0, 0, 4, 4, 4, 15, 4, 0]),
     ("src/tui/visibility_dispatch.rs", [0, 0, 4, 4, 4, 23, 4, 0]),
 ];
 

@@ -5,10 +5,7 @@
 
 use super::buffer::{PickerPanel, PickerRows};
 use super::{
-    App, SEARCH_PROMPT_STYLE,
-    canvas::Canvas,
-    source_view::{self, SourceView},
-    window::FrameLayout,
+    SEARCH_PROMPT_STYLE, canvas::Canvas, navigation::Navigation, source_view, window::FrameLayout,
 };
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 
@@ -52,24 +49,17 @@ impl TextPrompt {
     }
 
     /// Reserve the prompt row under the window, as the pickers do.
-    pub(super) fn open(app: &mut App, source_view: &mut Option<SourceView>) {
-        let rows = Some(PickerRows {
+    pub(super) fn open(view: &mut dyn PickerPanel) {
+        view.set_picker(Some(PickerRows {
             rows: 0,
             contents_only: false,
             current_line: false,
-        });
-        match source_view {
-            Some(view) => view.set_picker(rows),
-            None => app.set_picker(rows),
-        }
+        }));
     }
 
-    /// Give the prompt row back to the window.
-    pub(super) fn close(app: &mut App, source_view: &mut Option<SourceView>) {
-        app.set_picker(None);
-        if let Some(view) = source_view {
-            view.set_picker(None);
-        }
+    /// Give the prompt row back to the window and its document shell.
+    pub(super) fn close(navigation: &mut Navigation) {
+        navigation.restore_prompt_panel();
     }
 
     #[cfg(test)]

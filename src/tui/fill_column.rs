@@ -18,7 +18,7 @@ pub(super) fn dispatch(nav: &mut Navigation, overlay: &mut Overlay, command: Com
     match command {
         Command::SetFillColumn => {
             let current = nav.app.paragraph_layout.fill_column();
-            TextPrompt::open(&mut nav.app, &mut nav.source_view);
+            TextPrompt::open(nav.selected_view_mut());
             *overlay = Overlay::TextPrompt(TextPrompt::new(
                 "Set fill column to:",
                 current.to_string(),

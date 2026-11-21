@@ -8429,16 +8429,10 @@ fn run_core_loop(
                         }
                         TextPromptAction::Cancel => {
                             survey::prompt_cancelled(&mut runtime.navigation, prompt.purpose);
-                            TextPrompt::close(
-                                &mut runtime.navigation.app,
-                                &mut runtime.navigation.source_view,
-                            );
+                            TextPrompt::close(&mut runtime.navigation);
                         }
                         TextPromptAction::Accept(text) => {
-                            TextPrompt::close(
-                                &mut runtime.navigation.app,
-                                &mut runtime.navigation.source_view,
-                            );
+                            TextPrompt::close(&mut runtime.navigation);
                             if prompt.purpose == text_prompt::Purpose::FillColumn {
                                 fill_column::prompt_accepted(&mut runtime.navigation, &text);
                             } else {

@@ -1352,7 +1352,9 @@ without completing the request. A retry must stage the exact target again.
   =read-string=) shown as =Overlay::TextPrompt= with the shared minibuffer map
   and =edit_query=; its =Purpose= says what the text is for (a native
   command's argument, such as the survey's other answer, and the column of
-  =core/set-fill-column= in =fill_column.rs=).
+  =core/set-fill-column= in =fill_column.rs=). It reserves the selected view's
+  panel through =PickerPanel=; restoration also clears the document shell's
+  panel when a source view is selected.
 - =src/tui/confirm.rs=: =Confirmation=, the confirmation window of
   =core/confirm-mode=: every yes-or-no question (today opening a web link),
   drawn over the window as an =Overlay=, with clickable buttons and a
