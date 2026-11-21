@@ -835,6 +835,14 @@ inputs count toward the query byte budget.
   always names the raw text. Sections retain
   the canonical map rather than becoming new source identities. This is
   preparation metadata; it does not supply the full visible-cell cursor model.
+  =Projection::source_spans= carries producer-proved byte ranges to
+  =Origins::identity_with_spans=, which merges them into the line mapping
+  against the loaded snapshot. Markdown heading reconstruction proves copied
+  title bytes and byte-aligned marker substitutions for closing-hash and
+  setext headings. Reverse lookup prefers a copied title over its generated
+  marker alias. Formatted or escaped titles do not gain these proofs; setext
+  markers that cannot align to the start of the title, including multibyte
+  initial characters and titles shorter than the marker, remain anchored.
   Initial and watched document admission share the preparing runtime's origin
   requirement. Built-in Markdown retains line correspondence with its raw
   resource when that resource has physical authority. Originless provider

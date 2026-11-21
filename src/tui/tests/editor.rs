@@ -165,6 +165,15 @@ fn markdown_editor_handoff_names_the_file_line_and_column() {
     for location in line_handoffs(&mut app, "target") {
         assert_eq!(location, (path.to_owned(), 3, 1));
     }
+    for (markdown, column) in [
+        ("## Installation ##\n", 6),
+        ("Installation\n------------\n", 3),
+    ] {
+        let mut app = App::new(markdown, path, 100, 30);
+        let byte = app.buffer.prepared_document().find("Installation").unwrap() + 2;
+        point_at(&mut app, byte);
+        assert_eq!(handoff(&app), (path.to_owned(), 1, column));
+    }
 }
 
 /// An included member's text hands the member's line and column; the

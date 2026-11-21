@@ -17,6 +17,11 @@ pub(crate) enum Mapping {
     Copied { start: usize },
     /// Same-length replacement with byte-aligned source boundaries.
     Substituted { start: usize },
+    /// A producer's marker aliases source bytes that may also be copied.
+    Marker {
+        start: usize,
+        line_start: Option<usize>,
+    },
     /// Generated text names an explicit source position.
     Anchor { offset: usize },
 }
@@ -35,10 +40,14 @@ pub(crate) struct Origins(Arc<Vec<Run>>, Option<usize>);
 fn shifted(mapping: &Mapping, delta: usize) -> Mapping {
     match mapping {
         Mapping::Copied { start } => Mapping::Copied {
-            start: start + delta,
+            start: start.saturating_add(delta),
         },
         Mapping::Substituted { start } => Mapping::Substituted {
-            start: start + delta,
+            start: start.saturating_add(delta),
+        },
+        Mapping::Marker { start, line_start } => Mapping::Marker {
+            start: start.saturating_add(delta),
+            line_start: (delta == 0).then_some(*line_start).flatten(),
         },
         Mapping::Anchor { offset } => Mapping::Anchor { offset: *offset },
     }
@@ -184,7 +193,9 @@ impl Origins {
                 .text()
                 .map_err(|error| error.to_string())?;
             let (start, end) = match run.mapping {
-                Mapping::Copied { start } | Mapping::Substituted { start } => (
+                Mapping::Copied { start }
+                | Mapping::Substituted { start }
+                | Mapping::Marker { start, .. } => (
                     start,
                     start
                         .checked_add(run.prepared.len())
@@ -198,13 +209,23 @@ impl Origins {
             {
                 return Err("invalid source range".into());
             }
+            if let Mapping::Marker {
+                start,
+                line_start: Some(line_start),
+            } = run.mapping
+                && (line_start > start || !source.is_char_boundary(line_start))
+            {
+                return Err("invalid marker line start".into());
+            }
             if matches!(run.mapping, Mapping::Copied { .. })
                 && text[run.prepared.clone()] != source[start..end]
             {
                 return Err("copied source range differs".into());
             }
-            if matches!(run.mapping, Mapping::Substituted { .. })
-                && !same_boundaries(&text[run.prepared.clone()], &source[start..end])
+            if matches!(
+                run.mapping,
+                Mapping::Substituted { .. } | Mapping::Marker { .. }
+            ) && !same_boundaries(&text[run.prepared.clone()], &source[start..end])
             {
                 return Err("substituted source boundaries differ".into());
             }
@@ -302,9 +323,9 @@ impl Origins {
             return None;
         }
         let offset = match run.mapping {
-            Mapping::Copied { start } | Mapping::Substituted { start } => {
-                start + offset - run.prepared.start
-            }
+            Mapping::Copied { start }
+            | Mapping::Substituted { start }
+            | Mapping::Marker { start, .. } => start + offset - run.prepared.start,
             Mapping::Anchor { offset } => offset,
         };
         let text = run.source.resource.text().ok()?;
@@ -326,7 +347,9 @@ impl Origins {
                 run.prepared.contains(&offset)
                     && matches!(
                         run.mapping,
-                        Mapping::Copied { .. } | Mapping::Substituted { .. }
+                        Mapping::Copied { .. }
+                            | Mapping::Substituted { .. }
+                            | Mapping::Marker { .. }
                     )
             });
         in_copied_run
@@ -344,7 +367,10 @@ impl Origins {
         if run.prepared.end != offset {
             return None;
         }
-        let (Mapping::Copied { start } | Mapping::Substituted { start }) = run.mapping else {
+        let (Mapping::Copied { start }
+        | Mapping::Substituted { start }
+        | Mapping::Marker { start, .. }) = run.mapping
+        else {
             return None;
         };
         Some(Origin {
@@ -359,7 +385,10 @@ impl Origins {
         if run.prepared.end != prepared_end {
             return None;
         }
-        let (Mapping::Copied { start } | Mapping::Substituted { start }) = run.mapping else {
+        let (Mapping::Copied { start }
+        | Mapping::Substituted { start }
+        | Mapping::Marker { start, .. }) = run.mapping
+        else {
             return None;
         };
         Some(Origin {
@@ -491,6 +520,8 @@ impl Origins {
             return Ok(None);
         }
         let mut found = None;
+        let mut marker = None;
+        let mut found_is_anchor = false;
         for run in self.body() {
             check()?;
             if run.source.path != origin.source.path
@@ -501,19 +532,36 @@ impl Origins {
             // Validation proves copied bytes match and substituted runs share
             // character boundaries; an origin boundary is therefore prepared too.
             let offset = match run.mapping {
-                Mapping::Copied { start } | Mapping::Substituted { start }
+                Mapping::Copied { start }
+                | Mapping::Substituted { start }
+                | Mapping::Marker { start, .. }
                     if (start..start + run.prepared.len()).contains(&origin.offset) =>
                 {
                     run.prepared.start + origin.offset - start
                 }
+                Mapping::Marker {
+                    line_start: Some(start),
+                    ..
+                } if start == origin.offset => run.prepared.start,
                 Mapping::Anchor { offset } if offset == origin.offset => run.prepared.start,
                 _ => continue,
             };
-            if found.replace(offset).is_some() {
-                return Ok(None);
+            if matches!(run.mapping, Mapping::Marker { .. }) {
+                if marker.replace(offset).is_some() {
+                    return Ok(None);
+                }
+            } else {
+                if found.replace(offset).is_some() {
+                    return Ok(None);
+                }
+                found_is_anchor = matches!(run.mapping, Mapping::Anchor { .. });
             }
         }
-        Ok(found)
+        Ok(if found_is_anchor {
+            marker.or(found)
+        } else {
+            found.or(marker)
+        })
     }
     /// Apply producer-proved byte ranges over the ordinary line mapping.
     pub(crate) fn identity_with_spans(
@@ -527,12 +575,15 @@ impl Origins {
             return base;
         }
         let mut runs = Vec::new();
+        let mut index = 0;
         for run in base.0.iter() {
             let mut at = run.prepared.start;
-            for (span, mapping) in spans
-                .iter()
-                .filter(|(span, _)| span.start < run.prepared.end && span.end > run.prepared.start)
-            {
+            while index < spans.len() && spans[index].0.end <= at {
+                index += 1;
+            }
+            let mut current = index;
+            while current < spans.len() && spans[current].0.start < run.prepared.end {
+                let (span, mapping) = &spans[current];
                 let from = span.start.max(run.prepared.start);
                 let to = span.end.min(run.prepared.end);
                 if at < from {
@@ -550,7 +601,12 @@ impl Origins {
                     });
                     at = to;
                 }
+                if span.end > run.prepared.end {
+                    break;
+                }
+                current += 1;
             }
+            index = current;
             if at < run.prepared.end {
                 runs.push(Run {
                     prepared: at..run.prepared.end,
@@ -559,7 +615,7 @@ impl Origins {
                 });
             }
         }
-        Self::new(text, runs).expect("producer source spans are valid")
+        Self::new(text, runs).unwrap_or(base)
     }
     pub(crate) fn identity(
         text: &str,

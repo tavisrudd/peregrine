@@ -2150,10 +2150,21 @@ fn markdown_projection(source: &str, path: Option<&Path>, style: Escapes) -> Mar
                 heading_spans.push((
                     start,
                     0..level,
-                    origins::Mapping::Substituted {
+                    origins::Mapping::Marker {
                         start: marker_start,
+                        line_start: (marker_start > line_start && marker_start < range.start)
+                            .then_some(line_start),
                     },
                 ));
+            }
+            if marker_start == line_start && marker_start < range.start && marker_end < range.start
+            {
+                let mapping = if source.as_bytes()[marker_end] == b' ' {
+                    origins::Mapping::Copied { start: marker_end }
+                } else {
+                    origins::Mapping::Substituted { start: marker_end }
+                };
+                heading_spans.push((start, level..level + 1, mapping));
             }
             heading_spans.push((
                 start,

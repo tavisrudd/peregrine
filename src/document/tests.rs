@@ -1475,3 +1475,28 @@ fn markdown_formatted_heading_does_not_gain_producer_proof() {
     let (_, _, _, spans) = super::markdown_projection(raw, Some(path), super::Escapes::Dropped);
     assert!(spans.is_empty());
 }
+
+#[test]
+fn markdown_heading_source_positions_reverse_to_their_prepared_bytes() {
+    use crate::position::Origin;
+    let path = Path::new("README.md");
+    for (raw, source_offset, prepared_offset) in [
+        ("## Installation ##\n", 0, 0),
+        ("## A ##\n", 0, 0),
+        ("  ## Indented ##\n", 0, 0),
+        ("## Title ##\r\n", 0, 0),
+        ("Installation\n------------\n", 1, 4),
+    ] {
+        let document = OutlineDocument::from_source(mode_for(path), raw, path);
+        let snapshot = document.origins().resolve(0).unwrap().source;
+        let origin = Origin {
+            source: snapshot,
+            offset: source_offset,
+        };
+        assert_eq!(
+            document.origins().locate(&origin),
+            Some(prepared_offset),
+            "{raw:?}"
+        );
+    }
+}

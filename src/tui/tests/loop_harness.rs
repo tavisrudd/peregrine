@@ -4525,6 +4525,14 @@ fn readme_heading_selection_uses_the_marker() {
             true,
         ),
         (
+            "short-readme.md",
+            "a\n---\n\nNotes for contributors.\n",
+            &MARKDOWN_MODE,
+            "a",
+            None,
+            false,
+        ),
+        (
             "unicode-readme.md",
             "Équipe\n======\n\nNotes for contributors.\n",
             &MARKDOWN_MODE,

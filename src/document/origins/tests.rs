@@ -331,3 +331,17 @@ fn substitution_reverse_lookup_rejects_a_non_boundary() {
     };
     assert!(unicode.locate(&invalid_source).is_none());
 }
+
+#[test]
+fn invalid_producer_spans_fall_back_to_identity() {
+    let path = std::path::Path::new("README.md");
+    let source = ResourceData::new(b"abc\n".to_vec(), None);
+    let origins = Origins::identity_with_spans(
+        "abc\n",
+        path,
+        source,
+        &[(0..2, Mapping::Copied { start: 1 })],
+    );
+    assert_eq!(origins.resolve(0).unwrap().offset, 0);
+    assert!(origins.is_copied(0, false));
+}
