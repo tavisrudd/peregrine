@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1400
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-21, revisiting C1390
@@ -10,6 +10,11 @@
 :SESSION_ID: 6ae26847-242a-495e-98b2-f09fe4232514
 :ID: org:01a1ff57-47a4-7744-bb2a-a97f1929cc2b
 :ADDED: [2026-11-21 Sat 11:21]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-21 Sat 15:10]
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
 :END:
 #+title: C1400 — Honour the user's bat theme when none is configured
 #+date: 2026-11-21

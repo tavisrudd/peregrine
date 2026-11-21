@@ -13,12 +13,17 @@
 //! each a key beside its faces (see [`SETTINGS`]): `syntax-theme`, one of
 //! bat's themes, whose colours the renderer loads
 //! ([`crate::syntax_assets::syntax_theme_colours`]), and `hide-emphasis-markers`.
+//! Under every theme sits the syntax theme the user's own bat settings
+//! choose ([`bat_theme`]), resolved once at start-up.
+
+mod bat_theme;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::faces::{
-    self, ATTRIBUTES, FaceAttributes, FaceLayout, SyntaxTheme, Theme, ThemeSettings,
+    self, ATTRIBUTES, DEFAULT_SYNTAX_THEME, FaceAttributes, FaceLayout, SyntaxTheme, Theme,
+    ThemeSettings,
 };
 use crate::syntax_assets::syntax_theme_colours;
 
@@ -297,9 +302,16 @@ fn activate_stack_in(layout: &FaceLayout, file: &FacesFile, stack: &ThemeStack) 
 /// its generation: for every thread, or under test for this test's thread.
 /// Off the frame path: a user action or start-up.
 fn activate_in(layout: &FaceLayout, overlays: &[&Theme]) -> u64 {
-    let table = faces::resolve(layout, overlays);
-    // The syntax theme loads now, off the frame path, not in a highlighter.
-    if let Some(syntax_theme) = table.settings().syntax_theme {
+    let bat = BAT_LAYER.get();
+    let layers: Vec<&Theme> = bat.into_iter().chain(overlays.iter().copied()).collect();
+    let table = faces::resolve(layout, &layers);
+    // A theme the user selects loads now, off the frame path, not in a
+    // highlighter. bat's theme, like the built-in default, loads on a
+    // worker (`prefetch_theme`), keeping it off start-up.
+    let from_bat = bat.and_then(|layer| layer.settings.syntax_theme);
+    if let Some(syntax_theme) = table.settings().syntax_theme
+        && Some(syntax_theme) != from_bat
+    {
         syntax_theme_colours(syntax_theme);
     }
     #[cfg(not(test))]
@@ -492,6 +504,43 @@ pub(crate) fn faces_file_path() -> Option<(PathBuf, bool)> {
 static LOADED: OnceLock<FacesFile> = OnceLock::new();
 /// Where it was read from, which places the state file.
 static LOADED_FROM: OnceLock<PathBuf> = OnceLock::new();
+/// The bottom layer: the syntax theme the user's bat settings choose, set
+/// once at start-up by [`load_bat_layer`].
+static BAT_LAYER: OnceLock<Theme> = OnceLock::new();
+
+/// Reads the user's bat settings once and keeps their syntax theme as the
+/// bottom layer. A name bat does not know is a problem, and the built-in
+/// default stays.
+fn load_bat_layer() {
+    let Some(chosen) = bat_theme::user_bat_theme(
+        |name| std::env::var(name).ok(),
+        |path| std::fs::read_to_string(path).ok(),
+    ) else {
+        return;
+    };
+    match bat_layer(&chosen.name) {
+        Ok(layer) => {
+            let _ = BAT_LAYER.set(layer);
+        }
+        Err(problem) => report_from(&chosen.source, vec![problem]),
+    }
+}
+
+/// The layer that sets only bat's syntax theme `name`, or why not.
+fn bat_layer(name: &str) -> Result<Theme, String> {
+    let syntax_theme = SettingsLoader::default()
+        .syntax_theme(name)
+        .map_err(|problem| format!("{problem}; using {DEFAULT_SYNTAX_THEME}"))?;
+    Ok(Theme {
+        name: "bat".to_owned(),
+        faces: Vec::new(),
+        settings: ThemeSettings {
+            syntax_theme: Some(syntax_theme),
+            ..ThemeSettings::default()
+        },
+    })
+}
+
 /// Problems found while loading, until the viewer shows them.
 static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -501,6 +550,7 @@ static PROBLEMS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// the first frame; problems wait for [`take_problems`]. A missing file at
 /// the default place is no problem; a missing `$PERE_FACES` file is.
 pub(crate) fn load_user_faces(catalog: &pere_core::mode::Catalog) {
+    load_bat_layer();
     let layout = FaceLayout::of(catalog.package_faces());
     let Some((path, explicit)) = faces_file_path() else {
         activate_in(&layout, &[]);
@@ -543,7 +593,11 @@ pub(crate) fn load_user_faces(catalog: &pere_core::mode::Catalog) {
 }
 
 fn report(path: &Path, problems: Vec<String>) {
-    let shown = crate::paths::display_home_path(path);
+    report_from(&crate::paths::display_home_path(path), problems);
+}
+
+/// Keeps `problems` found in `shown`, a file or a setting's name.
+fn report_from(shown: &str, problems: Vec<String>) {
     PROBLEMS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

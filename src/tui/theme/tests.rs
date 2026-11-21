@@ -550,3 +550,29 @@ fn icon_faces_resolve_without_allocating() {
     assert!(sum > 0);
     assert_eq!(allocations, 0);
 }
+
+/// bat's theme is the bottom layer: it sets the syntax theme only where no
+/// theme of the stack does, and a name bat lacks is a problem, not a layer.
+#[test]
+fn bats_theme_sits_under_every_theme() {
+    let layer = bat_layer("Monokai Extended Bright").unwrap();
+    assert!(layer.faces.is_empty());
+    let (file, problems) = parse_faces_file("[themes.cool]\nsyntax-theme = \"Nord\"\n");
+    assert!(problems.is_empty(), "{problems:?}");
+    faces::activate(&[&layer]);
+    assert_eq!(
+        settings().syntax_theme.map(SyntaxTheme::name),
+        Some("Monokai Extended Bright")
+    );
+    faces::activate(&[&layer, &file.themes["cool"]]);
+    assert_eq!(settings().syntax_theme.map(SyntaxTheme::name), Some("Nord"));
+    faces::activate(&[]);
+
+    let unknown = bat_layer("My Custom Theme").unwrap_err();
+    assert!(
+        unknown.starts_with("no bat syntax theme named \"My Custom Theme\""),
+        "{unknown}"
+    );
+    assert!(unknown.ends_with("; using Monokai Extended"), "{unknown}");
+    assert!(bat_layer("ansi").is_err());
+}

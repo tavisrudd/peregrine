@@ -3812,10 +3812,16 @@ org-level-1 = { fg = "#88c0d0", bold = true }
 ```
 
 The topmost theme in the stack that sets `syntax-theme` decides (the file's
-`[faces]` may set it too, over every theme). With none, source files and
-source blocks use bat's `Monokai Extended`, and so does `--print`.
-Your own bat configuration (`BAT_THEME`, bat's config file) is not read.
-Tree-sitter source modes also use the named syntax faces shown by
+`[faces]` may set it too, over every theme). With none, `pere` takes the
+theme your own `bat` would use, read once at start-up in bat's order:
+`BAT_OPTS` if set, else `/etc/bat/config` and then your bat config file
+(`$BAT_CONFIG_PATH`, else `config` in `$BAT_CONFIG_DIR` or
+`~/.config/bat/`), and then `BAT_THEME`, `BAT_THEME_DARK` and
+`BAT_THEME_LIGHT`, which win. `pere` never asks the terminal for its colour
+scheme, so bat's `auto` takes the dark theme. Custom themes in bat's cache
+are not read; a theme name the built-in bat lacks is reported in `*log*`.
+Without any of these, source files, source blocks and `--print` use bat's
+`Monokai Extended`. Tree-sitter source modes also use the named syntax faces shown by
 the viewer. A printed source excerpt starts fresh syntax
 context at the excerpt. A name bat does not know is reported in
 `*log*` with the names it does, and so is a theme drawn from the terminal's
