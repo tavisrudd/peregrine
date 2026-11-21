@@ -12,6 +12,7 @@
 use super::header_line::HeaderAccess;
 use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
+use super::message_log::Echo;
 use super::visibility_dispatch::FoldDepth;
 use super::{FileMark, Mark};
 use crate::glyph_width::continues_glyph;
@@ -39,7 +40,7 @@ pub(super) struct SelectedLink {
 pub(super) struct HoverState<'a> {
     pub(super) link: &'a mut Option<(usize, usize, usize)>,
     pub(super) header: &'a mut super::header_line::HeaderLine,
-    pub(super) echo: &'a mut Option<super::message_log::Echo>,
+    pub(super) echo: &'a mut Option<Echo>,
 }
 
 /// A painted link without an owned target. Anchors prepend `#`, and a card
@@ -477,9 +478,9 @@ pub(super) trait Highlighting {
 
 /// The buffer-owned echo slot, shared by commands and tree search.
 pub(super) trait EchoOwner {
-    fn echo_slot(&mut self) -> &mut Option<super::message_log::Echo>;
+    fn echo_slot(&mut self) -> &mut Option<Echo>;
 
-    fn set_echo(&mut self, echo: Option<super::message_log::Echo>) {
+    fn set_echo(&mut self, echo: Option<Echo>) {
         *self.echo_slot() = echo;
     }
 }
@@ -601,10 +602,7 @@ mod tests;
 pub(super) const NO_OUTLINE: &str = "No outline for this file";
 
 /// Writes the outline notice into the view's echo slot; false when there is none.
-pub(super) fn outline_notice(
-    message: Option<String>,
-    echo: &mut Option<super::message_log::Echo>,
-) -> bool {
+pub(super) fn outline_notice(message: Option<String>, echo: &mut Option<Echo>) -> bool {
     let Some(message) = message else {
         return false;
     };
