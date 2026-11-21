@@ -2,6 +2,7 @@
 
 use super::App;
 use super::position::line_at_or_above;
+use crate::document::literals::LiteralKind;
 use crate::faces;
 use crate::provenance;
 
@@ -432,7 +433,7 @@ impl App {
                 .literals()
                 .view(0..document.len())
                 .intersecting(heading.title_range.clone())
-                .any(|span| matches!(span.kind, crate::document::literals::LiteralKind::Code { .. }))
+                .any(|span| matches!(span.kind, LiteralKind::Code { .. }))
         {
             return;
         }

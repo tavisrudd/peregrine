@@ -31,6 +31,7 @@ use super::{
 };
 use crate::document::OrgCapabilities as _;
 use crate::document::generated::GeneratedContent;
+use crate::document::literals::LiteralView;
 use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
@@ -215,7 +216,7 @@ impl MarkSource {
                 &crate::folds::Folds::new(),
                 show_drawers,
                 crate::render::MarkupRules::Org,
-                crate::document::literals::LiteralView::NONE,
+                LiteralView::NONE,
                 Some(todo),
             )
             .hidden_metadata

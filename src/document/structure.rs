@@ -1,6 +1,7 @@
 //! Canonical full-source structure. The reference provider supplies proven
 //! Org grammar; consumers project these records without parsing a window again.
 
+use crate::document::literals::LiteralView;
 use crate::position::Origin;
 use crate::worker::WorkerPermit;
 use std::{
@@ -50,7 +51,7 @@ impl Heading {
 pub(crate) fn main_title(
     raw: &str,
     base: usize,
-    literals: crate::document::literals::LiteralView<'_>,
+    literals: LiteralView<'_>,
     check: &mut impl FnMut() -> Result<(), String>,
 ) -> Result<Option<MainTitle>, String> {
     let literal = |range: Range<usize>| literals.overlaps(base + range.start, base + range.end);
@@ -451,13 +452,13 @@ fn prepare_bases(
 impl SourceFacts {
     #[cfg(test)]
     fn build(source: &str, permit: Option<&WorkerPermit>) -> Result<Self, String> {
-        Self::build_with_literals(source, crate::document::literals::LiteralView::NONE, permit)
+        Self::build_with_literals(source, LiteralView::NONE, permit)
     }
 
     #[cfg(test)]
     pub(crate) fn build_with_literals(
         source: &str,
-        literals: crate::document::literals::LiteralView<'_>,
+        literals: LiteralView<'_>,
         permit: Option<&WorkerPermit>,
     ) -> Result<Self, String> {
         Self::build_checked(source, literals, || {
@@ -468,7 +469,7 @@ impl SourceFacts {
     #[cfg(test)]
     fn build_checked(
         source: &str,
-        literals: crate::document::literals::LiteralView<'_>,
+        literals: LiteralView<'_>,
         check: impl FnMut() -> Result<(), String>,
     ) -> Result<Self, String> {
         Self::build_context_checked(
@@ -482,7 +483,7 @@ impl SourceFacts {
 
     pub(crate) fn build_with_context(
         source: &str,
-        literals: crate::document::literals::LiteralView<'_>,
+        literals: LiteralView<'_>,
         origins: &super::origins::Origins,
         fallback: &Path,
         permit: Option<&WorkerPermit>,
@@ -494,7 +495,7 @@ impl SourceFacts {
 
     fn build_context_checked(
         source: &str,
-        literals: crate::document::literals::LiteralView<'_>,
+        literals: LiteralView<'_>,
         origins: &super::origins::Origins,
         fallback: &Path,
         mut check: impl FnMut() -> Result<(), String>,

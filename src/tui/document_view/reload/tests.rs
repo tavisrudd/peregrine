@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::literals::Literals;
 use crate::position::Affinity;
 use crate::position::Snapshot;
 use crate::worker::WorkerJob;
@@ -29,7 +30,6 @@ fn c307_content_capture_rejects_same_byte_changed_affinity() {
 #[test]
 fn c307_exact_saved_marks_rebase_by_occurrence_or_refuse_ambiguity() {
     use crate::document::Projection;
-    use crate::document::literals::Literals;
     use crate::document::origins::{Mapping, Origins, Run};
     let member = Arc::new(Snapshot {
         path: PathBuf::from("member.org"),
@@ -144,7 +144,6 @@ fn saved_marks_rebase_by_unique_line_or_clamp_without_guessing() {
 /// prepared ones, as an include or a sanitized row would.
 fn transformed(text: &str, member: &Arc<Snapshot>) -> OutlineDocument {
     use crate::document::Projection;
-    use crate::document::literals::Literals;
     use crate::document::origins::{Mapping, Origins, Run};
     let rows = text
         .match_indices("λ selected\n")

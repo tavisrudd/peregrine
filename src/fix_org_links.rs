@@ -1,6 +1,7 @@
 //! Conservative maintenance of revision-pinned links in tracked Org files.
 //! Git facts are read on one bounded worker; only a completed plan may write.
 
+use crate::document::literals::LiteralView;
 use crate::file_link::org_link_close;
 use crate::file_link::{LinkTarget, map_path, parsed_file_target};
 use crate::worker::{WorkerJob, WorkerPermit, run_command};
@@ -590,7 +591,7 @@ fn plan(
         }
         let facts = crate::document::structure::SourceFacts::build_with_context(
             source,
-            crate::document::literals::LiteralView::NONE,
+            LiteralView::NONE,
             &crate::document::origins::Origins::default(),
             path.parent().unwrap_or(&root),
             Some(permit),

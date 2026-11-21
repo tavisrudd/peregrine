@@ -1,4 +1,5 @@
 use crate::document::generated::GeneratedContent;
+use crate::document::literals::{LiteralSpan, Literals};
 use crate::folds::Fold;
 use crate::mode::mode_for;
 use crate::position::Snapshot;
@@ -117,7 +118,7 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
             &crate::mode::ORG_MODE,
             resource,
             text,
-            super::Literals::default(),
+            Literals::default(),
         ),
         runtime: crate::mode::ORG_MODE.create_runtime(path, &crate::test_fixtures::catalog()),
     };
@@ -345,7 +346,7 @@ use pulldown_cmark::{Event, Parser};
 
 #[test]
 fn literal_fragment_intersection_is_bounded_empty_and_allocation_free() {
-    let literals = super::Literals::new(vec![super::LiteralSpan {
+    let literals = Literals::new(vec![LiteralSpan {
         start: 2,
         end: 8,
         kind: LiteralKind::Text,
@@ -1091,8 +1092,7 @@ fn table_link_destination_pipes_are_protected_without_being_literal() {
         assert_eq!(pieces, [("|", LiteralKind::Protected)], "{text}");
         assert!(text.contains("[[https://e.invalid/a|b][x]]"), "{text}");
     }
-    let literals =
-        super::Literals::new(super::markdown_projection(source, None, Escapes::Dropped).1);
+    let literals = Literals::new(super::markdown_projection(source, None, Escapes::Dropped).1);
     assert!(
         !literals
             .view(0..source.len() + 8)

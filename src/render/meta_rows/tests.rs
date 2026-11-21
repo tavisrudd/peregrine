@@ -3,6 +3,7 @@ use super::super::{
     render_reference_with_policy,
 };
 use super::MetaRows;
+use crate::document::literals::LiteralView;
 use crate::folds::Folds;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
@@ -41,7 +42,7 @@ fn input<'a>(
         show_drawers: false,
         highlight_source_blocks: false,
         layout: ParagraphLayout::for_tree(decorations),
-        literals: crate::document::literals::LiteralView::NONE,
+        literals: LiteralView::NONE,
         todo: None,
         meta: card_rows(source),
     }

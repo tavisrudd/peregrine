@@ -1,6 +1,7 @@
 //! Exact Unicode bytes, includes and physical-origin gaps.
 
 use crate::document::OrgCapabilities as _;
+use crate::document::literals::Literals;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
 use crate::position::{Origin, Snapshot};
@@ -12,7 +13,6 @@ use std::path::Path;
 fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wrap() {
     use crate::document::{
         Projection,
-        literals::Literals,
         origins::{Mapping, Origins, Run},
     };
     let text = "* Host\nmember-selected λ界 body\nmember-selected λ界 body\n";
@@ -394,7 +394,6 @@ fn control_l_cycles_middle_top_bottom_and_navigation_resets() {
 #[test]
 fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
     use crate::document::OutlineDocument;
-    use crate::document::literals::Literals;
     use crate::tui::buffer::LandOnMark;
     use crate::tui::file_location;
     use std::{borrow::Cow, io};

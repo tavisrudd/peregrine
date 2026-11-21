@@ -1,5 +1,6 @@
 //! Borrowed provider defaults and the ignored provider harness.
 
+use crate::document::literals::Literals;
 use std::{path::Path, time::Duration};
 
 #[test]
@@ -36,7 +37,6 @@ fn borrowing_session_navigation_defaults_does_not_allocate() {
 #[ignore = "interactive generic provider acceptance"]
 fn mode_provider_idle_harness() {
     use crate::document::OutlineDocument;
-    use crate::document::literals::Literals;
     use crate::tui::run;
     use std::borrow::Cow;
     let path = Path::new("__c296_idle.org");

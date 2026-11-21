@@ -13,6 +13,10 @@ mod recipe_queries;
 mod table;
 
 use crate::document::OrgCapabilities as _;
+use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
+use crate::file_link::{bare_url_len, org_link_close};
+use crate::folds::{Fold, Folds};
+use crate::latex;
 use crate::position::Affinity;
 use crate::provenance::{self, Kind};
 pub(crate) use backlinks::backlinks;
@@ -22,11 +26,6 @@ pub(crate) use fused::Unsupported;
 pub(crate) use meta_rows::MetaRows;
 pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
 use table::table_layouts;
-
-use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView};
-use crate::file_link::{bare_url_len, org_link_close};
-use crate::folds::{Fold, Folds};
-use crate::latex;
 /// Displayed action geometry, prepared alongside appearance and reused by
 /// hover and linked selection without interpreting text during painting.
 #[derive(Clone, Copy)]
@@ -142,7 +141,7 @@ pub(crate) fn outline_rows<'a>(
         headings_only.push_str(&source[cut_end..end]);
         headings_only.push('\n');
     }
-    let heading_literals = crate::document::literals::Literals::new(heading_literals);
+    let heading_literals = Literals::new(heading_literals);
     let layout = ParagraphLayout::for_tree(decorations).with_keyword_markers(keyword_markers);
     let mut rendered = render_view_with_source_highlighting(
         &headings_only,
@@ -9385,12 +9384,12 @@ pub(super) fn title_render<const MAPPED: bool>(
 ) -> Result<RenderOutput, String> {
     let input = format!("x {title}");
     let width = title.len() + 80;
-    let mapped_literals = crate::document::literals::Literals::new(
+    let mapped_literals = Literals::new(
         literals
             .intersecting(base..base + title.len())
             .map(|span| {
                 check()?;
-                Ok(crate::document::literals::LiteralSpan {
+                Ok(LiteralSpan {
                     start: span.start - base + TITLE_LEAD,
                     end: span.end - base + TITLE_LEAD,
                     kind: span.kind,

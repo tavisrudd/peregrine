@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::literals::Literals;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::LineMap;
@@ -826,7 +827,7 @@ fn effect(nav: &Navigation, text: &str) -> crate::mode::runtime::Content {
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text.to_owned()),
-            literals: crate::document::literals::Literals::default(),
+            literals: Literals::default(),
             origins: Some(crate::document::origins::Origins::new(text, Vec::new()).unwrap()),
         },
         diagnostics: Default::default(),
@@ -1683,7 +1684,7 @@ fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() 
             appearance: Vec::new(),
             actions: Default::default(),
             text: Cow::Owned(text),
-            literals: crate::document::literals::Literals::default(),
+            literals: Literals::default(),
             origins: Some(origins),
         },
         diagnostics: Default::default(),

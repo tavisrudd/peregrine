@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::literals::LiteralView;
 use crate::faces;
 use crate::mode::mode_for;
 use crate::provenance::{self, Kind, Run};
@@ -254,7 +255,6 @@ fn rendered_block_cache(
     width: usize,
     budget: Option<usize>,
 ) -> (CodeHighlightCache, CodeBlockSpan) {
-    use crate::document::literals::LiteralView;
     use crate::folds::Folds;
     use crate::render::{ParagraphLayout, RenderInput, RenderOutput, Renderer};
     let folds = Folds::new();
@@ -760,7 +760,7 @@ fn fence_row(highlight_source_blocks: bool) -> String {
             headings: Default::default(),
             decorations: Default::default(),
         },
-        crate::document::literals::LiteralView::NONE,
+        LiteralView::NONE,
         None,
     );
     rendered.text.lines().nth(2).unwrap().to_owned()

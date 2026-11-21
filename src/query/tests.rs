@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::literals::LiteralView;
 
 fn indexed(text: &str, files: bool, metadata: bool) -> Result<Vec<Entry>, String> {
     let path = PathBuf::from("/query/comments.org");
@@ -33,7 +34,7 @@ fn comment_subtrees_remain_hidden_until_the_outer_scope_ends() {
     assert_eq!(file.value("@line"), Some("7"));
     let facts = crate::document::structure::SourceFacts::build_with_context(
         text,
-        crate::document::literals::LiteralView::NONE,
+        LiteralView::NONE,
         &Origins::default(),
         Path::new("/query"),
         None,

@@ -14,6 +14,7 @@
 use super::{Drawn, ParagraphLayout};
 use crate::document::OutlineDocument;
 use crate::document::generated::Region;
+use crate::document::literals::LiteralView;
 use crate::document::structure::is_card_id;
 use crate::faces;
 use crate::provenance::{self, Kind, Run};
@@ -341,7 +342,7 @@ impl Iterator for PieceWords<'_> {
 fn title_glyphs(
     source: &str,
     (start, end): (usize, usize),
-    literals: (crate::document::literals::LiteralView<'_>, usize),
+    literals: (LiteralView<'_>, usize),
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,
@@ -653,7 +654,7 @@ impl<const MAPPED: bool> Rows<'_, MAPPED> {
 #[allow(clippy::too_many_arguments)] // The rows' input and the three output arenas.
 pub(super) fn write<const MAPPED: bool>(
     rows: Option<MetaRows<'_>>,
-    literals: crate::document::literals::LiteralView<'_>,
+    literals: LiteralView<'_>,
     theme: &'static faces::ResolvedTheme,
     color: bool,
     layout: ParagraphLayout,

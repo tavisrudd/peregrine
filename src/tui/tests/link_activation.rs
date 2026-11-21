@@ -1,6 +1,7 @@
 //! Member origin authority, Enter and click parity, and landing.
 
 use super::support::finish_classified_link_job;
+use crate::document::literals::Literals;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::Snapshot;
@@ -119,7 +120,6 @@ fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
 fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
     use crate::document::{
         Projection,
-        literals::Literals,
         origins::{Mapping, Origins, Run},
     };
     use crate::tui::{

@@ -7,6 +7,7 @@
 //! a fresh temporary directory that is removed when it is dropped. Source scans
 //! and the ordinary Org corpus read the checkout; retention embeds the Org snapshot.
 
+use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
 use crate::paths::install_listing_visibility;
 use crate::position::Snapshot;
 use std::path::{Path, PathBuf};
@@ -115,15 +116,15 @@ pub(crate) fn protected_syntax_projection() -> crate::document::Projection<'stat
         } else {
             source.find(needle).unwrap()
         };
-        ranges.push(crate::document::literals::LiteralSpan {
+        ranges.push(LiteralSpan {
             start,
             end: start + needle.len(),
-            kind: crate::document::literals::LiteralKind::Text,
+            kind: LiteralKind::Text,
         });
     }
     ranges.sort_by_key(|span| span.start);
     let mut projection = crate::document::Projection::plain(std::borrow::Cow::Borrowed(source));
-    projection.literals = crate::document::literals::Literals::new(ranges);
+    projection.literals = Literals::new(ranges);
     projection
 }
 
@@ -752,7 +753,6 @@ pub(crate) fn included_document(
 ) -> crate::document::OutlineDocument {
     use crate::document::{
         Projection,
-        literals::Literals,
         origins::{Mapping, Origins, Run},
     };
     let member = std::sync::Arc::new(Snapshot {
