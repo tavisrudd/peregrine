@@ -3,7 +3,7 @@
 use super::support::text_frame as frame_of;
 use super::support::{ModelineFixture, app};
 use crate::glyph_width::visible_width;
-use crate::tui::{App, Canvas, canvas};
+use crate::tui::{App, Canvas, EchoKind, buffer::EchoOwner, canvas, navigation::Navigation};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::time::{Duration, Instant};
 
@@ -428,15 +428,36 @@ fn commands_clear_the_buffer_echo_but_motion_and_releases_keep_it() {
         search: Some("symbol:no/such".to_owned()),
         column: None,
     };
-    let mut view = crate::tui::SourceView::open(&link, 80, 24).unwrap();
+    let view = crate::tui::SourceView::open(&link, 80, 24).unwrap();
     assert_eq!(
         view.echo_message(),
         Some("source symbol \"no/such\" not found")
     );
-    let mut app = App::new("", &path, 80, 24);
+    let app = App::new("", &path, 80, 24);
+    let mut nav = Navigation::new(app, None, false, path.clone());
+    nav.echo("document notice".to_owned());
+    assert_eq!(
+        nav.app.echo_message.as_ref().unwrap().kind(),
+        EchoKind::Logged
+    );
+    nav.clear_echo();
+    assert!(nav.app.echo_message.is_none());
+    nav.echo("document notice".to_owned());
+    nav.source_view = Some(view);
+    nav.echo("source notice".to_owned());
+    assert_eq!(
+        nav.source_view.as_ref().unwrap().echo(),
+        Some(("source notice", EchoKind::Logged))
+    );
+    assert_eq!(nav.app.echo_message.as_deref(), Some("document notice"));
+    nav.clear_echo();
+    assert_eq!(nav.source_view.as_ref().unwrap().echo_message(), None);
+    assert_eq!(nav.app.echo_message.as_deref(), Some("document notice"));
+    let mut view = nav.source_view.take().unwrap();
+    EchoOwner::set_echo(&mut view, Some("again".to_owned().into()));
     let input = key(KeyCode::Char('j'), KeyModifiers::NONE);
     if crate::tui::clears_buffer_echo(&input) {
-        crate::tui::set_echo(&mut app, Some(&mut view), None);
+        EchoOwner::set_echo(&mut view, None);
     }
     assert_eq!(view.echo_message(), None);
     let _ = std::fs::remove_file(&path);

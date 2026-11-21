@@ -4898,10 +4898,6 @@ impl SourceView {
         }
     }
 
-    pub(super) fn set_echo_message(&mut self, status: String) {
-        self.echo_message = Some(status.into());
-    }
-
     pub(super) fn clear_echo_message(&mut self) {
         self.echo_message = None;
     }
@@ -9614,6 +9610,12 @@ impl buffer::CommandEffects for SourceView {
     }
 }
 
+impl buffer::EchoOwner for SourceView {
+    fn echo_slot(&mut self) -> &mut Option<Echo> {
+        &mut self.echo_message
+    }
+}
+
 impl TreeSearchOwner for SourceView {
     type Snapshot = SourceLabelSnapshot;
     fn search_companion(&mut self) -> Option<&mut Companion> {
@@ -9670,9 +9672,6 @@ impl TreeSearchOwner for SourceView {
     }
     fn search_clamps(&self) -> bool {
         true
-    }
-    fn search_echo(&mut self) -> &mut Option<Echo> {
-        &mut self.echo_message
     }
     fn after_search_start(&mut self) {
         self.symbol_tree().keep_point_visible();

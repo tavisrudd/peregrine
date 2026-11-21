@@ -3976,20 +3976,12 @@ impl Navigation {
 
     /// Show `message` in the echo area of the buffer on screen.
     pub(super) fn echo(&mut self, message: String) {
-        if let Some(view) = &mut self.source_view {
-            view.set_echo_message(message);
-        } else {
-            self.app.echo_message = Some(message.into());
-        }
+        self.selected_view_mut().set_echo(Some(message.into()));
     }
 
     /// Clear the message in the echo area of the buffer on screen.
     pub(super) fn clear_echo(&mut self) {
-        if let Some(view) = &mut self.source_view {
-            view.clear_echo_message();
-        } else {
-            self.app.echo_message = None;
-        }
+        self.selected_view_mut().set_echo(None);
     }
 
     /// A return to `saved` failed. A history location is dropped, so the

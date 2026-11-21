@@ -496,7 +496,9 @@ window owners.
   =interpret_search_command= consumes resolved command identities; window adapters
   apply those actions through their existing selection, editing and finish owners.
   The summoned outline tree uses =TreeSearchOwner= for query startup, label
-  work transitions, matching, actions and completion. Producers supply label
+  work transitions, matching, actions and completion. Tree search and selected
+  view commands write the same buffer-owned echo slot through =EchoOwner=.
+  Producers supply label
   identity and row correspondence; document selection starts at the current
   tree row and wraps, while source selection starts at the opening row and
   clamps. A step or endpoint command that cannot change the match preserves

@@ -3033,7 +3033,7 @@ fn ask_to_open_url(
     messages: &mut MessageLog,
     url: String,
 ) {
-    set_echo(&mut nav.app, nav.source_view.as_mut(), None);
+    nav.clear_echo();
     messages.push_link(&url, LinkEvent::AskBrowser);
     *overlay = Overlay::Confirm(Confirmation::new(
         ConfirmAction::OpenUrl(url),
@@ -3062,7 +3062,7 @@ fn settle_confirmation(
         Answer::TimedOut => messages.push_link(&target, LinkEvent::TimedOut),
     }
     messages.mark_echo_logged(&status);
-    set_echo(&mut nav.app, nav.source_view.as_mut(), Some(status));
+    nav.echo(status);
 }
 
 /// Admission is pending until the owned launcher result arrives.
@@ -3277,14 +3277,6 @@ fn run_companion_command(
     Ok(window::companion_command(nav.selected_view_mut(), command))
 }
 
-fn set_echo(app: &mut App, source_view: Option<&mut SourceView>, message: Option<String>) {
-    match (source_view, message) {
-        (Some(view), Some(message)) => view.set_echo_message(message),
-        (Some(view), None) => view.clear_echo_message(),
-        (None, message) => app.echo_message = message.map(Echo::from),
-    }
-}
-
 /// The `*log*` entry for a frame over budget: its timing, plus what was on
 /// screen. Runs only for such a frame.
 fn frame_report(
@@ -3458,11 +3450,7 @@ fn poll_loop_log_and_notices(runtime: &mut frame_state::SessionRuntime) {
                 runtime.messages.push(status.clone());
             }
             runtime.messages.mark_echo_logged(&status);
-            set_echo(
-                &mut runtime.navigation.app,
-                runtime.navigation.source_view.as_mut(),
-                Some(status),
-            );
+            runtime.navigation.echo(status);
             runtime.frame.display.redraw.request();
         }
         for report in cpu_placement::take_reports() {
@@ -5949,11 +5937,7 @@ fn run_core_loop(
                     Ok(()) => "Editor handoff completed".to_owned(),
                     Err(error) => format!("Editor open failed: {error}"),
                 };
-                set_echo(
-                    &mut runtime.navigation.app,
-                    runtime.navigation.source_view.as_mut(),
-                    Some(status),
-                );
+                runtime.navigation.echo(status);
                 runtime.frame.display.redraw.request();
             }
             if runtime.editor.terminal_owned() {
@@ -6255,11 +6239,7 @@ fn run_core_loop(
                 }
                 if let Some(first) = first {
                     runtime.messages.mark_echo_logged(&first);
-                    set_echo(
-                        &mut runtime.navigation.app,
-                        runtime.navigation.source_view.as_mut(),
-                        Some(first),
-                    );
+                    runtime.navigation.echo(first);
                     runtime.frame.display.redraw.request();
                 }
                 break 'turn Ok(Continue);
@@ -7917,11 +7897,7 @@ fn run_core_loop(
                     }
                     if clears_buffer_echo(&input) {
                         // The message reported the previous command; the log keeps it.
-                        set_echo(
-                            &mut runtime.navigation.app,
-                            runtime.navigation.source_view.as_mut(),
-                            None,
-                        );
+                        runtime.navigation.clear_echo();
                     }
                     if let Event::Mouse(mouse) = input {
                         if mouse.kind == MouseEventKind::Moved {

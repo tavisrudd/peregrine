@@ -475,6 +475,15 @@ pub(super) trait Highlighting {
     fn restart_highlighting(&mut self) {}
 }
 
+/// The buffer-owned echo slot, shared by commands and tree search.
+pub(super) trait EchoOwner {
+    fn echo_slot(&mut self) -> &mut Option<super::message_log::Echo>;
+
+    fn set_echo(&mut self, echo: Option<super::message_log::Echo>) {
+        *self.echo_slot() = echo;
+    }
+}
+
 /// Borrowed facts of the selected buffer interpretation.
 pub(super) trait BufferFacts {
     fn major_mode(&self) -> &'static MajorMode;
@@ -622,6 +631,7 @@ pub(super) struct BodyMouse {
 /// Capabilities used by the selected-window event loop.
 pub(super) trait SelectedView:
     PreviewView
+    + EchoOwner
     + BufferFacts
     + ModeRuntimeOwner
     + HeaderAccess

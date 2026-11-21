@@ -1,10 +1,10 @@
 //! One outline tree controller, over the entries a buffer exposes.
 #[cfg(test)]
 use super::Canvas;
+use super::buffer::EchoOwner;
 use super::canvas::{Patch, RowCanvas};
 use super::current_line::{CurrentLineFrame, CurrentLineOptions};
 use super::keymap::Command;
-use super::message_log::Echo;
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows,
@@ -953,7 +953,7 @@ impl TreeSearch {
 }
 
 /// Shared lifecycle for search in a summoned outline tree.
-pub(super) trait TreeSearchOwner {
+pub(super) trait TreeSearchOwner: EchoOwner {
     fn search_companion(&mut self) -> Option<&mut Companion>;
     fn search_window(&mut self) -> Option<TreeWindow<'_>>;
     type Snapshot: TreeLabelSnapshot;
@@ -970,7 +970,6 @@ pub(super) trait TreeSearchOwner {
     fn with_search_entries<R>(&self, f: impl FnOnce(&dyn TreeEntries, Range<usize>) -> R) -> R;
     fn search_origin(&self, search: &TreeSearch) -> usize;
     fn search_clamps(&self) -> bool;
-    fn search_echo(&mut self) -> &mut Option<Echo>;
 
     fn cancel_label_work(&mut self) {
         if let Some(work) = self.label_work() {
@@ -1029,7 +1028,7 @@ pub(super) trait TreeSearchOwner {
                 if let Some(companion) = self.search_companion() {
                     companion.query_failed();
                 }
-                *self.search_echo() = Some(format!("Tree search: {error}").into());
+                *self.echo_slot() = Some(format!("Tree search: {error}").into());
                 true
             }
         }

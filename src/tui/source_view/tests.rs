@@ -2157,7 +2157,7 @@ fn a_hover_echo_in_a_rust_buffer_is_transient_and_stays_out_of_the_log() {
     let mut log = crate::tui::message_log::MessageLog::default();
     log.note_echo(text, kind);
     assert_eq!(log.entries().count(), 0, "a hover adds nothing to *log*");
-    view.set_echo_message("No nested symbols".to_owned());
+    buffer::EchoOwner::set_echo(&mut view, Some("No nested symbols".to_owned().into()));
     let (text, kind) = view.echo().unwrap();
     log.note_echo(text, kind);
     assert_eq!(log.entries().count(), 1);
@@ -2177,7 +2177,7 @@ fn a_hover_echo_in_a_rust_buffer_is_transient_and_stays_out_of_the_log() {
         row,
         modifiers: KeyModifiers::NONE,
     });
-    view.set_echo_message("Later notice".to_owned());
+    buffer::EchoOwner::set_echo(&mut view, Some("Later notice".to_owned().into()));
     view.update_hover(MouseEvent {
         kind: MouseEventKind::Moved,
         column: 20,
@@ -8827,7 +8827,7 @@ fn an_unselected_source_window_hovers_the_link_under_the_pointer() {
     });
     assert_eq!(allocations, 0);
     assert_eq!(view.link_hover_echo(), Some("file:o.org"));
-    view.set_echo_message("Later notice".to_owned());
+    buffer::EchoOwner::set_echo(&mut view, Some("Later notice".to_owned().into()));
     assert!(view.hover_link(on.event, layout, on.target));
     assert_eq!(view.link_hover_echo(), Some("file:o.org"));
     assert!(!view.hover_link(on.event, layout, on.target));

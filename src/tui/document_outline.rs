@@ -1777,6 +1777,12 @@ pub(super) fn colored_outline_path(item: &OutlineItem, max_width: usize) -> Stri
 #[cfg(test)]
 mod tests;
 
+impl buffer::EchoOwner for App {
+    fn echo_slot(&mut self) -> &mut Option<Echo> {
+        &mut self.echo_message
+    }
+}
+
 impl TreeSearchOwner for App {
     type Snapshot = DocumentLabelSnapshot;
     fn search_companion(&mut self) -> Option<&mut Companion> {
@@ -1847,9 +1853,6 @@ impl TreeSearchOwner for App {
     }
     fn search_clamps(&self) -> bool {
         false
-    }
-    fn search_echo(&mut self) -> &mut Option<Echo> {
-        &mut self.echo_message
     }
     fn after_search_jump(&mut self) {
         self.prepare_tree_rows();
