@@ -131,3 +131,23 @@ fn shell_words_split_like_a_shell() {
     assert_eq!(shell_words("''"), [""]);
     assert!(shell_words("   ").is_empty());
 }
+
+/// Start-up captures only [`VARIABLES`], so every variable read must be one.
+#[test]
+fn every_variable_read_is_captured() {
+    let read = std::cell::RefCell::new(Vec::new());
+    for opts in [None, Some("--theme=Nord")] {
+        user_bat_theme(
+            |name| {
+                read.borrow_mut().push(name.to_owned());
+                (name == "BAT_OPTS").then_some(opts?.to_owned())
+            },
+            |_| None,
+        );
+    }
+    let read = read.into_inner();
+    assert!(read.iter().any(|name| name == "BAT_CONFIG_DIR"), "{read:?}");
+    for name in &read {
+        assert!(VARIABLES.contains(&name.as_str()), "{name} is not captured");
+    }
+}

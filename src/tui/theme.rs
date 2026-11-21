@@ -18,6 +18,8 @@
 
 mod bat_theme;
 
+pub(super) use bat_theme::VARIABLES as BAT_VARIABLES;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -512,8 +514,14 @@ static BAT_LAYER: OnceLock<Theme> = OnceLock::new();
 /// bottom layer. A name bat does not know is a problem, and the built-in
 /// default stays.
 fn load_bat_layer() {
+    let variables = &super::bootstrap::startup_paths().bat_variables;
     let Some(chosen) = bat_theme::user_bat_theme(
-        |name| std::env::var(name).ok(),
+        |name| {
+            variables
+                .iter()
+                .find(|(variable, _)| *variable == name)
+                .map(|(_, value)| value.clone())
+        },
         |path| std::fs::read_to_string(path).ok(),
     ) else {
         return;

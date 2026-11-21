@@ -24,15 +24,21 @@ impl Sandbox {
         }
     }
 
-    /// Point `command`'s config, state and cache directories at this sandbox.
-    /// The parent environment's values for those variables are overridden;
-    /// other variables, including `HOME`, are left as the test set them.
+    /// Point `command`'s config, state and cache directories at this sandbox,
+    /// and hide the developer's bat theme settings, which the viewer reads
+    /// (an empty `BAT_OPTS` replaces bat's config files). The parent
+    /// environment's values for those variables are overridden; other
+    /// variables, including `HOME`, are left as the test set them.
     pub fn isolate<'a>(&self, command: &'a mut Command) -> &'a mut Command {
         let root: &Path = self.dir.path();
         command
             .env("XDG_CONFIG_HOME", root.join("config"))
             .env("XDG_STATE_HOME", root.join("state"))
             .env("XDG_CACHE_HOME", root.join("cache"))
+            .env("BAT_OPTS", "")
+            .env_remove("BAT_THEME")
+            .env_remove("BAT_THEME_DARK")
+            .env_remove("BAT_THEME_LIGHT")
     }
 
     /// A viewer command already isolated in this sandbox.

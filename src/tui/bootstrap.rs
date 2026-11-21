@@ -41,6 +41,9 @@ pub(super) struct StartupPaths {
     #[cfg(feature = "ext")]
     extension_cache: Result<PathBuf, String>,
     pub(super) faces_file: Option<(PathBuf, bool)>,
+    /// The environment variables that choose bat's theme
+    /// ([`super::theme::BAT_VARIABLES`]), as set at start-up.
+    pub(super) bat_variables: Vec<(&'static str, String)>,
     /// The README that `*help*` links, resolved from the executable's
     /// location; installs do not move during a session.
     pub(super) readme: Option<PathBuf>,
@@ -83,6 +86,10 @@ impl StartupPaths {
                     .map(|dir| (dir.join("faces.toml"), false))
             });
         let readme = super::help::readme_target(executable.and_then(Path::parent));
+        let bat_variables = super::theme::BAT_VARIABLES
+            .iter()
+            .filter_map(|&name| Some((name, var(name)?.into_string().ok()?)))
+            .collect();
         Self {
             shared,
             config_dir,
@@ -90,6 +97,7 @@ impl StartupPaths {
             #[cfg(feature = "ext")]
             extension_cache,
             faces_file,
+            bat_variables,
             readme,
         }
     }
@@ -100,6 +108,7 @@ impl StartupPaths {
     #[cfg(test)]
     fn without_user_directories(mut self) -> Self {
         crate::test_fixtures::drop_user_directories(&mut self.state_dir, &mut self.config_dir);
+        self.bat_variables.clear();
         if self.config_dir.is_none() {
             self.faces_file.take_if(|(_, explicit)| !*explicit);
         }

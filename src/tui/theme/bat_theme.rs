@@ -17,6 +17,19 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 mod tests;
 
+/// The environment variables [`user_bat_theme`] reads, captured once at
+/// start-up.
+pub(crate) const VARIABLES: &[&str] = &[
+    "BAT_OPTS",
+    "BAT_CONFIG_PATH",
+    "BAT_CONFIG_DIR",
+    "XDG_CONFIG_HOME",
+    "HOME",
+    BAT_THEME,
+    BAT_THEME_DARK,
+    BAT_THEME_LIGHT,
+];
+
 /// A theme name bat's settings chose, and the setting that chose it, for
 /// problem reports.
 #[derive(Debug, Eq, PartialEq)]
