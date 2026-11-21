@@ -861,3 +861,8 @@ commit card notes only when no worker's fast-forward is pending.
   `make deploy` does not work in the cage (Tavis): after landing, ask Tavis
   to run it on the host, and list landed-but-undeployed commits in the
   handoff. Watch for other cage gaps and record each one here.
+  The cage starts processes with SIGUSR1 blocked and SIGPIPE ignored (both
+  survive `exec`); a `pere-runtime` poll test needs SIGUSR1 and fails the
+  workspace ledger. Run tests from the cage through a reset wrapper:
+  `python3 -c 'import os,signal,sys; signal.pthread_sigmask(signal.SIG_UNBLOCK,[signal.SIGUSR1]); signal.signal(signal.SIGPIPE,signal.SIG_DFL); os.execvp(sys.argv[1],sys.argv[1:])' scripts/test-ledger`
+  and tell every worker so in its assignment.
