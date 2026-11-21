@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1392
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
@@ -12,8 +12,42 @@
 :ADDED: [2026-11-20 Fri 07:56]
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 15:26]--[2026-11-21 Sat 15:26] => 0:00
+CLOCK: [2026-11-21 Sat 15:28]--[2026-11-21 Sat 16:15] => 0:47
+CLOCK: [2026-11-21 Sat 16:23]--[2026-11-21 Sat 16:38] => 0:15
+CLOCK: [2026-11-21 Sat 16:46]--[2026-11-21 Sat 16:51] => 0:05
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 15:24]
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 15:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-out [2026-11-21 Sat 15:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-in [2026-11-21 Sat 15:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-out [2026-11-21 Sat 16:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-in [2026-11-21 Sat 16:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-out [2026-11-21 Sat 16:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-in [2026-11-21 Sat 16:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Clock-out [2026-11-21 Sat 16:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+- Card state STARTED → DONE [2026-11-21 Sat 16:51]
+  Note: Landed 01d553f4c..0ada821fb (rebased); codex-3 and Opus reviews land; guard is a per-module allowlist
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
 :END:
@@ -78,26 +112,176 @@ Done when:
 Stop and record if opaque row keys require new UI behavior, a shared owner
 cannot preserve the existing algorithms, or the fast guard fails.
 
-* TODO Extract neutral annotation
+* DONE Extract neutral annotation
 :PROPERTIES:
 :ID: org:01a1f976-77c3-7700-894c-36076176e0b0
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 15:37] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+:END:
 Move the existing literal operations and action lookup into neutral owners,
 keeping the facade accessors and one representation.
 
-* TODO Separate generated records
+** Plan
+:PROPERTIES:
+:ID: org:01a2004b-b83b-7158-9359-e44d45181353
+:ADDED: [2026-11-21 Sat 15:48]
+:END:
+
+Hold the fast guard and a near-zero net production-line delta.
+
+- Move the existing literal vocabulary and range operations into
+  =document/literals.rs=. Keep =document/actions.rs= as the single action
+  lookup owner: =PreparedActions::at= already lives there. Its existing
+  =super::Projection= dependency is a named allowed edge. Keep facade
+  accessors; repoint imports without root re-exports. Leave the body of
+  =markdown_projection= byte-for-byte unchanged while C1397 is in flight.
+- Move the single generated-copy list and slot/place operations to the sibling
+  =document/generated_records.rs=. =PreparedDocument.generated=,
+  =PreparedRevision::generated= and =OutlineDocument::generated= store or
+  expose that neutral list; =generated_place= consumes it. The existing Org
+  producer constructs it with prepared/body ranges, key/value cuts and
+  =GeneratedRowKey(u8)=. The Org title/state/groups/depends-on adapter
+  borrows it, and metadata rendering reaches records through that adapter.
+  Preserve initial newline and origin construction. Compute fallback distance
+  in a signed type; test a missing middle row with equidistant neighbours and
+  first-wins tie order. Saved preparations retain their records.
+- Commit in task order: neutral annotation, generated records and their
+  behavior coverage, then the shared-scanner guard and verification. Each
+  commit includes relevant tests and context updates and states its net line
+  change.
+- Extend =import_guard/generic_edges.rs= using its shared scanner. Forbid Org
+  renderer/scanner, viewer, mode-runtime, =document::structure=,
+  =document::capabilities=, =OrgCapabilities= and =OutlineDocument= edges;
+  forbid the records module from its Org producer. Test direct and indirect
+  forms. Plant =use super::super::structure::TitleSpan;= in a guarded module,
+  observe guard failure, remove it and rerun.
+- Cover missing rows, tie order, UTF-8 clamping, origins, saved positions,
+  sections, reload and render cache, with allocation checks on changed hot
+  paths. Run one =bench_fast.py= comparison on core 20 with its interleaved
+  A/A null. Its per-key motion cases exercise left/right at desktop width and
+  up/down at phone width on the render document, source view and interaction
+  stats; completed frames include rendering and presentation. Treat untouched
+  differences within 0.05% as layout; stop on a guard failure beyond that.
+
+* DONE Separate generated records
 :PROPERTIES:
 :ID: org:01a1f976-77c3-7700-894c-36068a8d4839
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 15:44] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+:END:
 Move coordinate records and slot/place behavior without duplicating the Org
 producer or fallback, then cover saved positions and origin proofs.
 
-* TODO Guard and verify
+* DONE Guard and verify
 :PROPERTIES:
 :ID: org:01a1f976-77c3-7700-894c-3605f5396771
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 16:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a492-7a71-9830-ceb8a3c5d2cf
+:END:
 Install and challenge the import guard, run the covering tests and one fast
 comparison, and record its conclusion and line delta.
+
+The neutral modules allow only explicitly named internal paths; inline
+modules are rejected so relative paths have one resolution. Regression cases
+cover nested relative imports, a parent-module import followed by a qualified
+use, and allowed edges. The original planted relative structure edge failed
+the source-scanning guard and was removed. Literal consumers import their
+annotation types at module scope.
+
+The full workspace ledger, clippy, formatting and dependency checks pass on
+the rebased tip. The test process unblocks inherited =SIGUSR1= so the runtime
+poll interruption test can receive its signal. The core-20 fast guard and
+interleaved A/A null passed all six motion cases. Candidate/control geometric
+instruction ratios ranged from 0.999853 to 1.000228; the largest A/A deviation
+was 0.095%. This measures the selected motion paths, not latency. The branch
+adds 33 production and 157 test code lines relative to its main base.
+
+Implementation commits: =1d2a3de50=, =fc887a619=, =d528bac3b=,
+=69381929a=, =32b314b5e= and =0ada821fb=.
+
+After the rebase over C1384, formatting, workspace clippy with and without
+=ext=, and the full workspace ledger pass with =SIGUSR1= and =SIGPIPE= reset.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a2006b-1dcb-75a1-8f81-698b4fc00c85
+:ADDED: [2026-11-21 Sat 16:22]
+:END:
+Per-commit verdicts: =b189d26a7= land with a P3 import cleanup;
+=c4051d11c= land; =8562f0c3e= fix first; =f6cfca626= land.
+Branch verdict: fix first. Two findings.
+
+1. P2, [[file-rev:8562f0c3e:src/import_guard/generic_edges.rs][generic_edges.rs]],
+   lines 13–22 and 42–48: the new neutral boundary permits a bare parent
+   import. In literals, =use crate::document;= followed by
+   =type Leak = document::structure::TitleSpan;= passes
+   =removed_generic_edges_stay_removed=. The same parent import in generated
+   records permits =document::generated::Region<'static>=, bypassing the
+   producer ban. Both planted forms passed the actual source-scanning test.
+   Reject bare parent-module imports, including their self forms, or resolve
+   their subsequent qualified uses. Keep the explicitly allowed Projection
+   leaf and add regression cases for both bypasses.
+2. P3, [[file-rev:b189d26a7:src/document/structure.rs][structure.rs]], line 53,
+   and [[file-rev:b189d26a7:src/render.rs][render.rs]], line 145:
+   mechanical repoints extend inline qualified literal names instead of
+   importing the items at module scope. Import LiteralView/Literals and use
+   the already imported LiteralSpan; apply that rule to the other touched
+   literal references. This is the standing import rule, not another move.
+
+The requested relative =super::super::structure::TitleSpan= probe fails the
+actual guard. After removing every probe, the clean guard and generated-copy
+suite pass. The latter covers the missing middle-row tie, UTF-8 clamping,
+retained old records and origins, and zero-allocation placement.
+
+The moved literal definitions and methods are byte-identical, and
+=markdown_projection= is unchanged. Comparing the generated coordinate
+methods shows only the row-key field access changed in signed fallback
+distance. Nearest-row order, first-wins ties, clamping, origins and the
+leading newline remain intact. PreparedDocument owns one neutral record list;
+revisions retain it, generated_place consumes it and the Org renderer borrows
+it through the adapter. There are no root re-exports or duplicate algorithms.
+The +26 production lines are confirmed: +6 for annotation module/import
+boundaries and +20 for the row key, borrowed adapter and record boundary.
+
+The recorded core-20 fast guard covers all six named motion cases. Its
+candidate ratios fit the supervisor's 0.05% layout allowance; the recorded
+A/A spread is below the guard's diagnostic limit. Measurements were not rerun.
+
+Private-terminal checks pass at 100 and 54 columns: title/state/groups/
+depends-on rows, a Unicode title's editor handoff to source column 10,
+drawer toggling, and Markdown code/escaped literals. All four screenshots
+were opened and show intact layout. The worktree is clean; private viewers
+and review scratch were removed. No additional pre-existing bug was found.
+
+** Review 2026-11-21 fix round
+:PROPERTIES:
+:ID: org:01a20080-ff77-75b1-9eb2-4e6894543162
+:ADDED: [2026-11-21 Sat 16:46]
+:END:
+Commits =2e94b0907= and =58a12b2c2=: land. Zero findings; both earlier
+findings are resolved.
+
+Replanted the parent import at module scope, without an inline module:
+=use crate::document;= followed by =document::structure::TitleSpan= in
+literals, and =document::generated::Region<'static>= in generated records.
+The actual source-scanning guard fails independently for each file with
+=unallowed edge document=. Both probes were removed; both generic-edge
+tests then pass. The allowlist retains only actions' explicit Projection and
+WorkerPermit edges, rejects inline modules and checks self-qualified paths.
+
+The repointed literal sites now import their items at module scope, including
+structure, rendering and the affected tests. These are mechanical name
+changes. The reviewed rendering/record behavior is unchanged, so no terminal
+or measurement checks were repeated for this fix round. The worktree is clean.

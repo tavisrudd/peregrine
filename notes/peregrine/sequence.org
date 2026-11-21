@@ -87,7 +87,6 @@ nest under it; the first wave carries priority A.
 - [[file:../C1386/index.org][C1386]] — Frame paint and readiness capabilities (after C1385 and C1361).
 - [[file:../C1387/index.org][C1387]] — Link origin facts and activation (after C1386 and C1361).
 - [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1387 and C1361).
-- [[file:../C1393/index.org][C1393]] — Line and syntax index boundary (C1355 slice 2; after C1392).
 - [[file:../C1394/index.org][C1394]] — Canonical prepared text and typed Org attachment (C1355 slice 3; after C1393).
 - [[file:../C1395/index.org][C1395]] — Neutral document-facts capability (after C1394; before viewer inversion).
 - [[file:../C1374/index.org][C1374]] — One ordinary window command dispatcher (after C1373 and C1361).
