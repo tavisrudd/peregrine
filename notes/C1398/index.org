@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1398
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1390 landing review, 2026-11-20
@@ -10,6 +10,12 @@
 :SESSION_ID: caa5a9d6-e92b-490f-aa8c-003ba80a88ac
 :ID: org:01a1fae6-7787-7472-9f88-6eeb5ce72151
 :ADDED: [2026-11-20 Fri 14:39]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-11-21 Sat 11:34]
+  Note: Resolved by C1399 faeec13ca
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
 :END:
 #+title: C1398 — Printed bat source keeps bat's default syntax theme
 #+date: 2026-11-20
@@ -57,10 +63,15 @@ with the viewer's), and the README paragraph no longer names bat's default.
 Stop and record if bat's printer cannot take a syntect =Theme= value without
 copying its printer.
 
-* TODO Printed bat source keeps bat's default syntax theme
+* DONE Printed bat source keeps bat's default syntax theme
 :PROPERTIES:
 :ID: org:01a1fae6-7787-7472-9f88-6ee8a580369c
 :ADDED: [2026-11-20 Fri 14:39]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 11:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
 :END:
 
 Give bat's printer the shared default theme when none is configured, or

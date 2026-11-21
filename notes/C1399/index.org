@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1399
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-21, revisiting C1390
@@ -13,6 +13,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 11:21]
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
+- Card state STARTED → DONE [2026-11-21 Sat 11:34]
+  Note: faeec13ca
   Agent: opus-5.5-medium
   Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
 :END:
@@ -63,11 +67,40 @@ that name the default. Gate: a test shows that document blocks, source views
 and the printer resolve to bat's Monokai Extended, and a terminal check of an
 Org code block and a source file.
 
-* TODO Default syntax theme is Monokai Extended everywhere
+* DONE Default syntax theme is Monokai Extended everywhere
 :PROPERTIES:
 :ID: org:01a1ff57-4754-768d-bfc7-5b290561e840
 :ADDED: [2026-11-21 Sat 11:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 11:34] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
+:END:
 
 Switch =DEFAULT_SYNTAX_THEME= to Monokai Extended, and load it through the
 bat theme lookup. Make the printer pass it when no theme is configured.
+
+Delivered in =faeec13ca=. =DEFAULT_SYNTAX_THEME= is Monokai Extended.
+=syntax_assets::default_syntax_theme= resolves it through the same interned
+=SyntaxTheme= handle and bat theme lookup as a configured theme, so only that
+one theme is unpacked and a configured =syntax-theme = "Monokai Extended"=
+shares the loaded copy. The headless printer always passes a theme name, the
+configured one or the default. Regressions cover document blocks, source views
+and the printer resolving to bat's Monokai Extended.
+
+With no theme configuration, an Org Rust block and a Rust source file showed
+the Monokai palette at 100 and 54 columns in a private terminal. =--pretty= of
+a Lua file printed byte-identical colours to the system =bat= with
+=--theme="Monokai Extended"=. The interpolated ={answer}= inside a string is
+purple in the Org block (syntect grammar) and yellow in the source view
+(tree-sitter). That is a grammar difference, not a theme one.
+
+Performance: the fast instruction gate shows source-view motion at +0.50%
+(170x48) and +0.67% (54x30) instructions per key. Org and generated buffers
+are flat. The same gate across C1390 (=17580ed28= to =a554a9f16=) showed
+the mirror image, -0.45% and -0.60%. So the cost comes from Monokai's
+colour runs, which split rows into more styled cells than =base16-ocean.dark=,
+and not from the loading path. Accepted as the price of the chosen palette.
+
+This also closes C1398: the printer now uses the shared default.

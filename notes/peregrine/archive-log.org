@@ -1184,6 +1184,8 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-20 Fri 08:43] [[file:../C1327/index.org][C1327]] — a313b094e 0f57fd6b7 exact Markdown heading positions
 - [2026-11-20 Fri 14:39] [[file:../C1390/index.org][C1390]] — Landed a554a9f16
 - [2026-11-20 Fri 15:17] [[file:../C1383/index.org][C1383]] — Slice 3 landed aef1ba69b..8efc337dc
+- [2026-11-21 Sat 11:34] [[file:../C1399/index.org][C1399]] — faeec13ca
+- [2026-11-21 Sat 11:34] [[file:../C1398/index.org][C1398]] — Resolved by C1399 faeec13ca
 * meta
 :PROPERTIES:
 :LANE:     peregrine
