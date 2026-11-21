@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1401
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   C1400 closeout, 2026-11-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 6ae26847-242a-495e-98b2-f09fe4232514
+:ID: org:01a20031-7d67-73f3-8257-2e9ba22a955a
+:ADDED: [2026-11-21 Sat 15:19]
+:END:
+#+title: C1401 — Benchmark harnesses inherit the user's bat theme
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20031-7d67-73f3-8257-2e9ac7e25fe0
+:ADDED: [2026-11-21 Sat 15:19]
+:END:
+
+Where: the performance harnesses under =scripts/= (=bench_ab.py=,
+=bench_motion.py=, =bench_fast.py= and the PTY checkers that launch =pere=).
+
+Today: since C1400 the viewer takes its syntax theme from the user's bat
+settings (=BAT_THEME=, =BAT_THEME_DARK=, =BAT_THEME_LIGHT=, =BAT_OPTS=, bat's
+config file) when no peregrine theme sets one. The harnesses give each arm
+private XDG directories but pass the rest of the environment through, so
+those settings reach the arms.
+
+Why it matters: the palette changes the work per row. Switching Monokai
+Extended for =base16-ocean.dark= moved source motion by about 0.5% in
+instructions per key (C1390, C1399). A comparison whose control predates
+C1400 would draw the candidate in the user's bat theme and the control in
+the built-in default, and report a palette difference as a regression. Runs
+on different hosts or shells would also disagree.
+
+Target: every harness launches arms with an empty =BAT_OPTS= and without
+=BAT_THEME=, =BAT_THEME_DARK= and =BAT_THEME_LIGHT=, as the integration-test
+sandbox does, so both arms use the built-in default.
+
+Reuse: =Sandbox::isolate= in
+[[file-rev:51028c674:crates/pere-bin/tests/common/mod.rs][the integration-test helpers]]
+already hides these variables. Each harness builds its arm environment where
+it sets =XDG_CONFIG_HOME=.
+
+Origin: C1400 closeout, 2026-11-21.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20031-7d67-73f3-8257-2e99f9a0baf2
+:ADDED: [2026-11-21 Sat 15:19]
+:END:
+
+Allowed paths: =scripts/= harnesses that launch =pere=, their unit tests, and
+=docs/context/measurement.org=. Gate: a harness unit test shows the arm
+environment carries no bat theme variable and an empty =BAT_OPTS=.
+
+* TODO Benchmark harnesses inherit the user's bat theme
+:PROPERTIES:
+:ID: org:01a20031-7d66-74e5-82b3-e4cadfa2b092
+:ADDED: [2026-11-21 Sat 15:19]
+:END:
+
+Strip the bat theme variables from every arm environment the harnesses
+build.

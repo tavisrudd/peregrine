@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1400
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-21, revisiting C1390
@@ -13,6 +13,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 15:10]
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
+- Card state STARTED → DONE [2026-11-21 Sat 15:19]
+  Note: 85649084e 51028c674
   Agent: opus-5.5-medium
   Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
 :END:
@@ -82,11 +86,59 @@ and the README syntax-theme paragraph. Gate: with no =syntax-theme= set,
 viewer's and the printer's colours, and a peregrine =syntax-theme= overrides
 both. The first frame gains no terminal query and no blocking file read.
 
-* TODO Honour the user's bat theme when none is configured
+* DONE Honour the user's bat theme when none is configured
 :PROPERTIES:
 :ID: org:01a1ff57-47a4-7744-bb2a-a97c3ec02db5
 :ADDED: [2026-11-21 Sat 11:21]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 15:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: 6ae26847-242a-495e-98b2-f09fe4232514
+:END:
 
 Settle the questions in Context with Tavis, then resolve an unset
 =syntax-theme= from the user's bat configuration.
+
+Delivered in =85649084e= and =51028c674=. With no peregrine =syntax-theme=,
+the viewer and =--print= use the theme the user's bat would. The bat
+variables are captured with the rest of the startup environment
+(=StartupPaths=), and =load_user_faces= resolves them once, in
+[[file-rev:51028c674:src/tui/theme/bat_theme.rs][the bat theme resolver]].
+The result is the bottom theme layer, so any peregrine theme that names a
+syntax theme still wins.
+
+Decisions taken (Tavis asked for one resolution at start-up and no more than
+0.5 ms of added start-up):
+- Precedence follows bat 0.26: =BAT_OPTS= if set, else =/etc/bat/config= and
+  then the user's config file, and then =BAT_THEME=, =BAT_THEME_DARK= and
+  =BAT_THEME_LIGHT=, which win.
+- No terminal colour query. =auto= takes the dark theme, because the
+  viewer's own faces assume a dark terminal.
+- Custom themes in bat's cache are not read: the cache format is tied to
+  bat's version. A name the built-in bat lacks is reported in =*log*= with
+  the setting that named it, and the default stays.
+- The name is validated at start-up, but its colours load on a worker, as
+  the built-in default does. A theme from peregrine's own theme file still
+  loads synchronously, as before.
+
+Verified: =--pretty= output is byte-identical to the system =bat= for
+=BAT_THEME= (Nord, Monokai Extended Bright) and for a config file naming
+TwoDark. A peregrine =syntax-theme= overrides =BAT_THEME=. In a private
+terminal at 100 and 54 columns, an Org Rust block and a Rust source file
+showed Nord with =BAT_THEME=Nord=, and an unknown name appeared in =*log*=.
+The integration-test sandbox now hides the bat variables and sets an empty
+=BAT_OPTS=, so the developer's bat settings do not reach tests.
+
+Start-up cost, measured on release builds of =46c83de09= and =51028c674=
+running =--print --pretty= on a small Lua file and pinned to one core:
+
+| Case                           | Added user instructions | Wall-time median change (95% CI) |
+|--------------------------------+-------------------------+----------------------------------|
+| No bat settings                | about 14,000            | -16 µs [-98, +49]                |
+| =BAT_THEME= set                | about 72,000            | -25 µs [-88, +57]                |
+
+Validating the name builds bat's theme list, which takes about 90 µs warm
+and 190 µs cold in an isolated release timing. Both are within the 0.5 ms
+budget. Benchmark harnesses still inherit these variables; that is
+C1401.

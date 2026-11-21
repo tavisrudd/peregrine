@@ -214,6 +214,7 @@ comes first in this group, in slice order.
 - [[file:../C1242/index.org][C1242]] — UI minor modes as packages over core interfaces (design; after C546).
 - [[file:../C329/index.org][C329]] — Retained file versions and change views.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
+- [[file:../C1401/index.org][C1401]] — Benchmark harnesses inherit the user's bat theme.
 
 ** 4. Remaining fixes
 :PROPERTIES:
