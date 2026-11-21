@@ -6,6 +6,21 @@ use crate::test_fixtures::sources;
 fn boundary_problems(path: &str, source: &str) -> Vec<String> {
     let mut problems = import_form_problems(path, source);
     let roots: &[&str] = match path {
+        // The scanner resolves relative paths from the file module; the bare
+        // structure root also catches a nested module stepping out twice.
+        "src/document/actions.rs"
+        | "src/document/literals.rs"
+        | "src/document/generated_records.rs" => &[
+            "org_scan",
+            "render",
+            "tui",
+            "mode",
+            "document::structure",
+            "document::capabilities",
+            "document::OrgCapabilities",
+            "document::OutlineDocument",
+            "structure",
+        ],
         "src/paths.rs"
         | "src/position.rs"
         | "src/navigation_target.rs"
@@ -24,10 +39,13 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
             ),
             _ => false,
         };
+        let producer = path == "src/document/generated_records.rs"
+            && (edge == "document::generated" || edge.starts_with("document::generated::"));
         if !allowed
-            && roots
-                .iter()
-                .any(|root| edge == *root || edge.starts_with(&format!("{root}::")))
+            && (producer
+                || roots
+                    .iter()
+                    .any(|root| edge == *root || edge.starts_with(&format!("{root}::"))))
         {
             problems.push(format!("{path} names forbidden edge {edge}"));
         }
@@ -38,6 +56,9 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
 #[test]
 fn removed_generic_edges_stay_removed() {
     for path in [
+        "src/document/actions.rs",
+        "src/document/literals.rs",
+        "src/document/generated_records.rs",
         "src/paths.rs",
         "src/position.rs",
         "src/navigation_target.rs",
@@ -55,6 +76,36 @@ fn removed_generic_edges_stay_removed() {
 #[test]
 fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
+        (
+            "src/document/literals.rs",
+            "use super::structure::TitleSpan;",
+        ),
+        (
+            "src/document/literals.rs",
+            "use super::super::structure::TitleSpan;",
+        ),
+        (
+            "src/document/actions.rs",
+            "use super::capabilities::OrgCapabilities;",
+        ),
+        ("src/document/actions.rs", "use super::OutlineDocument;"),
+        (
+            "src/document/generated_records.rs",
+            "use super::generated::Region;",
+        ),
+        (
+            "src/document/generated_records.rs",
+            "use crate::org_scan::FoldFacts;",
+        ),
+        (
+            "src/document/generated_records.rs",
+            "use crate::render::Drawn;",
+        ),
+        ("src/document/generated_records.rs", "use crate::tui::App;"),
+        (
+            "src/document/generated_records.rs",
+            "use crate::mode::runtime::ModeRuntime;",
+        ),
         ("src/position.rs", "let _: crate::document::Affinity;"),
         (
             "src/navigation_target.rs",
