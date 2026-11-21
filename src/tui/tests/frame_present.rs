@@ -452,6 +452,7 @@ fn position_notice_respects_selected_search_menu_and_pulse() {
                 session.navigation.app.enter_tree();
             }
             let echo = &mut session.frame.echo;
+            echo.refresh_position(&session.navigation, false);
             echo.position_notice = Some(position_notice::PositionNotice {
                 label: "old".into(), since: Instant::now(),
                 fade: position_notice::NoticeFade::Position,
@@ -477,6 +478,7 @@ fn position_notice_respects_selected_search_menu_and_pulse() {
             label: "old".into(), since: Instant::now(),
             fade: position_notice::NoticeFade::Position,
         };
+        echo.refresh_position(&session.navigation, false);
         echo.position_notice = Some(notice());
         echo.mtime_notice = Some(notice());
         echo.refresh_position(&session.navigation, true);
