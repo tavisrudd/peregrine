@@ -519,9 +519,8 @@ impl Origins {
         {
             return Ok(None);
         }
-        let mut found = None;
-        let mut marker = None;
-        let mut found_is_anchor = false;
+        let mut candidates = [None; 3];
+        let mut repeated = [false; 3];
         for run in self.body() {
             check()?;
             if run.source.path != origin.source.path
@@ -529,39 +528,35 @@ impl Origins {
             {
                 continue;
             }
-            // Validation proves copied bytes match and substituted runs share
-            // character boundaries; an origin boundary is therefore prepared too.
-            let offset = match run.mapping {
-                Mapping::Copied { start }
-                | Mapping::Substituted { start }
-                | Mapping::Marker { start, .. }
+            // Validation proves byte-aligned boundaries for the first two ranks.
+            let (offset, rank) = match run.mapping {
+                Mapping::Copied { start } | Mapping::Substituted { start }
                     if (start..start + run.prepared.len()).contains(&origin.offset) =>
                 {
-                    run.prepared.start + origin.offset - start
+                    (run.prepared.start + origin.offset - start, 0)
+                }
+                Mapping::Marker { start, .. }
+                    if (start..start + run.prepared.len()).contains(&origin.offset) =>
+                {
+                    (run.prepared.start + origin.offset - start, 1)
                 }
                 Mapping::Marker {
                     line_start: Some(start),
                     ..
-                } if start == origin.offset => run.prepared.start,
-                Mapping::Anchor { offset } if offset == origin.offset => run.prepared.start,
+                } if start == origin.offset => (run.prepared.start, 1),
+                Mapping::Anchor { offset } if offset == origin.offset => (run.prepared.start, 2),
                 _ => continue,
             };
-            if matches!(run.mapping, Mapping::Marker { .. }) {
-                if marker.replace(offset).is_some() {
-                    return Ok(None);
-                }
-            } else {
-                if found.replace(offset).is_some() {
-                    return Ok(None);
-                }
-                found_is_anchor = matches!(run.mapping, Mapping::Anchor { .. });
+            if candidates[rank].replace(offset).is_some() {
+                repeated[rank] = true;
             }
         }
-        Ok(if found_is_anchor {
-            marker.or(found)
-        } else {
-            found.or(marker)
-        })
+        for (rank, candidate) in candidates.into_iter().enumerate() {
+            if let Some(offset) = candidate {
+                return Ok((!repeated[rank]).then_some(offset));
+            }
+        }
+        Ok(None)
     }
     /// Apply producer-proved byte ranges over the ordinary line mapping.
     pub(crate) fn identity_with_spans(

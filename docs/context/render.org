@@ -829,7 +829,9 @@ inputs count toward the query byte budget.
   non-ASCII changed spans, multiple edits, sanitized controls and
   length-changing middles stay anchored. Reverse lookup cannot
   return a position inside a prepared character. Lookup checks range membership,
-  and reverse lookup rejects repeated ambiguous occurrences. Generated runs
+  and reverse lookup rejects repeated occurrences at the highest available
+  rank: copied or substituted bytes, then producer markers, then anchors.
+  Generated runs
   (=Origins::with_generated=) come after the file's runs; reverse lookups,
   =copies_whole= and the end-of-text rule ignore them, so a file position
   always names the raw text. Sections retain

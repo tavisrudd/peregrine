@@ -2152,8 +2152,7 @@ fn markdown_projection(source: &str, path: Option<&Path>, style: Escapes) -> Mar
                     0..level,
                     origins::Mapping::Marker {
                         start: marker_start,
-                        line_start: (marker_start > line_start && marker_start < range.start)
-                            .then_some(line_start),
+                        line_start: (marker_start > line_start).then_some(line_start),
                     },
                 ));
             }

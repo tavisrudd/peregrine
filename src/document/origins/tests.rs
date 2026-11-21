@@ -345,3 +345,37 @@ fn invalid_producer_spans_fall_back_to_identity() {
     assert_eq!(origins.resolve(0).unwrap().offset, 0);
     assert!(origins.is_copied(0, false));
 }
+
+#[test]
+fn reverse_lookup_prefers_the_unique_highest_rank() {
+    let resource = ResourceData::new(b"a".to_vec(), None);
+    let source = Arc::new(Snapshot {
+        path: "README.md".into(),
+        resource,
+    });
+    let origins = Origins::new(
+        "aaa",
+        vec![
+            Run {
+                prepared: 0..1,
+                source: source.clone(),
+                mapping: Mapping::Marker {
+                    start: 0,
+                    line_start: None,
+                },
+            },
+            Run {
+                prepared: 1..2,
+                source: source.clone(),
+                mapping: Mapping::Anchor { offset: 0 },
+            },
+            Run {
+                prepared: 2..3,
+                source: source.clone(),
+                mapping: Mapping::Copied { start: 0 },
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(origins.locate(&Origin { source, offset: 0 }), Some(2));
+}
