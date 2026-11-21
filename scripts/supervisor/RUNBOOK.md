@@ -847,3 +847,14 @@ commit card notes only when no worker's fast-forward is pending.
   a per-key path, within the guard's allowance, is declined with that
   citation. Review requests quote the card's own constraint ("no dynamic call
   in a per-row loop"), not a stricter paraphrase, which codex-3 then enforced.
+- Supervisor in the agent cage (Tavis, 2026-11-21): the cage has its own
+  `/tmp` and process namespace, so Tavis's tmux server and host processes are
+  invisible. The supervisor starts its own server, `tmux -L pere-codex -f
+  /dev/null`, session `peregrine`, window `codex`, and exports
+  `PERE_SUPERVISOR_TMUX_SOCKET=pere-codex` for `send.sh` and `status.sh`.
+  Tavis attaches from the host through the cage session's bound `/tmp`
+  (`/cache/tavis/agent-cage/sessions/<id>/tmp/tmux-1000/pere-codex`; the
+  `<id>` is in the cage's `bwrap --bind ... /tmp` argument). The server and
+  its workers die with the supervisor's session, so have workers commit WIP
+  before it ends. `quiet-wait.sh` and `ps` cannot see host processes such as
+  ergodis: use pinned instruction counts, not wall-time runs, from the cage.
