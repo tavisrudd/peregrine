@@ -2323,3 +2323,48 @@ fn touching_links_resolve_by_the_glyph_point_stands_on() {
     search_and_accept(&mut app, "y");
     assert_eq!(enter_target(&app), "file:b.org");
 }
+
+#[test]
+fn parked_document_waits_for_a_pending_link_preview() {
+    use crate::tui::{frame_state, keymap::Command, navigation::Buffer};
+    use std::sync::atomic::Ordering;
+
+    let fixture = frame_state::Fixture::new("parked-link-wait");
+    std::fs::write(fixture.path("a.org"), "* Origin\n[[file:b.org][target]]\n").unwrap();
+    let mut runtime = frame_state::session(&fixture, 200);
+    runtime.run_window_command(Command::SplitWindowRight);
+    let selected = runtime.frame.selection.selected();
+    let other = runtime.frame.selection.windows().next(selected).unwrap();
+    let reference = super::super::window::WindowRef {
+        frame: runtime.navigation.selected_window_ref().frame,
+        window: other,
+    };
+    let buffer = runtime.navigation.parked_view_mut(reference).unwrap();
+    let Buffer::Document(document) = buffer else {
+        panic!("parked document")
+    };
+    let app = &mut document.app;
+    app.set_point_row(app.link_hits()[0].row);
+    app.toggle_link_preview();
+    let gate = app
+        .link_preview
+        .as_mut()
+        .unwrap()
+        .preview
+        .gate_requests_for_test();
+    app.poll_link_preview(false, Duration::ZERO);
+    // The companion normally uses async readiness. Exercise its supported
+    // synchronous policy while a gated request is pending.
+    app.link_preview
+        .as_mut()
+        .unwrap()
+        .preview
+        .set_readiness(PreviewReadiness::Synchronous);
+    assert!(app.link_preview_waiting(), "the gated preview is pending");
+    assert!(!app.waiting_for_code_highlighting());
+    assert!(
+        buffer.waiting_background(),
+        "parked buffer must wait for its preview"
+    );
+    gate.0.store(true, Ordering::Release);
+}

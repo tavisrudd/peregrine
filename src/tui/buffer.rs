@@ -14,9 +14,8 @@ use super::header_line::HeaderAccess;
 use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
 use super::message_log::{Echo, EchoKind};
-use super::visibility_dispatch::FoldDepth;
-use super::window::WindowPaint;
 use super::{FileMark, Mark};
+use super::{visibility_dispatch::FoldDepth, window::WindowPaint};
 use crate::glyph_width::continues_glyph;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
@@ -612,6 +611,14 @@ pub(super) fn outline_notice(message: Option<String>, echo: &mut Option<Echo>) -
     true
 }
 
+/// Parked windows only; selected callers must use their dirty-bit admissions.
+pub(super) trait ViewWork {
+    /// Poll parked work without selected-window dirty-bit admissions.
+    fn poll_background(&mut self, interval: Duration) -> bool;
+    /// Check parked work; Buffer adds the document's partial-stage check.
+    fn waiting_background(&self, accept_provisional: bool) -> bool;
+}
+
 /// Optional embedded-code and staged document work, admitted by the frame.
 pub(super) trait EmbeddedCodeWork {
     fn stage_requested(&self, include_drop: bool) -> bool;
@@ -631,6 +638,7 @@ pub(super) struct BodyMouse {
 /// Capabilities used by the selected-window event loop.
 pub(super) trait SelectedView:
     WindowPaint
+    + ViewWork
     + PreviewView
     + EchoOwner
     + BufferFacts

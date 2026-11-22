@@ -39,7 +39,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/mark_ring.rs", [0, 0, 0, 0, 0, 0, 0, 2]),
     ("src/tui/message_log.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/motion.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
-    ("src/tui/navigation.rs", [48, 11, 32, 15, 27, 0, 0, 0]),
+    ("src/tui/navigation.rs", [45, 11, 32, 15, 27, 0, 0, 0]),
     ("src/tui/navigation/readiness.rs", [0, 0, 1, 1, 1, 0, 0, 0]),
     ("src/tui/navigation/reload.rs", [13, 0, 6, 6, 6, 0, 0, 0]),
     ("src/tui/navigation/windows.rs", [21, 0, 5, 2, 3, 0, 0, 0]),

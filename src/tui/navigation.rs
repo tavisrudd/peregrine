@@ -387,29 +387,7 @@ impl Buffer {
     /// Collect finished background styling for a parked window; true when
     /// its rows changed.
     pub(super) fn poll_background(&mut self, interval: std::time::Duration) -> bool {
-        match self {
-            Buffer::Document(document) => {
-                let entries_changed = if document
-                    .app
-                    .entries
-                    .as_ref()
-                    .is_some_and(super::entry_view::EntryWindow::pending)
-                {
-                    let layout = document.app.frame_layout();
-                    document
-                        .app
-                        .entries
-                        .as_mut()
-                        .expect("pending entry owner")
-                        .poll_fitted(layout, interval)
-                } else {
-                    false
-                };
-                let companion_changed = document.app.poll_link_preview(false, interval);
-                document.app.poll_code_highlighting() | entries_changed | companion_changed
-            }
-            Buffer::Source(view) => view.poll_parked(),
-        }
+        self.selected_view_mut().poll_background(interval)
     }
 
     /// Fit a window other than the selected one to its allocation as the
@@ -509,25 +487,9 @@ impl Buffer {
 
     /// A preview may retain fully covered provisional source rows.
     pub(super) fn waiting_background_with_provisional(&self, accept_provisional: bool) -> bool {
-        match self {
-            Buffer::Document(document) => {
-                (document.app.partial_render && document.stage_rx.is_some())
-                    || document.app.waiting_for_code_highlighting()
-                    || document.app.link_preview_waiting()
-                    || document
-                        .app
-                        .entries
-                        .as_ref()
-                        .is_some_and(super::entry_view::EntryWindow::waiting)
-            }
-            Buffer::Source(view) => {
-                if accept_provisional {
-                    view.waiting_with_provisional(true)
-                } else {
-                    view.waiting()
-                }
-            }
-        }
+        matches!(self, Buffer::Document(document)
+            if document.app.partial_render && document.stage_rx.is_some())
+            || self.selected_view().waiting_background(accept_provisional)
     }
 
     /// The generated entry controller, when the loaded provider exposes one.

@@ -4,7 +4,8 @@
 use super::App;
 use super::viewport_preview::ViewportPreview;
 use crate::render::{CodeHighlightCache, RenderOutput};
-use crate::tui::{buffer, window};
+use crate::tui::{buffer, entry_view::EntryWindow, window};
+use std::time::Duration;
 
 /// Window-owned demand and collection facts beside the existing cache vector.
 /// Installation rebuilds these facts once; settled turns inspect no cache slots.
@@ -464,3 +465,23 @@ impl buffer::Highlighting for App {
 
 #[cfg(test)]
 mod interaction_tests;
+
+impl buffer::ViewWork for App {
+    fn poll_background(&mut self, interval: Duration) -> bool {
+        let entries_changed = if self.entries.as_ref().is_some_and(EntryWindow::pending) {
+            let layout = self.frame_layout();
+            self.entries
+                .as_mut()
+                .expect("pending entry owner")
+                .poll_fitted(layout, interval)
+        } else {
+            false
+        };
+        self.poll_link_preview(false, interval) | self.poll_code_highlighting() | entries_changed
+    }
+    fn waiting_background(&self, _: bool) -> bool {
+        self.waiting_for_code_highlighting()
+            || self.link_preview_waiting()
+            || self.entries.as_ref().is_some_and(EntryWindow::waiting)
+    }
+}

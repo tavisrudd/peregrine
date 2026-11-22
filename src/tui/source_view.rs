@@ -8854,6 +8854,15 @@ impl super::window::WindowInput for SourceView {
     }
 }
 
+impl buffer::ViewWork for SourceView {
+    fn poll_background(&mut self, _: Duration) -> bool {
+        self.poll_parked()
+    }
+    fn waiting_background(&self, accept_provisional: bool) -> bool {
+        self.waiting_with_provisional(accept_provisional)
+    }
+}
+
 impl super::window::WindowPaint for SourceView {
     fn draw_window(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         self.draw_in(canvas, layout, Instant::now())

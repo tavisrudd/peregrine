@@ -1360,3 +1360,8 @@ discovery-reason rerun over installed rows as follow-up). Detailed events show s
 spans as follow-up after completion, with their full interval; only the
 part before completion is clipped into the event, and none of it changes the
 event's latency sample.
+
+* Visible window work
+Parked windows poll styling and query provisional readiness through =ViewWork=.
+The selected window keeps its existing dirty-bit admission points. A parked
+document's partial-render stage remains owned and checked by its buffer.
