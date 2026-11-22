@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1402
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1397 limit: setext markers that cannot byte-align with the title (2026-11-21)
@@ -16,6 +16,9 @@
 - DEPENDS_ON (none) → C1397 [2026-11-21 Sat 15:47]
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Card state TODO → STARTED [2026-11-22 Sun 02:00]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1402 — S on a generated heading marker resolves to the next exact byte
 #+date: 2026-11-21
