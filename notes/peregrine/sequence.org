@@ -157,7 +157,6 @@ lowest risk to highest.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
-- [[file:../C1346/index.org][C1346]] — Startup campaign styled checks fail on main (measurement tooling).
 
 ** 3. User requests and decided designs
 :PROPERTIES:

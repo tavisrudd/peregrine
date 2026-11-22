@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1397
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1327, 2026-11-20
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,77 @@
 :ID: org:01a1f9a1-e1c4-7591-bc65-f1a0762e8270
 :ADDED: [2026-11-20 Fri 08:44]
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 15:26]--[2026-11-21 Sat 15:26] => 0:00
+CLOCK: [2026-11-21 Sat 15:27]--[2026-11-21 Sat 15:31] => 0:04
+CLOCK: [2026-11-21 Sat 15:31]--[2026-11-21 Sat 15:31] => 0:00
+CLOCK: [2026-11-21 Sat 15:32]--[2026-11-21 Sat 15:32] => 0:00
+CLOCK: [2026-11-21 Sat 15:33]--[2026-11-21 Sat 15:33] => 0:00
+CLOCK: [2026-11-21 Sat 15:35]--[2026-11-21 Sat 15:47] => 0:12
+CLOCK: [2026-11-21 Sat 15:47]--[2026-11-21 Sat 16:00] => 0:13
+CLOCK: [2026-11-21 Sat 16:15]--[2026-11-21 Sat 16:36] => 0:21
+CLOCK: [2026-11-21 Sat 16:40]--[2026-11-21 Sat 16:58] => 0:18
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 15:24]
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 15:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 15:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 15:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 15:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 15:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 15:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 15:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 15:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 15:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 15:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 15:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 15:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 15:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 16:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 16:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 16:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-in [2026-11-21 Sat 16:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Clock-out [2026-11-21 Sat 16:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+- Card state STARTED → DONE [2026-11-21 Sat 17:07]
+  Note: Landed 1638893da..fcdec40b4; codex-3 and Opus reviews land; setext markers that cannot byte-align keep the refusal (C1402)
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
 :END:
@@ -58,11 +127,331 @@ Allowed paths: the Markdown projection and =src/document/origins.rs=, their
 tests. Done when: =S= on a closing-hash and on a setext heading selects
 exactly, regressions fail on main, terminal check at 100 and 54 columns.
 
-* TODO Markdown closing-hash and setext headings lack exact positions
+* DONE Markdown closing-hash and setext headings lack exact positions
 :PROPERTIES:
 :ID: org:01a1f9a1-e1c3-76f6-82f6-c96023d27411
 :ADDED: [2026-11-20 Fri 08:44]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 15:59] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a421-7fa0-a3a6-559bb5f2baca
+:END:
 
 Emit origins for the two heading rewrites; stop and record if the projection
 has no edit list that can carry them.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20038-1bc0-772a-91b1-8c0afcc00125
+:ADDED: [2026-11-21 Sat 15:26]
+:END:
+
+=markdown_projection= in [[file-rev:0f57fd6b7:src/document.rs][document.rs]] owns the =Edit= list
+for source spans and applies it per line; heading reconstruction currently
+runs afterward. Extend that owner to carry heading correspondence through
+reconstruction, and use [[file-rev:0f57fd6b7:src/document/origins.rs][Origins]] copied and substituted runs for
+proved boundaries. Keep unproved rewrites anchored; do not infer equal-length
+correspondence in =Origins::identity=. Existing selection and editor handoff
+consume those shared origins; no second selection or mapping implementation.
+
+- Reproduce first and extend the C1327 loop harness README fixture with
+  closing-hash and both setext forms, asserting exact selection and column.
+  Record the failing regression on main before the fix.
+- Check producer mappings and boundaries, including Unicode and unproved
+  transformed content, using the existing projection and origins tests.
+- Done when both heading forms select exactly and editor handoff preserves
+  the column; focused tests, terminal checks at 100 and 54 columns with
+  opened screenshots, formatting, clippy and the rebased-tip ledger pass.
+
+** Baseline regression
+:PROPERTIES:
+:ID: org:01a2003b-936f-777c-bca7-63fda24993f7
+:ADDED: [2026-11-21 Sat 15:30]
+:END:
+
+On the main-derived baseline =4d1fe64d1=, the extended C1327 loop
+regression fails at the closing-hash README heading: =S= never publishes
+=1 selected=. The setext cases follow it in the same fixture.
+
+** Projection edit boundary
+:PROPERTIES:
+:ID: org:01a2003b-f0d6-73b5-aad8-03820126fbe2
+:ADDED: [2026-11-21 Sat 15:30]
+:END:
+
+The projection's =Edit= list in
+[[file-rev:0f57fd6b7:src/document.rs][document.rs]] applies inline edits per line, but the later heading loop
+replaces each heading line from its accumulated title and clears continuation
+lines. Those heading rewrites do not enter the edit list, and =Edit= carries
+no origin mapping. The existing list cannot carry the heading rewrite origins
+through that replacement as it stands. The card's stop condition applies;
+no projection change was made. The uncommitted loop regression remains in the
+worker branch worktree for review.
+
+** Title range stop
+:PROPERTIES:
+:ID: org:01a2003c-c2f2-76ee-8632-3bcb7e406a05
+:ADDED: [2026-11-21 Sat 15:31]
+:END:
+
+The parser's =Event::Text= and =Event::Code= branches receive a source
+=range= but append only the decoded text and literal spans to the pending
+heading. The stored heading tuple passed to reconstruction contains the line,
+level, title, ID, literals and links, but no title source range. Reconstruction
+therefore cannot name the title's source bytes from its inputs without
+searching or re-parsing the source. Retaining the range would require changing
+the parser event accumulation as well as the reconstruction loop, beyond the
+supervisor's requested heading-loop and return-value diff. The bounded
+approach stops here; no production code was changed.
+
+The retained regression invokes =S= at the heading's initial point, as the
+C1327 marker test does. Mapping only the title while anchoring the generated
+marker may leave that particular selection unproved; this remains untested.
+
+** Resource binding stop
+:PROPERTIES:
+:ID: org:01a2003d-7a60-729d-a6ac-f3b4a22d8a07
+:ADDED: [2026-11-21 Sat 15:32]
+:END:
+
+The supervisor clarified that retaining parser ranges in the pending heading
+within =markdown_projection= is authorized. The loaded resource is a separate
+constraint: =MarkdownDocument::prepare_with= receives source text and a path,
+not the loaded =Arc<ResourceData>=. Each existing =Run= requires a
+=Snapshot= containing that resource, and reverse lookup checks its shared
+identity. The generic =OutlineDocument= construction attaches the resource
+after mode preparation, choosing either the projection's complete origins or
+=Origins::identity=. Binding deferred Markdown runs there requires changing
+that generic construction or the mode preparation interface, outside the
+authorized Markdown projection and origins paths. A newly fabricated resource
+would not preserve snapshot identity. The bounded approach stops before
+production edits; the failing regression remains in the worktree.
+
+** Projection field scope
+:PROPERTIES:
+:ID: org:01a2003e-2ee8-740c-8d9e-2bcd43f6b1dc
+:ADDED: [2026-11-21 Sat 15:33]
+:END:
+
+The approved =Projection= field also needs updates outside the authorized
+files: direct struct literals in
+[[file-rev:0f57fd6b7:src/mode/runtime.rs][runtime.rs]], [[file-rev:0f57fd6b7:src/query.rs][query.rs]] and
+[[file-rev:0f57fd6b7:src/query/include.rs][query/include.rs]] must initialize or carry it. Several tests elsewhere
+also construct =Projection= directly. Rust requires every field in these
+literals, so adding the field within the authorized files alone cannot compile.
+The runtime copies must preserve the spans where they copy a projection. The
+other-source-file stop applies; no production edits were made.
+
+** Mechanical projection updates
+:PROPERTIES:
+:ID: org:01a20045-5617-7371-84a8-0e706ac1be86
+:ADDED: [2026-11-21 Sat 15:41]
+:END:
+
+Existing projection literals initialize or preserve the added source spans:
+
+- [[file-rev:4d1fe64d1:src/document/preparation_diagnostic_tests.rs][src/document/preparation_diagnostic_tests.rs]]
+- [[file-rev:4d1fe64d1:src/mode/runtime.rs][src/mode/runtime.rs]]
+- [[file-rev:4d1fe64d1:src/query.rs][src/query.rs]]
+- [[file-rev:4d1fe64d1:src/query/include.rs][src/query/include.rs]]
+- [[file-rev:4d1fe64d1:src/render/tests/display_runs.rs][src/render/tests/display_runs.rs]]
+- [[file-rev:4d1fe64d1:src/test_fixtures.rs][src/test_fixtures.rs]]
+- [[file-rev:4d1fe64d1:src/tui/document_view/reload/tests.rs][src/tui/document_view/reload/tests.rs]]
+- [[file-rev:4d1fe64d1:src/tui/link_preview/target/tests.rs][src/tui/link_preview/target/tests.rs]]
+- [[file-rev:4d1fe64d1:src/tui/mark_picker.rs][src/tui/mark_picker.rs]]
+- [[file-rev:4d1fe64d1:src/tui/navigation/reload/tests.rs][src/tui/navigation/reload/tests.rs]]
+- [[file-rev:4d1fe64d1:src/tui/preparation/geometry/tests.rs][src/tui/preparation/geometry/tests.rs]]
+- [[file-rev:4d1fe64d1:src/tui/preview/tests.rs][src/tui/preview/tests.rs]]
+- [[file-rev:4d1fe64d1:src/tui/tests/header.rs][src/tui/tests/header.rs]]
+- [[file-rev:4d1fe64d1:src/tui/tests/link_activation.rs][src/tui/tests/link_activation.rs]]
+- [[file-rev:4d1fe64d1:src/tui/tests/point_origins.rs][src/tui/tests/point_origins.rs]]
+- [[file-rev:4d1fe64d1:src/tui/tests/provider.rs][src/tui/tests/provider.rs]]
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a2004a-ee95-7699-a0a6-1cb6679960bf
+:ADDED: [2026-11-21 Sat 15:47]
+:END:
+
+A setext heading whose title begins with a multibyte character still refuses
+=S= at its initial marker. The terminal fixture =Équipe= followed by
+====== reports “Point has no exact position in an unchanged file”. The
+prepared marker is one byte, but =Mapping::Substituted= requires the source
+span to have the same byte length and a character boundary at each end; the
+first byte of =É= alone is not a valid source span. The same issue affects a
+one-character ASCII title for the two-byte level-two marker. The current
+commit therefore does not meet the unqualified heading gate.
+
+May the shared origin mapping represent a producer-proved exact single source
+boundary for generated marker bytes, or should the card explicitly exclude
+these headings? Either choice changes the approved mapping contract.
+
+** Supported marker boundary
+:PROPERTIES:
+:ID: org:01a2004c-834d-72da-ba5e-8e4211ebafac
+:ADDED: [2026-11-21 Sat 15:49]
+:END:
+
+The supervisor excluded setext headings whose generated marker cannot align
+byte-for-byte with the title start. For example, =Équipe= retains the
+anchored refusal at its initial marker; a title shorter than the marker has
+the same limit. A separate card will cover generated markers through the
+shared selection behaviour. The loop regression pins the refusal and checks
+selection on both the initial marker and title for supported headings.
+
+At 100 and 54 columns the terminal showed exact selections on closing-hash
+and setext headings; the opened screenshots showed both headings and the
+selection messages. The editor stub received the setext title's line and
+column after point moved within it.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a20056-5848-7585-94fb-f42ea19e9d13
+:ADDED: [2026-11-21 Sat 15:59]
+:END:
+
+Commit =1638893da= maps supported heading markers and unchanged title bytes
+to their source positions. Focused tests, formatting, clippy, dependency
+checks and the workspace ledger pass on the rebased tip. The ledger runs
+with the inherited blocked =SIGUSR1= cleared so its poll interruption test
+can deliver that signal. No benchmark was required for this additive fix.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a20062-2932-7222-8af5-5d7ae9fcc1dd
+:ADDED: [2026-11-21 Sat 16:12]
+:END:
+Commit =ae53d14e4=: fix first. Four findings; the first blocks landing.
+
+1. P2, [[file-rev:ae53d14e4:src/document/origins.rs][origins.rs]], lines 530–534:
+   =identity_with_spans= scans every heading span for every base run.
+   A document with H ordinary ATX headings already gets 2H spans and at
+   least 2H base runs: at least 4H² overlap checks, including headings that
+   already mapped exactly before this change. Large Markdown documents
+   acquire quadratic preparation work without cancellation checkpoints.
+   Merge the ordered runs and spans with a monotonically advancing cursor.
+2. P3, [[file-rev:ae53d14e4:src/tui/tests/loop_harness.rs][loop_harness.rs]], line 4528:
+   The refusal regression covers a multibyte first character, but omits
+   the other approved exclusion: a title shorter than its generated marker.
+   Add =a= underlined with =---= to the existing fixture table and assert
+   refusal at the initial point. Manual checks confirm today's refusal.
+3. P3, [[file-rev:bf0a61a76:docs/context/render.org][render context]], source-origin contract:
+   The description still presents ordinary identity mapping as the whole
+   file mapping and says length-changing middles stay anchored. Document
+   =Projection::source_spans= and =Origins::identity_with_spans=, supported
+   heading proofs, and the retained transformed-title/marker exclusions.
+4. P3, [[file-rev:ae53d14e4:src/tui/mark_picker.rs][mark_picker.rs]], line 993,
+   and the mechanical projection test literals: these spell out every
+   empty field just to supply text and a few overrides. Prefer
+   =..Projection::plain(text)= with explicit nondefault fields. Preserve
+   the explicit field transfers in runtime/query projection copies.
+
+The retained loop regression fails with all other changed files restored to
+=bf0a61a76=: the closing-hash case times out waiting for =1 selected=.
+Production files were restored afterward. The candidate debug binary passes
+private-tmux checks at 100 and 54 columns: initial and title selections for
+closing hashes and both setext forms; editor title columns 6, 4 and 3;
+formatted/escaped headings and excluded multibyte/short markers refuse.
+Both opened screenshots show the heading, intact layout and selection notice.
+Other producers retain empty spans and the existing identity implementation.
+No benchmark was run. No additional pre-existing bug was found.
+
+** Review resolution
+:PROPERTIES:
+:ID: org:01a20078-1073-77d3-94a5-f7b34810df89
+:ADDED: [2026-11-21 Sat 16:36]
+:END:
+
+Commit =606332e0f= restores reverse lookup for closing-hash headings,
+including indented and CRLF forms, and prefers copied title positions over
+generated marker aliases for setext headings. The ordered merge advances
+through both input lists once, and invalid producer spans fall back to the
+ordinary origin map. The short-title exclusion and editor handoff columns
+have regressions, and the render context records the source-origin contract.
+
+Focused regressions, formatting, clippy and the workspace ledger pass on the
+rebased tip. At 100 and 54 columns, opened screenshots showed both headings
+and exact selection messages; a line-and-column jump to a setext title also
+selected its requested source column. No benchmark was requested.
+
+** Review 2026-11-21 fix round
+:PROPERTIES:
+:ID: org:01a2007e-c2dc-701c-962f-11b87f5795f0
+:ADDED: [2026-11-21 Sat 16:43]
+:END:
+Commit =dba374591=: fix first. One P2 finding and the earlier optional P3.
+
+1. P2, [[file-rev:dba374591:src/document/origins.rs][origins.rs]], lines 549–557:
+   The stated Copied/Substituted > Marker > Anchor preference is incomplete.
+   For source =a= and prepared =aaa=, valid consecutive runs Marker(start 0),
+   Anchor(offset 0), Copied(start 0) make =locate= at source offset 0 return
+   None instead of copied prepared offset 2. A reviewer probe confirms this.
+   Anchor and Copied share one ambiguity slot, so the early return prevents
+   priority selection. Track candidates and ambiguity per intended rank,
+   ignoring lower-rank collisions when a unique higher-rank result exists;
+   retain refusal for two copied occurrences. Add this mixed-rank regression.
+2. P3, [[file-rev:dba374591:src/tui/mark_picker.rs][mark_picker.rs]], line 993,
+   and the mechanical projection test literals: the earlier optional
+   =..Projection::plain(text)= cleanup remains unaddressed. The fix-round
+   diff does not change these initializers.
+
+The requested reverse-lookup cases pass, including indented/CRLF ATX at
+source offset 0 and level-two setext at offset 1. Invalid-producer fallback,
+editor handoff and the extended selection/refusal loop regressions pass.
+A reviewer probe confirms that Marker does not resolve a genuine two-copied
+ambiguity. Malformed Marker bounds, UTF-8 boundaries and line-start aliases
+are rejected. All temporary probes were removed.
+
+The span merge now advances through the ordered inputs; its new production
+expect is gone, with invalid maps falling back to the ordinary origins.
+The short-title refusal regression and render context contract are present.
+At 100 and 54 columns, closing-hash startup column 1 and setext startup
+column 2 select those exact columns. Both opened screenshots show the setext
+heading and column-2 selection notice. Review scratch and private viewers
+were removed; the worktree is clean. No measurements were rerun.
+
+** Second review resolution
+:PROPERTIES:
+:ID: org:01a2008b-d7b4-754b-b2f3-bbf979f4bfc1
+:ADDED: [2026-11-21 Sat 16:58]
+:END:
+
+Commit =fcdec40b4= preserves the source line start for indented setext
+markers and resolves reverse lookups by the highest available rank: copied
+or substituted bytes, marker, then anchor. Ambiguity within that rank still
+refuses. Both indented forms and the mixed-rank case failed on the review
+baseline and now pass; two copied claims remain ambiguous. A probe of the
+main-equivalent identity mapping returned no reverse position at source
+offset zero for either unindented setext form.
+
+Focused tests, formatting, clippy and the workspace ledger pass on the
+rebased tip. At 100 and 54 columns, line jumps and selections reached the
+unindented and indented headings; the opened screenshots showed the headings
+and selection notices. The supervisor declined the optional projection-literal
+cleanup.
+
+** Review 2026-11-21 fix round 2
+:PROPERTIES:
+:ID: org:01a20093-d7bf-73e2-9eed-b6a4fdabafff
+:ADDED: [2026-11-21 Sat 17:06]
+:END:
+Commit =fcdec40b4=: land. Zero findings in this commit.
+
+With production files restored to =606332e0f=, the mixed-rank regression
+fails (None instead of prepared offset 2), as do both plain setext offset-0
+cases and both indented forms. Restoring =fcdec40b4= makes those regressions
+pass. The existing two-Copied-claims test also passes and still refuses.
+
+The lookup now selects only the highest rank present and rejects ties within
+that rank; lower-rank collisions cannot mask a unique stronger result.
+Source-path and snapshot-identity checks remain intact. I found no case where
+the supervisor-approved Copied-over-Anchor change picks a wrong offset.
+The marker's line-start alias now covers indented setext titles as intended.
+The context document records the ranking rule.
+
+Private-terminal line-start jumps into plain and indented setext headings
+pass at 100 and 54 columns. Both opened screenshots show the heading and
+expected selection notice. No measurements or full workspace checks were
+repeated. The reverted production files were restored, review scratch and
+private viewers were removed, and the worktree is clean.
