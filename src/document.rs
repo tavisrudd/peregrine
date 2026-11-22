@@ -12,12 +12,16 @@ pub(crate) mod generated;
 pub(crate) mod generated_records;
 pub(crate) mod index;
 pub(crate) mod literals;
+mod org_facts;
 pub(crate) mod origins;
+mod prepared_text;
 pub(crate) mod structure;
 
 use crate::document::generated::GeneratedContent;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
+use crate::document::org_facts::OrgPreparedFacts;
+use crate::document::prepared_text::PreparedText;
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::mode::{Document, PreparedBlocks, SourceFace};
@@ -131,37 +135,6 @@ struct PreparedAnnotations {
     actions: actions::PreparedActions,
 }
 
-/// Text that has passed its major mode's projection and is safe for the
-/// shared outline renderer, with the mode that prepared it and its literal
-/// spans. A raw Markdown string cannot be passed to `App`.
-struct PreparedDocument {
-    anchors: StableHashMap<Box<str>, usize>,
-    conversion: OnceLock<Arc<crate::render::conversion::Facts>>,
-    structure: OnceLock<Arc<structure::SourceFacts>>,
-    startup_visibility: OnceLock<StartupVisibility>,
-    /// The canonical text's TODO keywords, which every section reads.
-    todo: OnceLock<Arc<crate::render::TodoKeywords>>,
-    diagnostics: crate::mode::runtime::Diagnostics,
-    appearance: Vec<SourceFace>,
-    actions: actions::PreparedActions,
-    origins: origins::Origins,
-    facts: Arc<OnceLock<Arc<DocumentFacts>>>,
-    text: crate::resource::SharedText,
-    literals: Literals,
-    /// Where the file's own text ends; generated text follows it.
-    body_len: usize,
-    /// The file's own `fill-column` local, for a mode that fills.
-    fill_column: Option<usize>,
-    generated: Option<generated_records::Region>,
-}
-
-impl PreparedDocument {
-    /// The prepared text before any generated region.
-    fn body(&self) -> &str {
-        &self.text[..self.body_len]
-    }
-}
-
 /// Loading owns a mode runtime until the buffer interpretation adopts it.
 pub(crate) struct Prepared {
     pub(crate) document: OutlineDocument,
@@ -176,11 +149,17 @@ impl Deref for Prepared {
 }
 #[derive(Clone)]
 pub(crate) struct OutlineDocument {
-    prepared: Arc<PreparedDocument>,
+    prepared: Arc<PreparedText>,
+    org: Arc<OrgPreparedFacts>,
+    view: TextView,
     resource: Arc<crate::resource::ResourceData>,
+    mode: &'static MajorMode,
+}
+
+#[derive(Clone)]
+struct TextView {
     facts: Arc<OnceLock<Arc<DocumentFacts>>>,
     text: crate::resource::SharedText,
-    mode: &'static MajorMode,
     literals: Literals,
 }
 
@@ -209,7 +188,7 @@ fn file_fill_column(bytes: &[u8]) -> (Option<usize>, Option<String>) {
 /// Opaque canonical preparation identity. Its owner stays alive while positions
 /// or maps refer to it; sections share it even when their local facts differ.
 #[derive(Clone)]
-pub(crate) struct PreparedRevision(Arc<PreparedDocument>);
+pub(crate) struct PreparedRevision(Arc<PreparedText>);
 impl PreparedRevision {
     /// Prepared text in `range`, including generated text.
     pub(crate) fn text(&self, range: std::ops::Range<usize>) -> Option<&str> {
@@ -521,8 +500,8 @@ impl OutlineDocument {
         prepared.origins = origins;
         prepared.generated = Some(region);
         prepared.facts = Arc::new(OnceLock::new());
-        self.facts = prepared.facts.clone();
-        self.text = text.section(0..body_len);
+        self.view.facts = prepared.facts.clone();
+        self.view.text = text.section(0..body_len);
         Ok(self)
     }
 
@@ -536,7 +515,7 @@ impl OutlineDocument {
             self.link_directory(),
             permit.as_ref(),
         )?;
-        let _ = self.prepared.structure.set(Arc::new(facts));
+        let _ = self.org.structure.set(Arc::new(facts));
         Ok(self)
     }
 
@@ -546,7 +525,7 @@ impl OutlineDocument {
     /// Width-independent conversion leases belong to the canonical preparation.
     /// Printed/headless rendering never requests this window cache.
     pub(crate) fn conversion_facts(&self) -> Arc<crate::render::conversion::Facts> {
-        self.prepared
+        self.org
             .conversion
             .get_or_init(|| Arc::new(crate::render::conversion::Facts::default()))
             .clone()
@@ -580,7 +559,7 @@ impl OutlineDocument {
 
     /// Already prepared facts only: input never falls back to a source scan.
     fn prepared_link_base(&self, offset: usize) -> structure::LinkBase {
-        self.prepared
+        self.org
             .structure
             .get()
             .ok_or_else(|| Arc::<str>::from("Link context is not prepared"))?
@@ -610,7 +589,7 @@ impl OutlineDocument {
     /// never turn the cold structural fallback into UI-thread preparation.
     pub(crate) fn fold_facts(&self) -> &crate::org_scan::FoldFacts {
         &self
-            .prepared
+            .org
             .structure
             .get()
             .expect("fold facts prepared before publication")
@@ -619,7 +598,7 @@ impl OutlineDocument {
 
     /// Published structure, without starting or waiting for preparation.
     pub(crate) fn published_structure(&self) -> Option<&structure::SourceFacts> {
-        self.prepared.structure.get().map(Arc::as_ref)
+        self.org.structure.get().map(Arc::as_ref)
     }
 
     /// Whole-document startup policy, shared by all sections and windows.
@@ -630,7 +609,7 @@ impl OutlineDocument {
     }
 
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
-        self.prepared.structure.get_or_init(|| {
+        self.org.structure.get_or_init(|| {
             Arc::new(
                 structure::SourceFacts::build_with_context(
                     self.prepared.body(),
@@ -649,9 +628,9 @@ impl OutlineDocument {
     /// it. They come from the structural scan when it ran; otherwise one
     /// scan of the canonical text finds them, once per preparation.
     pub(crate) fn todo_keywords(&self) -> &crate::render::TodoKeywords {
-        self.prepared
+        self.org
             .todo
-            .get_or_init(|| match self.prepared.structure.get() {
+            .get_or_init(|| match self.org.structure.get() {
                 Some(structure) => Arc::clone(&structure.todo),
                 None => {
                     Arc::new(crate::render::TodoKeywords::scan(self.prepared.body()).into_owned())
@@ -730,11 +709,11 @@ impl OutlineDocument {
     pub(crate) fn canonical_range(&self) -> Range<usize> {
         let base = pere_text::checked_substr_range(
             &self.prepared.text,
-            &self.text,
+            &self.view.text,
             "text borrows from prepared text",
         )
         .start;
-        base..base + self.text.len()
+        base..base + self.view.text.len()
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {
@@ -742,7 +721,7 @@ impl OutlineDocument {
     }
 
     pub(crate) fn facts(&self) -> Arc<DocumentFacts> {
-        Arc::clone(self.facts.get_or_init(|| {
+        Arc::clone(self.view.facts.get_or_init(|| {
             let blocks = self
                 .mode
                 .get::<dyn PreparedBlocks>()
@@ -752,7 +731,7 @@ impl OutlineDocument {
     }
 
     pub(crate) fn text_view(&self) -> crate::resource::SharedText {
-        self.text.clone()
+        self.view.text.clone()
     }
 
     /// Text that is already `mode`'s projection, such as a generated
@@ -962,12 +941,9 @@ impl OutlineDocument {
             Some(problem) => diagnostics.with(problem),
             None => diagnostics,
         };
-        let prepared = Arc::new(PreparedDocument {
+        let prepared = Arc::new(PreparedText {
             anchors,
-            conversion: OnceLock::new(),
-            structure: OnceLock::new(),
             startup_visibility: OnceLock::new(),
-            todo: OnceLock::new(),
             diagnostics,
             appearance,
             actions,
@@ -981,11 +957,14 @@ impl OutlineDocument {
         });
         Self {
             prepared,
+            org: Arc::new(OrgPreparedFacts::default()),
             resource,
-            facts,
-            text,
+            view: TextView {
+                facts,
+                text,
+                literals,
+            },
             mode,
-            literals,
         }
     }
 
@@ -993,10 +972,13 @@ impl OutlineDocument {
     pub(crate) fn whole(&self) -> Self {
         Self {
             prepared: self.prepared.clone(),
+            org: self.org.clone(),
             resource: self.resource.clone(),
-            facts: self.prepared.facts.clone(),
-            text: self.prepared.text.section(0..self.prepared.body_len),
-            literals: self.prepared.literals.clone(),
+            view: TextView {
+                facts: self.prepared.facts.clone(),
+                text: self.prepared.text.section(0..self.prepared.body_len),
+                literals: self.prepared.literals.clone(),
+            },
             mode: self.mode,
         }
     }
@@ -1024,16 +1006,19 @@ impl OutlineDocument {
 
     /// The spans of the text that show as typed.
     pub(crate) fn literals(&self) -> &Literals {
-        &self.literals
+        &self.view.literals
     }
 
     pub(crate) fn section(&self, range: Range<usize>) -> OutlineDocument {
         OutlineDocument {
             prepared: Arc::clone(&self.prepared),
+            org: Arc::clone(&self.org),
             resource: Arc::clone(&self.resource),
-            facts: Arc::new(OnceLock::new()),
-            literals: self.literals.section(range.clone()),
-            text: self.text.section(range),
+            view: TextView {
+                facts: Arc::new(OnceLock::new()),
+                literals: self.view.literals.section(range.clone()),
+                text: self.view.text.section(range),
+            },
             mode: self.mode,
         }
     }
@@ -1043,7 +1028,7 @@ impl Deref for OutlineDocument {
     type Target = str;
 
     fn deref(&self) -> &Self::Target {
-        &self.text
+        &self.view.text
     }
 }
 

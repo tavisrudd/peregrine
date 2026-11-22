@@ -217,9 +217,12 @@ per-row or per-link records and emit nothing when tracing is off.
 Markdown code-span resolution checks the current worker permit while walking
 parent directories for a Git root; non-worker callers retain the ordinary walk.
 
-Canonical =PreparedDocument= owns one immutable =SourceFacts= cell. Whole and
-section documents share it independently of their local =DocumentFacts= line
-indices. The structural provider reuses the shared Org scanner and heading
+Canonical =PreparedText= owns generic text, annotations, origins, diagnostics
+and startup visibility. A by-value =TextView= groups each facade's range and
+lazy index; the sibling typed =OrgPreparedFacts= attachment owns the structural,
+TODO and conversion cells. Whole and section documents share both canonical
+owners independently of their local =DocumentFacts= line indices. Saved
+positions retain only the generic owner. The structural provider reuses the shared Org scanner and heading
 splitter, retains hidden descendants and property ownership, and uses the
 existing reference parser where structural parity is unproved. Worker
 publication rejects cancelled preparation instead of publishing partial facts.
@@ -251,7 +254,7 @@ block lookahead retain their cancellation and cold-cost limits. Remaining raw
 jump and renderer consumers have not yet been converted to canonical facts.
 
 Initial preparation and mode Content share immutable =Diagnostics= facts. A
-canonical PreparedDocument retains them across whole/section projections, while
+canonical =PreparedText= retains them across whole/section projections, while
 source interpretations retain the same fact for literal preparation. Empty
 facts allocate no message owner. Claiming a previously reported fact is a
 constant-time atomic operation without warm allocations.
@@ -304,7 +307,7 @@ inputs count toward the query byte budget.
   coordinates; the value alone grants no physical source authority.
 
 - [[file-rev:9501082f:src/render/conversion.rs][src/render/conversion.rs]]: the partial [[file:../../notes/C307/index.org][source-position bridge]].
-  Canonical =PreparedDocument= lazily owns =Arc<conversion::Facts>=; whole and
+  The typed =OrgPreparedFacts= attachment lazily owns =Arc<conversion::Facts>=; whole and
   section documents share it, while ordinary print leaves it deferred.
   Existing converter output admits copied source ranges, converted values,
   hidden syntax and decorations into =Conversion= operations. Copied text is
@@ -605,7 +608,7 @@ inputs count toward the query byte budget.
   on the window's layout. Without one, the column is the document's
   (=OutlineDocument::fill_column=): the file's =fill-column= local, read once per
   preparation from the resource bytes by =pere_core::mode::file_locals::variable= and
-  kept on =PreparedDocument= (a bad value becomes a preparation diagnostic), else
+  kept on =PreparedText= (a bad value becomes a preparation diagnostic), else
   =ParagraphLayout::default_fill_column=. Every view with a document builds its layout
   with =ParagraphLayout::for_document=; =for_mode= is for callers without one (the mark
   picker's one-line fragments still use it). =ParagraphLayout::width= still caps the
@@ -946,7 +949,7 @@ bases or absolute/home-relative links retain their existing target behavior.
 - Generated =Projection.appearance= may carry typed =SourceFace= foreground and optional background spans
   in final prepared-text byte coordinates. Admission validates ordered disjoint
   UTF-8 ranges and rejects annotated text changed by sanitation. The canonical
-  =PreparedDocument= owns these immutable annotations; sections and windows share
+  =PreparedText= owns these immutable annotations; sections and windows share
   its revision rather than retaining live statistics or row-number identities.
   =OrgBlock::StyledLiteral= translates safe line-local annotations through its
   indentation and structural prose escaping; sanitation changes discard that

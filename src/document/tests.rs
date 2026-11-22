@@ -54,7 +54,9 @@ fn prepared_blocks_follow_the_mode() {
     );
     let start = custom.find("body").unwrap();
     let section = custom.section(start..custom.len());
+    assert!(section.view.facts.get().is_none());
     let section_facts = section.facts();
+    assert!(section.view.facts.get().is_some());
     assert_eq!(section_facts.source_blocks, [(0, section.len())]);
     assert!(Arc::ptr_eq(&section_facts, &section.clone().facts()));
     assert!(!Arc::ptr_eq(&section_facts, &custom.facts()));
@@ -181,7 +183,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
         document.origins().resolve(offset).unwrap().source.path,
         child_source.path
     );
-    assert!(document.prepared.structure.get().is_some());
+    assert!(document.org.structure.get().is_some());
 }
 
 #[test]
@@ -529,8 +531,8 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
         &crate::test_fixtures::catalog(),
     )
     .unwrap();
-    assert!(printed.prepared.structure.get().is_none());
-    assert!(viewed.prepared.structure.get().is_some());
+    assert!(printed.org.structure.get().is_none());
+    assert!(viewed.org.structure.get().is_some());
     assert_eq!(&**printed, &**viewed);
     assert_eq!(printed.diagnostics(), viewed.diagnostics());
 }
@@ -694,6 +696,17 @@ fn canonical_preparation_identity_survives_sections_but_not_repreparation() {
     assert!(first.shares_prepared(&section));
     assert!(first.shares_prepared(&section.whole()));
     assert!(first.shares_prepared(&first.clone()));
+    assert!(std::sync::Arc::ptr_eq(&first.org, &section.org));
+    assert!(std::sync::Arc::ptr_eq(
+        &first.conversion_facts(),
+        &section.conversion_facts()
+    ));
+    let weak_org = std::sync::Arc::downgrade(&first.org);
+    let saved = first.position(0, super::Affinity::Before).unwrap();
+    drop(section);
+    drop(first);
+    assert!(weak_org.upgrade().is_none());
+    assert_eq!(saved.origin().unwrap().line_column(), (1, 1));
 }
 
 #[test]

@@ -42,6 +42,36 @@ fn neutral_problems(path: &str, source: &str, allowed: &[&str]) -> Vec<String> {
 
 fn boundary_problems(path: &str, source: &str) -> Vec<String> {
     match path {
+        "src/document/prepared_text.rs" => {
+            return neutral_problems(
+                path,
+                source,
+                &[
+                    "document::actions::PreparedActions",
+                    "document::generated_records::Region",
+                    "document::index::DocumentFacts",
+                    "document::literals::Literals",
+                    "document::origins::Origins",
+                    "folds::StartupVisibility",
+                    "mode::SourceFace",
+                    "mode::runtime::Diagnostics",
+                    "resource::SharedText",
+                ],
+            );
+        }
+        "src/document/origins.rs" => {
+            return neutral_problems(
+                path,
+                source,
+                &[
+                    "position::Origin",
+                    "position::Snapshot",
+                    "resource::ResourceData",
+                    "worker::WorkerPermit",
+                ],
+            );
+        }
+        "src/folds.rs" => return neutral_problems(path, source, &[]),
         "src/document/actions.rs" => {
             return neutral_problems(
                 path,
@@ -91,6 +121,9 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
 fn removed_generic_edges_stay_removed() {
     for path in [
         "src/document/actions.rs",
+        "src/document/prepared_text.rs",
+        "src/document/origins.rs",
+        "src/folds.rs",
         "src/document/index.rs",
         "src/document/literals.rs",
         "src/document/generated_records.rs",
@@ -111,6 +144,26 @@ fn removed_generic_edges_stay_removed() {
 #[test]
 fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
+        (
+            "src/document/prepared_text.rs",
+            "use crate::document::structure::SourceFacts;",
+        ),
+        ("src/document/prepared_text.rs", "use crate::render::Drawn;"),
+        (
+            "src/document/prepared_text.rs",
+            "use crate::mode::runtime::Runtime;",
+        ),
+        ("src/document/origins.rs", "use crate::org_scan::FoldFacts;"),
+        ("src/folds.rs", "use crate::tui::App;"),
+        (
+            "src/document/prepared_text.rs",
+            "use crate::document as d; d::structure::SourceFacts;",
+        ),
+        (
+            "src/document/prepared_text.rs",
+            "use super::structure::SourceFacts;",
+        ),
+        ("src/document/prepared_text.rs", "mod inner {}"),
         (
             "src/document/index.rs",
             "use super::super::org_scan::block_ranges;",
