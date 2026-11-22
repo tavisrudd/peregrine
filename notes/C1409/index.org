@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1409
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings
@@ -11,8 +11,21 @@
 :ID: org:01a201a5-1a6b-7581-a48e-1c14256b6d3b
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 23:37]--[2026-11-21 Sat 23:47] => 0:10
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 23:37]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- Clock-in [2026-11-21 Sat 23:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201f9-4820-7e10-aa8a-cb01670d72af
+- Clock-out [2026-11-21 Sat 23:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201f9-4820-7e10-aa8a-cb01670d72af
+- Card state STARTED → DONE [2026-11-21 Sat 23:47]
+  Note: Research: C1156 (74f24b16a) intentionally starts on the generated title row; no fix
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
@@ -28,13 +41,11 @@
 
 Startup campaign, explicit Org file open. C1346 changed the expected
 initial cursor for the =large.org= case in
-[[file-rev:a567593d2:scripts/deep_open_timing.py][deep_open_timing.py]] from row 0 column 1
-to row 0 column 0, because main's binary already showed the cursor there.
+[[file-rev:a567593d2:scripts/deep_open_timing.py][deep_open_timing.py]] from column 0, row 1
+to column 0, row 0, because main's binary already showed the cursor there.
 The card recorded the mismatch but not which landing moved the initial point,
-or whether the point now sits on a generated title row. That matters because
-a recorded user rule keeps the window cursor off generated rows (C901 was
-held for crossing it), and a silent change in the first landing position is
-user-visible on every Org open. Target: name the commit that moved it and
+or whether the point now sits on a generated title row. That matters because the first landing position is user-visible on every Org
+open, and the earlier rule about generated rows was later superseded. Target: name the commit that moved it and
 say whether it was intended; if not, file the fix.
 
 Origin: Fable review of the 2026-11-21 landings, finding 4 (P3, not
@@ -52,11 +63,36 @@ measurement (=f230e278c=) and =d578be668= with the startup case.
 Done when: the card names the commit and the reason, and either cites the
 decision that allows it or links a new bug card.
 
-* TODO Name the cause of the large Org startup cursor move
+* DONE Name the cause of the large Org startup cursor move
 :PROPERTIES:
 :ID: org:01a201a5-1a6b-7581-a48e-1c1199bc91f7
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 23:44] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201f9-4820-7e10-aa8a-cb01670d72af
+:END:
 
 Find the commit that moved the initial cursor on =large.org= from
-column 1 to column 0 and record whether it was intended.
+row 1 to row 0 and record whether it was intended.
+
+The first change is =74f24b16a=, from [[file:../C1156/index.org][C1156]]. Its
+[[file-rev:74f24b16a:src/tui/document_view.rs][window initialization]] replaces starting below leading rows with starting
+on the first row. C1156 explicitly intended a new window to start on the
+rendered title, making it reachable like other text.
+
+A private tmux probe opened the campaign's pinned =large.org= fixture at
+100 columns. At parent =130833acb= the visible cursor was =(0, 1)= on the
+file-backed =Context= heading; at =74f24b16a= it was =(0, 0)= on the
+=Title:= row. Coordinates are =(column, row)=, so the change is in the row,
+not the column. The first row displays =Title: CANCELLED C600 — Spike
+viewport-bounded preparation across modes=. The change is intentional, and
+no fix card is needed.
+
+The [[file-rev:cba8e07f8:docs/window-and-position-plan-2026-09-28.org][window plan]] supersedes the earlier C901 generated-row restriction:
+=decision-uniform-buffer-rows= makes generated text reachable and starts new
+windows on the first row. =decision-buffer-text= treats generated text as
+buffer text with its own positions; [[file:../C1190/index.org][C1190]] implements that model for
+metadata rows. The current title is therefore a generated buffer row, not a
+physical file text row.

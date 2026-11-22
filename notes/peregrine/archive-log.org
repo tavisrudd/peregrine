@@ -1198,6 +1198,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-21 Sat 22:01] [[file:../C1386/index.org][C1386]] — Landed dff2b3947, 41e8d53f0; Tavis accepted +0.06% guard exception
 - [2026-11-21 Sat 22:40] [[file:../C1405/index.org][C1405]] — CANCELLED: No interim facade rename; C1368 names it once (decision-uniform-buffer-type)
 - [2026-11-21 Sat 23:35] [[file:../C1407/index.org][C1407]] — Landed e6280c0ca (supervisor diff check)
+- [2026-11-21 Sat 23:47] [[file:../C1409/index.org][C1409]] — Research: C1156 (74f24b16a) intentionally starts on the generated title row; no fix
 * meta
 :PROPERTIES:
 :LANE:     peregrine
