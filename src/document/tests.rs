@@ -54,17 +54,16 @@ fn card_status_reads_only_published_structure() {
 #[test]
 fn prepared_blocks_follow_the_mode() {
     use crate::command_name::Name;
-    use crate::mode::{Document, PreparedBlocks};
+    use crate::mode::Document;
     use pere_core::mode::MajorMode;
     use std::{borrow::Cow, sync::Arc};
 
     struct CustomBlocks;
-    impl PreparedBlocks for CustomBlocks {
-        fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+    impl Document for CustomBlocks {
+        fn prepared_block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
             vec![(0, text.len())]
         }
-    }
-    impl Document for CustomBlocks {
+
         fn prepare_with<'a>(
             &self,
             source: &'a str,
@@ -78,8 +77,14 @@ fn prepared_blocks_follow_the_mode() {
         name: Name::core("test-prepared-blocks"),
         capabilities: pere_core::capabilities![
             dyn Document => &CustomBlocks,
-            dyn PreparedBlocks => &CustomBlocks,
         ],
+        ..MajorMode::BASE
+    };
+    struct EmptyBlocks;
+    impl Document for EmptyBlocks {}
+    static EMPTY: MajorMode = MajorMode {
+        name: Name::core("test-empty-blocks"),
+        capabilities: pere_core::capabilities![dyn Document => &EmptyBlocks],
         ..MajorMode::BASE
     };
     let text = "#+begin_src rust\nbody\n#+end_src\n";
@@ -91,6 +96,30 @@ fn prepared_blocks_follow_the_mode() {
         Path::new("test"),
     );
     assert!(plain.facts().source_blocks.is_empty());
+    let empty = OutlineDocument::from_source(&EMPTY, text, Path::new("test"));
+    assert!(empty.facts().source_blocks.is_empty());
+    let mut saw_directory = false;
+    for mode in crate::test_fixtures::CATALOG.modes() {
+        let Some(document) = mode.get::<dyn Document>() else {
+            continue;
+        };
+        if document.org_source() || document.markdown_dialect() {
+            let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+            let prepared = OutlineDocument::from_prepared(
+                mode,
+                resource,
+                crate::resource::SharedText::from(text.to_owned()),
+                Literals::default(),
+            );
+            assert_eq!(
+                prepared.facts().source_blocks,
+                block_ranges(text),
+                "{mode:?}"
+            );
+            saw_directory |= std::ptr::eq(mode, &crate::mode::DIRECTORY_MODE);
+        }
+    }
+    assert!(saw_directory);
     let custom = OutlineDocument::from_source(&CUSTOM, text, Path::new("test"));
     assert_eq!(
         custom.facts().source_blocks,

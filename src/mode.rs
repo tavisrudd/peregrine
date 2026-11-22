@@ -34,12 +34,11 @@ use crate::entry_source::EntrySource;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::folds::StartupVisibility;
 use crate::loading::LoadedText;
-use crate::org_scan::{ListItem, block_ranges};
+use crate::org_scan::ListItem;
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::render::TitleLink;
 use crate::tui::highlight_excerpt;
 use crate::tui::keymap::Keymap;
-use pere_core::capability::Capability;
 #[cfg(test)]
 use pere_core::mode::Catalog;
 use pere_core::mode::{ClippedRows, Element, Icon, MajorMode};
@@ -175,26 +174,6 @@ impl ModeCapabilities for MajorMode {
     }
 }
 
-/// Block ranges in the exact mode-prepared text range being indexed.
-pub(crate) trait PreparedBlocks: Sync {
-    fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
-        Vec::new()
-    }
-}
-
-impl Capability for dyn PreparedBlocks {
-    type Value = Self;
-}
-
-/// The shared Org syntax scanner for prepared outline text.
-struct OrgPreparedBlocks;
-
-impl PreparedBlocks for OrgPreparedBlocks {
-    fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
-        block_ranges(text)
-    }
-}
-
 /// `dyn Document` is the capability key of a mode whose buffers show as an outline document
 /// ([`crate::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn Document {
@@ -264,6 +243,11 @@ pub(crate) trait Document: Sync {
     /// Byte ranges of the text's blocks (Org blocks, Markdown fences), end
     /// line included: a line inside one renders with the whole block.
     fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
+        Vec::new()
+    }
+
+    /// Block ranges in the exact prepared text range being indexed.
+    fn prepared_block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
         Vec::new()
     }
 
@@ -881,7 +865,6 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     minor_modes: &[&survey::SURVEY_MODE],
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
-        dyn PreparedBlocks => &OrgPreparedBlocks,
         dyn Elements => &OrgElements,
         dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
         dyn Preparation => &crate::query::Preparation,
@@ -905,7 +888,6 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     keys: OUTLINE_KEYS,
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::MarkdownDocument,
-        dyn PreparedBlocks => &OrgPreparedBlocks,
         dyn Elements => &OrgElements,
         dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
     ],
@@ -1112,7 +1094,6 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     ],
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
-        dyn PreparedBlocks => &OrgPreparedBlocks,
         dyn EntrySource => &DirectorySource { highlighter: highlight_excerpt },
     ],
     ..MajorMode::BASE

@@ -805,7 +805,10 @@ inputs count toward the query byte budget.
   read.
 
 - =src/document.rs=: owned shared =OutlineDocument= views, with lazy immutable
-  =DocumentFacts= for prepared line offsets and block ranges. Clones share the
+  =DocumentFacts= for prepared line offsets and block ranges. The mode's
+  =Document= supplies prepared block ranges separately from source ranges; Org
+  and Markdown projections use the shared Org scanner, and the default is empty.
+  Clones share the
   lazy cell even before initialization. A section keeps its resource and text
   backing and creates a range-relative facts cell; it does not copy the text.
   =src/document/index.rs= builds the combined index from line offsets and the

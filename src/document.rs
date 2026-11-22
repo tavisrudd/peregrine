@@ -26,7 +26,8 @@ use crate::document::org_facts::OrgPreparedFacts;
 use crate::document::prepared_text::PreparedText;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::{Document, OutlineHeading, PreparedBlocks, SourceFace};
+use crate::mode::{Document, OutlineHeading, SourceFace};
+use crate::org_scan::block_ranges;
 use crate::position::Origin;
 pub(crate) use capabilities::OrgCapabilities;
 
@@ -799,8 +800,8 @@ impl OutlineDocument {
         Arc::clone(self.view.facts.get_or_init(|| {
             let blocks = self
                 .mode
-                .get::<dyn PreparedBlocks>()
-                .map_or_else(Vec::new, |provider| provider.block_ranges(self));
+                .get::<dyn Document>()
+                .map_or_else(Vec::new, |document| document.prepared_block_ranges(self));
             DocumentFacts::new(self, blocks)
         }))
     }
@@ -1114,6 +1115,10 @@ pub(crate) struct OrgDocument;
 pub(crate) struct MarkdownDocument;
 
 impl Document for OrgDocument {
+    fn prepared_block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+        block_ranges(text)
+    }
+
     fn org_source(&self) -> bool {
         true
     }
@@ -1130,7 +1135,7 @@ impl Document for OrgDocument {
     }
 
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
-        crate::org_scan::block_ranges(text)
+        block_ranges(text)
     }
 
     fn startup_visibility(&self, text: &str) -> StartupVisibility {
@@ -1151,6 +1156,10 @@ impl Document for OrgDocument {
 }
 
 impl Document for MarkdownDocument {
+    fn prepared_block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+        block_ranges(text)
+    }
+
     fn prepare_with<'a>(
         &self,
         source: &'a str,
