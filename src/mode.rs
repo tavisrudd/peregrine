@@ -171,6 +171,26 @@ impl ModeCapabilities for MajorMode {
     }
 }
 
+/// Block ranges in the exact mode-prepared text range being indexed.
+pub(crate) trait PreparedBlocks: Sync {
+    fn block_ranges(&self, _text: &str) -> Vec<(usize, usize)> {
+        Vec::new()
+    }
+}
+
+impl pere_core::capability::Capability for dyn PreparedBlocks {
+    type Value = Self;
+}
+
+/// The shared Org syntax scanner for prepared outline text.
+struct OrgPreparedBlocks;
+
+impl PreparedBlocks for OrgPreparedBlocks {
+    fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+        crate::org_scan::block_ranges(text)
+    }
+}
+
 /// `dyn Document` is the capability key of a mode whose buffers show as an outline document
 /// ([`crate::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn Document {
@@ -831,6 +851,7 @@ pub(crate) static ORG_MODE: MajorMode = MajorMode {
     minor_modes: &[&survey::SURVEY_MODE],
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
+        dyn PreparedBlocks => &OrgPreparedBlocks,
         dyn Elements => &OrgElements,
         dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
         dyn Preparation => &crate::query::Preparation,
@@ -854,6 +875,7 @@ pub(crate) static MARKDOWN_MODE: MajorMode = MajorMode {
     keys: OUTLINE_KEYS,
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::MarkdownDocument,
+        dyn PreparedBlocks => &OrgPreparedBlocks,
         dyn Elements => &OrgElements,
         dyn pere_core::mode::ParagraphLines => &OrgParagraphs,
     ],
@@ -1056,6 +1078,7 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
     ],
     capabilities: pere_core::capabilities![
         dyn Document => &crate::document::OrgDocument,
+        dyn PreparedBlocks => &OrgPreparedBlocks,
         dyn EntrySource => &DirectorySource { highlighter: highlight_excerpt },
     ],
     ..MajorMode::BASE

@@ -10,15 +10,17 @@ pub(crate) mod actions;
 mod capabilities;
 pub(crate) mod generated;
 pub(crate) mod generated_records;
+pub(crate) mod index;
 pub(crate) mod literals;
 pub(crate) mod origins;
 pub(crate) mod structure;
 
 use crate::document::generated::GeneratedContent;
+pub(crate) use crate::document::index::{DocumentFacts, source_line_offsets};
 use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::{Document, SourceFace};
+use crate::mode::{Document, PreparedBlocks, SourceFace};
 use crate::position::Origin;
 pub(crate) use capabilities::OrgCapabilities;
 
@@ -119,30 +121,6 @@ pub(crate) fn validate_appearance(text: &str, spans: &[SourceFace]) -> Result<()
         previous = span.end;
     }
     Ok(())
-}
-
-/// Immutable coordinates in mode-prepared text, shared by its window views.
-pub(crate) struct DocumentFacts {
-    pub(crate) source_line_offsets: Vec<usize>,
-    pub(crate) source_blocks: Vec<(usize, usize)>,
-}
-impl DocumentFacts {
-    pub(crate) fn new(text: &str) -> Arc<Self> {
-        Arc::new(Self {
-            source_line_offsets: source_line_offsets(text),
-            source_blocks: crate::org_scan::block_ranges(text),
-        })
-    }
-}
-
-pub(crate) fn source_line_offsets(source: &str) -> Vec<usize> {
-    let mut offsets = vec![0];
-    for (index, byte) in source.bytes().enumerate() {
-        if byte == b'\n' && index + 1 < source.len() {
-            offsets.push(index + 1);
-        }
-    }
-    offsets
 }
 
 /// Mode-produced facts share the canonical prepared text's life.
@@ -764,7 +742,13 @@ impl OutlineDocument {
     }
 
     pub(crate) fn facts(&self) -> Arc<DocumentFacts> {
-        Arc::clone(self.facts.get_or_init(|| DocumentFacts::new(self)))
+        Arc::clone(self.facts.get_or_init(|| {
+            let blocks = self
+                .mode
+                .get::<dyn PreparedBlocks>()
+                .map_or_else(Vec::new, |provider| provider.block_ranges(self));
+            DocumentFacts::new(self, blocks)
+        }))
     }
 
     pub(crate) fn text_view(&self) -> crate::resource::SharedText {

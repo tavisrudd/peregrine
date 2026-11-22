@@ -7,6 +7,42 @@ use crate::worker::WorkerJob;
 use std::{path::Path, ptr, sync::mpsc, time::Duration};
 
 #[test]
+fn prepared_blocks_follow_the_mode() {
+    use crate::command_name::Name;
+    use crate::mode::PreparedBlocks;
+    use pere_core::mode::MajorMode;
+
+    struct CustomBlocks;
+    impl PreparedBlocks for CustomBlocks {
+        fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
+            vec![(0, text.len())]
+        }
+    }
+    static CUSTOM: MajorMode = MajorMode {
+        name: Name::core("test-prepared-blocks"),
+        capabilities: pere_core::capabilities![dyn PreparedBlocks => &CustomBlocks],
+        ..MajorMode::BASE
+    };
+    let text = "#+begin_src rust\nbody\n#+end_src\n";
+    let org = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("test.org"));
+    assert!(!org.facts().source_blocks.is_empty());
+    let plain = OutlineDocument::from_source(
+        &pere_syntax::prog::FUNDAMENTAL_MODE,
+        text,
+        Path::new("test"),
+    );
+    assert!(plain.facts().source_blocks.is_empty());
+    let custom = OutlineDocument::from_source(&CUSTOM, text, Path::new("test"));
+    assert_eq!(custom.facts().source_blocks, [(0, text.len())]);
+    let markdown = OutlineDocument::from_source(
+        &crate::mode::MARKDOWN_MODE,
+        "```rust\nbody\n```\n",
+        Path::new("test.md"),
+    );
+    assert!(!markdown.facts().source_blocks.is_empty());
+}
+
+#[test]
 fn startup_visibility_is_shared_and_sections_rebase_whole_file_folds() {
     let text = "#+STARTUP: overview\n* First\nbody\n* Second\nbody\n** Child\nchild body\n";
     let document = OutlineDocument::org(text);
