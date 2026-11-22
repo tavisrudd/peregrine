@@ -13,6 +13,13 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1361 C1384
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 17:58]--[2026-11-21 Sat 17:59] => 0:01
+CLOCK: [2026-11-21 Sat 18:00]--[2026-11-21 Sat 18:10] => 0:10
+CLOCK: [2026-11-21 Sat 18:22]--[2026-11-21 Sat 18:23] => 0:01
+CLOCK: [2026-11-21 Sat 18:25]--[2026-11-21 Sat 18:51] => 0:26
+CLOCK: [2026-11-21 Sat 19:07]--[2026-11-21 Sat 19:10] => 0:03
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
@@ -21,6 +28,36 @@
 - Card state TODO → STARTED [2026-11-21 Sat 17:56]
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 17:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 17:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-in [2026-11-21 Sat 18:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 18:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-in [2026-11-21 Sat 18:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 18:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-in [2026-11-21 Sat 18:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 18:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-in [2026-11-21 Sat 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 19:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
 :END:
 #+title: C1385 — Entry hosts and picker adapters
 #+date: 2026-11-20
@@ -167,3 +204,131 @@ entry access.
   invocation sites. After C1326 lands, convert retained-provider sites.
   After C1393 lands, move the wheel policies and handle location and drawer
   facts; tighten their ceilings and run the named validation and card gate.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a200c4-34f1-74e3-a251-74a069f3a422
+:ADDED: [2026-11-21 Sat 17:59]
+:END:
+
+The source-selected document shell can still hold an entry controller. The
+existing cancellation, preview-paint, choice-delivery, browse and resume
+sites access that shell directly. The approved selected-view loan instead
+returns no controller while the source is selected. Replacing those accesses
+therefore changes inactive-shell authority, which the gate says to preserve.
+Should these sites retain shell authority, and if so what reviewed capability
+should lend it without laundering the ratchet count?
+
+The retained-buffer loan and shell-ownership regression landed in commit
+=19ef2468f= (+7 production lines). Focused tests, formatting and both workspace
+clippy configurations passed. The core 18 fast instruction guard passed; its
+largest interleaved A/A deviation was 0.080%. This does not measure latency.
+
+The supervisor directed that these sites retain shell authority. The shell
+is held as live fields, not as a reachable =Buffer= at these sites. They
+remain shell-owned entry authority, not a selected-view branch; their ceilings
+stay unchanged. The delivery slice therefore has no permitted ratchet drop.
+
+The next slice cannot lower its metric within the approved ownership rule,
+so it stops at the no-drop gate. The remaining card work, full workspace
+ledger and terminal checks have not been completed.
+
+The supervisor accepted the no-drop result. Delivery and browse/resume retain
+shell-owned entry authority by design and are not converted in this card;
+their ratchet ceilings remain unchanged. Slice 2 is skipped.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a200d9-9d8e-74c9-bb18-61c658bf394f
+:ADDED: [2026-11-21 Sat 18:23]
+:END:
+
+Slice 4's document =CompanionView= implementation is in
+[[file-rev:b8f3e512e:src/tui/document_outline.rs][document_outline.rs]],
+outside its approved paths. Moving the existing document picker wheel body
+onto that trait requires editing this implementation. May that file be added
+to slice 4's allowed paths? The C1326 overlay diff is empty, and the branch
+has rebased onto C1393. No slice 4 code has been edited.
+
+The supervisor approved adding =src/tui/document_outline.rs= and its existing
+tests to slice 4, limited to moving the document picker wheel body unchanged
+onto its existing =CompanionView= implementation.
+
+The drawer item is deferred. When a source is selected, the document shell
+retains its own drawer setting; the selected provider cannot supply that
+shell-owned value. Both existing mark-picker accesses and their ceilings stay.
+
+Slice 4 is in =2b9a9b6b8= (-9 lines by Git numstat; the
+production/test line counter reports -10 production and +25 test lines). Location capture and wheel
+dispatch retain their existing policies; the focused regressions, workspace
+ledger, formatting and both clippy configurations passed. Private terminal
+checks at 100 and 54 columns exercised project-file selection, source preview,
+mark selection and wheel input; inspected screens showed fitted rows and
+retained selection. The picker wheel policies remain separate for C1403.
+
+The core 18 fast instruction guard passed on the rebased slice 4 tree. The
+largest interleaved A/A deviation was 0.043%; this is not a latency measure.
+Slice 3 remains pending C1326.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a20101-c3b0-75de-8b11-441a77e40f2f
+:ADDED: [2026-11-21 Sat 19:07]
+:END:
+
+=19ef2468f=: land. =2b9a9b6b8=: land. Two nonblocking P3 findings.
+
+1. P3, [[file-rev:19ef2468f:src/tui.rs][App entry_window signature]],
+   line 3121: import =EntryWindow= at the module top instead of naming it
+   through =entry_view::EntryWindow= in the new signature.
+2. P3, [[file:./index.org][slice 4 outcome]], line 254, and the
+   =2b9a9b6b8= commit message: the recorded production delta is -4, but
+   production-file Git numstat sums to -9. The repository line counter gives
+   -10 production and +25 test lines. Correct the recorded delta and name
+   its counting basis; slice 1's +7 agrees with Git numstat.
+
+No behavior defect found. The defaulted loan delegates retained documents
+and sources to the same owners without changing window identity. The approved
+shell-owned delivery and invocation sites, deferred drawer access and pending
+retained-provider slice remain untouched. =location_at= preserves the exact
+old =file_location= arguments; only =location= applies the return override.
+Both wheel bodies compare byte-for-byte equal, also checked with moved-code
+diff coloring. Their selected-view dispatch adds one dynamic call and no row
+loop. No concrete getter or Parts structure replaces a counted branch.
+
+Removing the document loan fails its ownership regression. Applying the
+return override inside =location_at= fails the generated-location regression.
+Restoring the old retained-buffer match fails the E ceiling (52 versus 50).
+After restoration, the focused ownership, ordinary/generated location,
+drawer, document/source wheel and ratchet checks pass. The ceiling reductions
+match the approved sites; none rise. The card records both core-18 fast guards
+and their interleaved null results; measurements were not repeated.
+
+Desktop and phone terminal checks cover project-file preview/cancellation,
+document/source mark-picker wheel fallback and mark acceptance. All four
+opened screenshots retain fitted content, modelines and the picker prompt.
+Review probes, private viewers and scratch were removed. No separate
+pre-existing defect was established.
+
+** Retained target regression limit
+:PROPERTIES:
+:ID: org:01a20102-d2c5-760f-9fbd-dd1c8db8298c
+:ADDED: [2026-11-21 Sat 19:08]
+:END:
+
+A generated buffer cannot have the requested retained return target:
+=MajorMode::is_generated= requires a generator, while
+=Navigation::location_target= returns a retained target only when its mode
+has no generator. A frozen inspection is virtual but not generated.
+
+The project picker also receives only =current.path= from
+[[file-rev:2b9a9b6b8:src/tui/overlay.rs][project_file_picker]];
+[[file-rev:2b9a9b6b8:src/tui/file_picker.rs][FilePicker::with_navigation]]
+accepts a path, not a mark. When the listed and current paths are equal,
+the two location calls differ only in the discarded return target. A test
+through the picker cannot observe that difference. The existing regression
+checks an explicit listing path and retained target separately.
+
+The import correction is =5206c8485= (+1 line by Git numstat). Formatting,
+the focused loan regression, both clippy configurations and the workspace
+ledger passed on its tree.
