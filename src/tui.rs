@@ -3118,6 +3118,10 @@ impl buffer::ModeRuntimeOwner for App {
 }
 
 impl buffer::SelectedView for App {
+    fn entry_window(&mut self) -> Option<&mut entry_view::EntryWindow> {
+        self.entries.as_mut()
+    }
+
     fn echo_message(&self) -> Option<(&str, EchoKind)> {
         self.echo_message
             .as_ref()

@@ -9,6 +9,7 @@
 //! lands. The behaviour built on them, such as the picker preview in
 //! `preview.rs`, is written once against these traits.
 
+use super::entry_view::EntryWindow;
 use super::header_line::HeaderAccess;
 use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
@@ -645,6 +646,11 @@ pub(super) trait SelectedView:
     + FoldDepth
 {
     fn echo_message(&self) -> Option<(&str, EchoKind)>;
+
+    /// The entry controller owned by this view, if it has one.
+    fn entry_window(&mut self) -> Option<&mut EntryWindow> {
+        None
+    }
 
     /// Optional buffer-local literal wrapping policy; rendered documents have none.
     fn line_wrap_owner(&mut self) -> Option<&mut dyn LineWrapOwner> {

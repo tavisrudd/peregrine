@@ -37,6 +37,41 @@ use std::time::{Duration, Instant};
 const WIDTH: usize = 80;
 const HEIGHT: usize = 24;
 
+#[test]
+fn entry_loan_follows_the_provider_and_preserves_the_inactive_shell() {
+    use crate::directory::DirectorySource;
+    use crate::entry_source::{EntryPolicy, EntrySource, OwnedSnapshot};
+    use crate::tui::{entry_view::EntryWindow, highlight_excerpt};
+
+    let files = Files::new("entry-loan");
+    let source = &DirectorySource {
+        highlighter: highlight_excerpt,
+    };
+    let policy = EntryPolicy::default();
+    let entries = EntryWindow::from_snapshot(
+        source,
+        &crate::mode::DIRECTORY_MODE,
+        OwnedSnapshot::new(source.seed(&files.root, policy).unwrap()),
+        policy,
+        None,
+    );
+    let mut document = open_document(&files.a);
+    document.app.entries = Some(entries);
+    let mut buffer = Buffer::Document(Box::new(document));
+    assert_eq!(buffer.entry_window().unwrap().root(), files.root);
+    let mut source_buffer = Buffer::Source(Box::new(open_source(&files.rust)));
+    assert!(source_buffer.entry_window().is_none());
+
+    let mut nav = navigation_at(&files.a);
+    files.show_rust(&mut nav);
+    let Buffer::Document(document) = buffer else {
+        unreachable!()
+    };
+    nav.app.entries = document.app.entries;
+    assert!(nav.selected_view_mut().entry_window().is_none());
+    assert_eq!(nav.app.entries.as_ref().unwrap().root(), files.root);
+}
+
 /// A directory with two Org files that link to each other and a Rust
 /// file, removed when dropped.
 struct Files {

@@ -544,10 +544,7 @@ impl Buffer {
 
     /// The generated entry controller, when the loaded provider exposes one.
     pub(super) fn entry_window(&mut self) -> Option<&mut super::entry_view::EntryWindow> {
-        match self {
-            Buffer::Document(document) => document.app.entries.as_mut(),
-            Buffer::Source(_) => None,
-        }
+        self.selected_view_mut().entry_window()
     }
 
     /// The view with its outline companion, for wheel input.
