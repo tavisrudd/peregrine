@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1409
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings
@@ -10,6 +10,11 @@
 :SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :ID: org:01a201a5-1a6b-7581-a48e-1c14256b6d3b
 :ADDED: [2026-11-21 Sat 22:05]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-21 Sat 23:37]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 #+title: C1409 — Name the cause of the large Org startup cursor move
 #+date: 2026-11-21
