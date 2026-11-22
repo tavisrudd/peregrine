@@ -4298,12 +4298,8 @@ fn prepare_loaded_entry_provider(
     let (key, mut buffer) = permit.trace_task("entry-assemble", || {
         assemble_entry_provider(source, mode, load.snapshot, policy, options, size)
     })?;
-    let Buffer::Document(document) = &mut buffer else {
-        unreachable!("entry providers use a document buffer")
-    };
-    let app = &mut document.app;
-    let layout = app.frame_layout();
-    let entries = app.entries.as_mut().expect("assembled entry window");
+    let layout = buffer.frame_layout();
+    let entries = buffer.entry_window().expect("assembled entry window");
     let options = entries.search_options;
     let query_text = entries.query.clone();
     if !query_text.is_empty() {
@@ -4630,10 +4626,7 @@ fn prepare_validated_entry_provider(
     let host = options.host.unwrap_or(WindowRef::PRIMARY);
     if let Some(warmed) = warmed {
         let (key, mut buffer) = warmed.into_inner(permit);
-        if let Buffer::Document(document) = &mut buffer {
-            document.app.frame_id = host.frame;
-            document.app.window_id = host.window;
-        }
+        buffer.view_mut().bind_window(host);
         let entries = buffer.entry_window().expect("speculative entry window");
         let same_owner = entries.buffer.mode == mode
             && entries.buffer.root_policy == options.root_policy
@@ -4791,14 +4784,7 @@ fn prepare_seed_provider(
         },
         size,
     )?;
-    let Buffer::Document(document) = &mut buffer else {
-        unreachable!("entry providers use a document buffer")
-    };
-    let entries = document
-        .app
-        .entries
-        .as_mut()
-        .expect("assembled entry window");
+    let entries = buffer.entry_window().expect("assembled entry window");
     entries.opening_pending = true;
     entries.dirty |= ENTRY_PREVIEW;
     entries.unprepared = true;
@@ -5171,10 +5157,7 @@ impl Opening {
                             .map(|entries| (entries.query.clone(), entries.input_cursor))
                     })
                     .flatten();
-                let Buffer::Document(document) = &mut buffer else {
-                    unreachable!("entry openings prepare document carriers")
-                };
-                if let Some(entries) = document.app.entries.as_mut() {
+                if let Some(entries) = buffer.entry_window() {
                     entries.root_zoomed = if self.selected_initial {
                         entries
                             .root_policy()
@@ -5215,10 +5198,8 @@ impl Opening {
                         super::interaction_context::resource_record(
                             context.event_id,
                             crate::event_trace::ResourceRole::Destination,
-                            document
-                                .app
-                                .entries
-                                .as_ref()
+                            buffer
+                                .entry_window()
                                 .map_or(key.0.as_path(), |entries| entries.root()),
                         )
                     });

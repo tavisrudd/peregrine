@@ -1,7 +1,7 @@
 use crate::directory::DirectorySource;
 use crate::tui::highlight_excerpt;
 
-use super::super::window::PanelRequest;
+use super::super::window::{FrameId, PanelRequest, WindowId};
 use super::*;
 use crate::alloc_count::count_allocations;
 use crate::retirement::Retirement;
@@ -2097,6 +2097,10 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
             _ => {}
         }
         let path = fixture.join("chosen.org");
+        let host = WindowRef {
+            frame: FrameId(3),
+            window: WindowId::new(2, 4),
+        };
         let mut job = WorkerJob::spawn("speculative-validation", move |permit| {
             prepare_project_provider(
                 Arc::new(super::super::keymap::registry::Registry::default()),
@@ -2106,12 +2110,14 @@ fn speculative_open_reuses_only_after_fresh_facts_and_observes_ignore_edits() {
                 None,
                 size,
                 Some(warmed),
-                WindowRef::PRIMARY,
+                host,
                 permit,
             )
         });
         job.wait_ready();
         let (_, mut buffer) = job.poll().unwrap().unwrap();
+        let layout = buffer.frame_layout();
+        assert_eq!((layout.frame, layout.window), (host.frame, host.window));
         let entries = buffer.entry_window().unwrap();
         assert_eq!(
             Arc::ptr_eq(&previous, &entries.snapshot),
