@@ -277,6 +277,10 @@ pub(crate) trait EntryQuery: Send + Sync + Any {
     fn preview_placement(&self) -> EntryPreviewPlacement {
         EntryPreviewPlacement::Responsive
     }
+    /// Preferred listing width, measured during query preparation.
+    fn desired_listing_width(&self) -> usize {
+        0
+    }
     fn status(&self) -> &str {
         ""
     }

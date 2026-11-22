@@ -1769,3 +1769,31 @@ fn preamble_chrome_maps_input_and_movement_without_shifting_frame_rows() {
         assert_eq!(hidden.rects.modeline, normal.rects.modeline);
     }
 }
+
+#[test]
+fn entry_preview_preferred_width_is_bounded() {
+    let body = Rect {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 20,
+    };
+    for (desired, expected) in [(0, 40), (50, 50), (90, 65)] {
+        let pair = ResponsivePolicy::entry_preview_with_width(
+            body,
+            EntryPreviewPlacement::Responsive,
+            desired,
+        );
+        assert_eq!(pair.entries.width, expected);
+        assert!(pair.preview.width >= 30);
+    }
+    let body = Rect { width: 80, ..body };
+    let pair =
+        ResponsivePolicy::entry_preview_with_width(body, EntryPreviewPlacement::Responsive, 100);
+    assert_eq!((pair.entries.width, pair.preview.width), (49, 30));
+    let body = Rect { width: 54, ..body };
+    let pair =
+        ResponsivePolicy::entry_preview_with_width(body, EntryPreviewPlacement::Responsive, 100);
+    assert_eq!(pair.entries.width, 54);
+    assert_eq!(pair.preview.width, 54);
+}

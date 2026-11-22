@@ -311,7 +311,7 @@ fn admission_bounds_nodes_depth_and_bytes_before_expansion() {
         depth: 4,
         bytes: 100_000,
     };
-    let build = |paths: Vec<PathBuf>, limits| PathTree::build(paths, &permit, limits);
+    let build = |paths: Vec<PathBuf>, limits| PathTree::build(paths, &permit, None, limits);
     assert!(build(vec!["/a/b/c".into()], limits).is_ok());
     assert!(build(vec!["/a/b/c/d".into()], limits).is_err());
     assert!(build(vec!["/a".into(), "/b".into(), "/c".into()], limits).is_ok());
@@ -381,7 +381,7 @@ fn rejected_long_path_does_not_allocate_ancestor_copies() {
     };
     let permit = WorkerPermit::for_test();
     let (result, allocations) = crate::alloc_count::count_allocations(|| {
-        PathTree::build(std::iter::once(path), &permit, limits)
+        PathTree::build(std::iter::once(path), &permit, None, limits)
     });
     assert!(result.is_err());
     assert!(allocations <= 4, "rejection allocated {allocations} times");
@@ -421,4 +421,62 @@ fn rows_carry_node_indices_for_selection_marks() {
         .project_prepared(&listing, (30, 54), None, &permit)
         .unwrap();
     assert!(rows.rows.iter().all(|row| row.entry.is_none()));
+}
+
+#[test]
+fn forest_roots_and_end_elision_keep_destinations() {
+    let permit = WorkerPermit::for_test();
+    let home = crate::paths::home_dir().unwrap().into_owned();
+    let first = home.join("src/a-very-long-directory-name");
+    let second = home.join("other/project");
+    let sibling = home.join("src/another");
+    let external = PathBuf::from("/cache/example");
+    let tree = PathTree::from_paths_forest(
+        [
+            PathBuf::from("/"),
+            first.clone(),
+            second.clone(),
+            sibling,
+            external.clone(),
+        ],
+        &permit,
+    )
+    .unwrap();
+    let mut prepared = tree.prepare_query("", None, false, None, &permit).unwrap();
+    tree.measure_width(&mut prepared, &permit).unwrap();
+    let wide = tree
+        .project_prepared(&prepared, (100, 100), None, &permit)
+        .unwrap();
+    let roots: Vec<_> = wide
+        .rows
+        .iter()
+        .filter(|row| row.level == 0)
+        .filter_map(|row| row.target.as_ref().map(|target| target.0.clone()))
+        .collect();
+    assert_eq!(roots, [home.join("src"), second.clone(), external.clone()]);
+    assert!(!paths(&wide).contains(&Path::new("/")));
+    assert!(paths(&wide).contains(&first.as_path()));
+    assert!(paths(&wide).contains(&external.as_path()));
+    assert!(prepared.desired_width() > 20);
+    let (width, allocations) = crate::alloc_count::count_allocations(|| desired_width(&wide));
+    assert_eq!(width, prepared.desired_width());
+    assert_eq!(allocations, 0);
+    let narrow = tree
+        .project_prepared(&prepared, (100, 22), None, &permit)
+        .unwrap();
+    let long = narrow
+        .rows
+        .iter()
+        .find(|row| row.target.as_ref().is_some_and(|t| t.0 == first))
+        .unwrap();
+    let text = pere_text::strip_ansi(&long.text);
+    assert!(text.contains("a-very-long"));
+    assert!(text.ends_with('…'));
+    let scoped = tree
+        .prepare_query("", Some(&home.join("src")), false, None, &permit)
+        .unwrap();
+    let view = tree
+        .project_prepared(&scoped, (100, 100), None, &permit)
+        .unwrap();
+    assert!(!paths(&view).contains(&second.as_path()));
 }

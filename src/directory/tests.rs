@@ -2676,3 +2676,19 @@ fn listing_icons_and_excerpt_syntax_select_through_the_session_catalog() {
     assert_eq!(pere_text::strip_ansi(&rust), pere_text::strip_ansi(&plain));
     assert_ne!(rust, plain);
 }
+
+#[test]
+fn root_summary_does_not_duplicate_a_trailing_slash() {
+    let tree = Tree::new();
+    tree.file("child.txt");
+    let mut facts = tree.facts();
+    let start = facts.labels.len();
+    facts.labels.push('/');
+    facts.nodes[0].label = narrow_range(start..facts.labels.len());
+    let summary = facts
+        .summary("", 10, None, &WorkerPermit::for_test())
+        .unwrap();
+    let root = pere_text::strip_ansi(&summary.rows[0].text);
+    assert!(root.ends_with(" /"), "{root}");
+    assert!(!root.ends_with(" //"), "{root}");
+}

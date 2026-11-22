@@ -5,7 +5,7 @@ use crate::event_trace::{self, AttributeValue};
 use crate::faces;
 use crate::glyph_width::visible_width;
 use crate::search_pattern::{Orderless, QueryOptions};
-use crate::tui::label::compact_path_label;
+use crate::tui::label::{compact_path_label, shorten_label};
 use crate::worker::WorkerPermit;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -31,6 +31,7 @@ pub(crate) struct PathTree {
     /// Each node by its raw path spelling: the tree's entry index, which
     /// selection marks look up ([`Self::entry_at`]).
     index: HashMap<OsString, usize>,
+    forest: bool,
 }
 pub(crate) struct PreparedPathQuery {
     query: String,
@@ -42,6 +43,7 @@ pub(crate) struct PreparedPathQuery {
     /// The listed directory's scan stopped at its limit: `x d`'s notice.
     partial: bool,
     targets: Vec<u32>,
+    desired_width: usize,
     /// The nodes the projection shows, one bit each: the targets and their
     /// ancestors. Empty for a listing, whose nodes belong to its own tree.
     shown: Vec<u64>,
@@ -54,6 +56,9 @@ impl PreparedPathQuery {
         self.shown
             .get(entry / 64)
             .is_some_and(|word| word & (1 << (entry % 64)) != 0)
+    }
+    pub(crate) fn desired_width(&self) -> usize {
+        self.desired_width
     }
     pub(crate) fn candidates(&self) -> &[u32] {
         &self.targets
@@ -96,6 +101,25 @@ impl PathTree {
         Self::build(
             paths,
             permit,
+            None,
+            TreeLimits {
+                nodes: NODE_LIMIT,
+                depth: DEPTH_LIMIT,
+                bytes: BYTE_LIMIT,
+            },
+        )
+    }
+
+    /// Forest roots stop at the home directory or filesystem root.
+    pub(crate) fn from_paths_forest(
+        paths: impl IntoIterator<Item = PathBuf>,
+        permit: &WorkerPermit,
+    ) -> Result<Self, String> {
+        let home = crate::paths::home_dir().map(|path| path.into_owned());
+        Self::build(
+            paths,
+            permit,
+            Some(home),
             TreeLimits {
                 nodes: NODE_LIMIT,
                 depth: DEPTH_LIMIT,
@@ -107,14 +131,21 @@ impl PathTree {
     fn build(
         paths: impl IntoIterator<Item = PathBuf>,
         permit: &WorkerPermit,
+        forest: Option<Option<PathBuf>>,
         limits: TreeLimits,
     ) -> Result<Self, String> {
-        let mut tree = Self::default();
+        let mut tree = Self {
+            forest: forest.is_some(),
+            ..Self::default()
+        };
         let mut index = HashMap::<OsString, usize>::new();
         let mut bytes = 0usize;
         let mut probes = 0u64;
         for path in paths {
             permit.check()?;
+            if forest.is_some() && path == Path::new("/") {
+                continue;
+            }
             // Borrow ancestors until the complete addition has passed admission.
             let mut missing = Vec::new();
             let mut current = Some(path.as_path());
@@ -147,7 +178,12 @@ impl PathTree {
                     .filter(|&n| n <= limits.bytes)
                     .ok_or("Path tree exceeds byte limit")?;
                 missing.push(path);
-                current = path.parent();
+                let boundary = forest.as_ref().is_some_and(|home| {
+                    home.as_deref() == Some(path)
+                        || path.parent() == home.as_deref()
+                        || path.parent() == Some(Path::new("/"))
+                });
+                current = if boundary { None } else { path.parent() };
             }
             let mut parent = current.and_then(|path| index.get(path.as_os_str()).copied());
             let parent_depth = match parent {
@@ -264,9 +300,21 @@ impl PathTree {
             listing: false,
             partial: false,
             targets: matched.targets,
+            desired_width: 0,
             #[cfg(test)]
             visits: matched.visits,
         })
+    }
+
+    /// Measure the same prepared rows that will later be fitted to the pane.
+    pub(crate) fn measure_width(
+        &self,
+        prepared: &mut PreparedPathQuery,
+        permit: &WorkerPermit,
+    ) -> Result<(), String> {
+        let projection = self.project_prepared(prepared, (usize::MAX, usize::MAX), None, permit)?;
+        prepared.desired_width = desired_width(&projection);
+        Ok(())
     }
 
     /// Match a one-directory listing built from `base` followed by its
@@ -310,6 +358,7 @@ impl PathTree {
             #[cfg(test)]
             visits: targets.len(),
             targets,
+            desired_width: 0,
         })
     }
 
@@ -420,7 +469,11 @@ impl PathTree {
         let fitted = if label_columns == 0 {
             String::new()
         } else {
-            compact_path_label(&label, label_columns).into_owned()
+            if self.forest {
+                shorten_label(&label, label_columns)
+            } else {
+                compact_path_label(&label, label_columns).into_owned()
+            }
         };
         let offset = prefix.chars().count();
         let highlights = matcher
@@ -450,7 +503,11 @@ impl PathTree {
                 .to_string_lossy();
             let end = project.label.chars().count();
             let start = end.saturating_sub(basename.chars().count());
-            let skipped = label.chars().count().saturating_sub(fitted.chars().count());
+            let skipped = if self.forest {
+                0
+            } else {
+                label.chars().count().saturating_sub(fitted.chars().count())
+            };
             let mut active = face;
             for (column, ch) in fitted.chars().enumerate() {
                 let original = column + skipped;
@@ -549,7 +606,26 @@ impl PathTree {
             }
         }
         let mut stack = Vec::new();
-        if let Some(root) = root.filter(|_| !prepared.listing) {
+        if self.forest && scope.is_none() && !prepared.listing {
+            for mut id in (0..self.nodes.len()).rev() {
+                if !retained[id] || self.nodes[id].parent.is_some() {
+                    continue;
+                }
+                while !matches[id] {
+                    let mut children = self.nodes[id]
+                        .children
+                        .iter()
+                        .copied()
+                        .filter(|&child| retained[child]);
+                    let Some(child) = children.next() else { break };
+                    if children.next().is_some() {
+                        break;
+                    }
+                    id = child;
+                }
+                stack.push((id, 0, Vec::<bool>::new()));
+            }
+        } else if let Some(root) = root.filter(|_| !prepared.listing) {
             stack.push((root, 0, Vec::<bool>::new()));
         }
         while let Some((id, depth, chain)) = stack.pop() {
@@ -620,6 +696,16 @@ impl PathTree {
             selected,
         })
     }
+}
+
+/// Measure prepared rows without allocating or changing their presentation.
+fn desired_width(projection: &EntryProjection) -> usize {
+    projection
+        .rows
+        .iter()
+        .map(|row| visible_width(&row.text))
+        .max()
+        .unwrap_or(0)
 }
 
 #[cfg(test)]

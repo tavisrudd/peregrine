@@ -2727,10 +2727,12 @@ database over 32 MiB fail directly. The menu keeps the best 4,096 distinct
 choices and shows a notice if more are available. Filtering searches those
 retained choices, and match counts describe that retained set.
 
-Shared folders collapse into one tree; sibling branches follow their first
-appearance in the ranking. Git project roots are amber, directories inside
-projects use normal foreground, and ancestors and connectors are muted. Names
-have no folder icons or gutter numbers.
+Shared folders collapse into trees; sibling branches follow their first
+appearance in the ranking. Paths under your home directory start at `~/` roots,
+and other paths start at their full-path roots; `/` is not offered. Git project
+roots are amber, directories inside projects use normal foreground, and
+ancestors and connectors are muted. Names have no folder icons or gutter numbers.
+The tree grows to fit names when space allows, and long names elide at the end.
 
 Type to filter full paths, including hidden ancestor prefixes.
 

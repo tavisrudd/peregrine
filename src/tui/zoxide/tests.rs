@@ -147,7 +147,8 @@ fn compact_rows_match_hidden_full_paths_and_retain_exact_targets() {
         let projection = snapshot.project(query, 8, 26, None, &permit).unwrap();
         let row = &projection.rows[0];
         let text = pere_text::strip_ansi(&row.text);
-        assert!(text.contains("target-directory/"));
+        assert!(text.starts_with(" /long-parent/"));
+        assert!(text.ends_with('…'));
         assert!(visible_width(&text) <= 26);
         assert_eq!(
             row.target.as_ref().unwrap().0.as_os_str(),
@@ -1329,7 +1330,7 @@ fn tree_stage_records_nodes_and_project_probes() {
     for key in ["pere.path_tree.nodes", "pere.path_tree.project_probes"] {
         assert!(
             records.iter().any(|record| matches!(record,
-                Record::Attribute { context, key: actual, value: AttributeValue::U64(4) }
+                Record::Attribute { context, key: actual, value: AttributeValue::U64(3) }
                 if *context == stage && *actual == key
             )),
             "missing {key} on tree stage"

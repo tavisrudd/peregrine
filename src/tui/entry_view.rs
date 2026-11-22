@@ -849,10 +849,15 @@ impl ListingGeometry {
         self,
         selects_root: Option<bool>,
         placement: EntryPreviewPlacement,
+        desired_width: usize,
     ) -> super::window::EntryPreviewLayout {
         let root_selected = !self.show_root_preview && selects_root.unwrap_or(self.starts_at_root);
         if self.navigation && !root_selected {
-            ResponsivePolicy::entry_preview(self.body, placement)
+            if desired_width == 0 {
+                ResponsivePolicy::entry_preview(self.body, placement)
+            } else {
+                ResponsivePolicy::entry_preview_with_width(self.body, placement, desired_width)
+            }
         } else {
             super::window::EntryPreviewLayout {
                 entries: self.body,
@@ -880,9 +885,11 @@ impl ProjectionRequest {
             return Ok(self.size);
         };
         let selected = self.selected.as_ref().map(|value| value.path.as_path());
-        let Some(resolved) = facts.query().resolved_selection(selected, permit)? else {
+        let resolved = facts.query().resolved_selection(selected, permit)?;
+        if resolved.is_none() && !listing.show_root_preview {
             return Ok(self.size);
-        };
+        }
+        let resolved = resolved.flatten();
         // An initial preference replaces the provider's selection after layout.
         let selection = self.initial.clone().or(resolved);
         let root = self.snapshot.root();
@@ -890,6 +897,7 @@ impl ProjectionRequest {
             .allocate(
                 selection.map(|path| path == root),
                 facts.preview_placement(),
+                facts.query().desired_listing_width(),
             )
             .entries;
         Ok((entries.width, entries.height))
@@ -2169,6 +2177,9 @@ impl EntryWindow {
             self.selected_target()
                 .map(|(path, directory)| *directory && path == self.snapshot.root()),
             self.preview_placement,
+            self.query_facts
+                .as_ref()
+                .map_or(0, |facts| facts.query().desired_listing_width()),
         )
     }
     fn listing_geometry(&self, layout: FrameLayout) -> ListingGeometry {

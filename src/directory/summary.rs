@@ -582,7 +582,7 @@ pub(super) fn format(
                 segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        if tree.is_dir(tail) {
+        if tree.is_dir(tail) && !tree.label(tail).ends_with('/') {
             text.push('/');
         }
         text.push_str("\x1b[0m");

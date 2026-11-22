@@ -3175,8 +3175,12 @@ expanding the tree, and records whether a further eligible choice exists. The
 shared entry source-feedback owner displays that limitation with query counts;
 a refresh error takes priority. Native decoding still validates the admitted
 database in full; fallback validation stops after its first overflow witness.
-Ranked paths feed the shared =entry_view/path_tree= immutable tree. Children
-retain first-appearance order, so repeated branches coalesce without sorting.
+Ranked paths feed the shared =entry_view/path_tree= immutable tree. Its forest
+option groups home-relative and other absolute paths separately, omits =/=
+and compacts each root to its first ranked or branching path. Children retain
+first-appearance order, so repeated branches coalesce without sorting. Query
+preparation measures the fitted tree's desired width;
+the entry controller uses that fact for both projection and live allocation.
 A path query (window plan, =decision-zoxide-unindexed-directories=) starts
 with =/=, =~/=, =./= or =../=: the snapshot's scoped-query method resolves the
 text before the last =/= lexically against the menu's directory and, on the

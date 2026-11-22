@@ -111,7 +111,7 @@ impl Snapshot {
         snapshot.overflow = overflow;
         // Git marker probes run here; their own stage keeps cold opens attributable.
         snapshot.tree = permit.trace_stage("zoxide-path-tree", || {
-            entry_view::path_tree::PathTree::from_paths(paths, permit)
+            entry_view::path_tree::PathTree::from_paths_forest(paths, permit)
         })?;
         Ok(snapshot)
     }
@@ -206,9 +206,10 @@ impl EntrySnapshot for Snapshot {
             crate::search_pattern::QueryOptions::PATH,
             bases,
         );
-        let prepared =
+        let mut prepared =
             self.tree
                 .prepare_query(query, scope, options.projects_only, candidates, permit)?;
+        self.tree.measure_width(&mut prepared, permit)?;
         Ok(Some(Arc::new(Query {
             tree: QueryTree::Ranked(self),
             prepared,
@@ -258,6 +259,9 @@ impl Query {
     }
 }
 impl EntryQuery for Query {
+    fn desired_listing_width(&self) -> usize {
+        self.prepared.desired_width()
+    }
     fn cache_retained_bytes(&self) -> Option<usize> {
         matches!(self.tree, QueryTree::Ranked(_))
             .then(|| self.prepared.retained_bytes() + std::mem::size_of::<Self>())

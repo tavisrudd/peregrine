@@ -229,6 +229,14 @@ impl ResponsivePolicy {
         body: Rect,
         placement: EntryPreviewPlacement,
     ) -> EntryPreviewLayout {
+        Self::entry_preview_with_width(body, placement, 0)
+    }
+
+    pub(super) fn entry_preview_with_width(
+        body: Rect,
+        placement: EntryPreviewPlacement,
+        desired_width: usize,
+    ) -> EntryPreviewLayout {
         const SIDE_BY_SIDE_COLUMNS: usize = 80;
         const MIN_PREVIEW_ROWS: usize = 4;
         const MIN_ENTRY_ROWS: usize = 3;
@@ -239,7 +247,10 @@ impl ResponsivePolicy {
         {
             // Multiply after dividing so even extreme rectangle dimensions
             // cannot overflow. The separator belongs to neither allocation.
-            let entry_width = body.width / 5 * 2;
+            let baseline = body.width / 5 * 2;
+            let cap = (body.width / 100 * 65 + body.width % 100 * 65 / 100)
+                .min(body.width.saturating_sub(31));
+            let entry_width = desired_width.max(baseline).min(cap.max(baseline));
             return EntryPreviewLayout {
                 entries: Rect {
                     width: entry_width,
