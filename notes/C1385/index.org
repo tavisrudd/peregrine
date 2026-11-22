@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1385
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -18,6 +18,9 @@
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - DEPENDS_ON (none) → C1361 C1384 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Card state TODO → STARTED [2026-11-21 Sat 17:56]
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
 :END:
 #+title: C1385 — Entry hosts and picker adapters
 #+date: 2026-11-20
@@ -71,3 +74,96 @@ removing the four entry-view E destructures separately from its one constructor.
 Expose only missing small mark-preview facts, such as drawer presentation,
 through its owner; do not expand the preview engine into another view
 dispatcher.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a200b2-9949-740f-805d-e758a3d1b131
+:ADDED: [2026-11-21 Sat 17:40]
+:END:
+Assume C1384 lands as reviewed. =Buffer::entry_window= lends a retained
+provider's entry controller. Add a defaulted =SelectedView::entry_window=
+loan, like =line_wrap_owner=, and route that existing accessor through it.
+The overlay has a separate =EntryHost= for input and background work; retain
+that host and its controller. =PickerPanel= owns panel intent, =Selectable=
+selection and =Navigation::location= the current location. Characterize the
+existing document shell when a source view is selected before repointing any
+entry access.
+
+- Allowed paths per commit ::
+  1. Loan and retained-buffer delegation: =src/tui/buffer.rs=, =src/tui.rs=,
+     =src/tui/source_view.rs=, =src/tui/navigation.rs=, their existing tests,
+     and =src/import_guard/view_branches.rs=.
+  2. Entry delivery and the two clean invocation sites: the loan paths plus
+     =src/tui/frame_state.rs=, =src/tui/frame_present.rs= and
+     =src/tui/pick_invocation.rs=, with their existing tests. In =src/tui.rs=
+     change only the choice-delivery site for this commit; C1393 may touch
+     line-index consumers elsewhere in that file.
+  3. Retained-provider configuration: the loan paths plus
+     =src/tui/entry_view.rs= and its existing tests. C1326 is changing this
+     file's shared listing and preview geometry: coordinate and rebase after
+     it lands before editing it. Do not edit =src/tui/zoxide.rs=, also in
+     C1326's scope.
+  4. Location, wheel and drawer presentation: the loan paths plus
+     =src/tui/overlay.rs=, =src/tui/mark_picker.rs= and =src/tui/window.rs=,
+     with their existing tests. C1393 is changing line-offset consumers in
+     =mark_picker.rs=: coordinate and rebase after it lands before editing
+     that file. Update drawing and navigation context docs when affected.
+- Out of scope :: C1326's listing, tree labels and preview geometry; query
+  cache, new matching or lifecycle; selected-window storage and enum removal;
+  concrete-view getters, metric laundering and unapproved view-kind dispatch.
+  Do not broaden the preview engine into a view dispatcher. The supervisor is
+  filing a separate card to merge the existing picker-wheel policies.
+- Done when :: Each commit preserves selection, preview, entry ownership and
+  input behavior and lowers its named ratchet ceilings. All claimed entry A/N
+  reductions come from the defaulted selected-view loan, never a Navigation
+  getter of the concrete fields. S, Q, B and E fall in global totals rather
+  than moving between files. Verify these expected reductions on the rebased
+  tree and tighten ceilings in each commit:
+  1. =Buffer::entry_window= in =navigation.rs=: E minus two, replacing its
+     document/source match with the selected-view loan.
+  2. =cancel_entry_acceptance= in =frame_state.rs=,
+     =commit_preview_paints= in =frame_present.rs= and choice delivery in
+     =src/tui.rs= each lower A by one. The =browse= and =resume= sites in
+     =pick_invocation.rs= lower A by two. The other five invocation sites hold
+     invocation or selections while lending entries; a selected-view loan
+     borrows all Navigation. Leave those five out of this commit and record
+     them as remaining work rather than adding a tuple or Parts/Facts copy.
+  3. The four retained-provider destructures in =entry_view.rs= lower E by
+     four; its one constructor remains. Reuse =Fit= and the existing
+     window-binding capability where needed.
+  4. =overlay::project_file_picker= lowers S, Q, B, A and N by one each.
+     Generated buffers pass =root_path= as =listed_from=, so add one
+     =Navigation::location_at(path)= that performs the existing =file_location=
+     call. =location()= calls it and retains its current return-target override;
+     the overlay calls it with =listed_from= without introducing that override.
+     Move =picker_wheel= onto the existing =CompanionView= trait with both
+     document and source method bodies byte-for-byte unchanged; the mark-picker
+     dispatch lowers S, B, A and N by one each. Expose drawer presentation as a
+     small owner fact and replace both =nav.app.show_drawers= sites in
+     =mark_picker.rs=, targeting A minus two. First characterize the current
+     source-selected shell value; if the selected owner cannot preserve it,
+     record that drawer item as deferred instead of changing behavior.
+  Add regressions for entry delivery with a selected source over a document
+  shell that still holds entries, pick browse/resume and cancellation, generated
+  and ordinary location, wheel targets, drawer policy and retained provider
+  configuration. Preserve window identity and inactive-shell authority.
+  Run fmt, focused tests, workspace clippy and docs check per commit; run
+  ext-feature clippy if a shared trait moves or splits and the workspace ledger
+  on the rebased tip. Record each commit's net production lines. Run the fast
+  instruction guard on core 18 with its A/A null for each measured slice;
+  accept 0.05% on untouched paths as layout and record the null. Entry input,
+  wheel dispatch and delivery are per-key/per-frame paths: one dynamic call
+  per operation, none inside per-row loops. Check affected picker and preview
+  interactions in the private terminal at 100 and 54 columns.
+- Stop and record if :: The selected loan changes inactive-shell authority,
+  =listed_from= location, window identity, cancellation or preview behavior;
+  existing wheel policies cannot move unchanged; a commit cannot lower its
+  metric without laundering; or a merge outside the proposed paths or a
+  user-visible policy decision is needed. Do not work around C1326 or C1393
+  overlap. The five disjoint-borrow invocation sites remain explicit until a
+  separately reviewed route exists.
+- Steps :: After C1384 lands, characterize loan presence and shell ownership;
+  add the shared loan and tighten E. Convert the named delivery and two clean
+  invocation sites. After C1326 lands, convert retained-provider sites.
+  After C1393 lands, move the wheel policies and handle location and drawer
+  facts; tighten their ceilings and run the named validation and card gate.

@@ -91,6 +91,82 @@ indirection, if paired identity cannot be preserved, or if the fast guard fails.
 Group the existing range view, establish paired generic and typed Org owners,
 and retain exclusive assembly, revision identity and facade accessors.
 
+** Plan
+:PROPERTIES:
+:ID: org:01a200b0-9afe-770a-8dad-0c3ad563a4aa
+:ADDED: [2026-11-21 Sat 17:38]
+:END:
+
+Target one canonical identity allocation, one cold Org-facts allocation,
+zero extra hot dereferences or attachment queries, and about +30 production
+lines (aim for +0 to +60). Every mode, source buffers included, pays the cold
+Org-facts allocation. Stop at the card's boundaries instead of adding a second
+owner to reach the line target.
+
+- Work only in =src/document.rs=, =src/document/prepared_text.rs=, a typed
+  Org-facts module, =src/folds.rs=, =src/org_scan.rs=,
+  =src/document/capabilities.rs=, =src/mode.rs=, =src/tui/document_view.rs=
+  and its tests, =src/import_guard/generic_edges.rs=, =src/document/tests.rs=,
+  =docs/context/render.org= and this card. Do not touch C1384's echo or prompt
+  files under =src/tui=, nor C1326's =entry_view.rs= or =zoxide.rs=. If another
+  file is necessary, stop for the supervisor instead of widening the change.
+- =PreparedDocument= owns the existing text, range cells and Org slots;
+  =OutlineDocument::build=, =attach_generated=, =section= and =whole= own
+  assembly and range changes. Extend that one assembly path: split generic
+  fields into =PreparedText=, the three Org slots into =OrgPreparedFacts=,
+  and range fields into =TextView=. The view is a by-value facade field, with
+  no box or extra Arc; the sibling Org handle is a plain Arc, never an Option
+  resolved by a mode query. Generic =appearance=, =actions= and =literals=
+  accessors never touch the Org handle and keep their current one Arc read.
+- Keep =PreparedRevision= and =PreparedPosition= in place. Revision points
+  only to the generic allocation, retaining pointer equality as identity.
+  Create the text and Org pair together and append generated text and origins
+  while exclusive, before publishing positions or rows. Sections and whole
+  share the pair; never swap an attachment under an existing revision.
+- =PreparedText= lives in its own guarded module. Allow its exact neutral
+  edges: =mode::SourceFace= spans, =mode::runtime::Diagnostics=,
+  =document::origins::Origins=, =document::actions::PreparedActions=,
+  =document::literals::Literals=, =document::generated_records::Region=,
+  =document::index::DocumentFacts=, =resource::SharedText= and the generic
+  startup value in =folds=. Keep anchors with the same standard map type,
+  without the renderer alias. Remove =structure::SourceFacts=, Org TODO and
+  conversion facts from generic fields; they live only in the typed sibling.
+  Origins has no guard entry today: guard its existing neutral dependencies
+  explicitly and reject Org edges. Keep diagnostics at its existing owner as
+  one named guard exception; its eventual neutral move is deferred for a
+  separate card the supervisor will file after C1394 lands.
+- Move =StartupVisibility= to the existing =Folds= owner, retaining =org_scan=
+  as the Org producer and the mode adapter as the dispatch point. Preserve
+  one whole-open and two section-open scans at =from_document_with_preview=,
+  one shared fold state, fill-column capture, diagnostic claims, runtime
+  handoff and renderer binding. Keep structure and TODO cold fallbacks and
+  conversion lease publication; drawing reads leases without a mutex or
+  attachment lookup. Do not add a registry, row arena or per-key mode query.
+- Ordered commits: (1) mechanically move =StartupVisibility= to =folds=,
+  with its relevant checks; (2) split the owners and inline view, with all
+  identity, lifetime, allocation and section-index tests and the widened
+  shared guard in the same commit; (3) plant and remove a forbidden edge,
+  complete verification and affected context updates, and record the net
+  production delta. Each commit carries applicable tests and its net line
+  change. Update documentation with each change that makes it necessary.
+- Extend =import_guard/generic_edges.rs= to the new neutral owners, startup
+  value owner and existing origins, with only the named neutral edges and the
+  diagnostics exception. Reject Org structure, scanner and renderer edges,
+  viewer edges, unlisted runtime edges, aliases, relative imports that bypass
+  the allowlist, and inline modules. Plant a forbidden edge in the real owner,
+  demonstrate failure, remove it and rerun. Preserve the existing annotation
+  and index owners; never duplicate their logic.
+- Test clone, section, whole and fresh-revision identity; saved positions
+  after facade drop; generated tail and UTF-8 origins; startup scan counts;
+  diagnostic and conversion lease sharing; reload and retained render cache.
+  Explicitly verify sections get independent lazy index cells and recompute
+  their own range only on first access. Check changed warm paths allocate
+  nothing. Run the fast guard once on core 20 with its interleaved A/A null:
+  completed left/right document, source and statistics frames at desktop width
+  and up/down frames at phone width. Cold construction and backlinks need
+  separate tests. A fast-guard failure requires a supervisor decision. Run
+  the full ledger and both clippy configurations at the rebased tip.
+
 * TODO Preserve startup and cache lifetimes
 :PROPERTIES:
 :ID: org:01a1f976-77ea-77f7-9c97-ae8d74d12695

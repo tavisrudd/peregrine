@@ -1190,6 +1190,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-21 Sat 16:51] [[file:../C1392/index.org][C1392]] — Landed 01d553f4c..0ada821fb (rebased); codex-3 and Opus reviews land; guard is a per-module allowlist
 - [2026-11-21 Sat 17:07] [[file:../C1397/index.org][C1397]] — Landed 1638893da..fcdec40b4; codex-3 and Opus reviews land; setext markers that cannot byte-align keep the refusal (C1402)
 - [2026-11-21 Sat 17:30] [[file:../C1346/index.org][C1346]] — Landed 46e180487: startup cursor expectation (first row, decision-uniform-buffer-rows) and default theme pinned against inherited bat settings; Rust A/A spread 16-19% unverified because the cage cannot see host load
+- [2026-11-21 Sat 17:56] [[file:../C1384/index.org][C1384]] — Landed 91a517d65..6c0b2a1de in three slices; codex-3 and Opus reviews land; echo writes, notice facts, echo reads and prompt panel go through the selected view
 * meta
 :PROPERTIES:
 :LANE:     peregrine

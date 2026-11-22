@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1384
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -13,12 +13,74 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1361 C1383
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 15:26]--[2026-11-21 Sat 15:26] => 0:00
+CLOCK: [2026-11-21 Sat 15:28]--[2026-11-21 Sat 16:06] => 0:38
+CLOCK: [2026-11-21 Sat 16:07]--[2026-11-21 Sat 16:08] => 0:01
+CLOCK: [2026-11-21 Sat 16:08]--[2026-11-21 Sat 16:30] => 0:22
+CLOCK: [2026-11-21 Sat 16:31]--[2026-11-21 Sat 16:32] => 0:01
+CLOCK: [2026-11-21 Sat 16:32]--[2026-11-21 Sat 16:42] => 0:10
+CLOCK: [2026-11-21 Sat 16:42]--[2026-11-21 Sat 17:38] => 0:56
+CLOCK: [2026-11-21 Sat 17:49]--[2026-11-21 Sat 17:56] => 0:07
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - DEPENDS_ON (none) → C1361 C1383 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - Card state TODO → STARTED [2026-11-21 Sat 15:24]
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 15:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 15:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 15:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 16:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 16:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 16:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 16:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 16:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 16:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 16:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 16:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 16:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 17:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-in [2026-11-21 Sat 17:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Clock-out [2026-11-21 Sat 17:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
+- Card state STARTED → DONE [2026-11-21 Sat 17:56]
+  Note: Landed 91a517d65..6c0b2a1de in three slices; codex-3 and Opus reviews land; echo writes, notice facts, echo reads and prompt panel go through the selected view
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
 :END:
@@ -59,10 +121,15 @@ standing performance and real-terminal gates.
 Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
 selected-window storage replacement and enum retirement.
 
-* TODO Shared echo and prompt access
+* DONE Shared echo and prompt access
 :PROPERTIES:
 :ID: org:01a1f810-2ab1-75a6-9182-f45de6a99f1f
 :ADDED: [2026-11-20 Fri 01:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 17:38] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20036-a420-7bb0-9852-21bc2c65b046
 :END:
 
 add =echo_message= and typed =set_echo= operations with existing message
@@ -79,3 +146,324 @@ prompt-writer migration; C1375 owns search lifecycle merging. Do not introduce a
 cache, matcher, prompt writer or lifecycle transition here. Coordinate those
 cards before changing their owners.
 
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20038-1c5d-72d2-89e5-f2b2f96fa36d
+:ADDED: [2026-11-21 Sat 15:26]
+:END:
+First slice: route selected-view echo writes through one borrowed capability.
+The existing owners are =App.echo_message= and =SourceView.echo_message=;
+=Navigation::selected_view_mut= already lends the selected view, and
+=Echo= carries the existing logged or transient kind. Reuse the slot lent by
+=TreeSearchOwner::search_echo= as the one accessor, repointing it or the new
+typed operation without changing search lifecycle or adding storage.
+=Navigation::echo=, =Navigation::clear_echo= and the free =set_echo=
+currently duplicate selection; use the capability for their writes. The frame
+compositor and =MessageLog::note_current_echo= also read these owners, but
+their source-to-document fallback stays unchanged in this slice.
+
+- Allowed paths :: =src/tui/buffer.rs=, =src/tui.rs=,
+  =src/tui/navigation.rs=, =src/tui/source_view.rs=,
+  =src/tui/outline_tree.rs=, =src/tui/document_outline.rs=,
+  =src/tui/tests/echo.rs=, their existing test modules, =src/import_guard/view_branches.rs=, and the drawing and
+  navigation context docs if their current descriptions become stale.
+- Out of scope :: Frame echo inputs and fallback, logging reads, search state,
+  prompt open/restore, cache, matching, prompt writing, lifecycle changes,
+  storage replacement and concrete-view getters. The dual clears in the main
+  loop and buried-buffer navigation clear both owners and stay untouched.
+  Later slices address the
+  remaining card intent after this one is reviewed.
+- Done when :: Echo setting and clearing retain their existing typed message
+  semantics for both views, with focused regression coverage and existing echo
+  tests passing; the ratchet ceilings for the removed sites decrease in the
+  same commit, with no ceiling increased. Expected: the six main-loop calls
+  each lower S, Q, B, A and N by six total; removing the source-view option
+  parameter lowers T from one to zero. Navigation echo and clear lower S and
+  B by two. Verify actual counts. Cover logged kind and isolation for both
+  views, including the untouched app echo with a selected source. Preserve
+  the existing direct clear test assertion. Record the net production line
+  change in the commit message. Run fmt, workspace clippy, focused tests,
+  docs check and the full workspace ledger at the final rebased tip; run the
+  ext-feature workspace clippy if the shared trait is moved or split. Run one
+  fast instruction guard on core 18 with its A/A null recorded in the finding
+  note, accepting 0.05%
+  variation on untouched paths as layout. Echo setting on command dispatch
+  and clearing on key input are per-key paths; allow at most one dynamic call
+  per operation and none in a per-row loop. Check the affected echo interactions
+  in a private terminal at desktop and phone widths.
+- Stop and record if :: The selected-view capability cannot preserve message
+  ownership or typed kinds, a merge outside these paths is needed, a ratchet
+  metric does not fall, or a user-visible policy must change.
+- Steps :: (1) Verify the echo owners, callers and existing coverage.
+  (2) Extend the existing shared view interface and repoint the write paths.
+  (3) Add behavior coverage and tighten the affected ratchet ceilings.
+  (4) Run the named checks and fast guard, inspect both terminal widths,
+  review docs and commit the slice.
+
+The first slice shares the buffer-owned echo slot between selected-view writes
+and tree search. The six main-loop sites lower S, Q, B, A and N by six and T
+from one to zero; the navigation branches lower S and B by two. The commit
+removes 21 production lines by Git numstat (24 code lines by the token-based
+count). Focused echo, tree-search and ratchet tests,
+both workspace clippy variants and the dependency checks pass. Private terminal
+checks show the navigation notice in document and source views at 100 and 54
+columns; the notice fits beneath the modeline in each.
+
+The core 18 fast instruction guard passes. Cohort median candidate/control
+ratios range from 0.999837 to 1.000247; the interleaved A/A median ratios range
+from 0.999743 to 1.000047. This is an instruction comparison, not latency.
+
+The rebased slice is =91a517d65=. The workspace ledger passes on that tree
+with the session's inherited blocked SIGUSR1 and ignored SIGPIPE corrected.
+
+** Slice 2 plan
+:PROPERTIES:
+:ID: org:01a2005d-eb1c-75f8-bcf3-dfecb1116aae
+:ADDED: [2026-11-21 Sat 16:08]
+:END:
+=FrameEcho::refresh_position= selects document searches or source searches
+and picker state by borrowing both views. Extend the existing =WindowInput=
+with a read-only =search_active= query for contents and tree search. Extend
+=PositionData= with the remaining notice-eligibility fact, moving the existing
+source picker check there; document eligibility keeps its current default.
+The frame reads the selected view once and retains menu, pulse and mtime policy.
+No query cache, matcher, prompt writer or search lifecycle changes.
+
+- Allowed paths :: =src/tui/window.rs=, =src/tui.rs=,
+  =src/tui/source_view.rs=, =src/tui/position_notice.rs=,
+  =src/tui/frame_echo.rs=, their existing tests,
+  =src/import_guard/view_branches.rs= and affected drawing/navigation context
+  docs if needed. Echo composition, logging and dual clears are out of scope.
+- Done when :: Document and source contents/tree search suppress position
+  notices as before; source picker suppression and document behavior remain
+  unchanged. Add behavior coverage for those cases and menu/pulse priority.
+  Removing the branch in =FrameEcho::refresh_position= lowers that file's S,
+  Q, B and N ceilings from one to zero, and A from two to zero; verify actual
+  counts and do not raise a ceiling. Record net production lines in the commit.
+  Run fmt, focused tests, workspace clippy, docs check and the full ledger on
+  the rebased tip. Run one fast guard on core 18 with A/A null, accepting
+  0.05% on untouched paths as layout; record the null. Position refresh is a
+  per-frame and per-key path: borrow the view once, with no dynamic calls in
+  row loops. Inspect document and source search/notice interactions at 100
+  and 54 columns in the private terminal.
+- Stop and record if :: Existing notice priority or search ownership cannot be
+  preserved, the ratchet does not fall, or a merge outside these paths or a
+  user-visible policy decision is needed.
+- Steps :: Characterize the current suppression cases; add the two borrowed
+  facts and repoint frame refresh; tighten the guard and run the checks.
+
+The slice 1 review import fix is =2c21b5b5d=. Slice 2 is =67ef9e9f1=:
+selected-view search and picker facts now govern position notices without
+reading both concrete views. The =frame_echo.rs= S, Q, B, A and N ceilings
+all fell to zero. Production changed by ten lines by Git numstat. Focused
+notice and ratchet tests, workspace clippy and the full ledger pass. At 100
+and 54 columns, document and source searches showed their prompts and results;
+a position notice returned after cancellation.
+
+The core 18 fast guard reports regress for desktop document left/right:
+its geometric instruction ratio is 1.000190, with zero rows written in each
+sample. This unchanged no-frame path falls within the approved 0.05% layout
+tolerance. Its A/A median is 1.000012; across all cohorts the A/A medians
+range from 0.999843 to 1.000021. The other cohorts pass. The comparison
+measures instructions, not latency.
+
+
+The slice 2 test-only review fix is =052827c7e=. It warms the position key
+before seeding the notice in the search and menu cases. Removing the
+=search_active= condition makes the search case fail; restoring it passes the
+focused test, clippy and full workspace ledger.
+
+** Slice 3 plan
+:PROPERTIES:
+:ID: org:01a20074-3b88-758d-ba71-863d857700ba
+:ADDED: [2026-11-21 Sat 16:32]
+:END:
+Complete the remaining card work in two reviewable commits, with one final
+measurement and card gate. The echo owner lends the typed message; Navigation
+resolves the existing source-then-document fallback once for both frame echo
+and the message log. A source load error remains a logged source message.
+Characterize an empty selected-source echo with a nonempty document echo in
+both painted output and logging before replacing =EchoSources= inputs. Cover
+source errors, transient/logged kinds and existing overlay/notice precedence.
+
+Prompt opening reuses =PickerPanel= on the selected view; command effects reach
+it through =survey::open_prompt=. Closing currently clears the document slot
+and also the source slot when present. Preserve that dual clear, including an
+inactive document slot; characterize both selected views and any side effects
+before replacing the dual arguments. Do not substitute selected-only clearing
+or introduce a renamed view-kind dispatch. Extend the existing capability or
+shared ownership boundary only where the behavior needs it. Existing picker
+and palette close paths are similar; record their consolidation separately if
+it cannot fit the authorized paths without widening this slice.
+
+- Allowed paths :: =src/tui/buffer.rs=, =src/tui/navigation.rs=,
+  =src/tui/source_view.rs=, =src/tui.rs=, =src/tui/message_log.rs=,
+  =src/tui/frame_echo.rs=, =src/tui/frame_present.rs=,
+  =src/tui/text_prompt.rs=, =src/tui/fill_column.rs=, =src/tui/survey.rs=,
+  =src/tui/commands/effects.rs=, their existing tests,
+  =src/import_guard/view_branches.rs= and affected drawing/navigation context
+  docs. Do not alter query caches, matchers, prompt writers, search lifecycle,
+  selected-window storage, unrelated dual clears or other picker lifecycles.
+- Done when :: The echo-read commit lowers S, Q, B, A and N by one each in
+  both =message_log.rs= and =frame_present.rs=. The prompt commit lowers S,
+  A and N by one each in =fill_column.rs= and =survey.rs=, and by two each
+  in =src/tui.rs= at the two prompt closes; Q and B there stay unchanged.
+  Verify actual counts, tighten each ceiling in its commit and do not increase
+  global totals. The effect-command path continues to use the survey entry.
+  Test fallback and kind priority before repointing; test prompt open, accept,
+  cancel and both-slot restoration in document and source views. Existing
+  regressions stay green. Record each commit's net production line change.
+  Run fmt, focused tests, workspace clippy and docs check for each commit;
+  run ext-feature clippy if a shared trait moves or splits, and the full ledger
+  on the rebased tip. Run one fast instruction guard on core 18 with A/A null,
+  record the null, and accept 0.05% on untouched paths as layout. Echo reads
+  run per frame and prompt open/close on key dispatch: no dynamic call inside
+  a row loop and at most one per capability operation. Check echo fallback and
+  prompt interactions at 100 and 54 columns in the private terminal.
+- Stop and record if :: Preserving the inactive document fallback or dual clear
+  needs a new view-kind branch, duplicate operation with observable effects, a
+  merge outside these paths, or a user-visible decision; also stop if either
+  commit cannot lower its named ratchet. Do not file remaining work merely to
+  avoid these boundaries.
+- Steps :: Characterize fallback and dual-clear behavior; repoint echo reads and
+  tighten their ceilings; repoint prompt open/restore and tighten theirs; run
+  the named checks, guard and terminal inspection, then report the card gate.
+
+
+The command palette and choice list each retain their own equivalent panel
+open and dual-clear implementations. Their consolidation is outside the
+approved prompt paths and remains a separate merge candidate.
+
+The remaining echo and prompt work is =85aea324c= and =c07c86a56=.
+Frame composition and logging resolve the selected typed echo once, retaining
+the document fallback when the selected source has no echo or error. An empty
+source slot and the dual-clear behavior are covered by tests using the final
+API; tests also cover source errors and transient versus logged messages. The echo read removes S, Q, B,
+A and N once each from both the frame and logger ratchets.
+
+Text prompts reserve the selected view's =PickerPanel= and restore both that
+panel and the document shell. For a selected document the second clear is
+idempotent: the existing panel method has no further effect after its first
+clear. The prompt changes lower S, A and N by one in each of fill-column and
+survey, and by two at the loop's close sites. The commits change production
+by +4 and -9 lines respectively, by Git numstat.
+
+Focused echo, prompt, fill-column, survey and ratchet tests, workspace clippy
+and the exact-tip ledger pass. One prior full run and an isolated retry timed
+out in the pending-return log harness after its scripted input opened the marks
+picker; two earlier full runs and the later full retry passed that case. At 100
+and 54 columns, terminal inspection showed the fill-column prompt, acceptance
+and cancellation, and source echo with intact layout. The test-only commit
+=6c0b2a1de= exercises real frame composition; removing its compositor fallback
+causes the regression to fail.
+
+The core 18 fast instruction guard passes. Candidate/control cohort medians
+range from 0.999830 to 1.000355; the interleaved A/A medians range from
+0.999874 to 1.000183. The comparison excludes latency. The comparison used the
+same source code before the later notes-only rebase.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a20065-6441-70e4-ba35-fe5fad2d1e0f
+:ADDED: [2026-11-21 Sat 16:16]
+:END:
+Commit =91a517d65=: land. One nonblocking P3 finding.
+
+1. P3, [[file-rev:91a517d65:src/tui/buffer.rs][buffer.rs]], lines 480 and 482:
+   The new signatures name =super::message_log::Echo= inline, contrary to
+   the module-import rule. Import =Echo= at the top and use that name;
+   reuse the import for the existing echo field in =HoverState= too.
+
+One =EchoOwner::echo_slot= replaces =TreeSearchOwner::search_echo=;
+selected writes retain the same owner and logged conversion. The default
+setter incurs one dynamic call per selected operation and adds no row loop.
+Compositor/logging reads, dual clears and buried-buffer behavior are untouched.
+The existing final direct-clear assertion remains; added coverage pins logged
+kind and app-slot isolation while a source view is selected.
+
+Ratchet reductions match the removed sites: tui S/Q/B/A/N minus six and T
+minus one; navigation S/B minus two. The line-count script confirms production
+minus 24 and tests plus 21. The recorded core-18 fast guard and interleaved
+A/A ranges support the card's conclusion under the supervisor's 0.05% rule.
+Measurements and the worker's full checks were not rerun.
+
+Private-terminal checks at 100 and 54 columns pass for Org and Rust:
+=No other buffer= displays below the modeline, survives =C-l=, clears on
+movement and remains an INFO entry in =*log*=; =q= returns to the file.
+All four opened screenshots show intact layout and the notice. Scratch and
+private terminal processes were removed. No pre-existing defect was found.
+
+** Review 2026-11-21 slice 2
+:PROPERTIES:
+:ID: org:01a20076-c075-766f-ad6c-a7fe708e1df2
+:ADDED: [2026-11-21 Sat 16:35]
+:END:
+Commit =2c21b5b5d=: land; the slice 1 import finding is resolved.
+Commit =67ef9e9f1=: fix first. One P2 test finding.
+
+1. P2, [[file-rev:67ef9e9f1:src/tui/tests/frame_present.rs][frame_present.rs]],
+   lines 450–466: the new search-suppression assertion passes even after
+   removing =view.search_active()= from =refresh_position='s suppression
+   predicate. This was verified by running the named test against that
+   production mutation. The fresh fixture has no =last_position_key=, so
+   first-refresh initialization clears the seeded notice regardless of
+   search suppression. Warm the position key before seeding the notice and
+   starting search, then confirm this mutation fails. Warm the menu case's
+   key too so its position assertion exercises menu suppression directly.
+
+The production predicates preserve the checked document/source behavior.
+=search_active= reads only the existing contents/tree-search state; picker
+eligibility reads the stored picker option. Two dynamic calls per frame meet
+the supervisor's accepted bound. No row loop or new cache is introduced.
+The ratchet test passes: frame_echo S/Q/B/N fall from one to zero and A
+from two to zero, with no ceiling raised. The source picker eligibility test
+passes. The recorded 1.000190 instruction ratio is +0.019%, within the
+approved 0.05% layout allowance; its A/A median is 1.000012. Measurements
+were not rerun.
+
+Private-terminal document/source search checks pass at 100 and 54 columns;
+position notices return after cancellation and movement. All four opened
+screenshots show intact prompts/results. The production mutation was restored,
+the worktree is clean, and private viewers and scratch were removed. No
+additional pre-existing defect was found.
+
+** Review 2026-11-21 slice 3
+:PROPERTIES:
+:ID: org:01a200be-828d-7032-ae3b-a56685f1971c
+:ADDED: [2026-11-21 Sat 17:53]
+:END:
+
+=e4844fb44=: land. =886dfcd7f=: land. Zero defects found.
+
+The empty-source fallback regression passes with the old echo inputs and
+production readers restored, and on the candidate. Removing the new document
+fallback makes its painted-output assertion fail. The shared read retains
+source errors, typed transient/logged kinds, and overlay/notice precedence;
+frame composition and logging each resolve the fallback once through one
+dynamic call. There is no row-loop dispatch or new allocation loop.
+
+Prompt opening reserves the same selected panel. Both event-loop exits use
+the shared close; the effect-command path still enters through survey.
+Restoration preserves the inactive document clear and the source clear.
+The extra document clear has no further effect after the first clear,
+including highlight state and tree-cache refresh. Removing the inactive
+clear makes the new panel regression fail. Accept/cancel coverage passes.
+
+All planned ratchet reductions match the removed sites, with no ceiling
+raised. Production deltas are +4 and -9 by Git numstat. The recorded core-18
+comparison includes the A/A null; its ratios support the stated conclusion
+under the 0.05% allowance. Measurements and full worker gates were not rerun.
+Focused echo, source-error, prompt, fill-column, survey, ratchet and pending
+return checks pass; the instruction-only test remains ignored. Desktop and
+phone terminal checks pass for prompt acceptance/cancellation, source echo,
+repaint, INFO logging and return. All four screenshots were opened. Source
+probes were restored and review scratch and viewers removed.
+
+Harness limitation: the reported pending-return timeout did not reproduce
+with either the restored old readers or the candidate. The same harness has
+recorded timing failures in [[file:../C1176/index.org][C1176]], but that finding
+concerned a hidden log entry; it does not establish the cause of this report's
+marks-picker state. This document-only, no-prompt path has equivalent echo
+values before and after these commits. No new semantic regression was found;
+the exact timeout cause remains unconfirmed.
