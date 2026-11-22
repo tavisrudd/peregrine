@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1386
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -13,12 +13,53 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1361 C1385
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 20:51]--[2026-11-21 Sat 20:52] => 0:01
+CLOCK: [2026-11-21 Sat 20:54]--[2026-11-21 Sat 21:06] => 0:12
+CLOCK: [2026-11-21 Sat 21:07]--[2026-11-21 Sat 21:28] => 0:21
+CLOCK: [2026-11-21 Sat 21:28]--[2026-11-21 Sat 21:29] => 0:01
+CLOCK: [2026-11-21 Sat 21:36]--[2026-11-21 Sat 21:54] => 0:18
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - DEPENDS_ON (none) → C1361 C1385 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - Card state TODO → STARTED [2026-11-21 Sat 20:50]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- Clock-in [2026-11-21 Sat 20:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-out [2026-11-21 Sat 20:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-in [2026-11-21 Sat 20:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-out [2026-11-21 Sat 21:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-in [2026-11-21 Sat 21:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-out [2026-11-21 Sat 21:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-in [2026-11-21 Sat 21:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-out [2026-11-21 Sat 21:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-in [2026-11-21 Sat 21:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Clock-out [2026-11-21 Sat 21:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20160-bb9d-7c20-8c8e-336ea410e778
+- Card state STARTED → DONE [2026-11-21 Sat 22:01]
+  Note: Landed dff2b3947, 41e8d53f0; Tavis accepted +0.06% guard exception
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
@@ -61,10 +102,15 @@ standing performance and real-terminal gates.
 Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
 selected-window storage replacement and enum retirement.
 
-* TODO Frame paint and readiness capabilities
+* DONE Frame paint and readiness capabilities
 :PROPERTIES:
 :ID: org:01a1f810-2b9f-71a4-b1d7-b3dc9b8ca14a
 :ADDED: [2026-11-20 Fri 01:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 21:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 
 expose =WindowPaint= through SelectedView and convert selected leaf drawing and
@@ -83,3 +129,326 @@ and every existing overlay/presentation barrier. Coordinate the root's
 =stage_ends= consumers with landed C1370 instead of editing that in-flight cut.
 Keep cursor replay permits and successful-flush witness publication in their
 present owners.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20162-71b9-7579-b670-2cfdc9886a51
+:ADDED: [2026-11-21 Sat 20:52]
+:END:
+
+The context is incomplete: selected document staging lives in =Navigation=
+(=stage_rx=), while =DocumentBuffer= owns the parked slot and theme attempt.
+The selected ghost and styling checks read =App::reflow_pending=, but parked
+=Buffer::geometry_pending= also checks stage and preview holds. These are
+separate predicates, not interchangeable. Selected source demand and results
+also run at dirty-bit admission boundaries, unlike parked =poll_background=.
+The current selected fit goes through =fit_active_view=, not plain =Fit::fit=.
+
+Existing owners: [[file-rev:a567593d2:src/tui/window.rs][WindowPaint]] owns paint and witnesses;
+[[file-rev:a567593d2:src/tui/buffer.rs][SelectedView, StyledRows, Fit and EmbeddedCodeWork]] expose view capabilities;
+[[file-rev:a567593d2:src/tui/navigation.rs][Buffer and Navigation]] own parked and selected staging;
+[[file-rev:a567593d2:src/tui/preparation.rs][preparation]] owns the active fit transaction;
+[[file-rev:a567593d2:src/tui/frame_state.rs][frame state]] owns window ordering and holds;
+[[file-rev:a567593d2:src/tui/frame_present.rs][frame presentation]] owns composition and flush.
+Extend these owners, moving existing bodies rather than copying them. Use a
+staged adapter borrowing the existing slot and theme state at their owners;
+no mirrored facts, side table, per-call rebuild or new invalidation scheme.
+
+Proposed ordered commits; ceilings are expected changes from the current
+ratchet, to be verified by its inventory after each cut. Net production lines
+are estimates, including trait and adapter code but excluding tests and docs.
+Every row also changes =src/import_guard/view_branches.rs= and, where the
+implementation makes it necessary, the corresponding existing test modules
+and routed context docs. Each commit retains its existing callers' ordering.
+
+1. Paint and hover: =src/tui/buffer.rs=, =src/tui/window.rs=,
+   =src/tui/navigation.rs=, =src/tui/frame_present.rs=, =src/tui.rs= and
+   =src/tui/source_view.rs=. Expose =WindowPaint= on =SelectedView=; use
+   its existing leaf paint and add the existing hover fact to that owner.
+   Convert =Buffer::draw_in= and selected paint and pointer calls. Expected
+   navigation E 50 to 48 and frame_present S/Q/B/N 3 to 1, A 6 to 4;
+   net +10 to +30 lines. Preserve canvas search setup and flush witnesses.
+2. Background poll: =src/tui/buffer.rs=, =src/tui/navigation.rs=,
+   =src/tui/frame_state.rs=, =src/tui.rs= and =src/tui/source_view.rs=.
+   Introduce =ViewWork= and move the parked poll bodies to their actual
+   owners; selected work keeps its distinct dirty admissions and idle policy.
+   Convert one =Buffer= method and its selected caller at the same barrier.
+   Expected navigation E 48 to 46; net +20 to +45 lines. Do not combine
+   source demand, source results, entry delivery or code highlighting into
+   an unconditional poll. If a common capability cannot express those
+   admissions without duplicated scheduling, stop for review.
+3. Waiting: the same files as commit 2, plus =src/tui/preview.rs= only if
+   its existing policy call must change. Move =waiting_background= and its
+   provisional policy to =ViewWork= and convert the selected wait at its
+   existing barrier. Expected navigation E 46 to 44; net +5 to +25 lines.
+   Preserve the independent embedded-code and companion wait barriers.
+4. Geometry: =src/tui/buffer.rs=, =src/tui/navigation.rs=,
+   =src/tui/frame_state.rs=, =src/tui.rs= and =src/tui/source_view.rs=.
+   Convert =Buffer::geometry_pending= and the selected ghost predicate with
+   explicit selected versus parked semantics, using the stage owner when
+   needed. Expected navigation E 44 to 42 and frame_state S/Q/B/N 5 to 4,
+   A 12 to 11; net +10 to +35 lines. Never substitute the parked predicate
+   for the selected =reflow_pending= check.
+5. Staged fit: =src/tui/buffer.rs=, =src/tui/navigation.rs=,
+   =src/tui/preparation.rs=, =src/tui/frame_state.rs=, =src/tui.rs= and
+   =src/tui/source_view.rs=. Move =fit_parked= to a staged capability and
+   route selected active fit through the same transaction owner, retaining
+   differing staging policy. Expected navigation E 42 to 40 and frame_state
+   S/Q/B/N 4 to 3, A 11 to 10; net +20 to +45 lines.
+6. Geometry poll: =src/tui/buffer.rs=, =src/tui/navigation.rs=,
+   =src/tui/preparation.rs=, =src/tui/frame_state.rs=, =src/tui.rs= and
+   =src/tui/source_view.rs=. Move =poll_geometry= to the staged capability;
+   convert the corresponding selected stage advance at its existing barrier.
+   Expected navigation E 40 to 38; net +10 to +30 lines. Preserve failed,
+   superseded and installed stage handling, preview polling and theme retry.
+7. Visible styling and settle: =src/tui/buffer.rs=,
+   =src/tui/navigation.rs=, =src/tui/frame_state.rs=,
+   =src/tui/preparation.rs=, =src/tui.rs= and =src/tui/source_view.rs=.
+   Use selected =StyledRows= with its selected geometry policy; route the
+   settle preview and fit through the same owners. Retain one buffer refresh,
+   overlay coverage, panel reconciliation, tree share, burst and redraw order.
+   Expected frame_state S/Q/B/N 3 to 1, A 10 to 8; net -5 to +20 lines.
+   The minibuffer refit remains at its own barrier and uses the same fit owner.
+
+Exact files and ceilings are a proposed bound, not permission to raise a
+ceiling or transfer a branch under another name. If a cut cannot lower its
+named metric or needs another file, stop and revise the plan with review.
+All commits require the excluded =src/tui.rs= and =src/tui/source_view.rs=
+for the existing App and SourceView implementations, and
+=src/tui/navigation.rs= for Buffer methods and selected stage ownership.
+These overlap C1374 and C1395 respectively; sequence those files before code.
+The root's =stage_ends= consumers belong to landed C1370; do not alter that cut.
+
+Hot-path ownership: the selected provider changes on navigation and is written
+by Navigation; capability dispatch borrows it directly. Frame layout, overlay,
+dirty bits, frame interval, redraw and selected identity change in the frame
+loop and remain written by Frame. Paint reads the current canvas, layout, time,
+hover and provider witnesses per frame; the view and presenter write those
+facts during paint and successful flush. Row readiness reads the view's styling
+and geometry and parked stage/preview holds; each producer writes its own state
+when work is submitted, polled, installed, failed or superseded. Source
+provisional coverage is written by source preparation and read only under the
+preview policy. Document resize and theme generation are written by App and
+faces; the parked stage slot and attempted theme are written by DocumentBuffer,
+and the selected stage slot by Navigation. Fit reads the current allocation
+and writes the existing resize/stage owners only when required. Per-key and
+per-dispatch paths keep their existing one refresh and selected provider; no
+new stored state or cache is introduced. Cost is one additional dynamic call
+per selected frame or window at each converted boundary, never per row; the
+existing leaf traversal and worker polling bounds remain unchanged.
+
+Validation: run focused behavioural and ratchet tests per commit, fmt, default
+and =ext= clippy, docs checks, then the exact-tree test ledger after rebase.
+Run the fast instruction guard on core 18 with its interleaved A/A null over
+base and final committed candidate; include the =source_scroll_harness= case
+set for the changed paint path. Use the signal-unblocking wrapper for tests,
+detached long jobs, and real-terminal desktop and phone checks per UI testing.
+Record meaningful comparison results and limitations on this task. No
+wall-time distribution runs without the supervisor's quiet-host approval.
+
+*** Supervisor's changes
+:PROPERTIES:
+:ID: org:01a20164-9133-7309-8b3e-6da4b0d01299
+:ADDED: [2026-11-21 Sat 20:54]
+:END:
+
+The card must have no net production growth, measured per commit using
+=git numstat= on production files. No growing-slice allowance applies.
+
+The paint and hover commit must merge both existing =draw_in= dispatches and
+finish at net zero or less. Put any new App implementation under
+=src/tui/document_view/=; adding a =SelectedView= supertrait does not need
+edits to its existing implementations. Start now: the other workers' changes
+are outside the needed areas. Do not edit C1395's =card_identity= area or
+C1374's =src/tui.rs= lines 1327–2031, 3158 and 3238 or
+=src/tui/source_view.rs= lines 4344–5585, 8595 and 9617; stop if needed.
+
+Combine background poll and waiting in one commit with at most ten added
+production lines, keeping selected admissions unchanged. Leave staged fit and
+geometry polling in their current owners. Combine the geometry and visible
+styling cuts around App's =StyledRows::geometry_pending= default. Before that
+cut, document the consequences at the four specified callers and report a
+question for review. Do the first two commits before asking.
+
+Run focused tests, formatting, both clippies and tighten the view-branch
+ratchet for each commit. Run the fast guard and its source-scroll cases once
+on the final tip, with the A/A null on core 18.
+
+Paint commit =37b423ee4= has a production delta of −1 line (+261, −262),
+from =git numstat= excluding docs and test-only modules. Both clippies,
+the view-branch ratchet and focused frame/window tests pass.
+
+Background commit =ffd848c7e= has a production delta of −3 lines (+41,
+−44), from =git numstat= excluding docs and test-only modules. Both
+clippies, the view-branch ratchet, preview tests and frame-state tests pass.
+The two commits total −4 production lines. The parked document's partial
+stage remains checked by its buffer; selected admissions are unchanged.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a2016f-7477-77e6-ac4c-6f7bb9403a9d
+:ADDED: [2026-11-21 Sat 21:06]
+:END:
+
+Giving App's =StyledRows::geometry_pending= its =reflow_pending= value changes
+all four sites below when the selected document's rendered width or height
+differs from its current allocation. The current default is false even when
+there is no active stage. Existing checks for =Navigation::staging= do not
+cover every such mismatch; a resize may have been recorded while work has not
+started, for example. The source path already reports its own geometry.
+
+- [[file-rev:37b423ee4:src/tui/frame_present.rs][Frame preparation]]: with no pending cursor and no ghosting, the new
+  true result can hold a composed frame where this particular check currently
+  permits it. A user can see the previous complete screen remain longer;
+  other readiness checks may already hold some of these cases. Ghosting and
+  the cursor continuation path have separate gates.
+- [[file-rev:37b423ee4:src/tui/cursor_dispatch.rs][Cursor replay]]: after composition, a pending cursor command is not
+  resumed while reflow is pending even if =staging()= is false. A user could
+  see an arrow key wait for resize reflow; when a stage is active the existing
+  staging check already defers it. Publication permits remain unchanged.
+- [[file-rev:37b423ee4:src/tui/frame_state.rs][Accepted windows]]: the selected window becomes unready during such a
+  mismatch, even if its previous witness is otherwise current. This delays
+  the attached frontend's frame-complete barrier. A client waiting on that
+  barrier can observe the delay; this predicate alone does not draw a frame.
+- [[file-rev:37b423ee4:src/tui/preview.rs][Preview witness]]: =stage_window_paint= clears the pending proof but
+  will not stage a new one during the mismatch, even when =staging()= is
+  false. A successful flush then has no new accepted preview paint witness;
+  exact preview clicks can be unavailable until a later eligible paint. A
+  user can observe that delay; relative wheel movement uses its own path.
+
+Should the final cut deliberately apply these four wider gates, or should
+selected styling and ghost checks use a separate explicit fact so these
+existing consumers retain their present answers? In either case retain the
+separate parked Buffer stage/preview predicate and the single refresh.
+
+**** Supervisor's answer
+:PROPERTIES:
+:ID: org:01a2016f-e814-7072-be9a-603b4e7a0cdc
+:ADDED: [2026-11-21 Sat 21:07]
+:END:
+
+Not pursued: unifying App's =geometry_pending= would change four readiness
+answers. A separate fact would add code without removing a duplicate.
+
+- Frame preparation: a non-ghost frame could be held during reflow.
+- Cursor replay: a cursor key could wait for resize reflow.
+- Accepted windows: an attached client's frame-complete barrier could wait.
+- Preview witness: an exact preview click could lose its paint witness.
+
+Keep current behaviour: leave =VisibleStyledRows=,
+=selected_geometry_pending= and =settle_windows= unchanged.
+
+Terminal checks at 100 and 54 columns covered document and source views,
+resize, link hover and clicking the source preview. Screenshots showed the
+wide side preview and narrow top preview, readable syntax and hover styling;
+both preview clicks opened the source. The private tmux
+server was stopped.
+
+The core 18 fast instruction guard over =a567593d2= and =ffd848c7e=
+reported =regress=, with its interleaved control null. Geometric candidate
+ratios were 1.000628 for wide source, 1.000452 for phone source and
+1.000504 for phone interaction statistics; those three cases received the
+regression verdict. The other three cases passed. The largest null deviation
+in those three cases was 0.000186, 0.000623 and 0.000684 respectively.
+This is instruction-count evidence, not measured user latency, and does not
+by itself identify a cause. The exact-tip workspace ledger passed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a20182-f3e1-7184-ba33-c4441ed9c063
+:ADDED: [2026-11-21 Sat 21:28]
+:END:
+
+The fast guard reports regressions as recorded above, so this branch is not
+ready. Should those measured instruction increases be accepted, or should the
+change be investigated? The requested source-scroll comparison is prepared
+with both test executables. It reports wall-time percentiles and needs a quiet
+host on core 18 before it runs. Please give the quiet-host go-ahead for that
+comparison and the route for the failed guard.
+
+Source-scroll wall-time comparison not run: no quiet host available from the
+supervisor's cage; pinned instruction counts substitute. The supervisor sends
+the fast-guard increases to Tavis as a gate exception and requests review of
+the branch as it stands.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a20189-ca41-7504-9304-e7005f977d3c
+:ADDED: [2026-11-21 Sat 21:35]
+:END:
+=37b423ee4=: land. =ffd848c7e=: land. One nonblocking P3 finding.
+These are code-review verdicts; the recorded failed instruction guard still
+requires the supervisor's separate gate exception before landing.
+
+1. P3, [[file-rev:ffd848c7e:src/tui/buffer.rs][ViewWork signature]], line 615,
+   [[file-rev:ffd848c7e:src/tui/document_view/highlighting.rs][document implementation]],
+   line 469, and
+   [[file-rev:ffd848c7e:src/tui/source_view.rs][source implementation]], line 8858:
+   the new signatures spell =std::time::Duration= inline. Use the imported
+   =Duration= in buffer and source view, and import it at the top of the
+   highlighting module, as required by the repository import rule.
+
+Both two-arm paint dispatches disappear, rather than moving behind another
+match. Selected, parked and auxiliary paint now call the same capability;
+its leaf adapters reach the unchanged draw_in bodies. The moved App
+WindowPaint implementation compares byte-for-byte equal. Canvas search setup
+and cleanup, pointer hover facts, staged witnesses and successful-flush
+publication remain in their previous order and owners. Dispatch adds one
+bounded call per converted operation, with none inside a row loop.
+
+Parked document polling retains entry, companion and code collection order;
+bitwise OR still evaluates every collector. Source polling retains parked
+idle policy. Selected demand/results admissions, embedded-code and companion
+barriers remain unchanged. The parked document partial-stage short circuit
+stays with Buffer; source waiting preserves both provisional policies. The
+explicitly dropped geometry, staged fit and readiness work remains untouched.
+
+The ratchet passes: navigation E falls from 50 to 45, retaining the required
+stage match; frame presentation S/Q/B/N fall from three to one and A from six
+to four. No ceiling rises. The reported +306/-306 includes the test-only
+profile harness; excluding it gives -4 production lines, split -1 and -3
+across the commits, so the no-growth gate holds.
+
+Suppressing only the source capability's paint fails the existing loaded
+content-preview test at the missing source match. Restoring the candidate
+passes it. Focused window composition, provisional preview, source resize,
+flush timing, admission, styling hold, parked stage, hover and allocation
+checks pass. Private terminal checks at 100 and 54 columns cover Org/source
+paint, resize, link hover and opening the source by clicking its preview.
+All four opened screenshots show fitted content and correct hover styling.
+
+No concrete avoidable added work was found on the measured wide/phone source
+or phone statistics paths: row bodies and timestamp counts are unchanged,
+and the new dispatches stay at window/operation boundaries. This does not
+attribute the recorded instruction increase or turn its regression verdict
+into a pass. Measurements and the unavailable quiet-host source-scroll run
+were not repeated. No separate pre-existing defect found. Review probes were
+restored, temporary fixtures removed and private viewers stopped.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a20194-28dc-74e9-91d1-cce8a26e4073
+:ADDED: [2026-11-21 Sat 21:46]
+:END:
+
+The paint test presents hovered document and source links through the frame
+and checks the presenter's committed hand shape. Forcing either view's hover
+answer to false makes its respective case fail; restoring both passes. The
+parked-document test gates a link-preview load and exercises its synchronous
+readiness policy; removing =link_preview_waiting= makes the buffer assertion
+fail. The implementation is restored, selected admissions stay unchanged,
+and =ViewWork= documents its parked-only boundary and buffer stage check.
+The requested imports replace the newly introduced inline paths. The two
+rewritten commits are =dff2b3947= and =41e8d53f0=; together they have zero
+net production-line growth relative to the original base.
+
+Each rewritten commit passed its focused tests, view-branch ratchet, formatting
+and both clippy configurations in a detached checkout. Their production
+deltas are +263/−263 and +46/−46 respectively. The exact-tip full workspace
+and corpus ledger keys are recorded for =41e8d53f0=. The instruction guard
+was not repeated, as directed; its prior gate exception remains for review.
+
+Tavis accepted the fast guard result as a gate exception (2026-11-21): +0.045%
+to +0.063% instructions on wide source, phone source and phone interaction
+statistics, from code layout and one indirect call per frame or window; both
+reviews found no avoidable cost. Landed as =dff2b3947= and =41e8d53f0=.
