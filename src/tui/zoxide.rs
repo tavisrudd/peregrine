@@ -80,6 +80,7 @@ impl EntrySource for ZoxideSource {
 struct Snapshot {
     root: PathBuf,
     tree: entry_view::path_tree::PathTree,
+    desired_width: usize,
     overflow: bool,
     /// The `x d` scan limits a path query's listing reads under.
     listing_limits: crate::directory::Limits,
@@ -89,6 +90,7 @@ impl Snapshot {
         Self {
             root,
             tree: entry_view::path_tree::PathTree::default(),
+            desired_width: 0,
             overflow: false,
             listing_limits: crate::directory::Limits {
                 depth: 1,
@@ -113,6 +115,7 @@ impl Snapshot {
         snapshot.tree = permit.trace_stage("zoxide-path-tree", || {
             entry_view::path_tree::PathTree::from_paths_forest(paths, permit)
         })?;
+        snapshot.desired_width = snapshot.tree.forest_width(permit)?;
         Ok(snapshot)
     }
     #[cfg(test)]
@@ -147,7 +150,8 @@ impl Snapshot {
                 permit,
             )
         })?;
-        let tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
+        let mut tree = entry_view::path_tree::PathTree::from_paths(paths, permit)?;
+        tree.use_end_elision();
         let prepared = tree.prepare_listing(&directory, filter, partial, permit)?;
         Ok(Some((tree, prepared)))
     }
@@ -196,9 +200,12 @@ impl EntrySnapshot for Snapshot {
         permit: &WorkerPermit,
     ) -> Result<Option<Arc<dyn EntryQuery>>, String> {
         if let Some((tree, prepared)) = self.path_listing(query, permit)? {
+            let desired_width =
+                tree.listing_width(prepared.listing_base().expect("listing base"), permit)?;
             return Ok(Some(Arc::new(Query {
                 tree: QueryTree::Listing(tree),
                 prepared,
+                desired_width,
             })));
         }
         let candidates = entry_view::refining_candidates(
@@ -206,13 +213,14 @@ impl EntrySnapshot for Snapshot {
             crate::search_pattern::QueryOptions::PATH,
             bases,
         );
-        let mut prepared =
+        let prepared =
             self.tree
                 .prepare_query(query, scope, options.projects_only, candidates, permit)?;
-        self.tree.measure_width(&mut prepared, permit)?;
+        let desired_width = self.desired_width;
         Ok(Some(Arc::new(Query {
             tree: QueryTree::Ranked(self),
             prepared,
+            desired_width,
         })))
     }
     fn root(&self) -> &Path {
@@ -249,6 +257,7 @@ enum QueryTree {
 struct Query {
     tree: QueryTree,
     prepared: entry_view::path_tree::PreparedPathQuery,
+    desired_width: usize,
 }
 impl Query {
     fn tree(&self) -> &entry_view::path_tree::PathTree {
@@ -260,7 +269,7 @@ impl Query {
 }
 impl EntryQuery for Query {
     fn desired_listing_width(&self) -> usize {
-        self.prepared.desired_width()
+        self.desired_width
     }
     fn cache_retained_bytes(&self) -> Option<usize> {
         matches!(self.tree, QueryTree::Ranked(_))

@@ -2733,6 +2733,7 @@ and other paths start at their full-path roots; `/` is not offered. Git project
 roots are amber, directories inside projects use normal foreground, and
 ancestors and connectors are muted. Names have no folder icons or gutter numbers.
 The tree grows to fit names when space allows, and long names elide at the end.
+The ranked tree's divider stays in place as you filter its choices.
 
 Type to filter full paths, including hidden ancestor prefixes.
 

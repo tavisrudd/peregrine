@@ -442,8 +442,7 @@ fn forest_roots_and_end_elision_keep_destinations() {
         &permit,
     )
     .unwrap();
-    let mut prepared = tree.prepare_query("", None, false, None, &permit).unwrap();
-    tree.measure_width(&mut prepared, &permit).unwrap();
+    let prepared = tree.prepare_query("", None, false, None, &permit).unwrap();
     let wide = tree
         .project_prepared(&prepared, (100, 100), None, &permit)
         .unwrap();
@@ -457,10 +456,16 @@ fn forest_roots_and_end_elision_keep_destinations() {
     assert!(!paths(&wide).contains(&Path::new("/")));
     assert!(paths(&wide).contains(&first.as_path()));
     assert!(paths(&wide).contains(&external.as_path()));
-    assert!(prepared.desired_width() > 20);
-    let (width, allocations) = crate::alloc_count::count_allocations(|| desired_width(&wide));
-    assert_eq!(width, prepared.desired_width());
-    assert_eq!(allocations, 0);
+    let (width, allocations) =
+        crate::alloc_count::count_allocations(|| tree.forest_width(&permit).unwrap());
+    let expected = wide
+        .rows
+        .iter()
+        .map(|row| visible_width(&row.text))
+        .max()
+        .unwrap();
+    assert_eq!(width, expected);
+    assert!(allocations < 16, "{allocations}");
     let narrow = tree
         .project_prepared(&prepared, (100, 22), None, &permit)
         .unwrap();
@@ -479,4 +484,46 @@ fn forest_roots_and_end_elision_keep_destinations() {
         .project_prepared(&scoped, (100, 100), None, &permit)
         .unwrap();
     assert!(!paths(&view).contains(&second.as_path()));
+}
+
+#[test]
+fn ranked_home_scope_keeps_ranked_descendants() {
+    let permit = WorkerPermit::for_test();
+    let home = crate::paths::home_dir().unwrap().into_owned();
+    let child = home.join("src/review-project");
+    let tree = PathTree::from_paths_forest([home.clone(), child.clone()], &permit).unwrap();
+    let query = tree
+        .prepare_query("", Some(&home), false, None, &permit)
+        .unwrap();
+    let projection = tree
+        .project_prepared(&query, (30, 100), None, &permit)
+        .unwrap();
+    assert_eq!(projection.matched, 2);
+    assert!(paths(&projection).contains(&home.as_path()));
+    assert!(paths(&projection).contains(&child.as_path()));
+}
+
+#[test]
+fn forest_roots_preserve_project_identity_above_the_presentation_root() {
+    let fixture = crate::test_fixtures::FixtureDir::existing();
+    std::fs::create_dir(fixture.path().join(".git")).unwrap();
+    let child = fixture.path().join("src/review-project");
+    let tree = PathTree::build(
+        [child.clone()],
+        &WorkerPermit::for_test(),
+        Some(Some(fixture.path().to_owned())),
+        TreeLimits {
+            nodes: NODE_LIMIT,
+            depth: DEPTH_LIMIT,
+            bytes: BYTE_LIMIT,
+        },
+    )
+    .unwrap();
+    let project = tree.entry_at(fixture.path()).unwrap();
+    let descendant = tree.entry_at(&child).unwrap();
+    assert_eq!(tree.nodes[descendant].project_ancestor, Some(project));
+    let view = tree
+        .project("", None, true, (30, 100), None, &WorkerPermit::for_test())
+        .unwrap();
+    assert_eq!(view.selected.as_deref(), Some(fixture.path()));
 }

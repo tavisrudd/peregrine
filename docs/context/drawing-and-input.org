@@ -2980,9 +2980,11 @@ spans on workers through =entry_view/path_tree=. Named =path-tree-project=,
 project identity separate from ancestor context. The ordinary selected-row
 style still applies. Directory summaries and generated trees share the
 =directory_prefix= formatter in =directory/summary=; drawing consumes prepared rows.
-The ranked tree's prepared desired width can grow the side-by-side entry pane
+The tree's snapshot-wide desired width can grow the side-by-side entry pane
 from 40% to at most 65%, leaving 30 columns and a separator for its preview.
-Below 80 columns the preview stays above the full-width listing.
+Installed rows carry their width until their replacement is ready. Path listings
+use the same sizing and end-elision options. Below 80 columns the preview stays
+above the full-width listing.
 The generic entry controller owns narrowed-scope checkpoints and consecutive
 Enter authority. The current projection's outline levels distinguish leaves
 (one Enter) from shared stems (narrow, then a second Enter to choose the stem).

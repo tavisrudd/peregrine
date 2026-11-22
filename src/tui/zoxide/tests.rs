@@ -1330,7 +1330,7 @@ fn tree_stage_records_nodes_and_project_probes() {
     for key in ["pere.path_tree.nodes", "pere.path_tree.project_probes"] {
         assert!(
             records.iter().any(|record| matches!(record,
-                Record::Attribute { context, key: actual, value: AttributeValue::U64(3) }
+                Record::Attribute { context, key: actual, value: AttributeValue::U64(4) }
                 if *context == stage && *actual == key
             )),
             "missing {key} on tree stage"
@@ -1775,4 +1775,77 @@ fn match_count_is_not_painted_in_the_header_row() {
         let header = canvas.row_text(layout.rects.header.y);
         assert!(!header.contains("matches"), "header @{width}: {header:?}");
     }
+}
+
+#[test]
+fn installed_zoxide_rows_match_the_stable_tree_allocation() {
+    let permit = WorkerPermit::for_test();
+    let path = format!("/workspace/{}-config", "long-name-".repeat(12));
+    let snapshot = Snapshot::from_output(
+        Path::new("/origin"),
+        format!("{path}\n").as_bytes(),
+        &permit,
+    )
+    .unwrap();
+    let mut menu = menu(snapshot, &SOURCE);
+    let layout = menu.layout(ScreenSize {
+        width: 120,
+        height: 30,
+    });
+    menu.entries.fit(layout);
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    let width = menu.entries.allocations(layout).entries.width;
+    assert!(width > layout.rects.body.width / 5 * 2);
+    let (size, projection) = menu.entries.projection_for_test();
+    assert_eq!(size.0, width);
+    let row = projection
+        .rows
+        .iter()
+        .find(|row| row.target.as_ref().is_some_and(|t| t.0 == Path::new(&path)))
+        .unwrap();
+    let text = pere_text::strip_ansi(&row.text);
+    assert!(text.ends_with('…'));
+    assert!(visible_width(&text) <= width);
+    menu.paste("config");
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    assert_eq!(menu.entries.allocations(layout).entries.width, width);
+    assert_eq!(menu.entries.projection_for_test().0.0, width);
+}
+
+#[test]
+fn path_listing_keeps_unfiltered_width_and_end_elides() {
+    let fixture = crate::test_fixtures::FixtureDir::existing();
+    let long = format!("{}-configuration", "directory-".repeat(10));
+    std::fs::create_dir(fixture.path().join(&long)).unwrap();
+    let snapshot = Arc::new(Snapshot::empty(fixture.path().to_owned()));
+    let permit = WorkerPermit::for_test();
+    let base = format!("{}/", fixture.path().display());
+    let mut widths = Vec::new();
+    for suffix in ["", "directory", "directory-"] {
+        let query = snapshot
+            .clone()
+            .prepare_query(
+                &format!("{base}{suffix}"),
+                EntrySearchOptions::default(),
+                &permit,
+            )
+            .unwrap()
+            .unwrap();
+        widths.push(query.desired_listing_width());
+        let projection = query.project(20, 35, None, None, &permit).unwrap();
+        let row = projection
+            .rows
+            .iter()
+            .find(|row| {
+                row.target
+                    .as_ref()
+                    .is_some_and(|target| target.0 == fixture.path().join(&long))
+            })
+            .unwrap();
+        let text = pere_text::strip_ansi(&row.text);
+        assert!(text.contains("directory-directory"));
+        assert!(text.ends_with('…'));
+    }
+    assert!(widths[0] > 35);
+    assert!(widths.windows(2).all(|pair| pair[0] == pair[1]));
 }

@@ -7349,3 +7349,52 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
         assert!(window.row_gutter(row).background.is_some(), "{name}");
     }
 }
+
+#[test]
+fn directory_preview_keeps_forty_percent_allocation() {
+    let fixture = FileFixture::new();
+    let mut entries = fixture.entries();
+    entries.show_root_preview();
+    let layout = App::new("* Origin\n", &fixture.join("origin.org"), 100, 30).frame_layout();
+    entries.fit(layout);
+    settle(&mut entries);
+    assert_eq!(
+        entries.allocations(layout).entries.width,
+        layout.rects.body.width / 5 * 2
+    );
+    assert_eq!(entries.size.0, entries.allocations(layout).entries.width);
+}
+
+#[test]
+fn pending_query_width_does_not_reallocate_installed_rows() {
+    struct WidthQuery;
+    impl EntryQuery for WidthQuery {
+        fn desired_listing_width(&self) -> usize {
+            90
+        }
+        fn project(
+            &self,
+            _: usize,
+            _: usize,
+            _: Option<&Path>,
+            _: Option<&pere_core::mode::Catalog>,
+            _: &WorkerPermit,
+        ) -> Result<EntryProjection, String> {
+            unreachable!("the retained query has not projected yet")
+        }
+    }
+    let fixture = FileFixture::new();
+    let mut entries = fixture.entries();
+    entries.show_root_preview();
+    let layout = App::new("* Origin\n", &fixture.join("origin.org"), 100, 30).frame_layout();
+    entries.fit(layout);
+    settle(&mut entries);
+    let original = entries.allocations(layout).entries.width;
+    assert_eq!(original, 40);
+    // An exact query-history hit replaces facts before its projection arrives.
+    entries.query_facts = Some(OwnedQuery::new(Arc::new(WidthQuery)));
+    entries.dirty |= ENTRY_GEOMETRY;
+    entries.fit(layout);
+    assert_eq!(entries.allocations(layout).entries.width, original);
+    assert_eq!(entries.size.0, original);
+}

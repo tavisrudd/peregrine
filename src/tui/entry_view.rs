@@ -399,6 +399,7 @@ struct Prepared {
     /// The listing size these rows were laid out at, when the worker chose
     /// it; otherwise the controller's size at request time.
     size: Option<(usize, usize)>,
+    desired_width: usize,
     projection: EntryProjection,
     selectable: Vec<usize>,
     matches: Vec<usize>,
@@ -445,6 +446,7 @@ impl Prepared {
             revision,
             generation: 0,
             size: None,
+            desired_width: 0,
             projection,
             selectable,
             matches,
@@ -919,6 +921,7 @@ impl ProjectionRequest {
         prepared.prefer_identity(self.selected.as_ref());
         prepared.generation = self.generation;
         prepared.size = Some(size);
+        prepared.desired_width = facts.query().desired_listing_width();
         Ok(prepared)
     }
 }
@@ -1041,6 +1044,8 @@ pub(super) struct EntryWindow {
     previewing: bool,
     preview_placement: EntryPreviewPlacement,
     refresh_policy: EntryPolicy,
+    /// Width belonging to the installed projection, not pending query facts.
+    installed_desired_width: usize,
     size: (usize, usize),
     fitted_layout: Option<FrameLayout>,
     preview: AuxiliaryPreview,
@@ -1260,6 +1265,7 @@ impl EntryWindow {
             preview_parent: None,
             previewing: true,
             preview_placement: EntryPreviewPlacement::Responsive,
+            installed_desired_width: 0,
             refresh_policy: policy,
             size: (0, 0),
             fitted_layout: None,
@@ -1435,6 +1441,11 @@ impl EntryWindow {
         self.dirty |= ENTRY_GEOMETRY | ENTRY_PREVIEW;
         self.show_root_preview = true;
     }
+    #[cfg(test)]
+    pub(super) fn projection_for_test(&self) -> ((usize, usize), &EntryProjection) {
+        (self.size, &self.projection)
+    }
+
     #[cfg(test)]
     pub(super) fn preview_for_test(&mut self) -> &mut AuxiliaryPreview {
         self.dirty |= ENTRY_PREVIEW;
@@ -2177,9 +2188,7 @@ impl EntryWindow {
             self.selected_target()
                 .map(|(path, directory)| *directory && path == self.snapshot.root()),
             self.preview_placement,
-            self.query_facts
-                .as_ref()
-                .map_or(0, |facts| facts.query().desired_listing_width()),
+            self.installed_desired_width,
         )
     }
     fn listing_geometry(&self, layout: FrameLayout) -> ListingGeometry {
@@ -2359,6 +2368,7 @@ impl EntryWindow {
         if let Some(size) = prepared.size {
             self.size = size;
         }
+        self.installed_desired_width = prepared.desired_width;
         if let Some(layout) = self.fitted_layout
             && self.adopt_geometry(layout)
         {
@@ -4335,6 +4345,7 @@ fn prepare_loaded_entry_provider(
     };
     let facts = OwnedQuery::new(query);
     entries.preview_placement = facts.preview_placement();
+    entries.installed_desired_width = facts.query().desired_listing_width();
     entries.adopt_geometry(layout);
     let pair = entries.allocations(layout);
     let selected = query_error
@@ -4382,12 +4393,14 @@ fn prepare_loaded_entry_provider(
         options,
         policy,
     });
+    let desired_width = facts.query().desired_listing_width();
     entries.query_facts = Some(facts);
     entries.startup_query_error = query_error;
     permit.trace_task("entry-install", || {
-        entries.install_projection(
-            Prepared::new(0, projection).prepare_chrome(&entries.snapshot, permit)?,
-        );
+        let mut prepared =
+            Prepared::new(0, projection).prepare_chrome(&entries.snapshot, permit)?;
+        prepared.desired_width = desired_width;
+        entries.install_projection(prepared);
         Ok(())
     })?;
     entries

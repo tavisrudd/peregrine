@@ -4,6 +4,7 @@ use super::{EntryProjection, EntryRow, RowSelects};
 use crate::event_trace::{self, AttributeValue};
 use crate::faces;
 use crate::glyph_width::visible_width;
+use crate::paths::home_dir;
 use crate::search_pattern::{Orderless, QueryOptions};
 use crate::tui::label::{compact_path_label, shorten_label};
 use crate::worker::WorkerPermit;
@@ -32,6 +33,8 @@ pub(crate) struct PathTree {
     /// selection marks look up ([`Self::entry_at`]).
     index: HashMap<OsString, usize>,
     forest: bool,
+    home: Option<PathBuf>,
+    end_elision: bool,
 }
 pub(crate) struct PreparedPathQuery {
     query: String,
@@ -43,7 +46,6 @@ pub(crate) struct PreparedPathQuery {
     /// The listed directory's scan stopped at its limit: `x d`'s notice.
     partial: bool,
     targets: Vec<u32>,
-    desired_width: usize,
     /// The nodes the projection shows, one bit each: the targets and their
     /// ancestors. Empty for a listing, whose nodes belong to its own tree.
     shown: Vec<u64>,
@@ -57,8 +59,8 @@ impl PreparedPathQuery {
             .get(entry / 64)
             .is_some_and(|word| word & (1 << (entry % 64)) != 0)
     }
-    pub(crate) fn desired_width(&self) -> usize {
-        self.desired_width
+    pub(crate) fn listing_base(&self) -> Option<&Path> {
+        self.scope.as_deref().filter(|_| self.listing)
     }
     pub(crate) fn candidates(&self) -> &[u32] {
         &self.targets
@@ -85,6 +87,7 @@ struct MatchedTargets {
 struct Node {
     path: PathBuf,
     label: String,
+    name: String,
     parent: Option<usize>,
     depth: usize,
     children: Vec<usize>,
@@ -115,7 +118,7 @@ impl PathTree {
         paths: impl IntoIterator<Item = PathBuf>,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
-        let home = crate::paths::home_dir().map(|path| path.into_owned());
+        let home = home_dir().map(|path| path.into_owned());
         Self::build(
             paths,
             permit,
@@ -136,6 +139,8 @@ impl PathTree {
     ) -> Result<Self, String> {
         let mut tree = Self {
             forest: forest.is_some(),
+            home: forest.clone().flatten(),
+            end_elision: forest.is_some(),
             ..Self::default()
         };
         let mut index = HashMap::<OsString, usize>::new();
@@ -178,12 +183,7 @@ impl PathTree {
                     .filter(|&n| n <= limits.bytes)
                     .ok_or("Path tree exceeds byte limit")?;
                 missing.push(path);
-                let boundary = forest.as_ref().is_some_and(|home| {
-                    home.as_deref() == Some(path)
-                        || path.parent() == home.as_deref()
-                        || path.parent() == Some(Path::new("/"))
-                });
-                current = if boundary { None } else { path.parent() };
+                current = path.parent();
             }
             let mut parent = current.and_then(|path| index.get(path.as_os_str()).copied());
             let parent_depth = match parent {
@@ -212,10 +212,20 @@ impl PathTree {
                     parent.and_then(|parent| tree.nodes[parent].project_ancestor)
                 };
                 let label = crate::paths::display_home_path(path);
+                let name = path
+                    .components()
+                    .next_back()
+                    .map(|component| {
+                        pere_text::sanitize_label_owned(
+                            component.as_os_str().to_string_lossy().into_owned(),
+                        )
+                    })
+                    .unwrap_or_else(|| label.clone());
                 index.insert(path.as_os_str().to_owned(), id);
                 tree.nodes.push(Node {
                     path: path.to_owned(),
                     label,
+                    name,
                     parent,
                     depth,
                     children: Vec::new(),
@@ -300,21 +310,126 @@ impl PathTree {
             listing: false,
             partial: false,
             targets: matched.targets,
-            desired_width: 0,
             #[cfg(test)]
             visits: matched.visits,
         })
     }
 
-    /// Measure the same prepared rows that will later be fitted to the pane.
-    pub(crate) fn measure_width(
+    /// Opt into end elision independently of forest presentation.
+    pub(crate) fn use_end_elision(&mut self) {
+        self.end_elision = true;
+    }
+
+    /// Unfiltered width of a flat listing, including its full-path root.
+    pub(crate) fn listing_width(
         &self,
-        prepared: &mut PreparedPathQuery,
+        base: &Path,
         permit: &WorkerPermit,
-    ) -> Result<(), String> {
-        let projection = self.project_prepared(prepared, (usize::MAX, usize::MAX), None, permit)?;
-        prepared.desired_width = desired_width(&projection);
-        Ok(())
+    ) -> Result<usize, String> {
+        let mut width = 0;
+        for &id in &self.ranked {
+            permit.check()?;
+            let node = &self.nodes[id];
+            let label = if node.path == base {
+                &node.label
+            } else {
+                &node.name
+            };
+            width = width.max(2 + visible_width(label.trim_end_matches('/')));
+        }
+        Ok(width)
+    }
+
+    /// Measure unfiltered forest rows without constructing styled rows.
+    pub(crate) fn forest_width(&self, permit: &WorkerPermit) -> Result<usize, String> {
+        let mut matched = vec![false; self.nodes.len()];
+        let mut retained = vec![false; self.nodes.len()];
+        for &id in &self.ranked {
+            permit.check()?;
+            matched[id] = true;
+            let mut node = Some(id);
+            while let Some(id) = node {
+                if std::mem::replace(&mut retained[id], true) {
+                    break;
+                }
+                node = self.nodes[id].parent;
+            }
+        }
+        let mut stack: Vec<_> = self
+            .forest_roots(&self.ranked, &matched, &retained, permit)?
+            .into_iter()
+            .map(|id| (id, 0usize))
+            .collect();
+        let mut width = 0usize;
+        while let Some((id, depth)) = stack.pop() {
+            permit.check()?;
+            let node = &self.nodes[id];
+            let label = if depth == 0 {
+                node.label.as_str()
+            } else {
+                &node.name
+            };
+            width = width.max(
+                2usize
+                    .saturating_add(depth.saturating_mul(3))
+                    .saturating_add(visible_width(label.trim_end_matches('/'))),
+            );
+            for &child in &node.children {
+                if retained[child] && !self.presentation_boundary(child) {
+                    stack.push((child, depth + 1));
+                }
+            }
+        }
+        Ok(width)
+    }
+
+    fn presentation_boundary(&self, id: usize) -> bool {
+        let node = &self.nodes[id];
+        self.home.as_deref() == Some(node.path.as_path())
+            || node.parent.is_some_and(|parent| {
+                let path = self.nodes[parent].path.as_path();
+                self.home.as_deref() == Some(path) || path == Path::new("/")
+            })
+    }
+
+    fn forest_roots(
+        &self,
+        targets: &[usize],
+        matched: &[bool],
+        retained: &[bool],
+        permit: &WorkerPermit,
+    ) -> Result<Vec<usize>, String> {
+        let mut roots = Vec::new();
+        let mut seen = vec![false; self.nodes.len()];
+        for &target in targets {
+            permit.check()?;
+            let mut id = target;
+            while !self.presentation_boundary(id) {
+                permit.check()?;
+                let Some(parent) = self.nodes[id].parent else {
+                    break;
+                };
+                id = parent;
+            }
+            if std::mem::replace(&mut seen[id], true) {
+                continue;
+            }
+            while !matched[id] {
+                permit.check()?;
+                let mut children = self.nodes[id]
+                    .children
+                    .iter()
+                    .copied()
+                    .filter(|&child| retained[child] && !self.presentation_boundary(child));
+                let Some(child) = children.next() else { break };
+                if children.next().is_some() {
+                    break;
+                }
+                id = child;
+            }
+            roots.push(id);
+        }
+        Ok(roots)
     }
 
     /// Match a one-directory listing built from `base` followed by its
@@ -358,7 +473,6 @@ impl PathTree {
             #[cfg(test)]
             visits: targets.len(),
             targets,
-            desired_width: 0,
         })
     }
 
@@ -454,22 +568,13 @@ impl PathTree {
         } else {
             compact_path_label(&prefix, columns - 4).into_owned()
         };
-        let label = if !name_only {
-            node.label.clone()
-        } else {
-            node.path
-                .components()
-                .next_back()
-                .map(|component| component.as_os_str())
-                .map(|name| pere_text::sanitize_label_owned(name.to_string_lossy().into_owned()))
-                .unwrap_or_else(|| node.label.clone())
-        };
+        let label = if name_only { &node.name } else { &node.label };
         let label = format!("{}/", label.trim_end_matches('/'));
         let label_columns = columns.saturating_sub(visible_width(&prefix));
         let fitted = if label_columns == 0 {
             String::new()
         } else {
-            if self.forest {
+            if self.end_elision {
                 shorten_label(&label, label_columns)
             } else {
                 compact_path_label(&label, label_columns).into_owned()
@@ -503,7 +608,7 @@ impl PathTree {
                 .to_string_lossy();
             let end = project.label.chars().count();
             let start = end.saturating_sub(basename.chars().count());
-            let skipped = if self.forest {
+            let skipped = if self.end_elision {
                 0
             } else {
                 label.chars().count().saturating_sub(fitted.chars().count())
@@ -607,22 +712,11 @@ impl PathTree {
         }
         let mut stack = Vec::new();
         if self.forest && scope.is_none() && !prepared.listing {
-            for mut id in (0..self.nodes.len()).rev() {
-                if !retained[id] || self.nodes[id].parent.is_some() {
-                    continue;
-                }
-                while !matches[id] {
-                    let mut children = self.nodes[id]
-                        .children
-                        .iter()
-                        .copied()
-                        .filter(|&child| retained[child]);
-                    let Some(child) = children.next() else { break };
-                    if children.next().is_some() {
-                        break;
-                    }
-                    id = child;
-                }
+            for id in self
+                .forest_roots(&targets, &matches, &retained, permit)?
+                .into_iter()
+                .rev()
+            {
                 stack.push((id, 0, Vec::<bool>::new()));
             }
         } else if let Some(root) = root.filter(|_| !prepared.listing) {
@@ -649,7 +743,10 @@ impl PathTree {
                 .children
                 .iter()
                 .copied()
-                .filter(|&id| retained[id])
+                .filter(|&id| {
+                    retained[id]
+                        && !(self.forest && scope.is_none() && self.presentation_boundary(id))
+                })
                 .collect();
             for (position, &child) in children.iter().enumerate().rev() {
                 let mut next_chain = chain.clone();
@@ -696,16 +793,6 @@ impl PathTree {
             selected,
         })
     }
-}
-
-/// Measure prepared rows without allocating or changing their presentation.
-fn desired_width(projection: &EntryProjection) -> usize {
-    projection
-        .rows
-        .iter()
-        .map(|row| visible_width(&row.text))
-        .max()
-        .unwrap_or(0)
 }
 
 #[cfg(test)]
