@@ -4,9 +4,9 @@
 //! runtime). The viewer half is [`crate::mode::ModeCapabilities`].
 
 use crate::document::{Escapes, OutlineDocument, Projection};
+use crate::folds::StartupVisibility;
 use crate::mode::runtime::{Preparation, Runtime};
 use crate::mode::{Document, Elements, KeywordFaces};
-use crate::org_scan::StartupVisibility;
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::render::{Decorations, ParagraphLayout, render_document_named};
 use pere_core::mode::{Catalog, MajorMode};

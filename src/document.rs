@@ -24,7 +24,7 @@ use crate::mode::{Document, PreparedBlocks, SourceFace};
 use crate::position::Origin;
 pub(crate) use capabilities::OrgCapabilities;
 
-use crate::org_scan::StartupVisibility;
+use crate::folds::StartupVisibility;
 use crate::position::Affinity;
 use crate::render::StableHashMap;
 use crate::worker::WorkerPermit;

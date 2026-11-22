@@ -22,7 +22,7 @@
 mod id_lookup;
 pub(crate) use id_lookup::{DuplicateId, Resolved, org_source_globs_in, resolve_input_path};
 
-use crate::folds::{DepthText, Fold, Folds};
+use crate::folds::{DepthText, Fold, Folds, StartupVisibility};
 use crate::render::{TodoKeywords, starts_ascii_ci, strip_prefix_ascii_ci};
 use std::borrow::Cow;
 
@@ -820,13 +820,6 @@ pub(crate) fn checked_line_len(
         at = end;
     }
     Ok(at)
-}
-
-/// How a buffer first shows: its folds and whether drawers are open.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct StartupVisibility {
-    pub(crate) folds: Folds,
-    pub(crate) show_drawers: bool,
 }
 
 /// The file's `#+STARTUP:` visibility word; the last one wins.

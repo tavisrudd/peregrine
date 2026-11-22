@@ -9,6 +9,13 @@ use std::hash::{BuildHasherDefault, DefaultHasher, Hash};
 use std::ops::Range;
 use std::sync::Arc;
 
+/// How a buffer first shows: its folds and whether drawers are open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct StartupVisibility {
+    pub(crate) folds: Folds,
+    pub(crate) show_drawers: bool,
+}
+
 /// What a fold on a heading hides. A heading with no entry is open. A
 /// plain list item folds only its subtree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
