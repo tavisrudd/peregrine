@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1324
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-17, follow-up to C1321 session results
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,23 @@
 :ID: org:01a1eb15-4663-72fe-801a-f5c51630d830
 :ADDED: [2026-11-17 Tue 12:56]
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 23:49]--[2026-11-22 Sun 00:03] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 23:48]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- Clock-in [2026-11-21 Sat 23:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20203-c11f-7f03-b01a-6b4f09570bf7
+- Clock-out [2026-11-22 Sun 00:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20203-c11f-7f03-b01a-6b4f09570bf7
+- Card state STARTED → DONE [2026-11-22 Sun 00:04]
+  Note: Landed ac0eacbae; supervisor diff check and terminal check at 100 and 54 columns
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1324 — Copy selections to the clipboard from =*selections*=
 #+date: 2026-11-17
@@ -80,10 +93,15 @@ clipboard, =C= puts both lines in selection order, and the echo area says
 what was copied; exiting afterwards leaves the clipboard unchanged. README's
 =*selections*= key table lists both keys.
 
-* TODO Copy commands in the selections buffer
+* DONE Copy commands in the selections buffer
 :PROPERTIES:
 :ID: org:01a1eb15-4663-72fe-801a-f5c2bfc9803d
 :ADDED: [2026-11-17 Tue 12:56]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 00:03] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20203-c11f-7f03-b01a-6b4f09570bf7
 :END:
 
 Add =core/selections-copy= (=c=) and =core/selections-copy-all= (=C=) to
@@ -93,3 +111,9 @@ buffer, =c= off a row) says so in the echo area and sends nothing. Update
 the key table in README and the bindings golden. Tests cover the text
 format for each selection kind and both commands' text; the tmux check
 covers the gate at desktop and phone width.
+
+The commands copy the selected row or ordered collection through the shared
+clipboard writer, using the pick text encoder. Empty or unrepresentable
+requests send nothing. The terminal check covered file and position copies
+at desktop and phone widths; exit leaves the clipboard alone. The change is
+additive, so no benchmark was run. Commit =ac0eacbae=.
