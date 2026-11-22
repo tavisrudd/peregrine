@@ -7435,7 +7435,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
         }
     }
 
-    pub(crate) fn set_conversion_facts(&mut self, facts: Arc<conversion::Facts>, base: usize) {
+    fn set_conversion_facts(&mut self, facts: Arc<conversion::Facts>, base: usize) {
         self.conversions = Some((facts, base));
     }
     /// Renders `input` into `out`, reusing its buffers. When the fused pass
@@ -7454,7 +7454,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_
         self.render_with_budget_and_headings(input, out, row_limit, None, None);
     }
 
-    pub(crate) fn render_with_budget_and_headings(
+    fn render_with_budget_and_headings(
         &mut self,
         input: &RenderInput<'_>,
         out: &mut RenderOutput,
@@ -7588,7 +7588,7 @@ pub(crate) fn render_view_with_source_highlighting(
 /// Renders once, through a fresh [`Renderer`], with the metadata rows `meta`
 /// ([`RenderInput::meta`]) and `theme`.
 #[allow(clippy::too_many_arguments)] // The render inputs and their captured theme.
-pub(crate) fn render_view_with_source_highlighting_in(
+fn render_view_with_source_highlighting_in(
     source: &str,
     width: usize,
     color: bool,

@@ -593,7 +593,7 @@ impl OutlineDocument {
                 .is_some_and(|facts| facts.is_card())
     }
 
-    pub(crate) fn card_metadata(&self) -> Option<structure::CardMetadata<'_>> {
+    fn card_metadata(&self) -> Option<structure::CardMetadata<'_>> {
         self.mode.document()?.card_metadata(self)
     }
 

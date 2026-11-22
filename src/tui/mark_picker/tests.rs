@@ -103,9 +103,9 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
         pere_text::checked_substr_range(&source, section, "section borrows from source").start;
     assert!(
         source
-            .structure()
-            .headings
-            .iter()
+            .outline()
+            .unwrap()
+            .range(0..source.len(), true)
             .any(|heading| heading.offset == section_start)
     );
     let (app, rows) = preview_rows(text, line("MARK here"), 24);

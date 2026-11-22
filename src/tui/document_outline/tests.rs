@@ -43,7 +43,10 @@ fn canonical_projection_matches_reference_outline_and_section_offsets() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].offset, 0);
     assert_eq!(items[0].path, "Last");
-    assert!(std::ptr::eq(section.structure(), document.structure()));
+    assert!(std::ptr::eq(
+        section.outline().unwrap().get(0).unwrap().title,
+        document.outline().unwrap().get(0).unwrap().title,
+    ));
 }
 
 #[test]
