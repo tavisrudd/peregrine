@@ -58,7 +58,7 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
     let initial = "#+title: Reload review\n* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: STARTED\n:END:\n* Body\nText.\n";
     let file = File::new("card-metadata.org", initial);
     let mut nav = file.nav();
-    assert_eq!(nav.card_metadata().unwrap().state, Some("STARTED"));
+    assert!(nav.is_card());
     assert!(pere_text::strip_ansi(&nav.app.rows()[0]).starts_with("Title: STARTED Reload review"));
     for replacement in [
         initial.replace("STARTED", "DONE"),
@@ -69,7 +69,7 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
         fs::write(&file.path, &replacement).unwrap();
         let request = pending(&mut nav);
         assert!(finish(&mut nav, request));
-        let metadata = nav.card_metadata();
+        let is_card = nav.is_card();
         let expected = if !replacement.contains(":CARD_ID:") {
             None
         } else if replacement.contains(":TODO_STATE: DONE") {
@@ -79,8 +79,7 @@ fn card_mode_and_title_follow_guarded_metadata_replacement() {
         } else {
             None
         };
-        assert_eq!(metadata.and_then(|card| card.state), expected);
-        assert_eq!(metadata.is_some(), replacement.contains(":CARD_ID:"));
+        assert_eq!(is_card, replacement.contains(":CARD_ID:"));
         let prefix = expected.map_or_default(|state| format!("{state} "));
         assert!(
             pere_text::strip_ansi(&nav.app.rows()[0])

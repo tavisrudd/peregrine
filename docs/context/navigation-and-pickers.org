@@ -55,9 +55,9 @@ A mark preview with no published outline avoids a structural scan. Its bounded
 start falls back to its section start or, when nearby, the file start; without
 a later published heading its end falls back to the source end.
 
-The buffer-local =core/card-mode= identity is derived from the current mode's
-immutable card metadata capability, without a separate activation flag or
-filename rule. Its initially empty keymap sits beneath survey input during
+The buffer-local =core/card-mode= identity uses the current mode's Org-source
+capability and immutable published card metadata, without a separate activation
+flag or filename rule. Its initially empty keymap sits beneath survey input during
 ordinary buffer interaction; overlays retain their own maps. Reload publication
 replaces metadata and activation together, while rejected publication keeps the
 installed facts authoritative. Generated Org modes inherit the capability and
@@ -2065,8 +2065,8 @@ regression covers warm stage, commit and idle polling; release comparisons on
 :ADDED: [2026-10-07 Wed 20:55]
 :END:
 
-=core/directory-mode= is the default temporary generated entry buffer opened
-by =x f=, =C-x C-f=, =x d= or =M-x=. The loader supplies the named mode-command
+=core/directory-mode= does not inherit Org element commands. It is the default
+temporary generated entry buffer opened by =x f=, =C-x C-f=, =x d= or =M-x=. The loader supplies the named mode-command
 binding as startup data. Keys and the command palette share the same major-mode
 opening dispatch, including generated entry providers. It starts at the resolved
 project root, falling back to the invocation directory. A modeline path-segment

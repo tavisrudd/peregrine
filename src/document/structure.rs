@@ -846,6 +846,10 @@ impl SourceFacts {
         }
     }
 
+    pub(crate) fn is_card(&self) -> bool {
+        self.card.is_some()
+    }
+
     pub(crate) fn card_metadata(&self) -> Option<CardMetadata<'_>> {
         let card = self.card?;
         let value = |index: Option<usize>| index.map(|index| self.properties[index].value.as_str());

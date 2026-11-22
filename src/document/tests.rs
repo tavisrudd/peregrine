@@ -36,6 +36,22 @@ fn outline_reads_only_published_structure() {
 }
 
 #[test]
+fn card_status_reads_only_published_structure() {
+    let text = "* meta\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n";
+    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+    let document = OutlineDocument::from_prepared(
+        &crate::mode::ORG_MODE,
+        resource,
+        crate::resource::SharedText::from(text.to_owned()),
+        Literals::default(),
+    );
+    assert!(!document.is_card());
+    assert!(document.published_structure().is_none());
+    let document = document.prepare_structure().unwrap();
+    assert!(document.is_card());
+}
+
+#[test]
 fn prepared_blocks_follow_the_mode() {
     use crate::command_name::Name;
     use crate::mode::{Document, PreparedBlocks};

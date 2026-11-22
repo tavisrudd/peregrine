@@ -777,7 +777,7 @@ impl MinorModeFacts {
                 .as_ref()
                 .is_none_or(|invocation| !invocation.single())
                 && !nav.primary.picker_mode_off,
-            card: nav.card_metadata().is_some(),
+            card: nav.is_card(),
             buffer: nav.buffer_minor_modes(),
             companion: nav.selected_view().explicit_preview(),
             enabled: keymap.enabled_minor_modes(),

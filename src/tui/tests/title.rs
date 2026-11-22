@@ -41,7 +41,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
         );
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                std::hint::black_box(app.buffer.prepared_document().card_metadata());
+                std::hint::black_box(app.buffer.prepared_document().is_card());
             }
         });
         assert_eq!(allocations, 0, "warm fact lookup must borrow its owner");
@@ -62,7 +62,7 @@ fn card_title_prefix_uses_prepared_metadata_and_standard_faces() {
     }
     let ordinary = source.replace(":CARD_ID: C483\n", "");
     let app = App::new(&ordinary, Path::new("notes/C483/index.org"), 100, 24);
-    assert!(app.buffer.prepared_document().card_metadata().is_none());
+    assert!(!app.buffer.prepared_document().is_card());
     assert!(pere_text::strip_ansi(&app.rows()[0]).starts_with("Title: A long"));
 }
 
@@ -95,10 +95,9 @@ fn warmed_card_title_relayout_has_a_bounded_prefix_cost() {
             source,
             Path::new("x.org"),
         );
-        document.structure();
         let (_, allocations) = crate::alloc_count::count_allocations(|| {
             for _ in 0..100 {
-                std::hint::black_box(document.card_metadata());
+                std::hint::black_box(document.is_card());
             }
         });
         assert_eq!(allocations, 0);
@@ -115,18 +114,18 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         )
         .unwrap();
         let app = App::from_document(&document, Path::new("unrelated-name"), 100, 24);
-        assert_eq!(document.card_metadata().unwrap().state, Some("STARTED"));
+        assert!(document.is_card());
         assert!(pere_text::strip_ansi(&app.rows()[0]).starts_with("Title: STARTED Review"));
         let body = source.find("* Body").unwrap();
         let section = document.section(body..source.len());
-        assert_eq!(section.card_metadata(), document.card_metadata());
+        assert_eq!(section.is_card(), document.is_card());
     }
     let markdown = crate::document::OutlineDocument::from_projection(
         &crate::mode::MARKDOWN_MODE,
         crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
     )
     .unwrap();
-    assert!(markdown.card_metadata().is_none());
+    assert!(!markdown.is_card());
     use crate::tui::input_orchestration::{ActiveFor, MinorModeFacts, active_minor_modes};
     let card = MinorModeFacts {
         card: true,

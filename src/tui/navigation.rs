@@ -1893,10 +1893,8 @@ impl Navigation {
         self.major_mode().is_generated()
     }
 
-    pub(super) fn card_metadata(&self) -> Option<crate::document::structure::CardMetadata<'_>> {
-        self.major_mode()
-            .document()?
-            .card_metadata(self.app.buffer.prepared_document())
+    pub(super) fn is_card(&self) -> bool {
+        self.app.buffer.prepared_document().is_card()
     }
 
     /// The major mode of the buffer on screen.

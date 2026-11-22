@@ -586,6 +586,13 @@ impl OutlineDocument {
             .get_or_init(|| Arc::new(crate::render::conversion::Facts::default()))
             .clone()
     }
+    pub(crate) fn is_card(&self) -> bool {
+        self.mode.org_source()
+            && self
+                .published_structure()
+                .is_some_and(|facts| facts.is_card())
+    }
+
     pub(crate) fn card_metadata(&self) -> Option<structure::CardMetadata<'_>> {
         self.mode.document()?.card_metadata(self)
     }

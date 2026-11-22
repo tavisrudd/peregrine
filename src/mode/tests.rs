@@ -1581,6 +1581,30 @@ fn org_projection_modes_register_the_prepared_block_scanner() {
 }
 
 #[test]
+fn org_projection_modes_register_the_org_elements() {
+    let org = ORG_MODE.get::<dyn Document>().unwrap();
+    let markdown = MARKDOWN_MODE.get::<dyn Document>().unwrap();
+    let expected = ORG_MODE.get::<dyn Elements>().unwrap();
+    let mut saw_markdown = false;
+    for mode in crate::test_fixtures::CATALOG.modes() {
+        let Some(document) = mode.get::<dyn Document>() else {
+            continue;
+        };
+        if (std::ptr::eq(document, org) || std::ptr::eq(document, markdown))
+            && !std::ptr::eq(mode, &DIRECTORY_MODE)
+        {
+            let elements = mode
+                .get::<dyn Elements>()
+                .expect("Org projection needs elements");
+            assert!(std::ptr::eq(elements, expected), "{mode:?}");
+            saw_markdown |= std::ptr::eq(mode, &MARKDOWN_MODE);
+        }
+    }
+    assert!(saw_markdown);
+    assert!(DIRECTORY_MODE.get::<dyn Elements>().is_none());
+}
+
+#[test]
 fn no_mode_lists_a_capability_twice() {
     for mode in crate::test_fixtures::CATALOG.modes() {
         for (index, entry) in mode.capabilities.iter().enumerate() {

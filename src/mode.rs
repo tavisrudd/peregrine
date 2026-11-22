@@ -28,12 +28,13 @@ use crate::commit_outline::CommitOutline;
 use crate::directory::DirectorySource;
 #[cfg(test)]
 use crate::document::OrgCapabilities as _;
+use crate::document::OutlineDocument;
 use crate::document::generated::GeneratedContent;
 use crate::entry_source::EntrySource;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::folds::StartupVisibility;
 use crate::loading::LoadedText;
-use crate::org_scan::block_ranges;
+use crate::org_scan::{ListItem, block_ranges};
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::render::TitleLink;
 use crate::tui::highlight_excerpt;
@@ -334,28 +335,23 @@ impl pere_core::capability::Capability for dyn Elements {
 /// that act on the element at point, as Org's `org-cycle` does.
 pub(crate) trait Elements: Sync {
     /// The element at a canonical prepared line start, without source scanning.
-    fn element_at(&self, document: &crate::document::OutlineDocument, line: usize) -> Element {
-        document.fold_facts().element(line)
+    fn element_at(&self, _document: &OutlineDocument, _line: usize) -> Element {
+        Element::Text
     }
 
     /// Canonical item and descendants, borrowed from the shared preparation.
-    /// Depths and offsets retain canonical coordinates; callers rebase them.
-    fn list_items<'a>(
-        &self,
-        document: &'a crate::document::OutlineDocument,
-        line: usize,
-    ) -> &'a [crate::org_scan::ListItem] {
-        document.fold_facts().items(line)
+    fn list_items<'a>(&self, _document: &'a OutlineDocument, _line: usize) -> &'a [ListItem] {
+        &[]
     }
 
     /// Whether the prepared heading body has text under the drawer policy.
     fn entry_shows_text(
         &self,
-        document: &crate::document::OutlineDocument,
-        heading: usize,
-        show_drawers: bool,
+        _document: &OutlineDocument,
+        _heading: usize,
+        _show_drawers: bool,
     ) -> bool {
-        document.fold_facts().body(heading, show_drawers)
+        false
     }
 }
 
@@ -372,7 +368,22 @@ impl pere_core::mode::ParagraphLines for OrgParagraphs {
 /// Org's elements, of Org text and of Markdown's projection to it.
 struct OrgElements;
 
-impl Elements for OrgElements {}
+impl Elements for OrgElements {
+    fn element_at(&self, document: &OutlineDocument, line: usize) -> Element {
+        document.fold_facts().element(line)
+    }
+    fn list_items<'a>(&self, document: &'a OutlineDocument, line: usize) -> &'a [ListItem] {
+        document.fold_facts().items(line)
+    }
+    fn entry_shows_text(
+        &self,
+        document: &OutlineDocument,
+        heading: usize,
+        show_drawers: bool,
+    ) -> bool {
+        document.fold_facts().body(heading, show_drawers)
+    }
+}
 
 /// `dyn PreparedActionFacts` is the capability key of a mode's prepared action facts
 /// ([`crate::mode::MajorMode::get`]).
