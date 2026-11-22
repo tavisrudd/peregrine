@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1387
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -18,6 +18,9 @@
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - DEPENDS_ON (none) → C1361 C1386 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- Card state TODO → STARTED [2026-11-21 Sat 22:01]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 #+title: C1387 — Link origin facts and activation
 #+date: 2026-11-20
