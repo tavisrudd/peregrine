@@ -424,6 +424,34 @@ fn rows_carry_node_indices_for_selection_marks() {
 }
 
 #[test]
+fn unscoped_forest_selects_first_target() {
+    let permit = WorkerPermit::for_test();
+    let home = crate::paths::home_dir().unwrap().into_owned();
+    let cases = [
+        [home.join("src/a"), home.join("docs/b")],
+        [PathBuf::from("/home/other/x"), home.join("y/z/w")],
+    ];
+    let selections: Vec<_> = cases
+        .iter()
+        .map(|paths| {
+            let tree = PathTree::from_paths_forest(paths.clone(), &permit).unwrap();
+            let view = tree
+                .project("", None, false, (30, 100), None, &permit)
+                .unwrap();
+            view.selected.clone()
+        })
+        .collect();
+    assert_eq!(selections, cases.map(|paths| Some(paths[0].clone())));
+    let stem = home.join("src");
+    let tree = PathTree::from_paths_forest([stem.join("a"), stem.join("b")], &permit).unwrap();
+    let view = tree
+        .project("", None, false, (30, 100), None, &permit)
+        .unwrap();
+    assert!(paths(&view).contains(&stem.as_path()));
+    assert_eq!(view.selected.as_deref(), Some(stem.as_path()));
+}
+
+#[test]
 fn forest_roots_and_end_elision_keep_destinations() {
     let permit = WorkerPermit::for_test();
     let home = crate::paths::home_dir().unwrap().into_owned();

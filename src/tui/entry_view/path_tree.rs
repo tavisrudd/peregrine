@@ -772,6 +772,15 @@ impl PathTree {
                 if query.trim().is_empty() {
                     common
                         .filter(|&id| {
+                            !self.forest
+                                || scope.is_some()
+                                || rows.iter().any(|row| {
+                                    row.target.as_ref().is_some_and(|(path, _)| {
+                                        path.as_os_str() == self.nodes[id].path.as_os_str()
+                                    })
+                                })
+                        })
+                        .filter(|&id| {
                             self.nodes[id].parent.is_some() && (!projects_only || matches[id])
                         })
                         .or_else(|| targets.first().copied())
