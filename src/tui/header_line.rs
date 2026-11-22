@@ -70,6 +70,10 @@ struct HeaderReuse {
 /// The outline question a header asks its buffer. The buffer answers from
 /// the outline its major mode built; entries are indices into it.
 pub(super) trait HeaderOutline {
+    type Context<'a>: Default
+    where
+        Self: 'a;
+
     /// No lookup, walk or layout resolution. Uncached adapters may return None.
     fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<HeaderInputs> {
         None
@@ -86,10 +90,14 @@ pub(super) trait HeaderOutline {
     }
 
     /// The innermost outline entry enclosing `anchor`.
-    fn header_entry(&self, anchor: HeaderAnchor) -> Option<usize>;
+    fn header_entry<'a>(
+        &'a self,
+        anchor: HeaderAnchor,
+        context: &Self::Context<'a>,
+    ) -> Option<usize>;
 
     /// The entry that encloses `entry`.
-    fn outline_parent(&self, entry: usize) -> Option<usize>;
+    fn outline_parent<'a>(&'a self, entry: usize, context: &Self::Context<'a>) -> Option<usize>;
 
     /// Synthetic preamble entries are navigable outline data, not breadcrumbs.
     fn entry_is_preamble(&self, _entry: usize) -> bool {
@@ -109,27 +117,47 @@ pub(super) trait HeaderOutline {
 
     /// Whether the entry's own row is on screen. The visibility policy
     /// decides whether to omit it.
-    fn entry_on_screen(&self, entry: usize) -> bool;
+    fn entry_on_screen<'a>(&'a self, entry: usize, context: &Self::Context<'a>) -> bool;
 
     /// The entry's target and depth; its label is written to `label`,
     /// which arrives empty.
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize);
+    fn entry_segment<'a>(
+        &'a self,
+        entry: usize,
+        label: &mut String,
+        context: &Self::Context<'a>,
+    ) -> (usize, usize);
 
     /// Prepared link spans in the label, absent on outlines without links.
-    fn entry_links(&self, _entry: usize) -> Option<HeaderLinks> {
+    fn entry_links<'a>(
+        &'a self,
+        _entry: usize,
+        _context: &Self::Context<'a>,
+    ) -> Option<HeaderLinks> {
         None
     }
 
     /// Immutable preparation and heading identity for cached inline faces.
     /// None keeps the plain-label default; providers with faces supply a key.
-    fn entry_face_key(&self, _entry: usize) -> Option<(crate::document::PreparedRevision, usize)> {
+    fn entry_face_key<'a>(
+        &'a self,
+        _entry: usize,
+        _context: &Self::Context<'a>,
+    ) -> Option<(crate::document::PreparedRevision, usize)> {
         None
     }
 
     /// Ordered disjoint faces in plain-label UTF-8 bytes, prepared only when
     /// the key changes. Providers retain no borrowed or window-local cells.
     /// This is appearance data, never source-hit authority.
-    fn entry_faces(&self, _entry: usize, _label: &str, _faces: &mut Vec<HeaderFace>) {}
+    fn entry_faces<'a>(
+        &'a self,
+        _entry: usize,
+        _label: &str,
+        _faces: &mut Vec<HeaderFace>,
+        _context: &Self::Context<'a>,
+    ) {
+    }
 
     /// Whether a shrinking breadcrumb may be held now: not while the
     /// header follows a tree selection instead of a scrolled window.
@@ -223,13 +251,14 @@ struct HeaderCache {
 }
 
 impl HeaderCache {
-    fn prepare(
+    fn prepare<'a, O: HeaderOutline>(
         &mut self,
         index: usize,
         key: Option<(crate::document::PreparedRevision, usize, u64)>,
-        outline: &dyn HeaderOutline,
+        outline: &'a O,
         entry: usize,
         label: &str,
+        context: &O::Context<'a>,
     ) {
         self.next
             .resize_with((index + 1).max(self.next.len()), Default::default);
@@ -251,7 +280,7 @@ impl HeaderCache {
             }
             let faces = cache.headings.entry(*heading).or_insert_with(|| {
                 let mut faces = Vec::new();
-                outline.entry_faces(entry, label, &mut faces);
+                outline.entry_faces(entry, label, &mut faces, context);
                 faces
             });
             cached.spans.extend_from_slice(faces);
@@ -364,9 +393,9 @@ pub(super) struct HeaderLine {
 }
 
 impl HeaderLine {
-    pub(super) fn paint_identity(
+    pub(super) fn paint_identity<O: HeaderOutline>(
         &mut self,
-        outline: &dyn HeaderOutline,
+        outline: &O,
         now: Instant,
     ) -> Option<(super::cell_map::PaintOwner, u64)> {
         self.refresh(outline, now);
@@ -410,7 +439,8 @@ impl HeaderLine {
 
     /// Updates the segments from the buffer's outline. Returns whether the
     /// header changed.
-    pub(super) fn refresh(&mut self, outline: &dyn HeaderOutline, now: Instant) -> bool {
+    pub(super) fn refresh<O: HeaderOutline>(&mut self, outline: &O, now: Instant) -> bool {
+        let context = O::Context::default();
         let anchor = HeaderAnchor::Point;
         let inputs = outline.header_inputs(anchor);
         let reusable = inputs.zip(self.reuse).filter(|(inputs, reuse)| {
@@ -437,7 +467,7 @@ impl HeaderLine {
         } else {
             self.reuse = None;
             self.chain.clear();
-            let mut entry = outline.header_entry(anchor);
+            let mut entry = outline.header_entry(anchor, &context);
             if let Some(inputs) = inputs {
                 let range = match entry {
                     Some(terminal) => outline.header_node_range(terminal, inputs.offset),
@@ -455,12 +485,12 @@ impl HeaderLine {
             }
             while let Some(current) = entry {
                 self.chain.push(current);
-                entry = outline.outline_parent(current);
+                entry = outline.outline_parent(current, &context);
             }
         }
         match outline.header_visibility() {
-            HeaderVisibility::Offscreen => self.collect::<true>(outline),
-            HeaderVisibility::Always => self.collect::<false>(outline),
+            HeaderVisibility::Offscreen => self.collect::<true, O>(outline, &context),
+            HeaderVisibility::Always => self.collect::<false, O>(outline, &context),
         }
         if self.ready
             && *self.next == *self.shown
@@ -495,10 +525,10 @@ impl HeaderLine {
                     return false;
                 }
                 self.held_label.clear();
-                let (target, depth) = outline.entry_segment(entry, &mut self.held_label);
+                let (target, depth) = outline.entry_segment(entry, &mut self.held_label, &context);
                 let shown = &self.shown[index];
                 (target, depth, self.held_label.as_str()) == (shown.0, shown.1, shown.2.as_str())
-                    && outline.entry_links(entry) == self.shown.links[index]
+                    && outline.entry_links(entry, &context) == self.shown.links[index]
             });
         if self.ready
             && shrinking
@@ -532,27 +562,39 @@ impl HeaderLine {
         true
     }
 
-    fn collect<const HIDE_VISIBLE: bool>(&mut self, outline: &dyn HeaderOutline) {
+    fn collect<'a, const HIDE_VISIBLE: bool, O: HeaderOutline>(
+        &mut self,
+        outline: &'a O,
+        context: &O::Context<'a>,
+    ) {
         self.next.clear();
         for &entry in self.chain.iter().rev() {
-            if outline.entry_is_preamble(entry) || (HIDE_VISIBLE && outline.entry_on_screen(entry))
+            if outline.entry_is_preamble(entry)
+                || (HIDE_VISIBLE && outline.entry_on_screen(entry, context))
             {
                 continue;
             }
             let segment = self.next.push();
-            (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2);
+            (segment.0, segment.1) = outline.entry_segment(entry, &mut segment.2, context);
             let index = self.next.len - 1;
             self.next.entries[index] = entry;
-            self.next.links[index] = outline.entry_links(entry);
+            self.next.links[index] = outline.entry_links(entry, context);
             let key = outline
-                .entry_face_key(entry)
+                .entry_face_key(entry, context)
                 .map(|(revision, heading)| (revision, heading, faces::generation()));
             if key.is_some() || self.cache.is_some() {
                 let faces = self.cache.get_or_insert_with(Default::default);
                 faces
                     .shown
                     .resize_with(self.shown.len.max(faces.shown.len()), Default::default);
-                faces.prepare(index, key, outline, entry, &self.next.slots[index].2);
+                faces.prepare(
+                    index,
+                    key,
+                    outline,
+                    entry,
+                    &self.next.slots[index].2,
+                    context,
+                );
             }
         }
         if let Some(faces) = self.cache.as_mut() {
@@ -561,9 +603,9 @@ impl HeaderLine {
     }
 
     /// Refreshes the header and draws its row at the top of `canvas`.
-    pub(super) fn draw(
+    pub(super) fn draw<O: HeaderOutline>(
         &mut self,
-        outline: &dyn HeaderOutline,
+        outline: &O,
         canvas: &mut Canvas,
         rect: Rect,
         now: Instant,
@@ -774,9 +816,9 @@ impl HeaderLine {
     /// The row as it would be drawn at `width` now, and its segments'
     /// columns.
     #[cfg(test)]
-    pub(super) fn row(
+    pub(super) fn row<O: HeaderOutline>(
         &mut self,
-        outline: &dyn HeaderOutline,
+        outline: &O,
         width: usize,
         now: Instant,
     ) -> (String, Vec<HeaderHit>) {

@@ -24,7 +24,7 @@ use crate::document::org_facts::OrgPreparedFacts;
 use crate::document::prepared_text::PreparedText;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::{Document, PreparedBlocks, SourceFace};
+use crate::mode::{Document, OutlineHeading, PreparedBlocks, SourceFace};
 use crate::position::Origin;
 pub(crate) use capabilities::OrgCapabilities;
 
@@ -154,6 +154,62 @@ pub(crate) struct OutlineDocument {
     view: TextView,
     resource: Arc<crate::resource::ResourceData>,
     mode: &'static MajorMode,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static OUTLINE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Neutral borrowed access to the published outline's single owner.
+#[derive(Clone, Copy)]
+pub(crate) struct OutlineView<'a> {
+    facts: &'a structure::SourceFacts,
+}
+
+impl<'a> OutlineView<'a> {
+    fn new(facts: &'a structure::SourceFacts) -> Self {
+        Self { facts }
+    }
+    pub(crate) fn get(self, index: usize) -> Option<OutlineHeading<'a>> {
+        self.facts
+            .headings
+            .get(index)
+            .map(structure::Heading::answer)
+    }
+    pub(crate) fn lower_bound(self, offset: usize, inclusive: bool) -> usize {
+        self.facts.headings.partition_point(|heading| {
+            heading.offset < offset || (inclusive && heading.offset == offset)
+        })
+    }
+    pub(crate) fn range(
+        self,
+        range: Range<usize>,
+        metadata: bool,
+    ) -> impl Iterator<Item = OutlineHeading<'a>> + 'a {
+        self.facts
+            .headings_in_range(range, metadata)
+            .map(structure::Heading::answer)
+    }
+}
+
+/// Worker copies poll between bounded UTF-8 chunks, including long labels.
+pub(crate) fn copy_text(
+    text: &str,
+    check: &mut impl FnMut() -> Result<(), String>,
+) -> Result<String, String> {
+    let mut output = String::with_capacity(text.len());
+    let mut at = 0;
+    while at < text.len() {
+        check()?;
+        let mut end = (at + 4096).min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        output.push_str(&text[at..end]);
+        at = end;
+    }
+    Ok(output)
 }
 
 #[derive(Clone)]
@@ -597,6 +653,16 @@ impl OutlineDocument {
     }
 
     /// Published structure, without starting or waiting for preparation.
+    pub(crate) fn outline(&self) -> Option<OutlineView<'_>> {
+        #[cfg(test)]
+        OUTLINE_CALLS.with(|calls| calls.set(calls.get() + 1));
+        self.mode.document()?;
+        self.org
+            .structure
+            .get()
+            .map(|facts| OutlineView::new(facts))
+    }
+
     pub(crate) fn published_structure(&self) -> Option<&structure::SourceFacts> {
         self.org.structure.get().map(Arc::as_ref)
     }

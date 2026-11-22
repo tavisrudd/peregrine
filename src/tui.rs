@@ -214,7 +214,7 @@ use file_picker::Action as FilePickerAction;
 use file_picker::FilePicker;
 pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
-use header_line::{HeaderAnchor, HeaderLine, HeaderOutline, WithHeader};
+use header_line::{HeaderAnchor, HeaderLine, HeaderOutline};
 use input_orchestration::{
     ActiveFor, MAX_TYPEAHEAD, MinorModeFacts, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp,
     active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,

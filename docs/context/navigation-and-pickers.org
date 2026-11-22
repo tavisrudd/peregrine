@@ -51,6 +51,10 @@ Ordinary header and blank companion clicks still focus the tree; modified
 non-node or stale hits do not change selection or focus. Current data/position mappings retain their existing owners;
 geometry alone does not establish old painted candidate or buffer identity.
 
+A mark preview with no published outline avoids a structural scan. Its bounded
+start falls back to its section start or, when nearby, the file start; without
+a later published heading its end falls back to the source end.
+
 The buffer-local =core/card-mode= identity is derived from the current mode's
 immutable card metadata capability, without a separate activation flag or
 filename rule. Its initially empty keymap sits beneath survey input during

@@ -35,6 +35,7 @@ use crate::folds::StartupVisibility;
 use crate::loading::LoadedText;
 use crate::org_scan::block_ranges;
 use crate::query::{QueryBlocks, QueryEntries};
+use crate::render::TitleLink;
 use crate::tui::highlight_excerpt;
 use crate::tui::keymap::Keymap;
 use pere_core::capability::Capability;
@@ -50,7 +51,7 @@ use pere_syntax::outline::Symbols;
 use pere_syntax::prog::{FUNDAMENTAL_MODE, TEXT_MODE};
 use pere_syntax::tags::TagsGrammar;
 use runtime::Preparation;
-use std::{borrow::Cow, io, path::Path};
+use std::{borrow::Cow, io, path::Path, sync::Arc};
 
 /// A command in the `core` namespace, for the built-in tables.
 const fn core(local: &'static str) -> CommandRef {
@@ -197,6 +198,22 @@ impl PreparedBlocks for OrgPreparedBlocks {
 /// ([`crate::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn Document {
     type Value = Self;
+}
+
+/// A borrowed, mode-neutral outline entry in canonical prepared coordinates.
+#[derive(Clone)]
+pub(crate) struct OutlineHeading<'a> {
+    pub(crate) offset: usize,
+    pub(crate) level: usize,
+    pub(crate) parent: Option<usize>,
+    pub(crate) title_range: std::ops::Range<usize>,
+    pub(crate) title: &'a str,
+    pub(crate) main: Option<&'a str>,
+    pub(crate) title_links: Option<&'a Arc<[TitleLink]>>,
+    pub(crate) keyword: Option<&'a str>,
+    pub(crate) id: Option<&'a str>,
+    pub(crate) visible_predecessor: usize,
+    pub(crate) title_cut: Option<std::ops::Range<usize>>,
 }
 
 /// A mode whose buffers show as an outline document: the text is projected

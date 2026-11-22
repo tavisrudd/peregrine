@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::faces;
+use crate::tui::header_line::WithHeader;
 
 impl App {
     pub(in crate::tui) fn modeline_text(&mut self, width: usize, selections: usize) -> &str {

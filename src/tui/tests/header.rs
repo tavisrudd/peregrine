@@ -2,6 +2,7 @@
 
 use crate::glyph_width::visible_width;
 use crate::position::Snapshot;
+use crate::tui::header_line::WithHeader;
 use crate::tui::motion::PointMotion;
 use crate::tui::{App, SearchMode};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -12,7 +13,7 @@ use std::{
 
 #[test]
 fn document_preamble_never_labels_the_header_but_a_named_heading_does() {
-    use crate::tui::header_line::{HEADER_HOLD, WithHeader};
+    use crate::tui::header_line::HEADER_HOLD;
     for width in [100, 54] {
         for (path, marker) in [("preamble.org", "*"), ("preamble.md", "#")] {
             let source = format!(
@@ -58,7 +59,7 @@ fn document_preamble_never_labels_the_header_but_a_named_heading_does() {
 
 #[test]
 fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
-    use crate::tui::header_line::{HEADER_HOLD, WithHeader};
+    use crate::tui::header_line::HEADER_HOLD;
     for (path, heading) in [("hold.org", "* "), ("hold.md", "# ")] {
         let mut source = format!("{heading}Alpha\n");
         for index in 0..80 {
@@ -99,7 +100,6 @@ fn document_header_holds_a_shrinking_breadcrumb_only_while_scrolling_fast() {
 
 #[test]
 fn document_header_follows_point_while_scrolling_fast() {
-    use crate::tui::header_line::WithHeader;
     for (path, heading) in [("anchor.org", "* "), ("anchor.md", "# ")] {
         let mut source = format!("{heading}Alpha\n");
         for index in 0..80 {

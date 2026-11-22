@@ -2,6 +2,7 @@
 
 use super::App;
 use super::position::line_at_or_above;
+use crate::document::OutlineView;
 use crate::document::literals::LiteralKind;
 use crate::faces;
 use crate::provenance;
@@ -17,6 +18,7 @@ use crate::tui::{
     HeaderAnchor, HeaderLine, HeaderOutline, MajorMode, ModelineCache, ModelineData, PositionData,
     header_line,
 };
+use std::cell::OnceCell;
 use std::path::Path;
 #[cfg(test)]
 use std::time::Instant;
@@ -180,36 +182,48 @@ struct HeaderItem<'a> {
 }
 
 impl App {
-    fn header_item(&self, entry: usize) -> HeaderItem<'_> {
+    fn header_outline<'a>(
+        &'a self,
+        context: &OnceCell<Option<OutlineView<'a>>>,
+    ) -> Option<OutlineView<'a>> {
+        *context.get_or_init(|| self.buffer.prepared_document().outline())
+    }
+
+    fn header_item<'a>(
+        &'a self,
+        entry: usize,
+        context: &OnceCell<Option<OutlineView<'a>>>,
+    ) -> Option<HeaderItem<'a>> {
         if self.viewport_preview.is_some() {
-            let heading = &self.buffer.prepared_document().structure().headings[entry];
-            HeaderItem {
-                offset: heading.offset - self.source_byte_base,
+            let heading = self.header_outline(context)?.get(entry)?;
+            Some(HeaderItem {
+                offset: heading.offset.checked_sub(self.source_byte_base)?,
                 level: heading.level,
-                title: &heading.title,
-                keyword: heading.keyword.as_deref(),
-            }
+                title: heading.title,
+                keyword: heading.keyword,
+            })
         } else {
-            let item = &self.outline[entry];
-            HeaderItem {
+            let item = self.outline.get(entry)?;
+            Some(HeaderItem {
                 offset: item.offset,
                 level: item.level,
                 title: item.title(),
                 keyword: item.keyword.as_deref(),
-            }
+            })
         }
     }
 
-    fn preview_header_entry(&self) -> Option<usize> {
+    fn preview_header_entry<'a>(
+        &'a self,
+        context: &OnceCell<Option<OutlineView<'a>>>,
+    ) -> Option<usize> {
         let preview = self.viewport_preview.as_ref()?;
         let line = preview.source_line()?.checked_sub(1)?;
         let offset = self.source_byte_base + self.facts.source_line_offsets.get(line)?;
-        let headings = &self.buffer.prepared_document().structure().headings;
-        let mut index = headings
-            .partition_point(|heading| heading.offset <= offset)
-            .checked_sub(1)?;
+        let headings = self.header_outline(context)?;
+        let mut index = headings.lower_bound(offset, true).checked_sub(1)?;
         if !self.show_drawers {
-            index = headings[index].visible_predecessor;
+            index = headings.get(index)?.visible_predecessor;
         }
         headings
             .get(index)
@@ -255,6 +269,8 @@ pub(super) fn opening_rows_end(
 /// A document's outline for its header: the heading the cursor (or the
 /// stand-in's line) is in, and its ancestors.
 impl HeaderOutline for App {
+    type Context<'a> = OnceCell<Option<OutlineView<'a>>>;
+
     fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<header_line::HeaderInputs> {
         // Stand-ins lack the document projection's exact source coordinates.
         if self.viewport_preview.is_some() {
@@ -287,20 +303,26 @@ impl HeaderOutline for App {
         (start <= offset && offset < end).then_some((start, end))
     }
 
-    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+    fn header_entry<'a>(
+        &'a self,
+        _anchor: HeaderAnchor,
+        context: &Self::Context<'a>,
+    ) -> Option<usize> {
         if self.viewport_preview.is_some() {
-            self.preview_header_entry()
+            self.preview_header_entry(context)
         } else {
             self.contents_outline_index()
         }
     }
 
-    fn outline_parent(&self, entry: usize) -> Option<usize> {
+    fn outline_parent<'a>(&'a self, entry: usize, context: &Self::Context<'a>) -> Option<usize> {
         if self.viewport_preview.is_some() {
-            let headings = &self.buffer.prepared_document().structure().headings;
-            headings[entry]
-                .parent
-                .filter(|&parent| headings[parent].offset >= self.source_byte_base)
+            let headings = self.header_outline(context)?;
+            headings.get(entry)?.parent.filter(|&parent| {
+                headings
+                    .get(parent)
+                    .is_some_and(|heading| heading.offset >= self.source_byte_base)
+            })
         } else {
             self.outline[entry].parent
         }
@@ -344,42 +366,58 @@ impl HeaderOutline for App {
         ))
     }
 
-    fn entry_on_screen(&self, entry: usize) -> bool {
-        self.visible_heading(self.header_item(entry).offset)
+    fn entry_on_screen<'a>(&'a self, entry: usize, context: &Self::Context<'a>) -> bool {
+        self.header_item(entry, context)
+            .is_some_and(|item| self.visible_heading(item.offset))
     }
 
-    fn entry_links(&self, entry: usize) -> Option<header_line::HeaderLinks> {
+    fn entry_links<'a>(
+        &'a self,
+        entry: usize,
+        context: &Self::Context<'a>,
+    ) -> Option<header_line::HeaderLinks> {
         if self.viewport_preview.is_some() {
-            let heading = &self.buffer.prepared_document().structure().headings[entry];
-            heading
-                .title_links
-                .as_ref()
-                .map(|links| header_line::HeaderLinks {
-                    revision: self.buffer.prepared_document().revision(),
-                    links: links.clone(),
-                    label_prefix: heading
-                        .keyword
-                        .as_ref()
-                        .map_or_default(|word| word.len() + 1),
-                })
+            let heading = self.header_outline(context)?.get(entry)?;
+            heading.title_links.map(|links| header_line::HeaderLinks {
+                revision: self.buffer.prepared_document().revision(),
+                links: links.clone(),
+                label_prefix: heading.keyword.map_or_default(|word| word.len() + 1),
+            })
         } else {
             self.outline[entry].header_links.clone()
         }
     }
 
-    fn entry_face_key(&self, entry: usize) -> Option<(crate::document::PreparedRevision, usize)> {
+    fn entry_face_key<'a>(
+        &'a self,
+        entry: usize,
+        context: &Self::Context<'a>,
+    ) -> Option<(crate::document::PreparedRevision, usize)> {
         Some((
             self.buffer.prepared_document().revision(),
-            self.source_byte_base + self.header_item(entry).offset,
+            self.source_byte_base + self.header_item(entry, context)?.offset,
         ))
     }
 
-    fn entry_faces(&self, entry: usize, label: &str, faces: &mut Vec<header_line::HeaderFace>) {
-        self.entry_faces_in(entry, label, faces, faces::current());
+    fn entry_faces<'a>(
+        &'a self,
+        entry: usize,
+        label: &str,
+        faces: &mut Vec<header_line::HeaderFace>,
+        context: &Self::Context<'a>,
+    ) {
+        self.entry_faces_in(entry, label, faces, faces::current(), context);
     }
 
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
-        let item = self.header_item(entry);
+    fn entry_segment<'a>(
+        &'a self,
+        entry: usize,
+        label: &mut String,
+        context: &Self::Context<'a>,
+    ) -> (usize, usize) {
+        let Some(item) = self.header_item(entry, context) else {
+            return (0, 0);
+        };
         // The outline's title is the display form, computed once per build.
         let title = item.title;
         if let Some(keyword) = item.keyword {
@@ -392,22 +430,27 @@ impl HeaderOutline for App {
 }
 
 impl App {
-    fn entry_faces_in(
-        &self,
+    fn entry_faces_in<'a>(
+        &'a self,
         entry: usize,
         label: &str,
         faces: &mut Vec<header_line::HeaderFace>,
         theme: &'static faces::ResolvedTheme,
+        context: &OnceCell<Option<OutlineView<'a>>>,
     ) {
-        let item = self.header_item(entry);
+        let Some(item) = self.header_item(entry, context) else {
+            return;
+        };
         let document = self.buffer.prepared_document().whole();
         let start = self.source_byte_base + item.offset;
         let Some(tail) = document.get(start..) else {
             return;
         };
-        let headings = &document.structure().headings;
+        let Some(headings) = self.header_outline(context) else {
+            return;
+        };
         let Some(heading) = headings
-            .get(headings.partition_point(|heading| heading.offset < start))
+            .get(headings.lower_bound(start, false))
             .filter(|heading| heading.offset == start)
         else {
             return;

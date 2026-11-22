@@ -479,10 +479,13 @@ impl App {
             None => self
                 .buffer
                 .prepared_document()
-                .structure()
-                .headings_in_range(base + narrowing.start..base + slice.start, show_drawers)
-                .next()
-                .is_some(),
+                .outline()
+                .is_some_and(|facts| {
+                    facts
+                        .range(base + narrowing.start..base + slice.start, show_drawers)
+                        .next()
+                        .is_some()
+                }),
         };
         if above {
             return None;

@@ -637,6 +637,8 @@ literal spans, TODO facts, effective width, ID styling and each row's title cut
   cursor query accepts a UI writer and one bounded deadline, preserving queued
   keys while discovering the shell cursor.
 The shared =HeaderOutline= interface supplies one visibility policy per refresh.
+Each refresh owns an operation context on its stack: document headers borrow
+published outline facts lazily once, while source headers use an empty context.
 Its =entry_is_preamble= query excludes synthetic preamble entries from the shared
 collector before label and link preparation. The outline tree and heading picker
 retain those entries; actual headings named Front Matter remain eligible.

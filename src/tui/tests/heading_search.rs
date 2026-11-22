@@ -142,7 +142,7 @@ fn tree_and_heading_search_use_the_main_part_before_the_separator() {
         assert_eq!(app.outline[3].short_path(), "Rust std::fs notes");
         assert!(app.outline[3].short.is_none());
         let mut label = String::new();
-        app.entry_segment(0, &mut label);
+        app.entry_segment(0, &mut label, &Default::default());
         assert_eq!(label, "TODO Alpha :: beta gamma");
         assert!(app.view.text.contains("Alpha :: beta gamma"));
 

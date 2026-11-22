@@ -4603,8 +4603,8 @@ fn source_header_keeps_visible_impl_and_method_without_warm_allocations() {
         assert!(chain[0].2.contains("impl Widget"), "{chain:?}");
         assert!(chain[1].2.contains("fn run"), "{chain:?}");
         let entry = view.current_symbol_index().unwrap();
-        assert!(view.entry_on_screen(entry));
-        assert!(view.entry_on_screen(view.outline_parent(entry).unwrap()));
+        assert!(view.entry_on_screen(entry, &()));
+        assert!(view.entry_on_screen(view.outline_parent(entry, &()).unwrap(), &()));
         let mut canvas = Canvas::new(width, 30);
         let rect = super::super::canvas::Rect {
             x: 0,
@@ -6720,8 +6720,8 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
         KeyModifiers::CONTROL,
     ))));
     assert!(!view.tree_only());
-    let enclosing = std::iter::successors(view.header_entry(HeaderAnchor::Point), |entry| {
-        view.outline_parent(*entry)
+    let enclosing = std::iter::successors(view.header_entry(HeaderAnchor::Point, &()), |entry| {
+        view.outline_parent(*entry, &())
     });
     assert_eq!(enclosing.count(), 2);
     view.handle(Event::Key(crossterm::event::KeyEvent::new(

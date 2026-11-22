@@ -37,10 +37,10 @@ fn plain_generated_headings_need_no_face_preparation_allocation() {
             .unwrap();
     let app = App::from_document(&document, Path::new("*generated*"), 54, 30);
     let mut label = String::new();
-    app.entry_segment(0, &mut label);
+    app.entry_segment(0, &mut label, &Default::default());
     let mut faces = Vec::new();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        app.entry_faces(0, &label, &mut faces);
+        app.entry_faces(0, &label, &mut faces, &Default::default());
     });
     assert!(faces.is_empty());
     assert_eq!(
@@ -85,14 +85,14 @@ org-block = { bg = "#778899" }
         app.source_byte_base = base;
         app.reflow(width, 30);
         let mut segment = String::new();
-        app.entry_segment(0, &mut segment);
+        app.entry_segment(0, &mut segment, &Default::default());
         let captured = faces::current();
         let mut expected = Vec::new();
-        app.entry_faces_in(0, &segment, &mut expected, captured);
+        app.entry_faces_in(0, &segment, &mut expected, captured, &Default::default());
         assert!(!expected.is_empty());
         faces::activate(&[&themes.themes["changed"]]);
         let mut switched = Vec::new();
-        app.entry_faces_in(0, &segment, &mut switched, captured);
+        app.entry_faces_in(0, &segment, &mut switched, captured, &Default::default());
         faces::activate(&[]);
         assert_eq!(switched, expected, "producer theme switch at width {width}");
         let canvas = draw_header(&mut app, width);
@@ -315,4 +315,59 @@ fn key_burst_frames_name_only_sections_containing_point() {
 #[test]
 fn wheel_burst_frames_name_only_sections_containing_point() {
     burst_frames_name_only_sections_containing_point(true);
+}
+
+#[test]
+fn preview_header_resolves_outline_once_per_draw() {
+    let text = format!("* Parent\n** Child\n*** Leaf\n{}", "BODY\n".repeat(40));
+    let mut app = App::new(&text, Path::new("preview.org"), 100, 8);
+    let row = app
+        .view
+        .plain_rows()
+        .position(|row| row.contains("BODY"))
+        .unwrap();
+    app.set_point_row(row);
+    app.top = row;
+    app.viewport_preview = app.prepare_viewport_preview(!app.show_drawers, &app.folded, None);
+    assert!(app.viewport_preview.is_some());
+    let mut canvas = Canvas::new(100, 1);
+    let rect = Rect {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 1,
+    };
+    let now = Instant::now();
+    app.with_header(|header, outline| header.draw(outline, &mut canvas, rect, now));
+    crate::document::OUTLINE_CALLS.with(|calls| calls.set(0));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        app.with_header(|header, outline| header.draw(outline, &mut canvas, rect, now));
+    });
+    assert_eq!(crate::document::OUTLINE_CALLS.with(|calls| calls.get()), 1);
+    assert_eq!(allocations, 0);
+    let label = canvas.row_text(0);
+    assert!(
+        label.contains("Parent") && label.contains("Child") && label.contains("Leaf"),
+        "{label}"
+    );
+}
+
+#[test]
+fn warm_document_header_does_not_resolve_outline() {
+    let text = format!("* Parent\n** Child\n*** Leaf\n{}", "BODY\n".repeat(40));
+    let mut app = App::new(&text, Path::new("header.org"), 100, 8);
+    let mut canvas = draw_header(&mut app, 100);
+    let rect = Rect {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 1,
+    };
+    let now = Instant::now();
+    crate::document::OUTLINE_CALLS.with(|calls| calls.set(0));
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        app.with_header(|header, outline| header.draw(outline, &mut canvas, rect, now));
+    });
+    assert_eq!(crate::document::OUTLINE_CALLS.with(|calls| calls.get()), 0);
+    assert_eq!(allocations, 0);
 }

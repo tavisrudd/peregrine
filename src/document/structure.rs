@@ -1,7 +1,9 @@
 //! Canonical full-source structure. The reference provider supplies proven
 //! Org grammar; consumers project these records without parsing a window again.
 
+use crate::document::copy_text;
 use crate::document::literals::LiteralView;
+use crate::mode::OutlineHeading;
 use crate::position::Origin;
 use crate::worker::WorkerPermit;
 use std::{
@@ -78,6 +80,24 @@ pub(crate) struct SourceFacts {
     title_label: Option<String>,
     base_directories: Vec<BaseDirectory>,
 }
+impl Heading {
+    pub(super) fn answer(&self) -> OutlineHeading<'_> {
+        OutlineHeading {
+            offset: self.offset,
+            level: self.level,
+            parent: self.parent,
+            title_range: self.title_range.clone(),
+            title: &self.title,
+            main: self.main.as_ref().map(|main| main.label.as_str()),
+            title_links: self.title_links.as_ref(),
+            keyword: self.keyword.as_deref(),
+            id: self.id.as_deref(),
+            visible_predecessor: self.visible_predecessor,
+            title_cut: self.title_cut(),
+        }
+    }
+}
+
 struct Property {
     offset: usize,
     owner: Option<usize>,
@@ -204,25 +224,6 @@ pub(crate) struct CardMetadata<'a> {
 pub(crate) fn is_card_id(word: &str) -> bool {
     word.strip_prefix('C')
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// Worker copies poll between bounded UTF-8 chunks, including long labels.
-pub(crate) fn copy_text(
-    text: &str,
-    check: &mut impl FnMut() -> Result<(), String>,
-) -> Result<String, String> {
-    let mut output = String::with_capacity(text.len());
-    let mut at = 0;
-    while at < text.len() {
-        check()?;
-        let mut end = (at + 4096).min(text.len());
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        output.push_str(&text[at..end]);
-        at = end;
-    }
-    Ok(output)
 }
 
 fn finish_records(

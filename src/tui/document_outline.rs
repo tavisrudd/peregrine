@@ -8,6 +8,7 @@ use super::keymap::{Command as KeyCommand, Mode as KeyMode};
 use super::outline_tree::{OutlineFoldEntries, TreeLabelSnapshot, TreeLabelWork};
 use super::search_ui::{SearchTabAction, interpret_search_command};
 use super::*;
+use crate::document::copy_text;
 use crate::document::literals::{LiteralView, Literals};
 use crate::faces;
 use crate::retirement::Retired;
@@ -83,10 +84,10 @@ fn short_path(
     let mut segments = Vec::new();
     for (level, title) in parent.map_or(&[][..], OutlineItem::short_segments) {
         check()?;
-        segments.push((*level, crate::document::structure::copy_text(title, check)?));
+        segments.push((*level, copy_text(title, check)?));
     }
     let own = main.unwrap_or(title);
-    segments.push((level, crate::document::structure::copy_text(own, check)?));
+    segments.push((level, copy_text(own, check)?));
     let mut path = String::new();
     for (_, title) in &segments {
         check()?;
@@ -953,17 +954,19 @@ pub(super) fn prepared_outline_items_checked(
 ) -> Result<Vec<OutlineItem>, String> {
     let mut check = || permit.map_or(Ok(()), WorkerPermit::check);
     check()?;
-    let facts = document.structure();
-    let headings = facts.headings_in_range(range.clone(), show_drawers);
+    let Some(facts) = document.outline() else {
+        return Ok(Vec::new());
+    };
+    let headings = facts.range(range.clone(), show_drawers);
     let mut items: Vec<OutlineItem> = Vec::with_capacity(headings.size_hint().1.unwrap_or(0));
     let mut parents: Vec<(usize, usize)> = Vec::new();
     for heading in headings {
         check()?;
-        debug_assert!(
-            heading
-                .parent
-                .is_none_or(|parent| facts.headings[parent].offset < heading.offset)
-        );
+        debug_assert!(heading.parent.is_none_or(|parent| {
+            facts
+                .get(parent)
+                .is_some_and(|entry| entry.offset < heading.offset)
+        }));
         debug_assert!(heading.title_range.end <= document.canonical_len());
         while parents
             .last()
@@ -976,23 +979,17 @@ pub(super) fn prepared_outline_items_checked(
         let mut segments = Vec::new();
         if let Some(index) = parent {
             for (level, title) in &items[index].segments {
-                segments.push((
-                    *level,
-                    crate::document::structure::copy_text(title, &mut check)?,
-                ));
+                segments.push((*level, copy_text(title, &mut check)?));
             }
         }
-        segments.push((
-            heading.level,
-            crate::document::structure::copy_text(&heading.title, &mut check)?,
-        ));
+        segments.push((heading.level, copy_text(heading.title, &mut check)?));
         let mut path = String::new();
         for (_, title) in &segments {
             check()?;
             if !path.is_empty() {
                 path.push_str(" / ");
             }
-            path.push_str(&crate::document::structure::copy_text(title, &mut check)?);
+            path.push_str(&copy_text(title, &mut check)?);
         }
         if let Some(keyword) = &heading.keyword {
             path.push(' ');
@@ -1001,9 +998,9 @@ pub(super) fn prepared_outline_items_checked(
         let short = short_path(
             parent.map(|index| &items[index]),
             heading.level,
-            &heading.title,
-            heading.main.as_ref().map(|main| main.label.as_str()),
-            heading.keyword.as_deref(),
+            heading.title,
+            heading.main,
+            heading.keyword,
             &mut check,
         )?;
         items.push(OutlineItem {
@@ -1013,21 +1010,15 @@ pub(super) fn prepared_outline_items_checked(
             parent,
             path,
             segments,
-            keyword: heading.keyword.clone(),
-            id: heading.id.clone(),
-            header_links: heading
-                .title_links
-                .as_ref()
-                .map(|links| header_line::HeaderLinks {
-                    revision: document.revision(),
-                    links: links.clone(),
-                    label_prefix: heading
-                        .keyword
-                        .as_ref()
-                        .map_or_default(|keyword| keyword.len() + 1),
-                }),
+            keyword: heading.keyword.map(str::to_owned),
+            id: heading.id.map(str::to_owned),
+            header_links: heading.title_links.map(|links| header_line::HeaderLinks {
+                revision: document.revision(),
+                links: links.clone(),
+                label_prefix: heading.keyword.map_or_default(|keyword| keyword.len() + 1),
+            }),
             title_cut: heading
-                .title_cut()
+                .title_cut
                 .map(|cut| (cut.start - heading.offset, cut.end - heading.offset)),
             short,
         });

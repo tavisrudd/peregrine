@@ -95,8 +95,15 @@ When a rendered batch has links, the existing row index scans its styled title
 output once and retains link cells with their source targets. Batches without
 links skip that index. The tree retains these facts without rescanning.
 =SourceFacts::headings_in_range= projects canonical records without materializing
-presentation paths. Interactive adapters retain title paths and header links;
-headless formatting borrows the same records directly.
+presentation paths. The document mode lends a neutral =OutlineView= of published
+headings to interactive outline and header consumers. Its indexed and ranged
+reads borrow the existing structural records without allocation or a source scan;
+unpublished structure supplies no outline. An outline request made before
+publication returns an empty tree without starting a scan. A header operation
+borrows the outline once on first use; a warm header that needs no facts skips
+the lookup.
+Interactive adapters retain title paths and header links; headless formatting
+borrows the same records directly.
 =org_scan::heading_main_part= is the one rule for a title's main part
 (=main part :: sub-parts=): the first =::= with space or a title edge on each
 side, outside bracket links, verbatim and code spans and producer literals; an

@@ -8,6 +8,34 @@ use crate::worker::WorkerJob;
 use std::{path::Path, ptr, sync::mpsc, time::Duration};
 
 #[test]
+fn outline_reads_only_published_structure() {
+    let text = "* Parent\n** Child\n";
+    let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
+    let document = OutlineDocument::from_prepared(
+        &crate::mode::ORG_MODE,
+        resource,
+        crate::resource::SharedText::from(text.to_owned()),
+        Literals::default(),
+    );
+    assert!(document.published_structure().is_none());
+    assert!(document.outline().is_none());
+    assert!(document.published_structure().is_none());
+    let document = document.prepare_structure().unwrap();
+    let outline = document.outline().unwrap();
+    assert_eq!(outline.get(1).unwrap().title, "Child");
+    assert_eq!(outline.get(1).unwrap().parent, Some(0));
+    assert_eq!(outline.range(0..text.len(), true).count(), 2);
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..64 {
+            let outline = document.outline().unwrap();
+            std::hint::black_box(outline.get(1));
+            std::hint::black_box(outline.range(0..text.len(), true).count());
+        }
+    });
+    assert_eq!(allocations, 0);
+}
+
+#[test]
 fn prepared_blocks_follow_the_mode() {
     use crate::command_name::Name;
     use crate::mode::{Document, PreparedBlocks};

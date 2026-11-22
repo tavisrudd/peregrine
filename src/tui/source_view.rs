@@ -2209,6 +2209,7 @@ impl HeaderAccess for SourceView {
 /// A source file's symbol outline for its header: the innermost symbol
 /// enclosing contents point and its ancestors.
 impl HeaderOutline for SourceView {
+    type Context<'a> = ();
     fn header_inputs(&self, _anchor: HeaderAnchor) -> Option<super::header_line::HeaderInputs> {
         let mut inputs = self.layout_inputs(self.layout_request(super::ScreenSize {
             width: self.width,
@@ -2252,11 +2253,11 @@ impl HeaderOutline for SourceView {
         HeaderVisibility::Always
     }
 
-    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+    fn header_entry(&self, _anchor: HeaderAnchor, _: &()) -> Option<usize> {
         self.symbol_index_at(self.point)
     }
 
-    fn outline_parent(&self, entry: usize) -> Option<usize> {
+    fn outline_parent(&self, entry: usize, _: &()) -> Option<usize> {
         self.buffer
             .outline_parents
             .get(entry)
@@ -2264,7 +2265,7 @@ impl HeaderOutline for SourceView {
             .filter(|parent| *parent != usize::MAX)
     }
 
-    fn entry_on_screen(&self, entry: usize) -> bool {
+    fn entry_on_screen(&self, entry: usize, _: &()) -> bool {
         self.visible
             .row_of(self.buffer.outline[entry].line)
             .is_some_and(|row| row >= self.top && row < self.top + self.viewport())
@@ -2294,7 +2295,7 @@ impl HeaderOutline for SourceView {
         self.layout_cache.header_boundary(end, self.top)
     }
 
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+    fn entry_segment(&self, entry: usize, label: &mut String, _: &()) -> (usize, usize) {
         let symbol = &self.buffer.outline[entry];
         label.push_str(&symbol.label);
         (symbol.line, symbol.depth + 1)

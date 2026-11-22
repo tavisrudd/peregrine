@@ -40,10 +40,11 @@ struct Outline {
 }
 
 impl HeaderOutline for Outline {
+    type Context<'a> = ();
     fn header_inputs(&self, _: HeaderAnchor) -> Option<HeaderInputs> {
         Some(self.inputs.get())
     }
-    fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+    fn header_entry(&self, _: HeaderAnchor, _: &()) -> Option<usize> {
         self.lookups.set(self.lookups.get() + 1);
         Some(match self.inputs.get().offset {
             200..300 => 1,
@@ -61,14 +62,14 @@ impl HeaderOutline for Outline {
             _ => (500, 900),
         })
     }
-    fn outline_parent(&self, entry: usize) -> Option<usize> {
+    fn outline_parent(&self, entry: usize, _: &()) -> Option<usize> {
         (entry != 0).then_some(0)
     }
-    fn entry_on_screen(&self, _: usize) -> bool {
+    fn entry_on_screen(&self, _: usize, _: &()) -> bool {
         self.visibility.set(self.visibility.get() + 1);
         false
     }
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+    fn entry_segment(&self, entry: usize, label: &mut String, _: &()) -> (usize, usize) {
         label.push_str(["parent", "first child", "second child"][entry]);
         (entry, entry + 1)
     }

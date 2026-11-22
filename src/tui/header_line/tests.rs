@@ -23,7 +23,8 @@ impl Outline {
 }
 
 impl HeaderOutline for Outline {
-    fn header_entry(&self, _anchor: HeaderAnchor) -> Option<usize> {
+    type Context<'a> = ();
+    fn header_entry(&self, _anchor: HeaderAnchor, _: &()) -> Option<usize> {
         let line = self.point;
         let index = self
             .entries
@@ -33,15 +34,15 @@ impl HeaderOutline for Outline {
         (line < 40 || index == 2).then_some(index)
     }
 
-    fn outline_parent(&self, entry: usize) -> Option<usize> {
+    fn outline_parent(&self, entry: usize, _: &()) -> Option<usize> {
         self.entries[entry].2
     }
 
-    fn entry_on_screen(&self, entry: usize) -> bool {
+    fn entry_on_screen(&self, entry: usize, _: &()) -> bool {
         (self.top..self.top + self.rows).contains(&self.entries[entry].0)
     }
 
-    fn entry_segment(&self, entry: usize, label: &mut String) -> (usize, usize) {
+    fn entry_segment(&self, entry: usize, label: &mut String, _: &()) -> (usize, usize) {
         label.push_str(["alpha", "inner", "beta"][entry]);
         (self.entries[entry].0, self.entries[entry].1)
     }
@@ -56,23 +57,24 @@ struct LinkedOutline {
     facts: [HeaderLinks; 2],
 }
 impl HeaderOutline for LinkedOutline {
+    type Context<'a> = ();
     fn header_visibility(&self) -> HeaderVisibility {
         HeaderVisibility::Always
     }
-    fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+    fn header_entry(&self, _: HeaderAnchor, _: &()) -> Option<usize> {
         self.entry
     }
-    fn outline_parent(&self, _: usize) -> Option<usize> {
+    fn outline_parent(&self, _: usize, _: &()) -> Option<usize> {
         None
     }
-    fn entry_on_screen(&self, _: usize) -> bool {
+    fn entry_on_screen(&self, _: usize, _: &()) -> bool {
         false
     }
-    fn entry_segment(&self, _: usize, label: &mut String) -> (usize, usize) {
+    fn entry_segment(&self, _: usize, label: &mut String, _: &()) -> (usize, usize) {
         label.push_str("TODO Prefix :: 子-é same tail");
         (17, 1)
     }
-    fn entry_links(&self, entry: usize) -> Option<HeaderLinks> {
+    fn entry_links(&self, entry: usize, _: &()) -> Option<HeaderLinks> {
         Some(self.facts[entry].clone())
     }
 }
@@ -108,23 +110,28 @@ fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
         colour: [u8; 3],
     }
     impl HeaderOutline for StyledOutline {
-        fn header_entry(&self, _: HeaderAnchor) -> Option<usize> {
+        type Context<'a> = ();
+        fn header_entry(&self, _: HeaderAnchor, _: &()) -> Option<usize> {
             Some(0)
         }
-        fn outline_parent(&self, _: usize) -> Option<usize> {
+        fn outline_parent(&self, _: usize, _: &()) -> Option<usize> {
             None
         }
-        fn entry_on_screen(&self, _: usize) -> bool {
+        fn entry_on_screen(&self, _: usize, _: &()) -> bool {
             !self.visible
         }
-        fn entry_segment(&self, _: usize, label: &mut String) -> (usize, usize) {
+        fn entry_segment(&self, _: usize, label: &mut String, _: &()) -> (usize, usize) {
             label.push_str("pré 界 ms tail");
             (self.heading, 1)
         }
-        fn entry_face_key(&self, _: usize) -> Option<(crate::document::PreparedRevision, usize)> {
+        fn entry_face_key(
+            &self,
+            _: usize,
+            _: &(),
+        ) -> Option<(crate::document::PreparedRevision, usize)> {
             Some((self.revision.clone(), self.heading))
         }
-        fn entry_faces(&self, _: usize, label: &str, faces: &mut Vec<HeaderFace>) {
+        fn entry_faces(&self, _: usize, label: &str, faces: &mut Vec<HeaderFace>, _: &()) {
             self.preparations.set(self.preparations.get() + 1);
             let start = label.find("ms").unwrap();
             faces.push(HeaderFace {
@@ -493,9 +500,14 @@ fn document_headers_omit_visible_org_and_markdown_parents() {
             .position(|line| *line == Some(2))
             .unwrap();
         app.top = 0;
-        let child = app.header_entry(HeaderAnchor::Point).unwrap();
-        assert!(app.entry_on_screen(child));
-        assert!(app.entry_on_screen(app.outline_parent(child).unwrap()));
+        let child = app
+            .header_entry(HeaderAnchor::Point, &Default::default())
+            .unwrap();
+        assert!(app.entry_on_screen(child, &Default::default()));
+        assert!(app.entry_on_screen(
+            app.outline_parent(child, &Default::default()).unwrap(),
+            &Default::default()
+        ));
         app.with_header(|header, app| {
             header.refresh(app, Instant::now());
             assert!(header.segments().is_empty());

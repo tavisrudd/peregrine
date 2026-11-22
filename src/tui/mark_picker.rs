@@ -30,6 +30,7 @@ use super::{
     source_line_offsets, wheel_direction, zoom_source_section,
 };
 use crate::document::OrgCapabilities as _;
+use crate::document::OutlineView;
 use crate::document::generated::GeneratedContent;
 use crate::document::literals::LiteralView;
 use crate::glyph_width::visible_width;
@@ -659,7 +660,7 @@ pub(super) fn preview_mark_with_runtime(
     let facts = source.facts();
     // The canonical heading list of the prepared text, in the same byte
     // space as `section_start`.
-    let headings = &source.structure().headings;
+    let headings = source.outline();
     let line_of = |offset: usize| facts.source_line_offsets.partition_point(|&o| o <= offset);
     let start = preview_start(
         headings,
@@ -717,7 +718,7 @@ const PREVIEW_BACK_HEIGHTS: usize = 4;
 /// `PREVIEW_BACK_HEIGHTS * height` lines before the mark, the section start
 /// is kept. `line_of` gives the 1-based line of an offset.
 fn preview_start(
-    headings: &[crate::document::structure::Heading],
+    headings: Option<OutlineView<'_>>,
     line_of: &dyn Fn(usize) -> usize,
     section_start: usize,
     mark_line: usize,
@@ -729,14 +730,21 @@ fn preview_start(
     if above(section_start) >= need {
         return section_start;
     }
-    let earlier = headings.partition_point(|heading| heading.offset < section_start);
-    let candidates = headings[..earlier]
-        .iter()
+    let earlier = headings.map_or(0, |headings| headings.lower_bound(section_start, false));
+    let candidates = (0..earlier)
         .rev()
-        .map(|heading| heading.offset)
+        .filter_map(|index| {
+            headings
+                .and_then(|headings| headings.get(index))
+                .map(|heading| heading.offset)
+        })
         .chain(
             // The file start, when text precedes the first heading.
-            (headings.first().map(|heading| heading.offset) != Some(0) && section_start > 0)
+            (headings
+                .and_then(|headings| headings.get(0))
+                .map(|heading| heading.offset)
+                != Some(0)
+                && section_start > 0)
                 .then_some(0),
         );
     for offset in candidates {
@@ -755,7 +763,7 @@ fn preview_start(
 /// or after that line, so a short section is followed by the text after it
 /// rather than blank rows. `None` (a line past the end) fills to the end.
 fn preview_end(
-    headings: &[crate::document::structure::Heading],
+    headings: Option<OutlineView<'_>>,
     source_len: usize,
     section_end: usize,
     fill_line_offset: Option<usize>,
@@ -767,9 +775,9 @@ fn preview_end(
     if section_end >= fill {
         return section_end;
     }
-    let next = headings.partition_point(|heading| heading.offset < fill);
+    let next = headings.map_or(0, |headings| headings.lower_bound(fill, false));
     headings
-        .get(next)
+        .and_then(|headings| headings.get(next))
         .map_or(source_len, |heading| heading.offset)
 }
 
