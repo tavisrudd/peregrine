@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1281
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-16
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: fa985bb1-f423-41b5-b0b9-3d8ec7213934
 :ID: org:01a1e668-515d-725d-94b2-a2ff80f1b291
 :ADDED: [2026-11-16 Mon 15:09]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-21 Sat 22:19]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 #+title: C1281 — Graph view minor mode for Graphviz and Mermaid files
 #+date: 2026-11-16

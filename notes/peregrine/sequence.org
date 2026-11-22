@@ -168,7 +168,6 @@ comes first in this group, in slice order.
 
 - [[file:../C1324/index.org][C1324]] — Copy selections to the clipboard from =*selections*= (=c= one, =C= all; after C1321).
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
-- [[file:../C1281/index.org][C1281]] — Graph view minor mode for Graphviz and Mermaid files (Tavis, 2026-11-16; plan first).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
 - [[file:../C1192/index.org][C1192]] — Org round-tripping when the viewer writes back to files (after C1190; design).
