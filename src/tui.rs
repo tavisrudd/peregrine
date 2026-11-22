@@ -1,6 +1,7 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
 use self::buffer::SelectedView;
+use self::entry_view::EntryWindow;
 use self::fold_state::FoldUndo;
 use crate::command_name::NameDisplay;
 use crate::document::OrgCapabilities as _;
@@ -3097,7 +3098,7 @@ impl buffer::ModeRuntimeOwner for App {
 }
 
 impl buffer::SelectedView for App {
-    fn entry_window(&mut self) -> Option<&mut entry_view::EntryWindow> {
+    fn entry_window(&mut self) -> Option<&mut EntryWindow> {
         self.entries.as_mut()
     }
 
