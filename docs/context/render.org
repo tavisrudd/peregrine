@@ -528,6 +528,8 @@ inputs count toward the query byte budget.
   Maps still cover the whole rendered projection. Frame cell arenas are bounded
   to the visible terminal image; whole-pipeline storage and cooperative
   renderer/index cancellation remain source-position work.
+- [[file-rev:b9c6963b3:src/document/prepared_text.rs][src/document/prepared_text.rs]] owns canonical generic text and mode facts.
+- [[file-rev:b9c6963b3:src/document/org_facts.rs][src/document/org_facts.rs]] owns the typed Org attachment's lazy facts.
 - =src/document/generated_records.rs= owns generated-copy coordinates and
   slot placement; =src/document/generated.rs= authors Org rows and interprets
   those same records for rendering.
@@ -897,7 +899,8 @@ inputs count toward the query byte budget.
   in =src/mode/survey.rs= (see the navigation and pickers doc). =normalize_heading=
   is a heading's text as links name it (statistics cookies and extra spaces
   removed), shared by =core/store-link= and =*Heading= link following.
-- =src/folds.rs=: =Folds=, a buffer's fold state, keyed by the offset of an element's
+- =src/folds.rs=: =StartupVisibility= owns initial folds and drawer policy.
+  =Folds= is a buffer's fold state, keyed by the offset of an element's
   first line: per heading a subtree fold or a body fold (heading and child headings
   shown, its own text and blank lines hidden). Whitespace-only hidden ranges are
   excluded in both renderers without adding a fold marker; CONTENTS keeps headings
