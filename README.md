@@ -2732,7 +2732,8 @@ appearance in the ranking. Paths under your home directory start at `~/` roots,
 and other paths start at their full-path roots; `/` is not offered. Git project
 roots are amber, directories inside projects use normal foreground, and
 ancestors and connectors are muted. Names have no folder icons or gutter numbers.
-The tree grows to fit names when space allows, and long names elide at the end.
+The tree grows to fit names when space allows, and long directory names elide
+at the end. Full-path roots elide at the start to keep their final name visible.
 The ranked tree's divider stays in place as you filter its choices.
 
 Type to filter full paths, including hidden ancestor prefixes.

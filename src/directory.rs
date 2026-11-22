@@ -12,7 +12,7 @@ pub(crate) mod profile_harness;
 mod query;
 mod scan;
 mod summary;
-pub(crate) use summary::directory_prefix;
+pub(crate) use summary::{DIRECTORY_INDENT_WIDTH, DIRECTORY_MARKER_WIDTH, directory_prefix};
 
 use crate::document::project_root_with_permit;
 use crate::entry_source::{

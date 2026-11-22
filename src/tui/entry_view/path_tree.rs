@@ -1,6 +1,7 @@
 //! Ordered immutable directory facts for generated entry providers.
 //! Providers supply ranked paths; the shared tree owns grouping and presentation.
 use super::{EntryProjection, EntryRow, RowSelects};
+use crate::directory::{DIRECTORY_INDENT_WIDTH, DIRECTORY_MARKER_WIDTH, directory_prefix};
 use crate::event_trace::{self, AttributeValue};
 use crate::faces;
 use crate::glyph_width::visible_width;
@@ -17,6 +18,8 @@ use std::path::{Path, PathBuf};
 const NODE_LIMIT: usize = 65_536;
 const DEPTH_LIMIT: usize = 4_096;
 const BYTE_LIMIT: usize = 64 * 1024 * 1024;
+const DIRECTORY_SUFFIX: char = '/';
+const DIRECTORY_SUFFIX_WIDTH: usize = DIRECTORY_SUFFIX.len_utf8();
 
 #[derive(Clone, Copy)]
 struct TreeLimits {
@@ -335,26 +338,18 @@ impl PathTree {
             } else {
                 &node.name
             };
-            width = width.max(2 + visible_width(label.trim_end_matches('/')));
+            width = width.max(
+                DIRECTORY_MARKER_WIDTH
+                    + DIRECTORY_SUFFIX_WIDTH
+                    + visible_width(label.trim_end_matches(DIRECTORY_SUFFIX)),
+            );
         }
         Ok(width)
     }
 
     /// Measure unfiltered forest rows without constructing styled rows.
     pub(crate) fn forest_width(&self, permit: &WorkerPermit) -> Result<usize, String> {
-        let mut matched = vec![false; self.nodes.len()];
-        let mut retained = vec![false; self.nodes.len()];
-        for &id in &self.ranked {
-            permit.check()?;
-            matched[id] = true;
-            let mut node = Some(id);
-            while let Some(id) = node {
-                if std::mem::replace(&mut retained[id], true) {
-                    break;
-                }
-                node = self.nodes[id].parent;
-            }
-        }
+        let (matched, retained) = self.retained_nodes(&self.ranked, permit)?;
         let mut stack: Vec<_> = self
             .forest_roots(&self.ranked, &matched, &retained, permit)?
             .into_iter()
@@ -370,17 +365,53 @@ impl PathTree {
                 &node.name
             };
             width = width.max(
-                2usize
-                    .saturating_add(depth.saturating_mul(3))
-                    .saturating_add(visible_width(label.trim_end_matches('/'))),
+                DIRECTORY_MARKER_WIDTH
+                    .saturating_add(DIRECTORY_SUFFIX_WIDTH)
+                    .saturating_add(depth.saturating_mul(DIRECTORY_INDENT_WIDTH))
+                    .saturating_add(visible_width(label.trim_end_matches(DIRECTORY_SUFFIX))),
             );
-            for &child in &node.children {
-                if retained[child] && !self.presentation_boundary(child) {
-                    stack.push((child, depth + 1));
-                }
+            for child in self.retained_children(id, &retained, true) {
+                stack.push((child, depth + 1));
             }
         }
         Ok(width)
+    }
+
+    /// Mark targets and all of their raw-path ancestors once for either use.
+    fn retained_nodes(
+        &self,
+        targets: &[usize],
+        permit: &WorkerPermit,
+    ) -> Result<(Vec<bool>, Vec<bool>), String> {
+        let mut matched = vec![false; self.nodes.len()];
+        let mut retained = vec![false; self.nodes.len()];
+        for &id in targets {
+            permit.check()?;
+            matched[id] = true;
+            let mut ancestor = Some(id);
+            while let Some(id) = ancestor {
+                if std::mem::replace(&mut retained[id], true) {
+                    break;
+                }
+                ancestor = self.nodes[id].parent;
+            }
+        }
+        Ok((matched, retained))
+    }
+
+    fn retained_children<'a>(
+        &'a self,
+        id: usize,
+        retained: &'a [bool],
+        flatten: bool,
+    ) -> impl Iterator<Item = usize> + 'a {
+        self.nodes[id]
+            .children
+            .iter()
+            .copied()
+            .filter(move |&child| {
+                retained[child] && !(flatten && self.presentation_boundary(child))
+            })
     }
 
     fn presentation_boundary(&self, id: usize) -> bool {
@@ -416,11 +447,7 @@ impl PathTree {
             }
             while !matched[id] {
                 permit.check()?;
-                let mut children = self.nodes[id]
-                    .children
-                    .iter()
-                    .copied()
-                    .filter(|&child| retained[child] && !self.presentation_boundary(child));
+                let mut children = self.retained_children(id, retained, true);
                 let Some(child) = children.next() else { break };
                 if children.next().is_some() {
                     break;
@@ -569,12 +596,15 @@ impl PathTree {
             compact_path_label(&prefix, columns - 4).into_owned()
         };
         let label = if name_only { &node.name } else { &node.label };
-        let label = format!("{}/", label.trim_end_matches('/'));
+        let label = format!(
+            "{}{DIRECTORY_SUFFIX}",
+            label.trim_end_matches(DIRECTORY_SUFFIX)
+        );
         let label_columns = columns.saturating_sub(visible_width(&prefix));
         let fitted = if label_columns == 0 {
             String::new()
         } else {
-            if self.end_elision {
+            if self.end_elision && name_only {
                 shorten_label(&label, label_columns)
             } else {
                 compact_path_label(&label, label_columns).into_owned()
@@ -608,11 +638,7 @@ impl PathTree {
                 .to_string_lossy();
             let end = project.label.chars().count();
             let start = end.saturating_sub(basename.chars().count());
-            let skipped = if self.end_elision {
-                0
-            } else {
-                label.chars().count().saturating_sub(fitted.chars().count())
-            };
+            let skipped = label.chars().count().saturating_sub(fitted.chars().count());
             let mut active = face;
             for (column, ch) in fitted.chars().enumerate() {
                 let original = column + skipped;
@@ -672,23 +698,8 @@ impl PathTree {
                 .iter()
                 .position(|node| node.path.as_os_str() == scope.as_os_str())
         });
-        let mut matches = vec![false; self.nodes.len()];
-        let mut retained = vec![false; self.nodes.len()];
-        let mut targets = Vec::with_capacity(target_ids.len());
-        for &id in target_ids {
-            permit.check()?;
-            let id = id as usize;
-            matches[id] = true;
-            targets.push(id);
-            let mut ancestor = Some(id);
-            while let Some(id) = ancestor {
-                if retained[id] {
-                    break;
-                }
-                retained[id] = true;
-                ancestor = self.nodes[id].parent;
-            }
-        }
+        let targets: Vec<usize> = target_ids.iter().map(|&id| id as usize).collect();
+        let (matches, retained) = self.retained_nodes(&targets, permit)?;
         let mut root = targets.first().copied();
         for &target in &targets {
             permit.check()?;
@@ -706,7 +717,7 @@ impl PathTree {
                 let name_only = scope.is_none_or(|base| self.nodes[id].path != base);
                 // The marker column every tree row starts with.
                 let mut prefix = String::new();
-                crate::directory::directory_prefix(&mut prefix, [], None);
+                directory_prefix(&mut prefix, [], None);
                 rows.push(self.row(id, 0, prefix, columns, &matcher, (false, true), name_only));
             }
         }
@@ -725,7 +736,7 @@ impl PathTree {
         while let Some((id, depth, chain)) = stack.pop() {
             permit.check()?;
             let mut prefix = String::new();
-            crate::directory::directory_prefix(
+            directory_prefix(
                 &mut prefix,
                 chain.iter().take(chain.len().saturating_sub(1)).copied(),
                 chain.last().copied(),
@@ -739,14 +750,8 @@ impl PathTree {
                 (projects_only, matches[id]),
                 depth != 0,
             ));
-            let children: Vec<_> = self.nodes[id]
-                .children
-                .iter()
-                .copied()
-                .filter(|&id| {
-                    retained[id]
-                        && !(self.forest && scope.is_none() && self.presentation_boundary(id))
-                })
+            let children: Vec<_> = self
+                .retained_children(id, &retained, self.forest && scope.is_none())
                 .collect();
             for (position, &child) in children.iter().enumerate().rev() {
                 let mut next_chain = chain.clone();

@@ -527,3 +527,30 @@ fn forest_roots_preserve_project_identity_above_the_presentation_root() {
         .unwrap();
     assert_eq!(view.selected.as_deref(), Some(fixture.path()));
 }
+
+#[test]
+fn filtered_full_path_root_keeps_its_basename() {
+    let permit = WorkerPermit::for_test();
+    let path = "/cache/tavis/peregrine/worktrees/long-project-name/crates/pere-render";
+    let tree = PathTree::from_paths_forest(
+        [PathBuf::from(path), PathBuf::from("/cache/other")],
+        &permit,
+    )
+    .unwrap();
+    let view = tree
+        .project("pere-render", None, false, (20, 30), None, &permit)
+        .unwrap();
+    let row = view
+        .rows
+        .iter()
+        .find(|row| {
+            row.target
+                .as_ref()
+                .is_some_and(|target| target.0 == Path::new(path))
+        })
+        .unwrap();
+    let text = pere_text::strip_ansi(&row.text);
+    assert!(text.starts_with(" …"), "{text}");
+    assert!(text.ends_with("pere-render/"), "{text}");
+    assert!(visible_width(&text) <= 30);
+}

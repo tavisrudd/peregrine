@@ -3180,9 +3180,11 @@ option groups home-relative and other absolute paths separately, omits =/=
 and compacts each root to its first ranked or branching path. The immutable
 tree retains raw-path ancestry for scoped matching and project identity.
 Children retain first-appearance order, so repeated branches coalesce without
-sorting. The snapshot measures the unfiltered tree's desired width once; path
-listings measure their unfiltered entries. The entry controller carries that
-width with installed rows for projection and live allocation.
+sorting. The snapshot measures the unfiltered tree's desired width once, using
+the same retained ancestors and child pruning as projection; path listings
+measure their unfiltered entries. Full-path roots keep their basename when
+elided; other directory names keep their start. The entry controller carries
+that width with installed rows for projection and live allocation.
 A path query (window plan, =decision-zoxide-unindexed-directories=) starts
 with =/=, =~/=, =./= or =../=: the snapshot's scoped-query method resolves the
 text before the last =/= lexically against the menu's directory and, on the

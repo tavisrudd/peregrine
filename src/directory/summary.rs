@@ -1191,6 +1191,11 @@ pub(crate) fn append_content_excerpt(
     text.push_str("\x1b[0m");
 }
 
+const DIRECTORY_MARKER: &str = " ";
+const DIRECTORY_INDENT: &str = "   ";
+pub(crate) const DIRECTORY_MARKER_WIDTH: usize = DIRECTORY_MARKER.len();
+pub(crate) const DIRECTORY_INDENT_WIDTH: usize = DIRECTORY_INDENT.len();
+
 /// Prepare directory connectors once from visible sibling continuations.
 /// Filesystem summaries and generated path trees share this formatter.
 pub(crate) fn directory_prefix(
@@ -1199,9 +1204,9 @@ pub(crate) fn directory_prefix(
     branch: Option<bool>,
 ) {
     prefix.clear();
-    prefix.push(' ');
+    prefix.push_str(DIRECTORY_MARKER);
     for after in ancestors {
-        prefix.push_str(if after { "│  " } else { "   " });
+        prefix.push_str(if after { "│  " } else { DIRECTORY_INDENT });
     }
     if let Some(after) = branch {
         prefix.push_str(if after { "├─ " } else { "└─ " });

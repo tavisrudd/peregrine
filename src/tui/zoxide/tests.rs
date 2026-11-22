@@ -147,8 +147,8 @@ fn compact_rows_match_hidden_full_paths_and_retain_exact_targets() {
         let projection = snapshot.project(query, 8, 26, None, &permit).unwrap();
         let row = &projection.rows[0];
         let text = pere_text::strip_ansi(&row.text);
-        assert!(text.starts_with(" /long-parent/"));
-        assert!(text.ends_with('…'));
+        assert!(text.starts_with(" …"));
+        assert!(text.ends_with("target-directory/"));
         assert!(visible_width(&text) <= 26);
         assert_eq!(
             row.target.as_ref().unwrap().0.as_os_str(),
@@ -1780,10 +1780,11 @@ fn match_count_is_not_painted_in_the_header_row() {
 #[test]
 fn installed_zoxide_rows_match_the_stable_tree_allocation() {
     let permit = WorkerPermit::for_test();
-    let path = format!("/workspace/{}-config", "long-name-".repeat(12));
+    let path = format!("/workspace/{}-architecture", "long-name-".repeat(12));
+    let short = "/workspace/config";
     let snapshot = Snapshot::from_output(
         Path::new("/origin"),
-        format!("{path}\n").as_bytes(),
+        format!("{path}\n{short}\n").as_bytes(),
         &permit,
     )
     .unwrap();
@@ -1808,6 +1809,13 @@ fn installed_zoxide_rows_match_the_stable_tree_allocation() {
     assert!(visible_width(&text) <= width);
     menu.paste("config");
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    assert_eq!(menu.entries.allocations(layout).entries.width, width);
+    assert_eq!(menu.entries.projection_for_test().0.0, width);
+    for _ in 0.."config".len() {
+        menu.command(Command::InputDeleteBackward, Some(null_key()));
+    }
+    wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
+    assert_eq!(menu.minibuffer_prompt().unwrap().query, "");
     assert_eq!(menu.entries.allocations(layout).entries.width, width);
     assert_eq!(menu.entries.projection_for_test().0.0, width);
 }
