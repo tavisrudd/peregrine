@@ -334,13 +334,13 @@ impl App {
             highlight_source_blocks: false,
             layout: self.paragraph_layout,
             literals: self.literals.view(first_byte..last_byte),
-            todo: Some(self.buffer.prepared_document().todo_keywords()),
+            todo: None,
             meta: self.meta_rows(starts),
         };
         let mut rendered = crate::render::RenderOutput::default();
         let document = self.buffer.prepared_document();
         let base = self.source_byte_base + first_byte;
-        crate::render::PositionRenderer::default().render_positioned(
+        crate::render::PositionRenderer::default().render_document(
             document,
             base,
             &input,
@@ -1284,7 +1284,7 @@ impl App {
             .then(|| crate::render::MetaRows::of(self.buffer.prepared_document()))
             .flatten();
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
-        self.renderer.render_positioned(
+        self.renderer.render_document(
             self.buffer.prepared_document(),
             self.source_byte_base,
             &crate::render::RenderInput {
@@ -1297,7 +1297,7 @@ impl App {
                 highlight_source_blocks: false,
                 layout: self.paragraph_layout,
                 literals: self.literals.view(0..self.source.len()),
-                todo: Some(self.buffer.prepared_document().todo_keywords()),
+                todo: None,
                 meta,
             },
             view,

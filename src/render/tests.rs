@@ -1,6 +1,7 @@
 mod display_runs;
 
 use super::conversion::{Facts, Joined, Policy};
+use crate::document::OutlineDocument;
 use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
 use crate::file_link::bare_url_len;
 use crate::glyph_width::visible_width;
@@ -80,7 +81,7 @@ pub(super) fn joined_with(
 
 #[test]
 fn outline_rows_share_renderer_literals_width_and_id_style() {
-    use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
+    use super::{Decorations, KeywordMarkers, OutlineRow, outline_rows};
 
     let source = "* TODO *x*\n";
     let literal_start = source.find("*x*").unwrap();
@@ -89,11 +90,12 @@ fn outline_rows_share_renderer_literals_width_and_id_style() {
         end: literal_start + "*x*".len(),
         kind: LiteralKind::Text,
     }]);
-    let todo = TodoKeywords::scan(source);
+    let document =
+        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("test.org"));
     let rows = outline_rows(
+        &document,
         source,
         literals.view(0..source.len()),
-        &todo,
         std::iter::once(OutlineRow {
             offset: 0,
             level: 1,
@@ -119,7 +121,7 @@ fn outline_rows_share_renderer_literals_width_and_id_style() {
 /// literal spans inside the cut and moves those after it with the text.
 #[test]
 fn outline_rows_leave_out_the_title_cut() {
-    use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
+    use super::{Decorations, KeywordMarkers, OutlineRow, outline_rows};
 
     let source = "* TODO [#A] *x* :: beta *y* :tag:\n";
     let span = |text: &str| {
@@ -141,11 +143,12 @@ fn outline_rows_leave_out_the_title_cut() {
     assert_eq!(heading.main.as_ref().unwrap().label, "*x*");
     let cut = heading.title_cut().unwrap();
     assert_eq!(&source[cut.clone()], " :: beta *y*");
-    let todo = TodoKeywords::scan(source);
+    let document =
+        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("test.org"));
     let rows = outline_rows(
+        &document,
         source,
         literals.view(0..source.len()),
-        &todo,
         std::iter::once(OutlineRow {
             offset: 0,
             level: 1,
@@ -5385,14 +5388,16 @@ fn ascii_prefix_remainder_handles_case_and_boundaries() {
 
 #[test]
 fn outline_rows_keep_link_cells_and_original_targets() {
-    use super::{Decorations, KeywordMarkers, OutlineRow, TodoKeywords, outline_rows};
+    use super::{Decorations, KeywordMarkers, OutlineRow, outline_rows};
     let source = "* Plain\n* Linked CUT [[file:target.org][Link]]\n";
     let second = source.find("* Linked").unwrap();
     let cut = source.find("CUT ").unwrap() - second;
+    let document =
+        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("test.org"));
     let rows = outline_rows(
+        &document,
         source,
         LiteralView::NONE,
-        &TodoKeywords::scan(source),
         [0, second].into_iter().map(|offset| OutlineRow {
             offset,
             level: 1,

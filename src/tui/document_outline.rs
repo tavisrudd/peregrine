@@ -11,6 +11,7 @@ use super::*;
 use crate::document::copy_text;
 use crate::document::literals::{LiteralView, Literals};
 use crate::faces;
+use crate::render::outline_rows;
 use crate::retirement::Retired;
 use crossterm::event::KeyEvent;
 use std::ops::Range;
@@ -321,7 +322,7 @@ impl TreeLabelSnapshot for DocumentLabelSnapshot {
         let renderer = HeadingLabels {
             source: &self.source,
             literals: self.literals.view(0..self.source.len()),
-            todo: self.document.todo_keywords(),
+            document: &self.document,
             width: self.key.width,
             show_ids: headings.tree_ids,
             keyword_markers: headings.keyword_markers,
@@ -405,7 +406,7 @@ impl TreeEntries for DocumentTreeLabels<'_> {
 pub(super) struct HeadingLabels<'a> {
     pub(super) source: &'a str,
     pub(super) literals: LiteralView<'a>,
-    pub(super) todo: &'a crate::render::TodoKeywords,
+    pub(super) document: &'a OutlineDocument,
     pub(super) width: usize,
     pub(super) show_ids: bool,
     pub(super) keyword_markers: crate::render::KeywordMarkers,
@@ -419,10 +420,10 @@ impl HeadingLabels<'_> {
         &self,
         items: impl Iterator<Item = &'b OutlineItem> + Clone,
     ) -> crate::render::OutlineRows {
-        crate::render::outline_rows(
+        outline_rows(
+            self.document,
             self.source,
             self.literals,
-            self.todo,
             items.map(|item| crate::render::OutlineRow {
                 offset: item.offset,
                 level: item.level,
@@ -1047,23 +1048,23 @@ pub(super) fn buffer_outline_items(
 
 /// The tree of `source`'s `outline`, rendered whole: the reference that
 /// tests compare lazily prepared and batched rows with. Each heading line
-/// renders with its literal spans from `literals` and the document's TODO
-/// keywords `todo`, so a title shows as it does in the view.
+/// renders with its literal spans from `literals` and the prepared document's
+/// TODO keywords, so a title shows as it does in the view.
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)] // Each is one input of the rendered rows.
 pub(super) fn build_tree_outline(
     source: &str,
     literals: LiteralView<'_>,
-    todo: &crate::render::TodoKeywords,
+    document: &OutlineDocument,
     outline: &[OutlineItem],
     show_ids: bool,
     decorations: crate::render::Decorations,
     keyword_markers: crate::render::KeywordMarkers,
 ) -> TreeOutline {
-    let rendered = crate::render::outline_rows(
+    let rendered = outline_rows(
+        document,
         source,
         literals,
-        todo,
         outline.iter().map(|item| crate::render::OutlineRow {
             offset: item.offset,
             level: item.level,
@@ -1191,7 +1192,7 @@ macro_rules! heading_labels {
         HeadingLabels {
             source: &$app.source,
             literals: $app.literals.view(0..$app.source.len()),
-            todo: $app.buffer.prepared_document().todo_keywords(),
+            document: $app.buffer.prepared_document(),
             width: $width,
             show_ids: $app.paragraph_layout.headings().tree_ids,
             keyword_markers: $app.paragraph_layout.headings().keyword_markers,

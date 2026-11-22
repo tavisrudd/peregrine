@@ -3,7 +3,9 @@
 
 use crate::faces;
 use crate::position::Affinity;
+use crate::render::{RenderInput, Renderer};
 use crate::tui::motion::{OutlineMotion, PointMotion};
+use crate::tui::window::render_width;
 use crate::tui::{
     App, Folds, HeadingRow, MatchedRows, Orderless, Search, SearchMode, SearchSelection, ViewMode,
     initial_search_selection, search_ui,
@@ -101,18 +103,25 @@ impl App {
         }
         let before = self.folded.clone();
         if self.full_plain_lines.is_empty() {
-            self.full_view = crate::render::render_view_with_source_highlighting_in(
-                &self.source,
-                crate::tui::window::render_width(self.rendered_width),
-                false,
-                &Folds::new(),
-                self.show_drawers,
-                true,
-                self.paragraph_layout,
-                self.literals.view(0..self.source.len()),
-                Some(self.buffer.prepared_document().todo_keywords()),
+            Renderer::default().render_document(
+                self.buffer.prepared_document(),
+                self.source_byte_base,
+                &RenderInput {
+                    theme,
+                    source: &self.source,
+                    width: render_width(self.rendered_width),
+                    color: false,
+                    folded: &Folds::new(),
+                    show_drawers: self.show_drawers,
+                    highlight_source_blocks: true,
+                    layout: self.paragraph_layout,
+                    literals: self.literals.view(0..self.source.len()),
+                    todo: None,
+                    meta: None,
+                },
+                &mut self.full_view,
                 None,
-                theme,
+                false,
             );
             self.full_plain_lines = self.full_view.text.lines().map(str::to_owned).collect();
             self.full_matches = None;

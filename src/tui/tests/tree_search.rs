@@ -576,7 +576,7 @@ fn per_heading_labels(app: &App) -> Vec<String> {
             let rendered = crate::tui::build_tree_outline(
                 &app.source,
                 app.literals.view(0..app.source.len()),
-                app.buffer.prepared_document().todo_keywords(),
+                app.buffer.prepared_document(),
                 &app.outline[node..node + 1],
                 app.paragraph_layout.headings().tree_ids,
                 crate::render::Decorations::Terminal,

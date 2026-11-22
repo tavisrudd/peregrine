@@ -487,7 +487,7 @@ impl App {
         // annotations. Its cache key excludes point, viewport and geometry.
         let mut rows = RenderOutput::default();
         let layout = self.paragraph_layout.with_fill_column(width);
-        crate::render::PositionRenderer::default().render_positioned(
+        crate::render::PositionRenderer::default().render_document(
             &document,
             start,
             &crate::render::RenderInput {
@@ -500,7 +500,7 @@ impl App {
                 highlight_source_blocks: false,
                 layout,
                 literals: document.literals().view(start..end),
-                todo: Some(document.todo_keywords()),
+                todo: None,
                 meta: None,
             },
             &mut rows,

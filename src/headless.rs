@@ -57,8 +57,8 @@ pub(crate) fn print_tree(
         });
     let tree = crate::render::outline_rows(
         source,
+        source,
         source.literals().view(0..source.len()),
-        source.todo_keywords(),
         rows,
         crate::render::render_width(width),
         true,

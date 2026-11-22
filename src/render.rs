@@ -13,6 +13,7 @@ mod recipe_queries;
 mod table;
 
 use crate::document::OrgCapabilities as _;
+use crate::document::OutlineDocument;
 use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
 use crate::file_link::{bare_url_len, org_link_close};
 use crate::folds::{Fold, Folds};
@@ -95,13 +96,12 @@ pub(crate) struct OutlineRows {
     pub(crate) levels: Vec<usize>,
 }
 
-/// Render outline labels through the ordinary renderer so tree rows retain
-/// the document's TODO keywords, literal spans, wrapping and decorations.
+/// Render outline labels with the prepared document's keyword table.
 #[allow(clippy::too_many_arguments)] // Each argument is an explicit formatting input.
 pub(crate) fn outline_rows<'a>(
+    document: &OutlineDocument,
     source: &str,
     literals: LiteralView<'_>,
-    todo: &TodoKeywords,
     rows: impl Iterator<Item = OutlineRow<'a>> + Clone,
     render_columns: usize,
     show_ids: bool,
@@ -109,6 +109,7 @@ pub(crate) fn outline_rows<'a>(
     keyword_markers: KeywordMarkers,
     id_ansi: Option<&str>,
 ) -> OutlineRows {
+    let todo = document.todo_keywords();
     let mut headings_only = String::new();
     let mut heading_literals = Vec::new();
     for row in rows.clone() {
@@ -7394,35 +7395,6 @@ pub(crate) struct RenderInput<'a> {
 pub(crate) type Renderer = RendererImpl<false>;
 pub(crate) type PositionRenderer = RendererImpl<true>;
 
-impl PositionRenderer {
-    /// Renders `input`, the text of `document` from prepared byte `base`,
-    /// with positions: its conversion facts, then rows bound to `document`
-    /// and indexed, so positions and rows map both ways. `row_limit` bounds
-    /// the rows; `published` reuses the document's published headings and
-    /// fold facts, which describe the text from `base`.
-    pub(crate) fn render_positioned(
-        &mut self,
-        document: &crate::document::OutlineDocument,
-        base: usize,
-        input: &RenderInput<'_>,
-        out: &mut RenderOutput,
-        row_limit: Option<usize>,
-        published: bool,
-    ) {
-        self.set_conversion_facts(document.conversion_facts(), base);
-        let structure = published.then(|| document.published_structure()).flatten();
-        self.render_with_budget_and_headings(
-            input,
-            out,
-            row_limit,
-            structure.map(|facts| (facts.headings.as_slice(), base)),
-            structure.map(|facts| (&facts.folds, base)),
-        );
-        out.bind_positions(document, base);
-        out.index_rows_in(input.theme);
-    }
-}
-
 #[derive(Default)]
 pub(crate) struct RendererImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = false> {
     fused: fused::FusedImpl<MAPPED, KEEP_CLASSIFIED>,
@@ -7430,6 +7402,39 @@ pub(crate) struct RendererImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool =
 }
 
 impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> RendererImpl<MAPPED, KEEP_CLASSIFIED> {
+    /// Render document text with its prepared keywords. A position renderer
+    /// also binds and indexes its rows against `document` at `base`.
+    /// `row_limit` bounds rows; `published` reuses prepared headings and folds.
+    pub(crate) fn render_document(
+        &mut self,
+        document: &OutlineDocument,
+        base: usize,
+        input: &RenderInput<'_>,
+        out: &mut RenderOutput,
+        row_limit: Option<usize>,
+        published: bool,
+    ) {
+        if MAPPED {
+            self.set_conversion_facts(document.conversion_facts(), base);
+        }
+        let input = RenderInput {
+            todo: Some(document.todo_keywords()),
+            ..*input
+        };
+        let structure = published.then(|| document.published_structure()).flatten();
+        self.render_with_budget_and_headings(
+            &input,
+            out,
+            row_limit,
+            structure.map(|facts| (facts.headings.as_slice(), base)),
+            structure.map(|facts| (&facts.folds, base)),
+        );
+        if MAPPED {
+            out.bind_positions(document, base);
+            out.index_rows_in(input.theme);
+        }
+    }
+
     pub(crate) fn set_conversion_facts(&mut self, facts: Arc<conversion::Facts>, base: usize) {
         self.conversions = Some((facts, base));
     }

@@ -819,7 +819,9 @@ inputs count toward the query byte budget.
   A document's TODO keywords (=OutlineDocument::todo_keywords=) belong to its
   canonical preparation: the structural scan fills them, or one scan of the
   canonical text does when no structural scan ran. Every section, window and
-  printed =--zoom= render reads that one table, so a =#+TODO:= line outside a
+  printed =--zoom= render reads that one table. Prepared-region and tree-label
+  render adapters obtain it from their document; the viewer does not carry it
+  into render inputs. A =#+TODO:= line outside a
   section still classifies the section's headings.
   Mode-prepared text remains distinct from raw resource bytes. Literal spans
   (=Literals=) preserve Markdown code spans, escaped characters and generated

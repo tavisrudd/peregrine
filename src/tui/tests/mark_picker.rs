@@ -471,16 +471,26 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
     let text = "#+TODO: NEXT(n) | FIXED(f)\n#+seq_todo: OPEN SHUT\n#+TYP_TODO: BUG | CLOSED\n\n* NEXT Plan\n* FIXED Finished\n* OPEN Work\n* SHUT Complete\n* BUG Investigate\n* CLOSED Resolved\n";
     let whole = crate::document::OutlineDocument::org(text);
     for width in [100, 54] {
-        let full = crate::render::render_view_with_source_highlighting(
+        let mut full = crate::render::RenderOutput::default();
+        crate::render::Renderer::default().render_document(
             &whole,
-            width,
-            true,
-            &crate::folds::Folds::new(),
-            true,
-            true,
-            crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
-            whole.literals().view(0..whole.len()),
-            Some(whole.todo_keywords()),
+            0,
+            &crate::render::RenderInput {
+                theme: crate::faces::current(),
+                source: &whole,
+                width,
+                color: true,
+                folded: &crate::folds::Folds::new(),
+                show_drawers: true,
+                highlight_source_blocks: true,
+                layout: crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+                literals: whole.literals().view(0..whole.len()),
+                todo: None,
+                meta: None,
+            },
+            &mut full,
+            None,
+            false,
         );
         let source =
             crate::tui::mark_picker::MarkSource::new(&crate::mode::ORG_MODE, text.to_owned(), None);
