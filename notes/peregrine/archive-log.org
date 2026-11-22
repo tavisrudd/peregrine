@@ -1200,6 +1200,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-21 Sat 23:35] [[file:../C1407/index.org][C1407]] — Landed e6280c0ca (supervisor diff check)
 - [2026-11-21 Sat 23:47] [[file:../C1409/index.org][C1409]] — Research: C1156 (74f24b16a) intentionally starts on the generated title row; no fix
 - [2026-11-22 Sun 00:04] [[file:../C1324/index.org][C1324]] — Landed ac0eacbae; supervisor diff check and terminal check at 100 and 54 columns
+- [2026-11-22 Sun 00:23] [[file:../C1395/index.org][C1395]] — Landed 46243e59b..95fffcd8d; codex-3 reviews plus supervisor diff check of fix round 3
 * meta
 :PROPERTIES:
 :LANE:     peregrine

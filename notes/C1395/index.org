@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1395
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
 :CREATED_BY: gpt-6.1-terra-high
@@ -12,6 +12,17 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1394
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 19:21]--[2026-11-21 Sat 19:23] => 0:02
+CLOCK: [2026-11-21 Sat 19:24]--[2026-11-21 Sat 19:26] => 0:02
+CLOCK: [2026-11-21 Sat 19:26]--[2026-11-21 Sat 19:51] => 0:25
+CLOCK: [2026-11-21 Sat 19:52]--[2026-11-21 Sat 20:26] => 0:34
+CLOCK: [2026-11-21 Sat 20:31]--[2026-11-21 Sat 21:05] => 0:34
+CLOCK: [2026-11-21 Sat 21:22]--[2026-11-21 Sat 21:33] => 0:11
+CLOCK: [2026-11-21 Sat 21:34]--[2026-11-21 Sat 22:35] => 1:01
+CLOCK: [2026-11-21 Sat 22:47]--[2026-11-21 Sat 23:57] => 1:10
+CLOCK: [2026-11-22 Sun 00:03]--[2026-11-22 Sun 00:23] => 0:20
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1394 [2026-11-20 Fri 07:57]
   Agent: gpt-6.1-terra-high
@@ -19,6 +30,64 @@
 - Card state TODO → STARTED [2026-11-21 Sat 19:20]
   Agent: opus-5.5-medium
   Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- Clock-in [2026-11-21 Sat 19:21]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-out [2026-11-21 Sat 19:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-in [2026-11-21 Sat 19:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-out [2026-11-21 Sat 19:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-in [2026-11-21 Sat 19:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-out [2026-11-21 Sat 19:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-in [2026-11-21 Sat 19:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-out [2026-11-21 Sat 20:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-in [2026-11-21 Sat 20:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-out [2026-11-21 Sat 21:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+- Clock-in [2026-11-21 Sat 21:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-out [2026-11-21 Sat 21:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-in [2026-11-21 Sat 21:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-out [2026-11-21 Sat 22:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-in [2026-11-21 Sat 22:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-out [2026-11-21 Sat 23:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-in [2026-11-22 Sun 00:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Clock-out [2026-11-22 Sun 00:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2017d-0c03-71e0-8bdf-ec343f1fa6d9
+- Card state STARTED → DONE [2026-11-22 Sun 00:23]
+  Note: Landed 46243e59b..95fffcd8d; codex-3 reviews plus supervisor diff check of fix round 3
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1395 — Neutral document-facts capability
 #+date: 2026-11-20
@@ -55,10 +124,13 @@ card. Out of scope: crate moves, duplicated per-view behavior, per-row
 callbacks or attachment discovery, and new user-facing behavior.
 
 Done when:
-- Org implements small neutral outline, fold and link answers and coarse
-  preparation/render-region capabilities. Their concrete answers publish at
-  preparation or reflow; production viewer code has zero references to
-  =OutlineDocument=, =OrgPreparedFacts= or =org_scan::FoldFacts=.
+- The supervisor revised this gate: production viewer code has zero calls to
+  Org structure, TODO, card, fold or published-structure methods and no use
+  of the Org heading type or title-copy helper. A visibility boundary and
+  import guard prevent the viewer from reaching those Org internals.
+- Org supplies neutral outline and card identity answers and coarse render
+  work through the existing owners. The facade name remains for a separate
+  mechanical card, after the in-flight entry work lands.
 - Existing bounded hot reads remain bounded; no per-row capability callbacks,
   attachment discovery, mode branches or duplicated behavior are introduced.
   Extend the existing boundary guard and planted forbidden-edge cases to the
@@ -69,29 +141,544 @@ Done when:
   supervisor decision on a failed instruction guard. Run applicable checks
   and update the affected context maps.
 
-Stop and record if a neutral capability cannot express the facts without a
-per-row lookup or duplicate owner, if behavior must change, or if the guard or
-comparison fails.
+Stop and record if a viewer consumer needs a heading field that a neutral
+record cannot carry without a per-row lookup. Never re-export =Heading=. Also
+stop if a capability requires a duplicate owner, behavior must change, or the
+guard or comparison fails.
 
-* TODO Publish neutral facts
+* DONE Publish neutral facts
 :PROPERTIES:
 :ID: org:01a1f976-77fd-76e7-9df8-d5ed77f23986
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 21:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+:END:
 Define small capabilities over the existing owners and publish concrete
 answers during preparation or reflow.
 
-* TODO Remove viewer Org dependencies
+** Plan
+:PROPERTIES:
+:ID: org:01a20110-46fe-734c-88f2-629b8a9dfe7f
+:ADDED: [2026-11-21 Sat 19:22]
+:END:
+The supervisor revised the gate and selected the sequence below after plan
+review. The facade remains named =OutlineDocument=; a rename is separate.
+Extend [[file-rev:6e95f8c84:src/document.rs][the document owner]], its
+[[file-rev:6e95f8c84:src/mode.rs][Document and Elements capabilities]], and
+[[file-rev:6e95f8c84:src/document/structure.rs][the Org structure owner]].
+Do not add a facts mirror, copied index, side table, per-row callback or
+separately invalidated cache.
+
+Baseline: 23 production viewer sites match =structure()=, =todo_keywords()=,
+=card_metadata()=, =fold_facts()=, =published_structure()=,
+=structure::Heading= or =structure::copy_text=. Outline accounts for 15,
+render for six and card identity for two. The migration commits reduce that
+count 23 → 8 → 2 → 0. The boundary-only commit enforces zero and removes no
+additional site; it cannot lower a count already at zero. Counts exclude
+comment and test-only code, and include =src/tui.rs= and =src/tui/=.
+
+Per-key, dispatch and frame data ownership:
+- The Org structure builder writes heading offsets, hierarchy, visibility,
+  title ranges and labels, keywords, IDs, links and title cuts once during
+  preparation. The neutral borrowed answer exposes only those values, with
+  indexed access and range iteration over the existing storage. It reads only
+  published structure; an unpublished document yields an absent or empty
+  answer and never scans. Heading data changes with a new preparation.
+- The scanner writes fold element, body and item indices into the existing
+  structure at preparation. Org's =Elements= implementation reads those
+  bounded indices; the shared buffer writes fold state on commands, and the
+  projection writes replacement render regions on reflow. Point and frame
+  reads use the installed results; fold or geometry changes cause reflow.
+- The existing Org adapter writes or selects the canonical TODO table during
+  preparation. The render adapter borrows it from its document once for a
+  render region; the viewer does not pass it. A new preparation changes the
+  table; a theme or reflow changes the rendered output.
+- The structure builder writes card identity and link-base scope during
+  preparation. The =Document= capability returns a small card identity
+  answer at dispatch, with no scan; link resolution continues through the
+  existing prepared link-base answer. Presented links belong to the renderer
+  and change on preparation or reflow, not on a key or frame read.
+
+A. Outline: remove 15 sites (23 → 8). Add a neutral borrowed heading answer,
+indexed access and range iterator through =Document=; provide the Org answer
+from the published structure, preserving order, metadata policy and title
+copy cancellation. Empty or unavailable facts must not invoke =get_or_init=.
+Keep the existing copy routine as the single owner, reached through a neutral
+operation. Tests cover unpublished structure, outline and preview boundaries.
+Files:
+- [[file-rev:6e95f8c84:src/document.rs][src/document.rs]]
+- [[file-rev:6e95f8c84:src/document/structure.rs][src/document/structure.rs]]
+- [[file-rev:6e95f8c84:src/mode.rs][src/mode.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_outline.rs][src/tui/document_outline.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_view/chrome.rs][src/tui/document_view/chrome.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_view/projection.rs][src/tui/document_view/projection.rs]]
+- [[file-rev:6e95f8c84:src/tui/mark_picker.rs][src/tui/mark_picker.rs]]
+- [[file-rev:6e95f8c84:src/document/tests.rs][src/document/tests.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_outline/tests.rs][src/tui/document_outline/tests.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_view/chrome/tests.rs][src/tui/document_view/chrome/tests.rs]]
+- [[file-rev:6e95f8c84:src/tui/mark_picker/tests.rs][src/tui/mark_picker/tests.rs]]
+- [[file-rev:6e95f8c84:docs/context/render.org][docs/context/render.org]]
+- [[file-rev:6e95f8c84:docs/context/navigation-and-pickers.org][docs/context/navigation-and-pickers.org]]
+
+B. Render regions: remove six sites (8 → 2). The existing Org renderer
+obtains TODO declarations from the document handed to its coarse render
+entry; its existing input and output assertions stay unchanged. Preserve the
+preparation-time owner and do not resolve a capability for each row. Files:
+- [[file-rev:6e95f8c84:src/render.rs][src/render.rs]]
+- [[file-rev:6e95f8c84:src/document/capabilities.rs][src/document/capabilities.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_outline.rs][src/tui/document_outline.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_view/projection.rs][src/tui/document_view/projection.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_view/search.rs][src/tui/document_view/search.rs]]
+- [[file-rev:6e95f8c84:src/tui/document_view/chrome.rs][src/tui/document_view/chrome.rs]]
+- [[file-rev:6e95f8c84:docs/context/render.org][docs/context/render.org]]
+
+C. Card and folds: remove two sites (2 → 0). Publish only the neutral card
+identity needed by dispatch, and move fold queries from generic =Elements=
+defaults into =OrgElements=. First inventory every mode using the defaults;
+each mode with an Org or Markdown document retains Org elements. Pin that
+catalog invariant with a consistency test, per the supervisor's addition.
+Other modes receive neutral defaults. Preserve card identity and fold behavior
+under reload and mode dispatch. The built-in catalog's Org projection modes
+are =org-mode=, =markdown-mode=, =log-mode=, =help-mode=, =selections-mode=,
+=interaction-stats-mode=, =inspection-mode=, =files-mode= and =directory-mode=;
+the test catalog also includes =tally-mode=. Org and Markdown register
+=OrgElements=, and the generated Org modes inherit it. Directory now
+registers =OrgElements= so the catalog invariant covers its Org document too. Files:
+- [[file-rev:6e95f8c84:src/document.rs][src/document.rs]]
+- [[file-rev:6e95f8c84:src/document/structure.rs][src/document/structure.rs]]
+- [[file-rev:6e95f8c84:src/document/tests.rs][src/document/tests.rs]]
+- [[file-rev:6e95f8c84:src/mode.rs][src/mode.rs]]
+- [[file-rev:6e95f8c84:src/tui/navigation.rs][src/tui/navigation.rs]]
+- [[file-rev:6e95f8c84:src/tui/input_orchestration.rs][src/tui/input_orchestration.rs]]
+- [[file-rev:6e95f8c84:src/tui/navigation/reload/tests.rs][src/tui/navigation/reload/tests.rs]]
+- [[file-rev:6e95f8c84:src/tui/tests/title.rs][src/tui/tests/title.rs]]
+- [[file-rev:6e95f8c84:src/mode/tests.rs][src/mode/tests.rs]]
+- [[file-rev:6e95f8c84:docs/context/navigation-and-pickers.org][docs/context/navigation-and-pickers.org]]
+
+D. Boundary: keep zero; restrict the five Org methods to the document or
+Org adapter and forbid the viewer from reaching that adapter. Existing
+renderer and headless Org consumers keep their behavior through that adapter.
+Extend the guard and its planted direct, aliased and indirect viewer cases;
+check that the neutral answer cannot expose =Heading=. Files:
+- [[file-rev:6e95f8c84:src/document.rs][src/document.rs]]
+- [[file-rev:6e95f8c84:src/document/capabilities.rs][src/document/capabilities.rs]]
+- [[file-rev:6e95f8c84:src/mode.rs][src/mode.rs]]
+- [[file-rev:6e95f8c84:src/render.rs][src/render.rs]]
+- [[file-rev:6e95f8c84:src/render/backlinks.rs][src/render/backlinks.rs]]
+- [[file-rev:6e95f8c84:src/render/recipe_queries.rs][src/render/recipe_queries.rs]]
+- [[file-rev:6e95f8c84:src/render/fused/tests.rs][src/render/fused/tests.rs]]
+- [[file-rev:6e95f8c84:src/render/source_foreground_tests.rs][source foreground tests]]
+- [[file-rev:6e95f8c84:src/render/tests.rs][src/render/tests.rs]]
+- [[file-rev:6e95f8c84:src/render/tests/display_runs.rs][display runs tests]]
+- [[file-rev:6e95f8c84:src/headless.rs][src/headless.rs]]
+- [[file-rev:6e95f8c84:src/target_selection.rs][src/target_selection.rs]]
+- [[file-rev:6e95f8c84:src/import_guard/generic_edges.rs][src/import_guard/generic_edges.rs]]
+- [[file-rev:6e95f8c84:docs/context/render.org][docs/context/render.org]]
+
+Test-only direct Org accesses will remain in the Org adapter's own tests;
+viewer tests use neutral operations. The exact impacted viewer test files are
+[[file-rev:6e95f8c84:src/tui/document_outline/tests.rs][outline tests]],
+[[file-rev:6e95f8c84:src/tui/mark_picker/tests.rs][mark-picker unit tests]],
+[[file-rev:6e95f8c84:src/tui/tests/companion.rs][companion tests]],
+[[file-rev:6e95f8c84:src/tui/tests/mark_picker.rs][mark-picker integration tests]],
+[[file-rev:6e95f8c84:src/tui/tests/title.rs][title tests]] and
+[[file-rev:6e95f8c84:src/tui/tests/tree_search.rs][tree-search tests]].
+Apply their needed changes in the commit that changes the relevant operation.
+The in-flight entry, zoxide and window files are excluded.
+
+Each commit runs format, covering tests and both workspace clippy variants,
+including =--features ext=. At D run one fast instruction guard on core 20
+with its A/A null, detached and polled, and stop if it fails. Run the exact
+branch-tip ledger after rebase, docs search, and allocation coverage for
+changed hot paths. Apply the specified signal reset to tests and the ledger.
+If behavior visible to users changes, use the private tmux server and inspect
+both desktop and phone screenshots.
+
+** Guard failure
+:PROPERTIES:
+:ID: org:01a2012a-ada4-7266-b3c2-cd2fe074065d
+:ADDED: [2026-11-21 Sat 19:51]
+:END:
+The boundary slice was uncommitted when the existing import guard
+=org_modules_do_not_name_viewer_lookup= failed because the outline commit
+introduced the named re-export alias =copy_outline_title= in
+[[file-rev:6e95f8c84:src/document.rs][the document facade]]. The new viewer
+boundary guard itself passed. The card's stop rule requires a supervisor
+review before further changes. The supervisor directed moving title copying
+behind the neutral outline answer and folding the fix into the outline commit;
+each rewritten commit must pass the import guard independently.
+
+The outline, render and fold commits passed the workspace import guard in
+separate detached checkouts before the rebase. The boundary is committed.
+The branch is rebased, and every rebased commit passed the guard in a
+detached checkout. The fast comparison passed with the limit recorded below.
+
+** Fix round 1
+:PROPERTIES:
+:ID: org:01a20188-19bb-7799-95bc-6d8c190b7a00
+:ADDED: [2026-11-21 Sat 21:33]
+:END:
+The viewer boundary checks exported Org-fact surfaces and rejects glob imports,
+renamed forwarding methods, type aliases and re-exports. Org adapters call the
+existing accessors directly. Directory mode does not expose Org elements.
+Outline ranges reuse the prepared heading index, and unavailable preview
+headings no longer panic. A header borrows the outline once on first use;
+preview ancestry shares it and a warm ordinary header skips the lookup. The
+covering tests assert lookup counts and zero warm allocations.
+
+The production diff against main is +377 / -184 lines, excluding tests and
+the test-only import guard, a net increase of 193 lines; the starting net was
+224. The core 20 fast guard and interleaved A/A null passed against
+=c2031ff88= with the overall verdict improved. The later rebase changes only
+card bookkeeping, so its source tree is the measured tree. The first comparison had
+reported a roughly 0.17% interaction-statistics instruction regression;
+lazy borrowing removed it. The comparison measures instructions, not latency.
+
+The desktop and phone terminal checks covered the Org tree, breadcrumb during
+a large-file drawer toggle, a card file and directory selection. Directory
+Tab selected an entry and =M-x org-cycle= had no matches. Screenshots and
+screen text were inspected. Format, dependency checks, both clippy variants,
+focused regressions and the workspace ledger passed. The four rewritten
+commits passed the workspace import guard separately in detached checkouts:
+=04f185a33=, =d794019f2=, =c342ad09b= and =de91a17c8=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a20188-19bb-7799-95bc-6d8bf470c213
+:ADDED: [2026-11-21 Sat 21:33]
+:END:
+The new boundary guard failed on a private local =type Heading= in the document
+facade. Its definition is a tuple of presentation values, not the Org heading
+record; the guard matched the alias's own name rather than its right-hand side.
+The card requires a stop when the guard fails. May the worker refine the
+surface check to inspect the alias target and continue the requested fixes?
+Supervisor: inspect exported targets; false positives do not stop work.
+
+* DONE Remove viewer Org dependencies
 :PROPERTIES:
 :ID: org:01a1f976-77fd-76e7-9df8-d5ecd3c27b0c
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 21:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+:END:
 Route the viewer through those answers and extend the boundary guard.
 
-* TODO Verify bounded reads
+* DONE Verify bounded reads
 :PROPERTIES:
 :ID: org:01a1f976-77fd-76e7-9df8-d5eb70c46ffc
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 21:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2010e-7ad3-73a2-9614-06438d4c7c83
+:END:
 Run covering tests and the affected instruction/allocation comparison and
 record the result.
+
+** Session pause
+:PROPERTIES:
+:ID: org:01a2014a-7549-70e6-8153-fe5f2ba91a95
+:ADDED: [2026-11-21 Sat 20:26]
+:END:
+The neutral outline, render, card and fold answers and viewer boundary guard
+are committed. The empty WIP commit =82718cfa1= marked this pause and was
+dropped on resumption. All four
+implementation commits passed the workspace import guard individually after
+rebasing onto =ed867213a=. The workspace ledger, both clippy variants, format
+and dependency checks passed on that tree. Main has since advanced to
+=87512253a=, so rebase and repeat the required commit guards and final checks
+on the new tip before reporting ready.
+
+At 100 columns, the Org outline and contents were visible side by side; the
+outline screenshot was inspected. The Org mark picker opened with its mark,
+but its screenshot was not inspected. The private tmux server was stopped.
+Complete Org header, mark and fold checks at both widths, Markdown fold checks
+at both widths, and inspect their screenshots. Run the fast instruction guard
+on core 20 with its A/A null, then record its result. The session scratch
+location remains listed in =scratch.org= and contains the saved boundary
+patches, logs and terminal fixtures. No fast comparison has run.
+
+** Terminal verification
+:PROPERTIES:
+:ID: org:01a20156-5144-71cc-8036-271532f5a89c
+:ADDED: [2026-11-21 Sat 20:39]
+:END:
+At 100 and 54 columns, the Org outline, breadcrumb header, mark picker and
+folded child retained their expected contents and layout. Markdown folding
+hid the parent body at both widths; reopening restored it. Screen text and
+screenshots were inspected, and the private tmux server was stopped. The
+After the subsequent entry-view rebase, a fresh debug binary retained the
+same Org and Markdown results. The existing mark picker briefly displayed =(loading labels)= before its results; this
+observation is outside the document-facts change.
+
+** Instruction comparison
+:PROPERTIES:
+:ID: org:01a20160-7527-73da-9f7a-9ce9602d78a1
+:ADDED: [2026-11-21 Sat 20:50]
+:END:
+The fast instruction guard on core 20 passed with its interleaved A/A null;
+the reported overall verdict was improved. Median candidate/control ratios
+across the measured cohorts ranged from 0.9988 to 0.9997. The comparison
+measured instructions and did not measure latency.
+
+The comparison used =47634104a= and =b478203f3=. Main subsequently gained an
+entry-view change, and the branch was rebased onto it. The measurement covers
+the document-facts change against the prior base; it does not establish
+instruction parity for the resulting combined tree.
+
+** Delivered boundary
+:PROPERTIES:
+:ID: org:01a2016d-b355-7413-97a5-f35e00f1360e
+:ADDED: [2026-11-21 Sat 21:04]
+:END:
+The viewer reads neutral borrowed outline and card identity answers, while the
+Org adapter owns fold indices and render-region keyword facts. The viewer
+boundary guard rejects the removed Org accesses and structure re-exports.
+The production viewer has zero counted Org-method sites.
+
+The four commits are =51177b005=, =e82fefafd=, =aaf1dea3f= and =8c7f904b5=.
+Each passed the workspace import guard in its own detached checkout. Format,
+both workspace clippy variants, dependency checks and the ledger passed;
+the ledger reused the full pass and reran the corpus after the notes-only
+rebase. Unpublished outline and card queries and warm outline allocations
+have regression coverage.
+
+** Review 2026-11-21
+The compiler-enforced boundary, with Org accessors invisible to the viewer,
+comes from the Org crate move C1308 and the C1363 inversion; this card does
+not restructure visibility across render and mode.
+
+:PROPERTIES:
+:ID: org:01a2017c-3add-73ac-a4aa-fbd073b1ff9e
+:ADDED: [2026-11-21 Sat 21:20]
+:END:
+=51177b005=: fix first (finding 2). =e82fefafd=: land.
+=aaf1dea3f=: land. =8c7f904b5=: fix first (finding 1).
+Two P2 findings.
+
+1. P2, [[file-rev:8c7f904b5:src/import_guard/generic_edges.rs][viewer boundary guard]],
+   lines 120 and 137: the guard rejects direct calls, use-aliases and ordinary
+   re-exports, but misses a raw Org type alias and a renamed forwarding method.
+   This compiles when added to the document facade:
+
+   #+begin_src rust
+   pub(crate) type ReviewHeading = structure::Heading;
+   impl OutlineDocument {
+       pub(crate) fn review_heading(&self) -> Option<&ReviewHeading> {
+           self.structure().headings.first()
+       }
+   }
+   #+end_src
+
+   Viewer code can then call =document.review_heading()= and read =offset=.
+   All import guards still pass with that viewer consumer present. The alias
+   alone also passes the new boundary test. This preserves the forbidden Org
+   item and permits cold structural access through a neutral-looking name.
+   Guard neutral exported aliases and raw-fact forwarding surfaces, rather
+   than only the removed call names and =pub use= spelling. Add both planted
+   forms as failing regressions.
+2. P2, [[file-rev:8c7f904b5:src/document.rs][outline accessor]], line 649, and
+   [[file-rev:8c7f904b5:src/tui/document_view/chrome.rs][preview header reads]],
+   lines 183, 301 and 356: each preview heading read resolves the mode's
+   Document capability and calls its outline method. The existing header
+   ancestry and segment loops repeat those calls per breadcrumb. A temporary
+   counter in =Document::outline= records 22 calls in one header draw for
+   Parent/Child/Leaf, followed by body text, at 100 by 8 with a viewport
+   preview anchored at line 10. Preparation occurs before the counter reset.
+   Previously these reads borrowed the published structure directly. This
+   violates the plan's no-per-row-capability-callback gate despite retaining
+   zero allocations. Resolve the neutral answer once at the coarse preview
+   or header operation and reuse it through the existing loops; pin callback
+   count as well as allocations.
+
+The +224 production-line Git delta agrees with the request, excluding the
+import guard and test files. OutlineView and OutlineHeading expose borrowed
+published records without a second index. Card identity projects the existing
+metadata; OrgElements relocates the existing fold answers. The renderer
+entrypoints own keyword injection at a coarse boundary and reuse the existing
+renderer. OrgFactsAccess is a forwarding fence, not a new neutral answer:
+its five pass-through bodies could be consolidated with the corresponding
+private implementations. No copied facts cache or duplicated rendering
+behavior was found. Title copying remains behind the neutral outline answer.
+
+Focused outline, preview-boundary, header, Org/Markdown fold, reload, card
+mode, catalog and allocation checks pass on the clean candidate. Reintroducing
+lazy outline or card reads fails the unpublished-facts regressions. Removing
+directory mode's Org elements fails the catalog invariant. The planted direct,
+use-alias and re-export forms fail the boundary guard; the compiled forwarding
+and type-alias forms above incorrectly pass. All probes were restored.
+
+The worker's terminal results and fast instruction comparison were reviewed;
+neither was repeated. The recorded comparison covers the document-facts
+change against its earlier base, with the combined-tree limit stated on the
+card. No separate pre-existing defect was established. Review scratch was
+removed; the review worktree is clean.
+
+** Review 2026-11-21 fix round 1
+:PROPERTIES:
+:ID: org:01a201ca-ff62-761b-b10b-68445e088355
+:ADDED: [2026-11-21 Sat 22:46]
+:END:
+=04f185a33=: land. =d794019f2=: land. =c342ad09b=: land.
+=de91a17c8=: land. Zero findings in the requested six-item re-review.
+
+The [[file-rev:de91a17c8:src/import_guard/generic_edges.rs][exported-surface guard]] rejects each independently planted form: an alias
+of structure::Heading, a renamed facade forwarder, a render.rs forwarder
+returning SourceFacts, a viewer glob import with a real UFCS accessor call,
+and a use-alias carried into an exported signature. Removing the probes
+passes the guard. OrgFactsAccess and its rename layer are gone; the existing
+Org accessors and renderer internals have explicit allowed boundaries.
+
+The original [[file-rev:de91a17c8:src/tui/document_view/chrome/tests.rs][preview-header probe]] now resolves the outline once. Bypassing
+the operation-local borrow reproduces its 22 lookups and fails both that
+probe and the committed count regression. Restoring the candidate passes
+both. Warm ordinary headers resolve it zero times, and the committed warm
+allocation assertions pass. Missing preview headings and out-of-range preview
+indices return None through header_item and entry_links without a panic.
+
+[[file-rev:de91a17c8:src/mode.rs][Directory mode]] has no Elements capability, and its command-registration test
+keeps org-cycle unavailable. [[file-rev:de91a17c8:src/document.rs][OutlineView::range]] delegates to the existing
+SourceFacts::headings_in_range. Document::outline's round trip and the
+extra document_outline_rows adapter are removed. Card dispatch now asks only
+is_card, preserving the mode-dependent card policy and reload behavior.
+
+The +377/-184 production delta is verified. The +121/-78 [[file-rev:de91a17c8:src/tui/document_view/chrome.rs][chrome diff]] is
+proportionate: DocumentHeader carries an App borrow and one stack-local
+OnceCell for a single header loan; existing header behavior moves onto that
+adapter, and preview reads become fallible. This is a reasonable minimum for
+the existing HeaderOutline interface and the warm-zero/preview-one lookup
+policy. It introduces no persistent facts copy or independent invalidation
+scheme. I would keep the lazy borrow.
+
+Focused header, publication-only facts, outline range, directory capability,
+command availability, reload and boundary checks pass. At 100 and 54 columns,
+terminal checks show fitted card breadcrumbs, directory Tab selection and
+zero M-x candidates for org-cycle. All screenshots were opened. The recorded
+instruction comparison was reviewed and not repeated. Source probes were
+restored, review fixtures removed and private viewers stopped.
+
+** Fix round 2
+:PROPERTIES:
+:ID: org:01a201f2-4c23-71ac-9c8d-a918c773a7b5
+:ADDED: [2026-11-21 Sat 23:29]
+:END:
+
+The viewer guard checks forbidden accessor words, exported Org facts across
+production modules, dereference targets and tuple fields. Planted function
+pointer, macro, dereference, tuple-field and headless-forwarder forms fail.
+The guard is a cheap check; the compiler boundary belongs to the later crate
+move and inversion recorded in the review.
+
+The shared header interface carries a stack-local operation context. The App
+uses it to borrow the published outline once for a preview draw; source headers
+use an empty context. Warm headers do not resolve an outline. The lookup probe
+stays at one rather than 22, and the allocation checks remain at zero.
+
+OutlineHeading remains the neutral borrowed answer for heading identity,
+ancestry, titles and links; OutlineView borrows published facts without a
+second index. Card identity combines the mode's Org-source capability with
+published metadata. Navigation retains its small card query to preserve the
+selected-view boundary. One renderer entry point injects document keywords
+and serves both mapped and unmapped output.
+
+Before publication, the tree is empty; mark previews fall back to the section
+start or nearby file start and, without a later heading, the source end.
+These publication-only outcomes are documented in the relevant context docs.
+
+Excluding tests and the test-only import guard, production numstat changed
+from +377/-184 (net +193) before this round to +424/-206 (net +218) against
+current main. The shared header operation context accounts for the increase.
+
+The core-20 fast instruction guard compared =da8d1f817= with =40a689eda=
+using interleaved A/A nulls. Its overall verdict was improved, with all six
+scenarios passing or improved. This is an instruction check, not a latency
+measurement. Subsequent rebases added only card, lane and supervisor runbook files,
+leaving the measured source unchanged. At 100 columns, the terminal showed the
+preview breadcrumb and corresponding tree; both screenshots were inspected.
+
+Formatting, both workspace clippy variants, the focused guard, header,
+search, card and allocation tests, and detached checks on each rewritten
+commit passed. After the bookkeeping-only rebase, each detached commit was
+checked for formatting and compared with its tested source counterpart.
+
+The workspace ledger passed on tip =95fffcd8d= after the final rebase.
+The four rewritten commits are =46243e59b=, =8cdcf602e=, =0d6b3a7c1=
+and =95fffcd8d=.
+
+** Review 2026-11-22 fix round 2
+:PROPERTIES:
+:ID: org:01a20211-029c-75a6-980d-e6bd4c1f16c8
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+=46243e59b=: fix first (finding 1). =8cdcf602e=: land.
+=0d6b3a7c1=: land. =95fffcd8d=: land. One P2 finding in the
+requested narrow re-review; earlier review scope was not repeated.
+
+1. P2, [[file-rev:46243e59b:src/document.rs][copy_outline_title]],
+   lines 197–201: request 3's title-copy forwarding hop remains under a new
+   free-function name. Every outline title copy still follows viewer →
+   =copy_outline_title= → =structure::copy_text=. Removing the
+   =OutlineView::copy_title= method did not remove its forwarding behavior.
+   Smallest cut: move the existing cancellable copy implementation to the
+   neutral helper, remove the implementation in the structure module, and
+   have the structure module import that same helper. Keep one implementation
+   and no forwarding function; do not duplicate the copy loop.
+
+The [[file-rev:95fffcd8d:src/import_guard/generic_edges.rs][boundary guard]] rejects independently planted closure, function-pointer,
+macro, Deref-target, public tuple-field and headless-forwarder cases. Each
+failed for the expected forbidden access or exported fact, and the restored
+checkout passes. The headless case checks a production file outside the old
+surface scan. All probes were restored; the review worktree is clean.
+
+The DocumentHeader wrapper and its Deref implementation are gone. App
+implements HeaderOutline directly. The Document/OrgDocument is_card hops and
+production document_input/render_document_input helpers are removed, while
+Navigation retains the selected-view query. Mapped and unmapped document
+rendering share one entry point. Publication-only empty-tree and mark-preview
+fallback behavior is documented in the affected context docs.
+
+The +424/-206 production delta (net +218), versus +377/-184 (net +193), is
+verified with tests and the test-only guard excluded. The shared header
+operation context is justified: one lazy stack-local loan spans ancestry,
+segments, links and face preparation without wrapping App, persistent cached
+facts or separate invalidation. Source headers use the unit context. I would
+keep this context; finding 1 identifies the remaining small forwarding cut.
+The header regressions pass, including one preview outline lookup, zero warm
+ordinary lookups and zero warm allocations.
+
+The recorded core-20 fast guard is accurate: =da8d1f817= against
+=40a689eda=, retained bench-fast arms with the same compiler, interleaved A/A
+nulls, four passing and two improved scenarios, and overall improved. Median
+instruction ratios span 0.99893–0.99966. The later changes to both arms are
+only notes and supervisor runbook files. No latency claim is made, and the
+comparison was inspected without rerunning it.
+
+** Fix round 3
+:PROPERTIES:
+:ID: org:01a2021f-5210-72fa-85b2-a2c47f89a5d1
+:ADDED: [2026-11-22 Sun 00:18]
+:END:
+
+The neutral document helper owns the existing cancellable UTF-8 copy loop.
+The structure scanner and outline consumer call that same implementation;
+there is no forwarding helper or duplicate loop. The existing long-line
+cancellation regression and the import guard pass.
+
+=scripts/loc_split.py --rev 95fffcd8d c76ce4143= reports production code
+falling from 175,735 to 175,727 lines (net -8) for this fix, with test code
+unchanged. This comparison isolates the fix before the rebase onto newer main.
+
+Each rewritten commit passed formatting, both workspace clippy variants,
+the cancellation test and the import guard in a detached checkout.
+
+The workspace ledger passed on tip =95fffcd8d=, with 4,506 library tests
+passing and 56 ignored. Two earlier runs ended on SIGTERM; the passing run
+used a separate process session and the required signal reset. The rewritten
+commits are =46243e59b=, =8cdcf602e=, =0d6b3a7c1= and =95fffcd8d=.

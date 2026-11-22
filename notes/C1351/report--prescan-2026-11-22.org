@@ -1,0 +1,146 @@
+#+title: C1351 — Pre-assignment scan, 2026-11-22
+
+Read-only inspection of main =102fdddc0927b68bab0161632868c4be1cd3690e=.
+Cards were read in the requested order. Concept searches covered reporting,
+module declarations, block scanners, coordinate identity, projection/face
+producers and echo clearing. No builds, tests or implementation changes ran.
+Branch overlap uses C1324 =255dc93cc=, C1387 =ab9969485=,
+C1395 =e2c62e5b7= and C1374 =10e445c15=; these are comparison snapshots,
+not claims that the in-flight work has landed. C1281 was already clocked out.
+
+* Diagnostics ownership
+:PROPERTIES:
+:ID: org:01a20211-7a09-7001-ad3c-73863820a32b
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+Card: [[file:../C1404/index.org][C1404]]. Context: refined text is true;
+no move has landed. The older “only mode edge” wording overlooks SourceFace.
+Evidence: [[file-rev:102fdddc0:src/mode/runtime.rs][Diagnostics owner]],
+[[file-rev:102fdddc0:src/document/prepared_text.rs][prepared-text consumer]].
+Owners: move the one Diagnostics/DiagnosticMessages implementation and its
+existing race/allocation tests. Document and source claim the same shared
+report-once state; searches found no second implementation to merge.
+Files: runtime.rs and runtime/diagnostic_tests.rs; document.rs, prepared_text,
+new diagnostics module/tests; source_view.rs, interpretation.rs and diagnostic
+tests; import_guard/generic_edges.rs; render context module map.
+Overlap: C1395 edits document.rs, source_view.rs, the guard and render docs;
+C1387/C1374 edit source_view.rs, but only type references overlap this move.
+C1324 has no direct file overlap. Sequence held files before assignment.
+Terra: yes, without a plan round once those files are released; this is a
+bounded move with direct imports and deletion of the named guard exception.
+Risk: low. Preserve sanitation and the shared AtomicBool disposition across
+clones; moving only the message vector would change behavior.
+
+* Neutral child-module guard
+:PROPERTIES:
+:ID: org:01a20211-7a09-7001-ad3c-7385d834dc88
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+Card: [[file:../C1406/index.org][C1406]]. Context: still true; file-backed
+children escape the inline-body check. C1395 is not landed at this snapshot.
+Evidence: [[file-rev:102fdddc0:src/import_guard/generic_edges.rs][guard]],
+[[file-rev:102fdddc0:src/test_fixtures.rs][production-source filtering]].
+Owners: extend neutral_problems and its planted-input table. Existing AST
+walks also live in import_form_problems and C1395's org_surface_problems;
+do not add another scanner to recognize child declarations.
+Files: import_guard/generic_edges.rs and its existing tests only.
+Overlap: direct, substantial C1395 overlap in that file; wait for its final
+walker. No direct C1324, C1387 or C1374 file overlap.
+Terra: yes after C1395, with the test-attribute cases explicit in assignment.
+Risk: moderate false positives: production_part removes named test modules,
+not every cfg(test) child. origins.rs has test-only whole_host_tests; it
+must remain allowed. No production child exists in the current neutral set.
+“One walk” needs to mean extending the existing neutral walk: main already
+has several guard parses, and C1395 has two declaration-analysis passes.
+
+* Prepared block capability
+:PROPERTIES:
+:ID: org:01a20211-7a09-7001-ad3c-73841a6edc66
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+Card: [[file:../C1408/index.org][C1408]]. Context: refinement is true; the old
+single-method framing is stale. Source and prepared blocks are different
+questions, especially for Markdown, and neither replacement has landed.
+Evidence: [[file-rev:102fdddc0:src/mode.rs][capabilities and registrations]],
+[[file-rev:102fdddc0:src/document.rs][facts and document adapters]].
+Owners: Document supplies the new defaulted prepared-text question; facts()
+retains its existing OnceLock owner. Org's scanner remains shared. The
+Markdown fence scanner and mark-picker source query are not duplicate work.
+Files: mode.rs, document.rs, their tests and docs/context/render.org.
+Overlap: C1395 changes both modules/tests and render docs; its current
+branch retains PreparedBlocks, so it does not already complete this card.
+C1324 edits mode.rs registrations; C1387/C1374 have no direct file overlap.
+Terra: yes after C1395 and coordinated mode.rs edits; no new plan needed.
+Risk: moderate if source block_ranges is reused on projected Markdown or
+if generated/directory inheritance loses its prepared scanner. Preserve
+custom-mode and section-local facts/cache behavior and the empty default.
+
+* Prepared position ownership
+:PROPERTIES:
+:ID: org:01a20211-7a09-7001-ad3c-738350f082a4
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+Card: [[file:../C1364/index.org][C1364]]. Context: first description is stale:
+the revision already wraps neutral PreparedText; the refined location and
+three guard-exception claims remain true. The extraction is not done.
+Evidence: [[file-rev:102fdddc0:src/document.rs][revision and position]],
+[[file-rev:102fdddc0:src/navigation_target.rs][physical-to-prepared mapping]].
+Owners: retain Arc identity, origin/affinity checks and ResolvedSource's
+existing resource mapping. LiteralPosition is a different coordinate owner,
+not a second prepared-position implementation to consolidate.
+Files: document.rs, prepared_text.rs, position.rs, navigation_target.rs,
+cli.rs, generic_edges.rs, render docs; direct type users in render/target
+selection and tui (headers, document views, previews, links, xref), tests.
+Overlap: C1395 touches facade/render/header/view files; C1387 touches root
+and link activation; C1374 touches root. No direct C1324 overlap found.
+Terra: not as written; first settle the non-import test/privacy edit below.
+Risk: moderate. document/tests.rs forges PreparedPosition.byte directly;
+its move needs test relocation or scoped access, beyond an import change.
+Keep that regression and EOF/generated-body length semantics intact.
+
+* Neutral projection and appearance
+:PROPERTIES:
+:ID: org:01a20211-7a09-7001-ad3c-7382e40aba68
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+Card: [[file:../C1412/index.org][C1412]]. Context: both named edges and both old
+declarations remain. SourceFace is neutral; Projection also carries a
+render::StableHashMap alias that the card's edge inventory omits.
+Evidence: [[file-rev:102fdddc0:src/document.rs][Projection and anchor type]],
+[[file-rev:102fdddc0:src/mode.rs][SourceFace and distinct RowFace]].
+Owners: move the existing Projection impls and SourceFace record; no copies
+found. RowFace uses displayed-row coordinates, so matching fields do not
+justify merging it with prepared-byte SourceFace in this card.
+Files: document.rs/actions/prepared_text, two neutral modules, mode.rs,
+generic_edges.rs, render docs; import-only query/directory/org_node,
+generated producers, renderer, TUI consumers and their tests.
+Overlap: C1395 facade/mode/render/guard/docs; C1324 mode.rs/help.rs;
+C1387 root/generated tests; C1374 root. Import edits still need sequencing.
+Terra: yes once assignment names the neutral map spelling; otherwise pause
+on the alias edge rather than silently importing render into the new module.
+Risk: moderate import fanout. Preserve the existing concrete HashMap hasher
+(the prepared-text module already spells it with std types), all lifetimes
+and origins/actions. No facade re-export or new renderer dependency.
+
+* Source echo clearing
+:PROPERTIES:
+:ID: org:01a20211-7a09-7001-ad3c-7381ce08035e
+:ADDED: [2026-11-22 Sun 00:03]
+:END:
+Card: [[file:../C1410/index.org][C1410]]. Context: stale inventory and scope:
+main has one clear_echo_message helper, called outside source_view.rs twice.
+Evidence: [[file-rev:102fdddc0:src/tui/source_view.rs][remaining helper]],
+[[file-rev:102fdddc0:src/tui/navigation.rs][burial caller and clear_echo]],
+[[file-rev:102fdddc0:src/tui/buffer.rs][shared EchoOwner::set_echo]].
+Owners: EchoOwner owns slot mutation; Navigation::clear_echo already uses
+it. The inherent helper duplicates that mutation; document/root direct
+slot clears also exist, but their general cleanup is outside this card.
+Files actually needed: source_view.rs, navigation.rs and tests; tui.rs
+unless C1387 lands first. The latter two production callers exceed scope.
+Overlap: C1387 already replaces the tui.rs call on its branch; C1374 keeps
+the helper and edits source_view.rs/root; C1395 edits source_view.rs and
+navigation.rs. C1324 has no direct overlap with the needed production edit.
+Terra: yes only after the scope/count correction and C1374 sequencing;
+otherwise the assigned worker cannot delete the helper within allowed paths.
+Risk: low for the corrected move. Preserve source error fallback and any
+hidden-shell echo clearing; replacing a call must clear the same owner.
