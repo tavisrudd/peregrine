@@ -865,7 +865,12 @@ commit card notes only when no worker's fast-forward is pending.
   survive `exec`); a `pere-runtime` poll test needs SIGUSR1 and fails the
   workspace ledger. Run tests from the cage through a reset wrapper:
   `python3 -c 'import os,signal,sys; signal.pthread_sigmask(signal.SIG_UNBLOCK,[signal.SIGUSR1]); signal.signal(signal.SIGPIPE,signal.SIG_DFL); os.execvp(sys.argv[1],sys.argv[1:])' scripts/test-ledger`
-  and tell every worker so in its assignment.
+  and tell every worker so in its assignment. Both are inherited: `bwrap`
+  arrives with them from the host-side cage launcher, and the supervisor's
+  tool shell has SIGUSR1 blocked again. Start the private tmux server through
+  the same wrapper (`python3 -c '...' tmux -L pere-codex -f /dev/null
+  new-session ...`) so every pane starts clean and the per-command wrapper is
+  unnecessary.
   `.git/config` is mounted read-only in the cage: `git branch -D` deletes the
   branch but warns that it cannot drop the branch's config section, which is
   harmless. Avoid commands that must write config (`git config`, setting an
