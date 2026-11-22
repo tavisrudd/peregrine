@@ -898,8 +898,8 @@ window owners.
   reject glob imports and named import aliases, apart from explicit type
   aliases in the guarded modules. Generic position and source boundaries
   reject forbidden module prefixes, retaining only prepared positions and
-  the separately tracked glyph-width reference. Neutral literal, action and
-  generated-record modules allow only their explicitly listed internal edges
+  the separately tracked glyph-width reference. Neutral literal, action, index
+  and generated-record modules allow only their explicitly listed internal edges
   and reject inline modules, keeping relative path resolution unambiguous.
   The Rust grammar identifies
   import syntax, including comments

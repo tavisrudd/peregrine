@@ -49,7 +49,9 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
                 &["document::Projection", "worker::WorkerPermit"],
             );
         }
-        "src/document/literals.rs" | "src/document/generated_records.rs" => {
+        "src/document/literals.rs"
+        | "src/document/generated_records.rs"
+        | "src/document/index.rs" => {
             return neutral_problems(path, source, &[]);
         }
         _ => {}
@@ -89,6 +91,7 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
 fn removed_generic_edges_stay_removed() {
     for path in [
         "src/document/actions.rs",
+        "src/document/index.rs",
         "src/document/literals.rs",
         "src/document/generated_records.rs",
         "src/paths.rs",
@@ -108,6 +111,11 @@ fn removed_generic_edges_stay_removed() {
 #[test]
 fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
+        (
+            "src/document/index.rs",
+            "use super::super::org_scan::block_ranges;",
+        ),
+        ("src/document/index.rs", "mod inner {}"),
         (
             "src/document/literals.rs",
             "mod inner { use super::super::capabilities::OrgCapabilities; }",
