@@ -1,0 +1,793 @@
+#+title: C1415 — Displayed surface and visited buffer audit
+
+* Scope and reading
+:PROPERTIES:
+:ID: org:01a201e0-bc7f-7557-b642-d4361f73311b
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+This inventory reads production code at main =9b7e686157c7=, before a
+long-lived window presentation exists. A picker preview is the current case
+where the displayed provider differs from the window visit. No mechanism is
+specified here. File links pin the audited revision; labels name the code line.
+
+Each entry is one logical call site or tightly coupled group, not a count of
+individual field references. =origin= means the visited buffer; =surface=
+means the displayed presentation; =ends the surface= means the operation
+leaves or replaces the visit. A question in an entry marks an unresolved user
+expectation, not a decision. An operation can have more than one target.
+The direct identity inventory includes readers, swap and lease ownership paths;
+initializers, assignments alone and test-only code are excluded unless they
+explain a transition. The frame-local/window-local distinction is retained.
+
+* Counts
+:PROPERTIES:
+:ID: org:01a201e0-bc7f-7557-b642-d43507ace367
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- Identity and visit boundary: 15 logical sites.
+- Reload, update and file watching: 16 logical sites.
+- Links, file identity and editor: 17 logical sites.
+- Frontend, command and interaction identity: 10 logical sites.
+- Point, input, search and rendering: 71 logical sites.
+- Picker, preview and minibuffer: 24 logical sites.
+- History, marks and departure: 14 logical sites.
+- Parked windows and provider leases: 33 logical sites.
+- Total: 200 logical sites.
+- Primary class: 67 origin, 126 surface,
+  7 ends the surface. Mixed or uncertain cases are
+  explained in their entries.
+
+* Identity and visit boundary
+:PROPERTIES:
+:ID: org:01a201e0-bc7f-7557-b642-d43452f8bc99
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3137]]
+  =origin= — reuse_alias finds an attached window by visited buffer ID, then
+  calls reuse_attached_view; the reused document must be the named visit.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3464]]
+  =origin= — reuse_retained rejects a buried interpretation when an attached
+  window with that selected ID has a different active runtime; it preserves the
+  visit authority.
+- [[file-rev:9b7e6861:src/tui/buffer_store.rs][buffer_store.rs:732]]
+  =origin= — resource_snapshot by BufferId returns the registered resource key;
+  callers must supply the identity of the buffer they mean.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:1926]]
+  =surface= — selected_view and selected_view_mut choose the actual source or
+  document view; normal motion and display use what is on screen.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:1976]]
+  =surface= — replace_display swaps the displayed provider and view and returns
+  the previous parts; the retained view belongs to the display being replaced.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2001]]
+  =origin= — bind_window_visits compares displayed runtime with the primary
+  selected ID before applying its visited spelling; the spelling belongs to the
+  visited buffer.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2054]]
+  =origin= — shows checks current visit and selected buffer resource key;
+  same-buffer navigation is about the visited buffer.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2079]]
+  =origin= — visit_owner finds an ID through primary, buried and attached
+  window visit state; it resolves the named visited buffer.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2159]]
+  =origin= — entry_origin_key admits speculative entry preparation only when
+  displayed runtime equals selected ID and is active; the request belongs to
+  the invoking window buffer. Surface? A picker opened on the surface may
+  instead need its own initiating identity.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2310]]
+  =origin= — shows_transient checks displayed runtime against the window
+  runtime, otherwise derives transient policy from the visited path; departure
+  policy belongs to the visit.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2611]]
+  =origin= — toggle_fundamental_mode reads the guarded resource snapshot and
+  displayed major mode, then prepares a mode switch for the window visit; the
+  buffer being reinterpreted is the origin.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2873]]
+  =origin= — prepare_major_mode supplies the resource snapshot to source
+  preparation; the mode switch concerns the visited source.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2891]]
+  =origin= — prepare_major_mode captures the snapshot for document preparation
+  and associates it with the visit key; it must not pair a surface resource
+  with the origin path.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:1358]]
+  =origin= — buffer_minor_modes combines selected ID with displayed document
+  defaults, and offers_buffer_mode and toggle_buffer_mode at 1371 and 1384
+  repeat that assumption; buffer-local settings belong to the visited buffer.
+  Surface? Surface-owned minor modes require an explicit policy.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:1406]]
+  =surface= — input_mode reads the selected view input mode to resolve keys;
+  commands should follow the surface receiving input.
+
+* Reload, update and file watching
+:PROPERTIES:
+:ID: org:01a201e0-bc7f-7557-b642-d4333d9b0274
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2768]]
+  =origin= — visible_file_resource derives the watched resource from the
+  painted view and its major mode; an on-disk change should track the visited
+  source while the surface is shown.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2779]]
+  =origin= — visible_parked_file_resource derives each parked window
+  subscription from its displayed view; a hidden source visit still needs its
+  own watch.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:3126]]
+  =origin= — poll_loop_file_monitor reconciles selected and parked visible
+  resources and consumes opening witnesses; subscriptions concern the
+  underlying visited files.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:4735]]
+  =origin= — record_opening_witness pairs displayed runtime with visible file
+  resource for the opening freshness check; it needs a coherent visited-file
+  identity.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:299]]
+  =origin= — request_mode_update gates update requests on displayed runtime
+  matching selected ID; update belongs to the visited buffer producer.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:313]]
+  =origin= — mode_update_due uses the same identity check to schedule the
+  visited buffer update.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:326]]
+  =origin= — poll_mode_update requires displayed and selected runtimes to agree
+  before taking the mode update; the producer being updated is the visited
+  buffer.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:342]]
+  =origin= — reload_opening validates window, displayed runtime, selected ID
+  and resource pointer; a file opening receipt must stay with the visited
+  source.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:366]]
+  =origin= — capture_replacement takes displayed runtime, resource, mode and
+  local state, but resource_snapshot refuses a mismatch; reload targets the
+  visited buffer.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:387]]
+  =origin= — peer capture filters by selected ID, then captures window.view at
+  line 391 as the same document or source type; reload state belongs to each
+  peer origin.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:441]]
+  =origin= — capture_generated_refresh takes the shown app projection and
+  runtime for generated buffer refresh; the buffer whose producer refreshes
+  must be the owner. Surface? Generated surfaces may refresh independently.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:475]]
+  =origin= — prepare_replacement reads snapshot, visited path, displayed mode
+  and location before building reload work; these facts must describe the same
+  source buffer.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:628]]
+  =origin= — replacement_applicable requires displayed runtime, selected ID and
+  mode to match the captured guard; it validates the visit whose content is
+  replaced.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:647]]
+  =origin= — peer guard counts selected IDs and tests captured state against
+  window.view at line 656; the guard must validate each origin state.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:773]]
+  =origin= — fail_reload acknowledges a producer error only if the displayed
+  runtime still matches; the error belongs to the request owner.
+- [[file-rev:9b7e6861:src/tui/navigation/reload.rs][reload.rs:793]]
+  =origin= — recenter_or_reload reads resource_snapshot to choose stale reload;
+  if no reload is needed recenter acts on surface. This row has two targets.
+
+* Links, file identity and editor
+:PROPERTIES:
+:ID: org:01a201e0-bc7f-7557-b642-d4324fcb293f
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2792]]
+  =origin= — filesystem_navigation_context takes navigation policy from
+  resource_snapshot; relative file resolution needs the originating source
+  context. Surface? A surface can carry its own authored link base.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2795]]
+  =origin= — resource_snapshot returns nothing unless displayed runtime equals
+  selected ID and is active; callers need a coherent accepted source resource.
+- [[file-rev:9b7e6861:src/tui/link_transaction.rs][link_transaction.rs:27]]
+  =surface= — OriginGuard capture stores displayed witness, window and guarded
+  resource; a link initiated on a surface must retain that exact initiating
+  surface. The resource may be absent on mismatch.
+- [[file-rev:9b7e6861:src/tui/link_transaction.rs][link_transaction.rs:46]]
+  =surface= — OriginGuard admits checks the same displayed witness, window and
+  snapshot; a delayed link must not land after its initiating surface changes.
+- [[file-rev:9b7e6861:src/tui/link_activation.rs][link_activation.rs:190]]
+  =surface= — document link facts use displayed prepared text and member
+  origins, but rebase and URI fallback use current_path at lines 203 to 231; an
+  authored link needs the surface source or explicit member base, not an
+  accidental mixed pair.
+- [[file-rev:9b7e6861:src/tui/link_activation.rs][link_activation.rs:459]]
+  =surface= — Org Enter asks selected_view for the link at point; the link is
+  the one visible to the user.
+- [[file-rev:9b7e6861:src/tui/link_activation.rs][link_activation.rs:483]]
+  =surface= — source link activation takes the displayed source view and point;
+  link text and position must agree.
+- [[file-rev:9b7e6861:src/tui/link_activation.rs][link_activation.rs:515]]
+  =surface= — the source pointer activation obtains its link from the displayed
+  source view; the clicked cell names that surface.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:4124]]
+  =surface= — document_job_loaded captures displayed identity when shows(key)
+  says the origin is already shown; link source proof must identify the actual
+  displayed text. Ends the surface? Same-file origin links need a policy.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:4320]]
+  =surface= — land_in_shown validates the captured identity and its UI lease
+  before applying link text to app; landing coordinates must address the
+  displayed document.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:4324]]
+  =surface= — land_in_shown separately checks runtime availability before
+  applying the landing; the identity must be the view receiving the mark.
+- [[file-rev:9b7e6861:src/tui/commands.rs][commands.rs:803]]
+  =surface= — edit_in_editor takes editor_location from selected_view; the
+  visible point determines an editable location. Unclear: generated surface
+  with no file should refuse or map to source.
+- [[file-rev:9b7e6861:src/tui/commands.rs][commands.rs:819]]
+  =surface= — store_link takes selected mode and point_place; the link should
+  name the visible point or a producer-proved source location.
+- [[file-rev:9b7e6861:src/tui/commands.rs][commands.rs:445]]
+  =surface= — modeline_open_path takes the displayed modeline cache target at
+  the clicked column; a click must open the path actually displayed.
+- [[file-rev:9b7e6861:src/tui/overlay.rs][overlay.rs:423]]
+  =origin= — FileInfo uses nav.location path but displayed outline ID, then
+  redetects mode from path; file metadata belongs to the visited file. Surface?
+  A surface point ID may have no correspondence.
+- [[file-rev:9b7e6861:src/tui/point_information.rs][point_information.rs:32]]
+  =surface= — target reads displayed point proof and identity, then requires
+  resource_snapshot to match; point information must describe the point visible
+  on the surface, or a proven source location.
+- [[file-rev:9b7e6861:src/tui/hover_title.rs][hover_title.rs:39]]
+  =surface= — hover title targets the link under displayed pointer and resolves
+  its target; tooltip should correspond to the visible link.
+
+* Frontend, command and interaction identity
+:PROPERTIES:
+:ID: org:01a201e0-bc7f-7557-b642-d4319b08ba68
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/frontend.rs][frontend.rs:96]]
+  =origin= — snapshot exposes selected buffer ID while location and tree focus
+  come from the displayed view; external clients need the position and declared
+  owner to agree. Surface? Protocol meaning is unresolved.
+- [[file-rev:9b7e6861:src/tui/frontend.rs][frontend.rs:111]]
+  =origin= — valid compares requested buffer with selected ID and requires
+  displayed runtime to be the active selected buffer; a buffer-addressed
+  request targets the named visit.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:4477]]
+  =surface= — command_context captures displayed runtime in the command owner,
+  while other context includes selected view and navigation; key dispatch acts
+  on the visible surface. Origin? Buffer-lifetime commands differ.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:4815]]
+  =surface= — pending_search_command_state keys deferred search to displayed
+  runtime, window and generation; queued search input must follow its visible
+  search owner.
+- [[file-rev:9b7e6861:src/tui/interaction_diagnostics.rs][line 130]]
+  src/tui/interaction_diagnostics.rs:130
+  =surface= — capture records displayed runtime alongside selected state;
+  diagnostics should identify both without treating them as equal.
+- [[file-rev:9b7e6861:src/tui/overlay.rs][overlay.rs:311]]
+  =surface= — dispatch_entry_event uses displayed runtime to authorize pointer
+  input to an entry host; a picker over a surface needs its actual invoking
+  owner.
+- [[file-rev:9b7e6861:src/tui/zoxide.rs][zoxide.rs:444]]
+  =surface= — capture_origin records the displayed identity witness when a
+  zoxide overlay opens; cancellation and admission refer to the surface it
+  covered.
+- [[file-rev:9b7e6861:src/tui/zoxide.rs][zoxide.rs:633]]
+  =surface= — admission_applicable compares the captured witness with current
+  displayed identity; a changed covered surface must revoke the menu result.
+- [[file-rev:9b7e6861:src/tui/survey.rs][survey.rs:114]]
+  =origin= — survey capture mixes selected buffer ID with displayed app
+  resource, mode and identity; survey writes must belong to the visited
+  document. Surface? A survey on a generated surface needs an explicit
+  contract.
+- [[file-rev:9b7e6861:src/tui/survey.rs][survey.rs:127]]
+  =origin= — survey completion compares that mixed capture with current
+  selected ID, resource, mode and displayed witness; a write must not cross
+  owners.
+
+* Point, input, search and rendering
+:PROPERTIES:
+:ID: org:01a201e0-bc7e-739c-b32d-c217b1436acc
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:3009]]
+  =surface= — selected_link_hover lends the displayed view link-hover state;
+  hover is attached to what is painted.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:3022]]
+  =surface= — run_companion_command checks displayed tree focus and dispatches
+  companion commands at 3038; the surface owns its tree navigation.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:5422]]
+  =surface= — update_optional_work checks the displayed minibuffer before
+  source result adoption; readiness concerns the currently presented input.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:5571]]
+  =surface= — the loop polls the displayed tree label producer; tree results
+  are for the shown view.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:5908]]
+  =surface= — the loop clears displayed pointer focus, chooses the input window
+  by its tree focus at 5910, and stages embedded work at 5932; input ownership
+  follows the displayed view.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:5995]]
+  =surface= — the loop collects selected-view diagnostics and writes them to
+  the session log; a diagnostic should identify the view that produced it.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:6112]]
+  =surface= — the loop dispatches wheel input through the selected view; the
+  visible surface scrolls.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:6170]]
+  =surface= — the mtime notice and opened-file logging use the selected view
+  together with the visited current_path; the file notice belongs to the
+  origin. Surface? A surface may expose independent metadata.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:6278]]
+  =surface= — frame admission checks displayed companion selection and embedded
+  geometry holds at 6292; the presented view must be ready.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:6858]]
+  =surface= — key dispatch uses the selected view and its companion and search
+  state through the 6917 input block; ordinary keys affect the visible surface.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:7334]]
+  =surface= — pointer dispatch reads the displayed view link, companion and
+  tree capabilities through the 7525 mouse block; accepted hits must belong to
+  painted content.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:7678]]
+  =surface= — modeline and header pointer routing uses the displayed window
+  cache and selected view through 7701; hit targets must describe shown chrome.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:7847]]
+  =surface= — input-loop readiness reads displayed minibuffer prompt before
+  handling more work; the current visible prompt controls input.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:7968]]
+  =surface= — the selected view receives continuation of window input; command
+  effects should match the surface on screen.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:8030]]
+  =surface= — scroll burst admission and paging through 8097 read selected view
+  rows and mutate it; movement applies to visible cells.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2597]]
+  =surface= — lay_out_windows takes the selected view panel layout before
+  fitting frame leaves; layout belongs to displayed content.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2666]]
+  =surface= — reconcile_window_panels reads the displayed view frame layout to
+  size the minibuffer and window body.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2747]]
+  =surface= — apply_tree_share and selected_needs_fit at 2752 read or set the
+  displayed view geometry; the surface receives its allocation.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2890]]
+  =surface= — shrink_window_to_buffer computes unused rows from the displayed
+  view; the visible surface determines the desired size.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:647]]
+  =surface= — commit_preview_paints commits the selected view auxiliary
+  presentation after a successful frame; the proof belongs to the painted
+  surface.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:703]]
+  =surface= — publish chooses the hand pointer from displayed-view link hover;
+  pointer appearance must match visible links.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:890]]
+  =surface= — other_hover_echo takes the parked view hover text for a
+  nonselected window; the echo should name the link actually under the pointer.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1019]]
+  =surface= — row_readiness pairs each attachment with peer.view styling and
+  geometry; a frame hold must use the surface being painted.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1565]]
+  =surface= — divider_input asks a selected or parked view for the modeline
+  filename hit; a click targets the visible modeline.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1773]]
+  =surface= — accepted_other_link combines parked runtime, parked view,
+  position witness and stored resource before accepting a link; all must
+  describe the painted surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1824]]
+  =surface= — other_link_command gets the parked view major mode to resolve the
+  clicked link binding; the binding belongs to the displayed view.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1847]]
+  =surface= — parked_link_current rechecks parked runtime, view witness and
+  presented serial before replay; the accepted link must still be in the
+  painted surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1910]]
+  =surface= — auxiliary_input clears a parked view companion hover and later
+  chooses its runtime and mode at 1955 and 1963; input follows the visible
+  companion.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2065]]
+  =surface= — auxiliary_input scrolls the parked view companion; wheel movement
+  addresses the surface under the pointer.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2140]]
+  =surface= — other_window_input updates the parked modeline cache and then
+  link hover at 2158; both hit tests belong to the painted view.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2258]]
+  =surface= — other_window_input validates a parked tree node against the view
+  before focus and replay; the selected node belongs to the visible surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2381]]
+  =surface= — clear_other_hover clears hover through parked_view_mut; the
+  previous visible surface owns the hover state.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2399]]
+  =surface= — scroll_other_window sends scrolling to the parked view; the
+  visible surface moves.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2523]]
+  =surface= — other_windows_waiting queries parked view background work;
+  visible frame work must follow the displayed surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2576]]
+  =surface= — link_witness_current pairs parked runtime with parked view
+  position witness and last accepted frame; the witness must describe painted
+  content.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2620]]
+  =surface= — lay_out_windows gives tree share and fit geometry to each parked
+  view; window sizing applies to the visible surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:3118]]
+  =surface= — stage_other_entry_rows stages auxiliary and entry hit proofs
+  using peer.runtime and peer.view; both halves must name the displayed
+  surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:3142]]
+  =surface= — commit_other_entry_rows commits tree, companion and entry paint
+  on peer.view; successful presentation belongs to that view.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:3176]]
+  =surface= — plan_other_windows reads parked view frame layout for each frame
+  leaf; layout describes the surface being displayed.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:3230]]
+  =surface= — draw_planned_other_windows stamps positions with peer attachment
+  runtime and paints peer.view; position proof must name the parked displayed
+  surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:3311]]
+  =surface= — commit_parked_link_witnesses pairs peer runtime with a witness
+  derived from peer.view; later clicks must be checked against what was
+  actually painted.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1037]]
+  =surface= — hold_visible_styling traverses visible window producers for frame
+  admission; styling readiness must follow each visible view.
+- [[file-rev:9b7e6861:src/tui/modeline.rs][modeline.rs:141]]
+  =surface= — ModelineData reads the view path, resource, revision, mode, icon
+  and stale state; its label and actions must describe what is shown. Origin?
+  Showing the visited source name alongside a surface remains a user decision.
+- [[file-rev:9b7e6861:src/tui/source_view.rs][source_view.rs:7978]]
+  =surface= — source modeline_text and ModelineData at 8089 to 8106 derive
+  labels, resource and mode from SourceView; a source surface must use its own
+  data.
+- [[file-rev:9b7e6861:src/tui/source_view.rs][source_view.rs:5274]]
+  =surface= — start_search begins the source view search from its displayed
+  point; the search should operate on visible text.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3946]]
+  =surface= — echo and clear_echo at 3951 write the selected displayed view
+  echo; feedback belongs to the view on screen, though source-specific errors
+  must retain origin context.
+- [[file-rev:9b7e6861:src/tui/cell_map.rs][cell_map.rs:1519]]
+  =surface= — position_witness takes the displayed buffer ID and asks
+  selected_view for projected positions; cursor proof must name the pixels on
+  screen.
+- [[file-rev:9b7e6861:src/tui/entry_pointer.rs][entry_pointer.rs:51]]
+  =surface= — witness combines displayed runtime, entry view and layout to
+  authorize directory rows; a pointer acts on the presented entry surface.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:456]]
+  =surface= — compose_once stamps canvas positions with displayed runtime; cell
+  witnesses must refer to the displayed rows.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:476]]
+  =surface= — compose_once stamps zoxide entry pointer rows with displayed
+  runtime; the overlay must be fenced to the surface it covers.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:495]]
+  =surface= — compose_once calls selected_view.draw_window and paints its
+  chrome and body; the user sees the surface.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:562]]
+  =surface= — compose_once stages auxiliary paint with displayed runtime when
+  the overlay is clear; click authority follows the painted surface.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:207]]
+  =surface= — prepare holds a frame while selected or parked view geometry is
+  pending; readiness belongs to the actual visible rows.
+- [[file-rev:9b7e6861:src/tui/frame_present.rs][frame_present.rs:387]]
+  =surface= — compose_once gets layout and minibuffer geometry from
+  navigation.window; the allocated view is what is displayed.
+- [[file-rev:9b7e6861:src/tui/frame_echo.rs][frame_echo.rs:184]]
+  =surface= — refresh_position reads selected view position, path and link
+  pulse for the echo notice; it describes the visible point.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:1614]]
+  =surface= — header and header_mut borrow the selected view header; header
+  selection and hold timers track displayed content.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2323]]
+  =surface= — pointer_left clears modeline and link hover on the displayed
+  view; the hover belongs to the painted surface.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2455]]
+  =surface= — other_window_geometry_pending asks parked views for their
+  geometry; frame publication depends on every visible surface being ready.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2468]]
+  =surface= — accepted_windows_ready checks selected view, position witness and
+  every parked view; a complete frame must prove the actual visible surfaces.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2406]]
+  =surface= — poll_other_windows and geometry polling at 2431 poll parked
+  displayed views; work and fit correspond to what each window draws.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2552]]
+  =surface= — draw_other_windows composes parked window views; their body and
+  chrome are surface output.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1951]]
+  =surface= — auxiliary_input chooses displayed runtime for the selected window
+  or parked attachment runtime for peers, then resolves mode and pointer
+  commands; a companion click belongs to the visible owner. Parked runtime may
+  still name the origin.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1998]]
+  =surface= — auxiliary hover telemetry resolves the parked runtime to a
+  resource path; the label should describe the surface whose companion was
+  hovered.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:2125]]
+  =surface= — other_window_input pairs a parked runtime with its view position
+  witness and resource key; pointer attribution must match the painted view.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:3333]]
+  =surface= — take_presented_link rechecks displayed runtime and position
+  witness after deferred presentation; the accepted click must still name the
+  painted link.
+- [[file-rev:9b7e6861:src/tui/frame_state.rs][frame_state.rs:1798]]
+  =surface= — accepted_other_link looks up a parked runtime resource after
+  validating the other window link; the source of the accepted click is the
+  surface.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:4045]]
+  =surface= — selected_body_mouse and selected_view_body_mouse at 4179 borrow
+  the displayed view for point and pointer motion; movement acts on displayed
+  cells.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:4788]]
+  =surface= — pending_search_command_state pairs the current search generation
+  with displayed runtime; an interactive search operates on the surface text.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:4246]]
+  =surface= — start_xref_search pairs displayed source_view with nav.key, which
+  names the visit; symbols must come from the text being searched. Origin? A
+  graph surface may want source xrefs instead.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:1904]]
+  =surface= — major_mode delegates to selected_view; keymap, display and
+  surface capabilities follow the displayed mode. Origin? File operations using
+  this mode need separate interpretation.
+- [[file-rev:9b7e6861:src/tui.rs][tui.rs:4494]]
+  =surface= — command_context reads displayed point, mode, narrowing and
+  capabilities; availability should agree with the content receiving the
+  command.
+
+* Picker, preview and minibuffer
+:PROPERTIES:
+:ID: org:01a201e0-bc7e-739c-b32d-c21697d9a0ef
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2071]]
+  =surface= — reset_interaction restores or clears selection on the shown
+  window view; picker cleanup must address the covered surface.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2106]]
+  =surface= — stage_window_paint checks displayed geometry before accepting
+  preview paint; the witness concerns the visible candidate.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2291]]
+  =surface= — accept_point lands a proved preview mark in the shown window
+  view; point provenance must match that view.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2322]]
+  =surface= — set_picker_rows installs picker chrome on the current window
+  view; chrome overlays the displayed surface.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:3130]]
+  =surface= — restore_local replays saved mark visibility and point on the
+  window view; the saved local state belongs to the surface covered at picker
+  entry.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:3307]]
+  =surface= — resize fits the displayed preview and restores preview mark
+  visibility at 3322 to 3325; size and point belong to the current preview.
+- [[file-rev:9b7e6861:src/tui/overlay.rs][overlay.rs:342]]
+  =surface= — project_file_picker captures nav.location_at, nav.key and
+  filesystem_navigation_context, then adjusts the displayed viewport; the
+  picker origin is the surface, while directory scope may come from the visited
+  file.
+- [[file-rev:9b7e6861:src/tui/overlay.rs][overlay.rs:366]]
+  =surface= — marked_buffer_picker combines the visit path and key with the
+  session buffer list, then adjusts the displayed viewport; cancellation
+  restores the surface that was covered.
+- [[file-rev:9b7e6861:src/tui/mark_picker.rs][mark_picker.rs:964]]
+  =surface= — MarkPicker::new takes nav.key and displayed own_marks and
+  assembles candidates; the current mark and its resource identity must
+  correspond. Origin? Persistent buffer-mark ownership is unresolved.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:1955]]
+  =surface= — Preview constructor receives an origin key; its window origin is
+  the view covered when the picker opens, including a surface.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:210]]
+  =surface= — displayed_resource resolves displayed runtime to its stored
+  bytes; picker search preparation should search the shown candidate.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2217]]
+  =surface= — pointer_inner takes displayed runtime as fallback wheel owner;
+  wheel input is for the surface under the pointer.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2240]]
+  =surface= — pointer_inner reads displayed buffer identity to validate a
+  clicked preview position; pointer proof must match the shown candidate.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2350]]
+  =surface= — search_window derives search work from displayed_resource;
+  highlighted matches belong to the visible preview.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2435]]
+  =surface= — select_inner compares candidate target with origin and shown
+  state; nested picker selection starts from the surface currently on screen.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2772]]
+  =surface= — show_window_buffer restores the picker origin when no candidate
+  is selected; the covered surface is the picker origin.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:3153]]
+  =surface= — show_origin replaces the candidate with saved DisplayedParts and
+  restores local state; cancellation returns to the covered surface.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:3199]]
+  =surface= — restore closes the picker and restores the exact display and
+  local marks saved at entry; a surface remains in the window.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:3216]]
+  =ends the surface= — accept restores the picker origin then returns a chosen
+  provider for admission as a visit; accepting another buffer leaves the
+  covered surface. Same-origin acceptance is ambiguous.
+- [[file-rev:9b7e6861:src/tui/commands.rs][commands.rs:865]]
+  =surface= — overlay open passes Navigation into command_overlay while the
+  displayed view remains underneath; an overlay captures the surface it covers.
+- [[file-rev:9b7e6861:src/tui/commands.rs][commands.rs:884]]
+  =surface= — M-x captures command_context and adjusts the displayed viewport;
+  palette cancellation must restore that same surface.
+- [[file-rev:9b7e6861:src/tui/overlay.rs][overlay.rs:403]]
+  =origin= — project picker picks root_path for a displayed generated mode,
+  else current_path; filesystem scope belongs to the visited file. Surface? A
+  surface may provide an explicit directory.
+- [[file-rev:9b7e6861:src/tui/mark_picker.rs][mark_picker.rs:976]]
+  =surface= — buffer mark picker reads nav.window().own_marks and combines them
+  with saved paths; marks at point should refer to the visible surface. Origin?
+  Buffer marks have a distinct persistent owner.
+- [[file-rev:9b7e6861:src/tui/preview.rs][preview.rs:2528]]
+  =surface= — same-buffer preview uses displayed_resource and nav.window_mut to
+  land a mark; position and resource must be from the same covered view.
+
+* History, marks and departure
+:PROPERTIES:
+:ID: org:01a201e0-bc7e-739c-b32d-c215882185b6
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2117]]
+  =surface= — location combines current_path and revision with selected view
+  point; the visible point should not be saved under an unrelated origin path.
+  Origin? A visit history entry may instead preserve origin point.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2125]]
+  =surface= — location_at obtains selected source or document position while
+  accepting a caller path; saved path and point need correspondence.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2138]]
+  =surface= — location_target chooses a retained buffer from displayed identity
+  for virtual content; a return to a surface must identify the surface if it is
+  retained.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2338]]
+  =origin= — has_attached_current compares selected IDs in peer windows; shared
+  buffer and marks belong to the visit, not an unrelated displayed provider.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2341]]
+  =origin= — leave_marks takes displayed source or app marks but records the
+  current visit path and peer status; departure must preserve the visited
+  buffer marks.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2387]]
+  =ends the surface= — take_shown_with_runtime uses peer selected IDs for
+  runtime suspension, then joins displayed identity with the taken view at 2424
+  and buries under visit key; a visit change must handle the covered surface
+  and origin coherently.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2525]]
+  =ends the surface= — show installs provider identity, selected ID, resource
+  and visited path and rebinds peers through line 2544; a new visit replaces
+  the old presentation.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3035]]
+  =origin= — switch_buffer and record_shown at 3215 save location and window
+  history before a visit; the history entry should preserve the departed
+  origin, not a surface point under its path.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3519]]
+  =origin= — visit_with compares retained mark ID with displayed identity, then
+  may land in place when shows(key) names the visited buffer; a history or mark
+  return must reach the marked owner.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3736]]
+  =origin= — return_target_live checks registry key, displayed runtime, buried
+  providers and attached selected IDs; a retained mark survives while its
+  owning buffer is live.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3784]]
+  =origin= — forget_killed_buffer finds peers by selected ID but retires each
+  window.view runtime; killing the visited buffer must not retire an unrelated
+  surface as its source.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3809]]
+  =origin= — release_unloaded_marks collects selected, buried, registered and
+  parked keys; retained exact marks belong to their actual buffer owners.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:3860]]
+  =ends the surface= — kill_buffer decides peer handling using selected IDs and
+  prepares a replacement visit; killing the visit ends its presentation.
+- [[file-rev:9b7e6861:src/tui/navigation/buffer_list.rs][buffer_list.rs:173]]
+  =origin= — buffer_list labels a frame window as showing its selected ID and
+  visited path; the buffer list describes visits. Surface? Whether the
+  generated surface is independently listed is a policy question.
+
+* Parked windows and provider leases
+:PROPERTIES:
+:ID: org:01a201e0-bc7e-739c-b32d-c214cf24aecf
+:ADDED: [2026-11-21 Sat 23:10]
+:END:
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:4493]]
+  =origin= — reload completion assumes each captured peer.view is a document
+  and copies its state; a surface paired with a source or document origin
+  invalidates that assumption.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:440]]
+  =origin= — reload installation replaces a parked window view with a prepared
+  view and retires its previous view; replacement and disposal must distinguish
+  origin from displayed surface.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:454]]
+  =origin= — kill identity acquisition and admission at 483 manipulate the
+  provider lease for each replacement; the lease must accompany its owning
+  buffer.
+- [[file-rev:9b7e6861:src/tui/navigation.rs][navigation.rs:2430]]
+  =origin= — admit_provider and show at 2525 split, register and activate a
+  provider while also installing its view; resource, identity and payload must
+  remain one owner.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:45]]
+  =origin= — AttachedWindow owner and attachment represent the selected visit
+  while view is assumed to show its provider; the lease must remain associated
+  with its actual owner.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:59]]
+  =origin= — location reads view point, rewrites its path to WindowState
+  current_path and may stamp state.runtime; saved window history belongs to the
+  visit.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:74]]
+  =surface= — clone_view copies the parked displayed view for a new view; a
+  split should show the surface. Origin? Whether a split copies the
+  presentation is unresolved.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:100]]
+  =origin= — bind_visit rewrites view and parked-view labels from selected
+  state path without checking displayed identity; visited spelling must only
+  label its owner.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:113]]
+  =surface= — fitted reads the displayed view geometry; layout and frame
+  readiness concern the visible surface.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:116]]
+  =surface= — restore applies a mark to window.view; the mark must identify
+  that view, not merely its window visit.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:145]]
+  =origin= — attach_window insists selected ID equals displayed runtime and
+  attaches that provider; the new window lease must identify the intended
+  visited buffer. Surface? Split presentation policy remains open.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:184]]
+  =origin= — reuse_attached_buffer finds a peer by selected ID and attachment
+  then reuses its view; the reused provider must be the visited buffer.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:198]]
+  =origin= — window_showing_resource selects a window by visit ID and attached
+  identity; the lookup is for the visited resource.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:221]]
+  =origin= — reuse_parked_document looks up selected ID and resource_snapshot
+  before cloning a prepared document; the cloned view must correspond to that
+  resource.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:238]]
+  =origin= — reuse_attached_view validates selected ID and compares prepared
+  document against window.view at 240; source and cached view must belong to
+  the requested visit.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:279]]
+  =origin= — rebind_attached_windows gets displayed runtime and filters parked
+  peers by selected ID plus window.view resource at 294 to 295; it reconciles
+  the visited buffer interpretations.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:309]]
+  =origin= — rebind_attached_windows moves or retires old view and its parked
+  alternative after comparing authorities; each provider and attachment must
+  stay with its actual buffer.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:389]]
+  =surface= — attached_window_with_selections borrows window.view to stage
+  selection behavior; the painted selection belongs to the displayed surface.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:481]]
+  =surface= — parked_view and parked_view_mut at 488 return window.view to
+  generic consumers; drawing and input expect the visible view.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:502]]
+  =surface= — parked_entry_window combines window.view mode and entry
+  controller with attachment runtime; the witness must describe the displayed
+  entries.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:543]]
+  =surface= — parked_link_preview_point takes the parked displayed view for
+  link targeting; a click must address visible text.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:555]]
+  =origin= — parked_key verifies state.selected_id via registry and returns
+  state path and revision; it identifies the window visit.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:649]]
+  =origin= — select_parked compares peer selected IDs, replaces window.view
+  with a facade at 652, and reads selected displayed identity at 663; focus
+  transfer must preserve both visit and displayed view.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:691]]
+  =origin= — select_parked joins window.owner with window.view or
+  shares/facades and saves view location at 694 to 698; provider ownership must
+  match the joined payload.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:752]]
+  =ends the surface= — delete_parked chooses peer ownership by selected ID then
+  closes or buries window.view at 760 to 781; closing the window must release
+  the surface and the correct origin lease.
+- [[file-rev:9b7e6861:src/tui/navigation/windows.rs][windows.rs:804]]
+  =origin= — adopt_orphaned_windows treats a missing selected ID resource as an
+  orphan then replaces window.view at 819; adoption should replace the orphaned
+  visited buffer.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:339]]
+  =origin= — settle_window_kill compares attached selected IDs and attachment
+  incarnations against the kill origin; all windows visiting that buffer
+  participate.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:582]]
+  =ends the surface= — finish_window_kill replaces and retires parked
+  window.view for an admitted replacement; kill ends the killed visit and its
+  presentation.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:599]]
+  =ends the surface= — the shared replacement arm likewise replaces and retires
+  window.view; its lease and display must not be mixed.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:625]]
+  =origin= — finish_kill_window_state writes new selected ID then records
+  location and resumes runtime from window.view at 633 and 638; those belong to
+  the newly admitted visit.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:651]]
+  =origin= — return_factory chooses a parked window by state.runtime then
+  captures window.view for return preparation; capture must come from that
+  runtime owner.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:662]]
+  =origin= — prepare_window_kill takes displayed runtime as kill origin, but
+  uses visit key, selected IDs and peer fitted sizes at 682; the buffer being
+  killed is the visited one.
+- [[file-rev:9b7e6861:src/tui/navigation/kill.rs][kill.rs:110]]
+  =origin= — KillPrepared::origin_current requires displayed runtime equal
+  captured origin plus selected window and resource; a kill receipt must
+  validate the visited buffer.
+
