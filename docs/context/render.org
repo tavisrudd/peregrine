@@ -796,6 +796,7 @@ inputs count toward the query byte budget.
   =src/document/index.rs= builds the combined index from line offsets and the
   mode's prepared-block capability for that exact range. Org and Markdown
   share the Org syntax scan of prepared text; modes without it supply no blocks.
+  Directory mode also uses the Org document and this prepared-block scanner.
   The separate raw block capability remains the mark picker's input.
   The mode's =Document= capability may provide a parsed title and its physical
   source line; Org delegates title text to the shared document-title parser,

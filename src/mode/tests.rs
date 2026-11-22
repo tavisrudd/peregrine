@@ -1562,6 +1562,25 @@ fn guard_scans_after_test_modules() {
 }
 
 #[test]
+fn org_projection_modes_register_the_prepared_block_scanner() {
+    let expected = ORG_MODE.get::<dyn PreparedBlocks>().unwrap();
+    let mut saw_directory = false;
+    for mode in crate::test_fixtures::CATALOG.modes() {
+        let Some(document) = mode.get::<dyn Document>() else {
+            continue;
+        };
+        if document.org_source() || document.markdown_dialect() {
+            let blocks = mode
+                .get::<dyn PreparedBlocks>()
+                .expect("Org projection needs blocks");
+            assert!(std::ptr::eq(blocks, expected), "{mode:?}");
+            saw_directory |= std::ptr::eq(mode, &DIRECTORY_MODE);
+        }
+    }
+    assert!(saw_directory, "directory mode must be checked");
+}
+
+#[test]
 fn no_mode_lists_a_capability_twice() {
     for mode in crate::test_fixtures::CATALOG.modes() {
         for (index, entry) in mode.capabilities.iter().enumerate() {

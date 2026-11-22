@@ -32,10 +32,11 @@ use crate::document::generated::GeneratedContent;
 use crate::entry_source::EntrySource;
 use crate::faces::{self, FaceId, FaceRef};
 use crate::loading::LoadedText;
-use crate::org_scan::StartupVisibility;
+use crate::org_scan::{StartupVisibility, block_ranges};
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::tui::highlight_excerpt;
 use crate::tui::keymap::Keymap;
+use pere_core::capability::Capability;
 #[cfg(test)]
 use pere_core::mode::Catalog;
 use pere_core::mode::{ClippedRows, Element, Icon, MajorMode};
@@ -178,7 +179,7 @@ pub(crate) trait PreparedBlocks: Sync {
     }
 }
 
-impl pere_core::capability::Capability for dyn PreparedBlocks {
+impl Capability for dyn PreparedBlocks {
     type Value = Self;
 }
 
@@ -187,7 +188,7 @@ struct OrgPreparedBlocks;
 
 impl PreparedBlocks for OrgPreparedBlocks {
     fn block_ranges(&self, text: &str) -> Vec<(usize, usize)> {
-        crate::org_scan::block_ranges(text)
+        block_ranges(text)
     }
 }
 
