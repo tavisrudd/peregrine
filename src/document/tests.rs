@@ -2,6 +2,7 @@ use crate::document::generated::GeneratedContent;
 use crate::document::literals::{LiteralSpan, Literals};
 use crate::folds::Fold;
 use crate::mode::mode_for;
+use crate::org_scan::block_ranges;
 use crate::position::Snapshot;
 use crate::worker::WorkerJob;
 use std::{path::Path, ptr, sync::mpsc, time::Duration};
@@ -79,6 +80,7 @@ fn prepared_blocks_follow_the_mode() {
         Path::new("test.md"),
     );
     assert!(!markdown.facts().source_blocks.is_empty());
+    assert_eq!(markdown.facts().source_blocks, block_ranges(&markdown));
     let card = "#+begin_src sh\npython3 -m unittest \\\n  scripts.bench_ab.RetainTargetTests.test_target_level_controls_flags_name_and_recipe\n#+end_src\n";
     let org_card =
         OutlineDocument::from_source(&crate::mode::ORG_MODE, card, Path::new("index.org"));

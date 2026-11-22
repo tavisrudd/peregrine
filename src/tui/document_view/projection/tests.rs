@@ -1,6 +1,7 @@
 use super::*;
-use crate::mode::SourceFace;
+use crate::mode::{ORG_MODE, SourceFace};
 use crate::position::Affinity;
+use pere_syntax::prog::FUNDAMENTAL_MODE;
 
 use std::sync::{
     Condvar, Mutex,
@@ -67,6 +68,19 @@ fn activate_test_theme_b() {
     );
     assert!(problems.is_empty(), "{problems:?}");
     faces::activate(&[&file.themes["b"]]);
+}
+
+#[test]
+fn preview_keeps_fundamental_text_inside_org_markers_as_ordinary_rows() {
+    let source = "before\n#+begin_src sh\nbody\n#+end_src\nafter\n";
+    let path = Path::new("plain.txt");
+    let inside = source.find("body").unwrap() + 2;
+    let plain = OutlineDocument::from_source(&FUNDAMENTAL_MODE, source, path);
+    let org = OutlineDocument::from_source(&ORG_MODE, source, path);
+    let plain_app = App::from_document(&plain, path, 54, 30);
+    let org_app = App::from_document(&org, path, 54, 30);
+    assert_eq!(plain_app.whole_block_end(0, inside, 30), inside);
+    assert!(org_app.whole_block_end(0, inside, 30) > inside);
 }
 
 #[test]
