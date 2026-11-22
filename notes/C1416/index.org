@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1416
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Supervisor, C1387 landing review 2026-11-22
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+:ID: org:01a20225-843b-7527-a390-0d65617a6581
+:ADDED: [2026-11-22 Sun 00:25]
+:END:
+#+title: C1416 — Link origin answers carry no document or source witness
+#+date: 2026-11-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20225-843b-7527-a390-0d64d42b1709
+:ADDED: [2026-11-22 Sun 00:25]
+:END:
+
+Global, link following (=RET= and mouse clicks on links) in document and
+source views. Today each view answers the link-origin question with a
+=LinkOrigin= record (in
+[[file-rev:c10d50520:src/tui/link_activation.rs][link activation]]) whose
+=document= and =search= fields are mutually exclusive options: document
+views fill =document=, source views fill =search=. The shared =prepare= step
+tests their presence to choose the =id:= origin path
+(=document.path= or =physical_origin=) and to decide whether a bare target
+opens directly as a file (=DirectFile=, source only) or falls through to the
+unsupported or external hint. That is a two-variant view kind carried in
+data, which the architecture rules forbid in shared code, and it makes the
+next view that follows links pick one of the two shapes rather than answer
+plain questions.
+
+Target: the view answers completed facts that name no view kind: one
+=id_origin= path, an optional prepared context used only where a prepared
+target is resolved, and a named capability answer for bare file targets
+(for example a base path for bare targets) rather than a =search= witness.
+=prepare= then never infers the view kind from which option is filled.
+Reuse the =LineLinks::link_origin= capability that C1387 added, which each
+view already implements.
+
+Origin: found by the supervisor while landing C1387, which removed an added
+prepared-presence flag; these two options predate it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20225-843b-7527-a390-0d633ee3a9c5
+:ADDED: [2026-11-22 Sun 00:25]
+:END:
+
+Allowed paths: =src/tui/link_activation.rs=, the =LineLinks= implementations
+(=src/tui.rs=, =src/tui/source_view.rs=), =src/tui/buffer.rs=, their tests and
+the navigation context doc. Out of scope: new link kinds and behaviour
+changes. Done when: no shared code tests which origin option is present;
+existing link activation tests pass unchanged; production does not grow.
+
+* TODO Kind-free link origin facts
+:PROPERTIES:
+:ID: org:01a20225-843b-7527-a390-0d6209443c13
+:ADDED: [2026-11-22 Sun 00:25]
+:END:
+
+Replace the =document= and =search= options with completed, kind-free facts
+as described in the context. Stop and record if a bare-target policy turns
+out to need a user decision (document views opening bare paths as files).

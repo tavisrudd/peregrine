@@ -86,7 +86,6 @@ startup slot and open entry point run before the crate moves (supervisor's
 call); the order below is the plan on C1351's grooming.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1404/index.org][C1404]] — Diagnostics type leaves mode runtime (now; small mechanical move).
 - [[file:../C1406/index.org][C1406]] — Neutral-module guard sees child modules (after C1395).
 - [[file:../C1408/index.org][C1408]] — One block-ranges capability on Document (after C1395).
 - [[file:../C1364/index.org][C1364]] — Position types stop naming the prepared document (after C1395).
@@ -95,6 +94,7 @@ call); the order below is the plan on C1351's grooming.
 - [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1374 and C1387).
 - [[file:../C1411/index.org][C1411]] — One saved mark type for document and source windows (after C1374 and C1387).
 - [[file:../C1410/index.org][C1410]] — One echo-clearing spelling in the source view (after C1374).
+- [[file:../C1416/index.org][C1416]] — Link origin answers carry no document or source witness (after C1387).
 - [[file:../C1366/index.org][C1366]] — One startup slot for every view (after C1374).
 - [[file:../C1367/index.org][C1367]] — One open entry point for every route (after C1366; one route family per slice).
 - [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (plan; after C1374 and C1395).
