@@ -88,7 +88,6 @@ nest under it; the first wave carries priority A.
 - [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1387 and C1361).
 - [[file:../C1404/index.org][C1404]] — Diagnostics type leaves mode runtime (after C1394; small mechanical move).
 - [[file:../C1405/index.org][C1405]] — Rename the generic document facade (after C1395, C1326 and C1385; quiet window).
-- [[file:../C1374/index.org][C1374]] — One ordinary window command dispatcher (after C1373 and C1361).
 - [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (after C1360 and C172; coordinate C808).
 - [[file:../C1376/index.org][C1376]] — One reload restoration transaction (after C1375, C1360 and C1367).
 - [[file:../C1377/index.org][C1377]] — One exact buffer position and mark representation (after C1364, C1371 and C1369).
