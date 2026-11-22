@@ -142,3 +142,143 @@ Acceptance:
 - A =bench_ab.py= comparison shows no cost for documents without Mermaid.
 
 Allowed paths: =src/render.rs=, =src/render/code.rs=, =src/render/fused.rs=, document_view.rs and paint.rs, the code-highlighting poll in =src/tui.rs=, =Cargo.toml=, =Cargo.lock=, =flake.nix= if needed, tests, README, =docs/context/render.org=.
+
+
+** Codex-ready refinement 2026-11-21
+:PROPERTIES:
+:ID: org:01a201c2-20fd-75ea-99b3-f97e8e83c0d4
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Context: Org document bodies and projected Markdown fences currently show
+Mermaid as ordinary source blocks. The target is readable Unicode diagrams
+in the same document window and decorated stdout, with source retained on
+failure. Standalone graph files on C1281 and embedded blocks here share one
+backend descriptor, registry and worker preparation service. C1281's report
+compares the same realistic flow/sequence/state inputs at 54 and 100 columns;
+this batch's 100-column instruction supersedes the old 120-column comparison.
+The C14 example block is a pipeline sketch, not executable Mermaid; the
+comparison transcribes it and also uses a real workspace dependency graph.
+
+Context: Reuse C1260's typed capability entries, C1281's graph registry and
+cache, =CodeBlock= and both block emitters, Markdown's existing Org projection,
+=OrgBlock::StyledLiteral=, =GeneratedContent=, =Origins::Mapping::Anchor=,
+=WorkerJob=, =RetainedCache= and =Retired=. =CodeHighlightCache= and
+=CodeWorkset= own current block syntax work and its bounded demand; graph
+row-count changes belong in document preparation, not a styling overlay.
+App's ordinary movement/search/header and generated-text byte model must
+serve diagram rows. This refinement is planning evidence, not approval to
+add dependencies or start code.
+
+Allowed paths: =src/graph.rs= and =src/graph/*= for reuse of the approved
+contract only; =src/render.rs=, =src/render/code.rs=, =src/render/fused.rs=,
+=src/document.rs=, =src/document/generated.rs=,
+=src/document/generated_records.rs=, =src/document/origins.rs=,
+=src/document/literals.rs=, proposed =src/document/diagrams.rs=,
+=src/org_node.rs=, =src/provenance.rs=, =src/mode.rs=;
+=src/tui/document_view.rs= and its =interpretation.rs=, =projection.rs=,
+=adoption.rs=, =highlighting.rs=, =position.rs= and =search_transfer.rs=;
+=src/tui/preparation.rs= and =src/tui/preparation/geometry.rs=;
+=src/tui/buffer.rs=, =src/tui/frame_state.rs=, =src/tui.rs= only at existing
+block demand/collection/publication points; =src/headless.rs= and =src/cli.rs=
+only for passing the existing output-style and worker preparation policy;
+module tests, CLI integration tests under =crates/pere-bin/tests/=,
+=README.md=, and renderer/background/drawing/navigation/file-info context
+docs. =Cargo.toml=, =Cargo.lock= and =flake.nix= only if the approved shared
+backend integration demonstrably needs them; C14 does not select another
+crate. These path additions need supervisor acceptance before coding.
+
+Out of scope: Another Mermaid parser, a per-mode block renderer, graph-file
+minor-mode UX, image protocols/SVG conversion, =mmdc=, network rendering,
+editing Mermaid source, node navigation, graph-specific motion/search,
+new generic cache/worker/retirement machinery, and unrelated block cleanup.
+No execution of Mermaid links or callbacks. Additional chart families beyond
+the approved flow/sequence/state subset require a separate decision.
+No new plain-output flag, automatic dependency-policy override or widened
+source-coordinate authority.
+
+Done when:
+- Equivalent Org and Markdown flowchart and sequence blocks render through
+  the exact backend descriptor used by the standalone Mermaid mode, at
+  54 and 100 columns. The comparison records state support separately;
+  do not silently replace the original sequence gate with flowcharts only.
+- The first complete source block stays visible until a whole diagram,
+  source map, row count, index and fold geometry are ready for atomic
+  publication. Relayout retains the previous complete content. No loading
+  state, partial diagram, syntax-only overlay with stale counts or point
+  jump from an unrelated completion is accepted.
+- Workers prepare layouts by exact block bytes, backend/options and inner
+  width. Pending work is armed by mutation/publication; unrelated input
+  scans no blocks. Resize, reload, folds, section changes and replacement
+  reject stale results. Cache hits preserve independent window state.
+- Unsupported or malformed diagrams, resource limits, worker failures and
+  missing optional tools retain source. Applicable failures produce one
+  concise echo and one full existing-log entry per request; stale failures
+  are silent. Shared stdout diagnostics do not leak into diagram text.
+- Diagram characters have exact generated-text positions for cursor/search
+  and marks. Their explicit origin anchors editor handoff to the block's
+  source line; Markdown uses its composed raw-source origin. Generated
+  glyphs never pretend to be copied Mermaid bytes. Body search can find
+  generated labels and normal source text. Raw-source presentation remains
+  available without losing the source's point or mark identity.
+- Whole-cell clipping preserves frame borders at narrow widths; diagram
+  rows are not prose-wrapped. Fold/zoom, block-adjacent text, marks, search
+  and =M-RET= work across a changed diagram height and subsequent resize.
+  A hidden-column match never receives a fabricated visible cursor.
+- The agreed stdout policy uses the shared worker and registry and emits
+  one complete result; tests distinguish =--print= destination from
+  =--plain= / =--pretty= style, including pipes and explicit width.
+- Relevant tests, fmt/deny/clippy and final workspace ledger pass. New warm
+  loops have allocation and dormant-admission regressions. The existing-path
+  fast guard covers Org/Markdown with and without diagrams; UI checks use
+  a private tmux server at both widths and every screenshot is opened.
+
+Stop and record if: The backend/dependency or output-style choice is
+unapproved; source-to-generated provenance cannot be represented without
+inventing copied source bytes; a diagram needs a separate Markdown path;
+row-count replacement cannot reuse staged document adoption; a library's
+opaque call defeats the approved resource bound; another owner outside the
+allowed paths must change; or a proposed fix duplicates window behavior,
+starts a polling scan, adds a loading state or regresses unaffected views.
+The original task bodies remain as written until this refinement is accepted.
+
+Ordered small tasks:
+1. Reuse the shared graph contract and add block facts with fake-backend
+   tests. Resolve the language through the captured session registry; keep
+   structural detection and row adaptation shared. No dependency change.
+2. Add the generated literal region and explicit block-origin anchors,
+   composing Markdown origins. Extend the one block-row helper used by
+   fused/reference emission; cover row counts, literal structure-looking
+   text, Unicode and source fallback before asynchronous publication.
+3. Integrate the existing stage/geometry transfer with one notifying graph
+   request, cache lookup and guarded adoption. Keep raw source initially,
+   preserve point and peer fold edits, and retire displaced maps/results
+   off UI. Cover cancellation, late success/failure and changed widths.
+   Do not make optional graph progress a code-highlight styling hold.
+4. Reuse that preparation for decorated headless output and implement only
+   the agreed plain/pretty policy. Test Org/Markdown parity, malformed
+   blocks, stdout/stderr separation and clipping in CLI output.
+5. Complete window regressions and terminal checks around search, marks,
+   editor handoff, folds, source fallback and resize. Update README and
+   routed context docs, run the default fast guard and final full ledger.
+   Each small commit includes its own tests and documentation truth changes.
+
+Open questions for Tavis: Recommend the C1281 =mmdflux 2.6.1= backend with
+its CLI feature off: MIT, no declared MSRV but verified on 1.100; 31 compiled
+Linux dependencies including the backend (+12 package versions absent from
+the workspace lock), 30.31 s clean scratch build, about 0.5 s for the real
+200-node/471-edge graph. These are rough shared-host numbers, not a gate.
+=mermaid-text 0.57.0= builds in 7.53 s with seven packages but exceeds the
+15 s research deadline on that graph and accepts malformed input. =limu=
+plus =limu-ascii 0.2.1= builds in 7.32 s with four packages and changes layout
+with width, but takes about fourteen seconds on the same graph. The report
+has all three-run medians/spreads; dependency approval belongs to Tavis.
+
+Open questions for Tavis: Recommend diagrams in decorated output and
+unchanged Mermaid source in =--plain=, preserving the current plain-style
+contract and prior grooming intent. =--print= selects destination and can
+select either style, so its broad wording needs a decision. Recommend
+clipping full diagram rows for this cut, with source available; shared
+horizontal panning is a separate gate if clipped diagrams are unacceptable.
+The 200-node mmdflux output is 2,471 columns wide. Approve the generated-text
+and block-origin approach: marks/search retain exact generated bytes while
+physical editor handoff names the block, not a guessed graph node.
