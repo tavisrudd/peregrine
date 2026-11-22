@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1416
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Supervisor, C1387 landing review 2026-11-22
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :ID: org:01a20225-843b-7527-a390-0d65617a6581
 :ADDED: [2026-11-22 Sun 00:25]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-22 Sun 00:42]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1416 — Link origin answers carry no document or source witness
 #+date: 2026-11-22
