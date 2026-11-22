@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1393
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
@@ -13,6 +13,11 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1392
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 16:54]--[2026-11-21 Sat 16:55] => 0:01
+CLOCK: [2026-11-21 Sat 16:55]--[2026-11-21 Sat 17:36] => 0:41
+CLOCK: [2026-11-21 Sat 17:48]--[2026-11-21 Sat 18:09] => 0:21
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1392 [2026-11-20 Fri 07:57]
   Agent: gpt-6.1-terra-high
@@ -20,6 +25,28 @@
 - Card state TODO → STARTED [2026-11-21 Sat 16:51]
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 16:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+- Clock-out [2026-11-21 Sat 16:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+- Clock-in [2026-11-21 Sat 16:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+- Clock-out [2026-11-21 Sat 17:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+- Clock-in [2026-11-21 Sat 17:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+- Clock-out [2026-11-21 Sat 18:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+- Card state STARTED → DONE [2026-11-21 Sat 18:22]
+  Note: 846f0e00c..b8f3e512e
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
 :END:
 #+title: C1393 — Line and syntax index boundary
 #+date: 2026-11-20
@@ -82,10 +109,15 @@ Stop and record if the range domain cannot be preserved, the shared cell
 requires a new hot lookup, the scope requires another producer, or the fast
 guard fails.
 
-* TODO Publish mode-produced blocks
+* DONE Publish mode-produced blocks
 :PROPERTIES:
 :ID: org:01a1f976-77d6-7265-844f-e9f6e36e7b30
 :ADDED: [2026-11-20 Fri 07:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 17:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
 :END:
 Adapt the writer and cold preparation adapter to publish mode block ranges
 with line offsets in the existing range cell.
@@ -98,6 +130,12 @@ with line offsets in the existing range cell.
 
 Hold one hard-coded Org producer call to zero, widen the existing guard,
 and target a near-zero production delta (about +0 to +30 code lines).
+
+Existing owners: =DocumentFacts= owns the combined offsets and blocks;
+=OutlineDocument::facts= owns lazy publication, and =literal_shell= calls it.
+=org_scan::block_ranges= owns the Org scan; the mode capability supplies raw
+blocks to the mark picker. Extend those owners for prepared blocks and retain
+the picker path. Backlinks and position readers consume the shared facts.
 
 - Move the one combined =DocumentFacts= line and block index and its existing
   line-offset producer to neutral =src/document/index.rs=. Its constructor
@@ -147,18 +185,118 @@ and target a near-zero production delta (about +0 to +30 code lines).
   as layout; stop for a supervisor decision on a guard failure. Record the
   actual net production-line delta and applicable check results.
 
-* TODO Cover range semantics
+** Outcome
+:PROPERTIES:
+:ID: org:01a200a8-6aec-7168-9dac-f827510d2f4d
+:ADDED: [2026-11-21 Sat 17:29]
+:END:
+The existing range cell now publishes a neutral combined index from the
+stored mode's prepared-block capability. Org and Markdown use the shared Org
+scan over prepared text; modes without that capability produce no blocks.
+The raw block capability remains the mark picker's input. Warm index access
+allocates nothing, and publication adds no per-key mode lookup.
+The supervisor confirmed that directory mode retains the shared scan because
+its document capability produces Org text.
+
+Commit: =846f0e00c=.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a200c9-bad6-7195-bb95-30cae511829b
+:ADDED: [2026-11-21 Sat 18:05]
+:END:
+The catalog consistency check covers every registered Org or Markdown
+projection and includes directory mode. Its prepared-block adapter follows
+the module import rule. The Markdown fixture asserts exact equality with the
+shared scanner over the prepared text; the preview bounds reader treats a
+fundamental buffer's Org-looking block markers as ordinary rows, while an Org
+buffer retains whole-block bounds. Commits: =ab51f9a6b= and =b8f3e512e=.
+
+* DONE Cover range semantics
 :PROPERTIES:
 :ID: org:01a1f976-77d6-7265-844f-e9f522e9d61d
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 17:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+:END:
 Verify provider dispatch, section-local scans and affected line readers,
 including the deliberate Markdown and default-provider corrections.
 
-* TODO Widen guard and verify
+** Outcome
+:PROPERTIES:
+:ID: org:01a200a8-6aec-7168-9dac-f82601aeed91
+:ADDED: [2026-11-21 Sat 17:29]
+:END:
+The provider coverage checks transformed prepared text, section-local scans,
+cloned and canonical cell identity, an empty default and a distinct custom
+provider. Pinned real Markdown and Org excerpts exercise their block scans.
+Document, window, mark, generated-row and backlink tests passed.
+
+Commit: =4ce22f25f=.
+
+* DONE Widen guard and verify
 :PROPERTIES:
 :ID: org:01a1f976-77d6-7265-844f-e9f4daaf2c28
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 17:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20087-fbf7-7652-822a-42fc1b7a2c6b
+:END:
 Extend and challenge the existing guard, run covering tests and one fast
 comparison, and record its conclusion and line delta.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a200a8-6aec-7168-9dac-f8253c80a5e5
+:ADDED: [2026-11-21 Sat 17:29]
+:END:
+The existing neutral-edge guard rejects the index's forbidden relative Org
+scanner import and inline modules. A planted scanner import failed the guard;
+removing it restored the passing guard tests. Core 20's fast instruction gate
+passed with its interleaved A/A null before the final rebase over the startup
+campaign check change. Median candidate ratios across the six
+motion cohorts ranged from 0.999999 to 1.000118; this checks completed motion
+frames, not cold backlink preparation. Production Rust code grew by 26 lines.
+The review-fix comparison also passed after rebasing over C1384.
+
+The private terminal showed the Markdown code block at desktop and phone
+widths; the phone view reflowed after resize. The dependency policy, formatting,
+covering tests, the full workspace ledger and both clippy configurations passed.
+
+Commit: =18449d9aa=.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a200b9-03d5-7435-a4a3-c323a89c9e0e
+:ADDED: [2026-11-21 Sat 17:47]
+:END:
+
+The supervisor corrected the reported production delta to +26 lines.
+
+=9cc2a2b3b=: fix first. =0b9578782= and =c61d47ebc=: land.
+
+1. P2, [[file-rev:9cc2a2b3b:src/mode.rs::1081][directory capability registration]]:
+   =DIRECTORY_MODE= also installs the Org prepared-block scanner, contrary
+   to the approved empty result for other modes. A directory document
+   containing =#+begin_src sh=, a body and =#+end_src= returns a block;
+   a reviewer assertion requiring empty fails. Remove this registration,
+   or obtain an explicit directory exception and pin it in a regression.
+2. P3, [[file-rev:9cc2a2b3b:src/mode.rs::181][prepared-block adapter imports]]:
+   the new capability implementation and scanner call use inline foreign
+   paths. Import =Capability= and =block_ranges= at the module top, as
+   required by the repository import rule.
+
+The constructor is neutral; the stored-mode lookup occurs only in the lazy
+facts initializer. Raw mark-picker ranges, section-local scans and canonical
+cell sharing remain intact. The pinned README and Org excerpts match their
+revisions. The planted relative scanner import fails the index guard; the
+clean guard, provider, preview-bound and backlink checks pass (one benchmark
+remains ignored). Desktop and phone screenshots show the real README fence;
+item motion skips its code bullets and reaches the next Markdown heading.
+The recorded instruction ratios fit the layout allowance; no measurement
+was repeated. The production delta is +25 lines, matching the outcome.
