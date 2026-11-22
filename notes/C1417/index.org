@@ -1,0 +1,54 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1417
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1401 worker run, 2026-11-22; confirmed by the supervisor
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+:ID: org:01a2026e-ed8e-709f-963c-f91623c26516
+:ADDED: [2026-11-22 Sun 01:45]
+:END:
+#+title: C1417 — Frame checker binding test scrapes a retired keymap spelling
+#+date: 2026-11-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2026e-ed8e-709f-963c-f9156b650887
+:ADDED: [2026-11-22 Sun 01:45]
+:END:
+
+Developer tooling, the terminal frame checker
+([[file-rev:b3f1ba624:scripts/frame_check.py][frame_check.py]]). Its unit
+test =test_outline_actions_match_current_mode_bindings= reads =src/mode.rs=
+with a regular expression for =("KEY", Command::Name)= pairs, but mode keymaps
+now name commands with qualified names (=("c", core("selections-copy"))=), so
+the scrape finds nothing and the test errors on main. It matters because the
+checker's replay recipes (=d=, =z=, =f 1=, =TAB=, =RET= and the page keys)
+are no longer cross-checked against the real bindings, and a full Python test
+run fails for every card that runs it. Target: the test reads the bindings
+through the same generated source the help and bindings golden use (the
+=major_bindings.txt= golden under =src/tui/keymap/registry/tests/=), not by
+scraping Rust source. Origin: found by codex-4 on C1401, 2026-11-22; it fails
+at the C1401 base as well.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2026e-ed8e-709f-963c-f914cec74975
+:ADDED: [2026-11-22 Sun 01:45]
+:END:
+
+Allowed paths: =scripts/frame_check.py= and its tests. Done when the test
+passes on main and fails when a replayed key's binding is changed in the
+golden.
+
+* TODO Binding check reads the golden
+:PROPERTIES:
+:ID: org:01a2026e-ed8d-7287-9fdd-8893c87550ac
+:ADDED: [2026-11-22 Sun 01:45]
+:END:
+
+Point the binding check at the bindings golden and drop the source scrape.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1401
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1400 closeout, 2026-11-21
@@ -11,8 +11,21 @@
 :ID: org:01a20031-7d67-73f3-8257-2e9ba22a955a
 :ADDED: [2026-11-21 Sat 15:19]
 :END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 01:36]--[2026-11-22 Sun 01:45] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-22 Sun 01:35]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 01:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20265-c349-7b30-bac2-4c717af15fbc
+- Clock-out [2026-11-22 Sun 01:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20265-c349-7b30-bac2-4c717af15fbc
+- Card state STARTED → DONE [2026-11-22 Sun 01:46]
+  Note: Landed b3f1ba624; supervisor diff check (scripts only); checker failure filed as C1417
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -63,11 +76,25 @@ Allowed paths: =scripts/= harnesses that launch =pere=, their unit tests, and
 =docs/context/measurement.org=. Gate: a harness unit test shows the arm
 environment carries no bat theme variable and an empty =BAT_OPTS=.
 
-* TODO Benchmark harnesses inherit the user's bat theme
+* DONE Benchmark harnesses inherit the user's bat theme
 :PROPERTIES:
 :ID: org:01a20031-7d66-74e5-82b3-e4cadfa2b092
 :ADDED: [2026-11-21 Sat 15:19]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 01:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20265-c349-7b30-bac2-4c717af15fbc
+:END:
 
 Strip the bat theme variables from every arm environment the harnesses
 build.
+
+The shared arm policy now excludes inherited bat theme settings from the
+benchmark and terminal harnesses. The regression covers both process and tmux
+launch environments.
+
+The broader Python suite exposed an existing failure in
+[[file-rev:784b1fdc:scripts/frame_check.py][the frame checker]]: its outline-binding test cannot find the Org =d=
+binding. The same test fails against the unchanged base revision; it is outside
+this card's scope.
