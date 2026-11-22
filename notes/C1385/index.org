@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1385
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -19,6 +19,8 @@ CLOCK: [2026-11-21 Sat 18:00]--[2026-11-21 Sat 18:10] => 0:10
 CLOCK: [2026-11-21 Sat 18:22]--[2026-11-21 Sat 18:23] => 0:01
 CLOCK: [2026-11-21 Sat 18:25]--[2026-11-21 Sat 18:51] => 0:26
 CLOCK: [2026-11-21 Sat 19:07]--[2026-11-21 Sat 19:10] => 0:03
+CLOCK: [2026-11-21 Sat 20:08]--[2026-11-21 Sat 20:28] => 0:20
+CLOCK: [2026-11-21 Sat 20:31]--[2026-11-21 Sat 20:35] => 0:04
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
@@ -58,6 +60,22 @@ CLOCK: [2026-11-21 Sat 19:07]--[2026-11-21 Sat 19:10] => 0:03
 - Clock-out [2026-11-21 Sat 19:10]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-in [2026-11-21 Sat 20:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 20:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-in [2026-11-21 Sat 20:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Clock-out [2026-11-21 Sat 20:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200c2-2e86-73a1-b7a7-a07287eea753
+- Card state STARTED → DONE [2026-11-21 Sat 20:50]
+  Note: Landed 19ef2468f..5206c8485 (slices 1, 4) and 7c211e0ed (slice 3); slice 2 and drawer access stay shell-owned by design
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 #+title: C1385 — Entry hosts and picker adapters
 #+date: 2026-11-20
@@ -96,10 +114,15 @@ standing performance and real-terminal gates.
 Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
 selected-window storage replacement and enum retirement.
 
-* TODO Entry hosts and picker adapters
+* DONE Entry hosts and picker adapters
 :PROPERTIES:
 :ID: org:01a1f810-2b13-72c4-a66c-2f7255a2b6ed
 :ADDED: [2026-11-20 Fri 01:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 20:48] \\
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 
 add an =EntryHost::entry_window= loan with a default = None= and route Buffer's
@@ -332,3 +355,51 @@ checks an explicit listing path and retained target separately.
 The import correction is =5206c8485= (+1 line by Git numstat). Formatting,
 the focused loan regression, both clippy configurations and the workspace
 ledger passed on its tree.
+
+** Retained entry configuration
+:PROPERTIES:
+:ID: org:01a20146-5174-72bd-be0e-b081470b934a
+:ADDED: [2026-11-21 Sat 20:21]
+:END:
+
+=7c211e0ed= lends entry controllers from retained providers for loaded,
+seeded and installed listings. Warmed providers bind through the existing
+window capability; a non-primary frame and window regression covers both
+reused and freshly prepared products. The entry-view E ceiling falls by four;
+the constructor remains. Git numstat reports -19 production lines.
+
+Formatting, both clippy configurations, the entry-view suite and the full
+workspace ledger passed. The broad parallel entry-only run failed three
+query-history tests; they passed in the serial suite and in the full ledger.
+Private terminal checks of =x d= and =pere zoxide= at 100 and 54 columns
+showed the selected entry and its preview with fitted listing and chrome.
+The core 18 fast guard passed; the largest interleaved A/A deviation was
+0.0935%.
+
+** Review 2026-11-21 slice 3
+:PROPERTIES:
+:ID: org:01a2015e-8e82-7148-a201-9bbfc066dc9b
+:ADDED: [2026-11-21 Sat 20:48]
+:END:
+=7c211e0ed=: land. Zero findings.
+
+The four conversions use the existing entry loan, layout and window-binding
+capabilities. Document binding makes exactly the former two assignments;
+layout reaches the same App method. Source entry loans still return =None=.
+All prepared-provider factories construct document carriers, so the removed
+unreachable branches do not expose a new source-buffer path. Inactive-shell
+authority is unchanged. No per-key, per-frame or per-row work is added.
+
+Removing only =bind_window(host)= fails the new assertion: the reused
+provider retains the primary frame/window instead of the requested host.
+Restoring the candidate passes the focused speculative tests, including
+reused and freshly rebuilt products, and the entry-loan ownership test.
+The source-scanning ratchet passes: entry-view E falls from five to one,
+with its constructor retained and no ceiling raised. Production Git numstat
+is -19 lines. The worker's recorded fast guard and full checks were reviewed;
+measurements were not repeated.
+
+Private-terminal checks exercise =x d= and =pere zoxide= queries and selected
+previews at 100 and 54 columns. All four opened screenshots show fitted
+listing, preview, prompt and modeline. Review probes were restored; private
+viewers and temporary fixtures were removed. No pre-existing defect found.

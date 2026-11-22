@@ -1194,6 +1194,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-21 Sat 18:22] [[file:../C1393/index.org][C1393]] — 846f0e00c..b8f3e512e
 - [2026-11-21 Sat 19:18] [[file:../C1394/index.org][C1394]] — 61f91b6e9..68b7d35c3 (rebased)
 - [2026-11-21 Sat 20:07] [[file:../C1326/index.org][C1326]] — 7e4d4bb47..79442fde0
+- [2026-11-21 Sat 20:50] [[file:../C1385/index.org][C1385]] — Landed 19ef2468f..5206c8485 (slices 1, 4) and 7c211e0ed (slice 3); slice 2 and drawer access stay shell-owned by design
 * meta
 :PROPERTIES:
 :LANE:     peregrine
