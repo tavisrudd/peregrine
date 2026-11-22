@@ -110,7 +110,7 @@ struct PreparedLanding {
 
 /// Source-local search is a capability supplied lazily; explicit link forms
 /// never need a synthetic FileLink merely to be classified.
-struct SearchOrigin {
+struct BareTargetBase {
     path: PathBuf,
     revision: Option<String>,
 }
@@ -118,9 +118,10 @@ struct SearchOrigin {
 pub(super) struct LinkOrigin {
     activation: LinkActivation,
     uri: Option<String>,
-    local: Option<io::Result<Option<InternalLink>>>,
-    document: Option<DocumentOrigin>,
-    search: Option<SearchOrigin>,
+    local: Option<io::Result<Option<PreparedAction>>>,
+    prepared: Option<DocumentOrigin>,
+    id_origin: PathBuf,
+    bare_target_base: Option<BareTargetBase>,
     pub(super) physical_origin: PathBuf,
     editor_origin: PathBuf,
     descriptor: Option<Arc<OriginDescriptor>>,
@@ -149,7 +150,7 @@ enum PreparedAction {
         descriptor: Option<Arc<OriginDescriptor>>,
     },
     DirectFile {
-        origin: SearchOrigin,
+        origin: BareTargetBase,
     },
     PreparedHere {
         document: DocumentOrigin,
@@ -258,18 +259,34 @@ pub(super) fn document_facts(
     let descriptor = member
         .as_ref()
         .and_then(|member| member.source.resource.origin.clone());
+    let document = DocumentOrigin {
+        member,
+        path: path.clone(),
+        key,
+        window,
+        full_source,
+    };
+    let (local, prepared) = match local {
+        Ok(Some(InternalLink::Here(target))) => (
+            Ok(Some(PreparedAction::PreparedHere { document, target })),
+            None,
+        ),
+        Ok(Some(InternalLink::IdElsewhere(id))) => (
+            Ok(Some(PreparedAction::IdElsewhere {
+                origin: path.clone(),
+                id,
+            })),
+            Some(document),
+        ),
+        other => (other.map(|_| None), Some(document)),
+    };
     LinkOrigin {
         activation,
         uri,
         local: Some(local),
-        document: Some(DocumentOrigin {
-            member,
-            path: path.clone(),
-            key,
-            window,
-            full_source,
-        }),
-        search: None,
+        prepared,
+        id_origin: path.clone(),
+        bare_target_base: None,
         physical_origin,
         editor_origin: path,
         descriptor,
@@ -291,8 +308,9 @@ impl LinkOrigin {
             activation,
             uri: None,
             local: None,
-            document: None,
-            search: Some(SearchOrigin {
+            prepared: None,
+            id_origin: path.to_owned(),
+            bare_target_base: Some(BareTargetBase {
                 path: path.to_owned(),
                 revision: revision.map(str::to_owned),
             }),
@@ -304,11 +322,7 @@ impl LinkOrigin {
     }
 }
 
-fn link_facts(
-    nav: &Navigation,
-    _startup: &OutlineDocument,
-    activation: LinkActivation,
-) -> LinkOrigin {
+fn link_facts(nav: &Navigation, _: &OutlineDocument, activation: LinkActivation) -> LinkOrigin {
     nav.selected_view().link_origin(
         &nav.current_path,
         nav.key(),
@@ -323,8 +337,9 @@ fn prepare(facts: LinkOrigin) -> PreparedLink {
         activation,
         uri,
         local,
-        document,
-        search,
+        prepared,
+        id_origin,
+        bare_target_base,
         physical_origin,
         editor_origin,
         descriptor,
@@ -362,7 +377,7 @@ fn prepare(facts: LinkOrigin) -> PreparedLink {
         };
     }
 
-    let resolved_here = matches!(&local, Some(Ok(Some(InternalLink::Here(_)))));
+    let resolved_here = matches!(&local, Some(Ok(Some(PreparedAction::PreparedHere { .. }))));
     if !external && !resolved_here {
         let failure = if target.strip_prefix("id:") == Some("") {
             Some("Link failed: ID is empty")
@@ -402,29 +417,13 @@ fn prepare(facts: LinkOrigin) -> PreparedLink {
         };
     }
 
-    let local_action = match local {
-        Some(Ok(Some(InternalLink::Here(jump)))) => {
-            let document = document.expect("only document links have prepared local targets");
-            return PreparedLink {
-                target,
-                pointer,
-                action: PreparedAction::PreparedHere {
-                    document,
-                    target: jump,
-                },
-                other: false,
-            };
+    if let Some(mut action) = match local.transpose() {
+        Ok(action) => action.flatten(),
+        Err(error) => Some(PreparedAction::Failure(format!("Link failed: {error}"))),
+    } {
+        if let PreparedAction::IdElsewhere { origin, .. } = &mut action {
+            *origin = id_origin;
         }
-        Some(Ok(Some(InternalLink::IdElsewhere(id)))) => {
-            let origin = document
-                .as_ref()
-                .map_or_else(|| physical_origin.clone(), |document| document.path.clone());
-            Some(PreparedAction::IdElsewhere { origin, id })
-        }
-        Some(Err(error)) => Some(PreparedAction::Failure(format!("Link failed: {error}"))),
-        Some(Ok(None)) | None => None,
-    };
-    if let Some(action) = local_action {
         return PreparedLink {
             target,
             pointer,
@@ -437,19 +436,17 @@ fn prepare(facts: LinkOrigin) -> PreparedLink {
         PreparedAction::Web
     } else if let Some(id) = target.strip_prefix("id:") {
         PreparedAction::IdElsewhere {
-            origin: document
-                .as_ref()
-                .map_or_else(|| physical_origin.clone(), |document| document.path.clone()),
+            origin: id_origin,
             id: id.to_owned(),
         }
     } else if target.starts_with("file:") || target.starts_with("file-rev:") {
         PreparedAction::ResolveFile {
             target: authored_target,
-            prepared: document.map(|document| PreparedContext { document, pointer }),
+            prepared: prepared.map(|document| PreparedContext { document, pointer }),
             physical_origin,
             descriptor,
         }
-    } else if let Some(origin) = search {
+    } else if let Some(origin) = bare_target_base {
         PreparedAction::DirectFile { origin }
     } else if let Some(scheme) = unsupported_link_scheme(&target) {
         PreparedAction::Unsupported(format!("Link failed: unsupported link type {scheme:?}"))
