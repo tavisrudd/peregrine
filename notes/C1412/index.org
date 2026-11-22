@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1412
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
@@ -13,6 +13,9 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1395
 :END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 01:16]--[2026-11-22 Sun 01:33] => 0:17
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
   Agent: opus-5.5-medium
@@ -21,6 +24,16 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-22 Sun 01:15]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 01:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-5e4c-7051-9b0b-e9e25ac990a9
+- Clock-out [2026-11-22 Sun 01:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-5e4c-7051-9b0b-e9e25ac990a9
+- Card state STARTED → DONE [2026-11-22 Sun 01:33]
+  Note: Landed dfa474133; supervisor diff check (pure move)
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -76,23 +89,36 @@ Out of scope: any change to the types' fields or behaviour; the facade's
 name; the =Diagnostics= move (C1404).
 
 Done when:
-- [ ] =src/document/prepared_text.rs= and =src/document/actions.rs= import
+- [X] =src/document/prepared_text.rs= and =src/document/actions.rs= import
   nothing from =src/document.rs= or =src/mode.rs=, and the guard's
   allowlist for the neutral modules loses both entries.
-- [ ] No re-export of either type remains at its old site; a planted
+- [X] No re-export of either type remains at its old site; a planted
   =use crate::mode::SourceFace;= in a neutral module fails the guard.
-- [ ] Net production lines at or below zero; fmt and clippy with and without
+- [X] Net production lines at or below zero; fmt and clippy with and without
   =--features ext=; the document and render tests pass unchanged.
 
 Stop and record if: either type needs a field or method that names Org code
 to move, or a caller needs more than an import change.
 
-* TODO Move Projection and SourceFace to neutral modules
+* DONE Move Projection and SourceFace to neutral modules
 :PROPERTIES:
 :ID: org:01a201be-2722-778a-b839-e678717588f7
 :ADDED: [2026-11-21 Sat 22:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 01:33] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-5e4c-7051-9b0b-e9e25ac990a9
 :END:
 
 Move each declaration with its impls into a neutral module under
 =src/document/=, repoint every importer directly, delete the two allowlist
 entries and add the planted case.
+
+=Projection= and =SourceFace= now live in the neutral prepared-text module.
+The fixed hasher and separate displayed-row face remain unchanged. The guard
+rejects the former mode import. Production line delta is zero; fmt, both
+clippy configurations, document and render tests, and the full workspace
+ledger pass. The supervisor specified the concrete anchor map type.
+
+Commit: =dfa474133e4f51e6171f45b128e71303c0e18237=.

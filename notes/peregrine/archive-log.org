@@ -1206,6 +1206,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-22 Sun 01:05] [[file:../C1406/index.org][C1406]] — Landed 7ed96fa71; supervisor diff check (guard-only)
 - [2026-11-22 Sun 01:11] [[file:../C1416/index.org][C1416]] — Landed 044bdb92a; supervisor diff check; workspace ledger on combined main
 - [2026-11-22 Sun 01:24] [[file:../C1408/index.org][C1408]] — Landed 2e83e23e9; supervisor diff check (registrations paired, inheritance unchanged)
+- [2026-11-22 Sun 01:33] [[file:../C1412/index.org][C1412]] — Landed dfa474133; supervisor diff check (pure move)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
