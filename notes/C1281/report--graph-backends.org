@@ -804,3 +804,55 @@ substitution. All builds go through guarded-cargo with six jobs and private
 cache targets. Build times are intentionally omitted from this size addendum.
 No retained binary, cache path or disposable log is required to read these
 results; sources and feature/ABI boundaries above identify what was measured.
+
+* Helper hosting costs
+:PROPERTIES:
+:ID: org:01a201fa-d62a-7247-a499-dfdd042f412a
+:ADDED: [2026-11-21 Sat 23:39]
+:END:
+Standalone pipe probe at =96c0b5f6b=, Rust 1.100.0, deployed release profile
+and native CPU flags; =mmdflux 2.6.1= without CLI features and compiler-free
+Wasmtime 50.0.2 native AOT. The Rust client uses =std::process= with piped
+stdin/stdout; client and inherited helper affinity are core 19. Three
+interleaved rounds on the shared host, with the same small service flow and
+200-node/471-edge fixture above, width 100. Source is resident in the client
+before the clock starts. These are rough wall times, not a performance gate.
+
+Protocol (little-endian lengths; each response flushes its first row and end):
+#+begin_example
+req=u32 width,u32 N,N UTF-8 bytes; resp=u8 status,u32 R,R*(u32 N,N UTF-8 bytes).
+#+end_example
+
+Times below are milliseconds, median [min–max] across three sessions.
+First-request clocks start immediately before spawn; first row means receipt
+of one complete logical row, which may be blank. One-process total includes
+response drain, child exit and reap. Persistent totals end at the last row;
+requests 2–10 start before writing their request. Each subsequent cell is the
+median and spread of the three sessions' nine-request medians. Peak helper
+RSS is the maximum of three Linux =wait4= lifetime high-water readings,
+including all ten requests for persistent mode, not client RSS or virtual
+memory reservation.
+
+| Helper   | Input      | Processes     | First row ms             | First total ms           | R2–10 row ms            | R2–10 total ms          | Peak RSS MiB |
+|----------+------------+---------------+--------------------------+--------------------------+-------------------------+-------------------------+--------------|
+| Native   | Small flow | 1/request     | 5.47 [1.75–35.44]        | 5.74 [1.97–35.97]        | —                       | —                       | 5.09         |
+| Wasm AOT | Small flow | 1/request     | 15.17 [14.70–18.63]      | 16.64 [16.22–20.31]      | —                       | —                       | 26.52        |
+| Native   | Small flow | 1/10 requests | 3.01 [1.69–11.05]        | 3.04 [1.72–11.09]        | 0.47 [0.46–0.50]        | 0.49 [0.49–0.51]        | 5.09         |
+| Wasm AOT | Small flow | 1/10 requests | 15.59 [10.08–24.62]      | 15.62 [10.11–24.65]      | 1.03 [0.96–1.04]        | 1.06 [0.99–1.07]        | 26.51        |
+| Native   | 200 nodes  | 1/request     | 439.74 [383.81–440.29]   | 444.64 [388.92–452.07]   | —                       | —                       | 92.88        |
+| Wasm AOT | 200 nodes  | 1/request     | 1001.51 [880.49–1037.49] | 1004.11 [882.67–1039.33] | —                       | —                       | 109.43       |
+| Native   | 200 nodes  | 1/10 requests | 404.60 [366.97–411.60]   | 405.17 [367.56–412.14]   | 406.11 [360.43–420.13]  | 406.65 [360.54–420.68]  | 123.06       |
+| Wasm AOT | 200 nodes  | 1/10 requests | 1007.35 [933.18–1012.85] | 1007.99 [933.76–1013.47] | 920.97 [899.30–1064.46] | 921.51 [899.85–1065.05] | 109.47       |
+
+Both helpers use the same mimalloc/no-THP allocator and shared row emitter,
+which clips these fixtures to 100 display cells and trims trailing spaces.
+They finish the complete natural-width layout before emitting any row.
+The large framed response is 71,391 bytes after clipping, rather than the
+3,468,110-byte natural-width text. All 132 responses agree in row count and
+full-row hash. There is no helper result cache; the Wasm host retains its
+engine/component/InstancePre per process and uses a fresh store/instance per
+request. Its known artifact key is supplied at launch; artifact read/CRC,
+load and initialization are included, while compilation and manifest/raw
+component verification are excluded. OS/ZFS caches were not flushed. This
+is ten identical requests per session, not a varied-input memory soak, and
+measures no terminal, SSH or application integration.
