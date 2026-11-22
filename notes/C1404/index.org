@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1404
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1394 plan review, 2026-11-21
@@ -11,6 +11,9 @@
 :ID: org:01a2010c-1faf-7446-8921-a8117cbf641f
 :ADDED: [2026-11-21 Sat 19:18]
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 00:27]--[2026-11-22 Sun 00:51] => 0:24
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1351 [2026-11-21 Sat 19:18]
@@ -23,6 +26,16 @@
   Agent: opus-5.5-medium
   Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
 - Card state TODO → STARTED [2026-11-22 Sun 00:26]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 00:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20226-caf2-75c0-add3-fec132755250
+- Clock-out [2026-11-22 Sun 00:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20226-caf2-75c0-add3-fec132755250
+- Card state STARTED → DONE [2026-11-22 Sun 00:51]
+  Note: Landed 739971b00; supervisor diff check (pure move)
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -101,25 +114,37 @@ Out of scope: What diagnostics hold or how they are shown; any other
 mode-runtime type.
 
 Done when:
-- [ ] The neutral allowlist exceptions for the mode runtime go from one to
+- [X] The neutral allowlist exceptions for the mode runtime go from one to
   zero; =rg 'mode::runtime::Diagnostics'= finds nothing.
-- [ ] The new module passes the neutral allowlist with no crate edges, and a
+- [X] The new module passes the neutral allowlist with no crate edges, and a
   planted =use crate::mode::runtime::Diagnostics;= in prepared text fails.
-- [ ] Production lines unchanged apart from import lines; fmt, both clippy
+- [X] Production lines unchanged apart from import lines; fmt, both clippy
   configurations (with and without =ext=), the moved and focused tests. A
   pure move runs no benchmark.
 
 Stop and record if:
 - The move needs any change beyond moving the type and repointing imports.
 
-* TODO Diagnostics move to the document layer
+* DONE Diagnostics move to the document layer
 :PROPERTIES:
 :ID: org:01a2010c-1fae-73f9-bff2-9c1c574cc029
 :ADDED: [2026-11-21 Sat 19:18]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 00:51] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20226-caf2-75c0-add3-fec132755250
+:END:
 
 Create the module with the type, its record and tests, repoint every user with
 =use=, delete the guard exception and add the planted case.
+
+The move preserves sanitization and the shared report-once disposition.
+The production count rises by six lines for module and import declarations;
+the diagnostic implementation is unchanged. The moved tests cover racing
+claims and warm allocations. No benchmark was needed for this move.
+The rebased tip passed both clippy configurations and the workspace ledger.
+The implementation is in commit =739971b00=.
 
 * COMMENT grooming
 :PROPERTIES:
