@@ -2,6 +2,7 @@
 //! Resource/prepared facts are shared; point and render state remain window-local.
 
 use super::*;
+use crate::document::index::DocumentFacts;
 use crate::document::literals::Literals;
 use crate::faces;
 use crate::retained::RetainedCache;
@@ -135,7 +136,7 @@ pub(super) struct App {
     pub(super) partial_render: bool,
     /// A view requested the owning buffer's complete projection.
     pub(super) full_stage_demand: bool,
-    pub(super) facts: Arc<crate::document::DocumentFacts>,
+    pub(super) facts: Arc<DocumentFacts>,
     pub(super) outline: Arc<Vec<OutlineItem>>,
     pub(super) source_line_base: usize,
     pub(super) total_source_lines: usize,

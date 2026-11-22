@@ -1,4 +1,5 @@
 use super::{FileMark, MarkPicker, MarkSource, file_mark_source};
+use crate::document::index::source_line_offsets;
 use crate::glyph_width::visible_width;
 use crate::tui::{App, Mark, navigation::Navigation};
 use std::path::PathBuf;
@@ -269,7 +270,7 @@ fn visible_mark_does_not_label_its_hidden_metadata_context() {
     saved.mark.heading_offset = Some(0);
     saved.mark.line_in_heading = 4;
     let source = "* COMMENT private\nsecret\n* Visible\nbody\nvisible text\n";
-    let offsets = crate::document::source_line_offsets(source);
+    let offsets = source_line_offsets(source);
     let hidden = MarkSource::new_with_drawers(
         crate::mode::mode_for(std::path::Path::new("test.org")),
         source.to_owned(),
@@ -290,7 +291,7 @@ fn visible_mark_does_not_label_its_hidden_metadata_context() {
 #[test]
 fn title_labels_follow_the_retained_mode_not_the_path_suffix() {
     let source = "#+title: Project *overview*\n\nBody\n";
-    let offsets = crate::document::source_line_offsets(source);
+    let offsets = source_line_offsets(source);
     let mut saved = mark_in("extensionless");
     saved.mark.source_line = 1;
     let org = MarkSource::new(&crate::mode::ORG_MODE, source.to_owned(), None);

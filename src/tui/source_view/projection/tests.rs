@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::index::source_line_offsets;
 
 #[test]
 fn source_projection_cache_shares_one_preparation_per_geometry() {
@@ -62,7 +63,7 @@ fn shared_geometry_does_not_share_window_styling() {
 fn partial_projection_proves_the_opening_outside_its_window_within_the_cap() {
     let text = format!("{}\nbody\nend\n", "long heading ".repeat(30));
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let starts = crate::document::source_line_offsets(resource.bytes.text().unwrap());
+    let starts = source_line_offsets(resource.bytes.text().unwrap());
     let partial = LiteralProjection::prepare_window(
         &resource.bytes,
         &resource.bytes,
@@ -90,7 +91,7 @@ fn partial_projection_proves_the_opening_outside_its_window_within_the_cap() {
 
     let text = format!("{}\nbody\n", "x".repeat(PARTIAL_PROJECTION_BYTES / 2 + 1));
     let resource = crate::resource::ResourceData::new(text.into_bytes(), None);
-    let starts = crate::document::source_line_offsets(resource.bytes.text().unwrap());
+    let starts = source_line_offsets(resource.bytes.text().unwrap());
     let over_cap = LiteralProjection::prepare_window(
         &resource.bytes,
         &resource.bytes,

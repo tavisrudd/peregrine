@@ -16,7 +16,7 @@ pub(crate) mod origins;
 pub(crate) mod structure;
 
 use crate::document::generated::GeneratedContent;
-pub(crate) use crate::document::index::{DocumentFacts, source_line_offsets};
+use crate::document::index::DocumentFacts;
 use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
 #[cfg(test)]
 use crate::mode::mode_for;

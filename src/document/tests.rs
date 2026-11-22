@@ -9,8 +9,9 @@ use std::{path::Path, ptr, sync::mpsc, time::Duration};
 #[test]
 fn prepared_blocks_follow_the_mode() {
     use crate::command_name::Name;
-    use crate::mode::PreparedBlocks;
+    use crate::mode::{Document, PreparedBlocks};
     use pere_core::mode::MajorMode;
+    use std::{borrow::Cow, sync::Arc};
 
     struct CustomBlocks;
     impl PreparedBlocks for CustomBlocks {
@@ -18,9 +19,22 @@ fn prepared_blocks_follow_the_mode() {
             vec![(0, text.len())]
         }
     }
+    impl Document for CustomBlocks {
+        fn prepare_with<'a>(
+            &self,
+            source: &'a str,
+            _path: Option<&Path>,
+            _escapes: super::Escapes,
+        ) -> super::Projection<'a> {
+            super::Projection::plain(Cow::Owned(format!("prepared:{source}")))
+        }
+    }
     static CUSTOM: MajorMode = MajorMode {
         name: Name::core("test-prepared-blocks"),
-        capabilities: pere_core::capabilities![dyn PreparedBlocks => &CustomBlocks],
+        capabilities: pere_core::capabilities![
+            dyn Document => &CustomBlocks,
+            dyn PreparedBlocks => &CustomBlocks,
+        ],
         ..MajorMode::BASE
     };
     let text = "#+begin_src rust\nbody\n#+end_src\n";
@@ -33,13 +47,42 @@ fn prepared_blocks_follow_the_mode() {
     );
     assert!(plain.facts().source_blocks.is_empty());
     let custom = OutlineDocument::from_source(&CUSTOM, text, Path::new("test"));
-    assert_eq!(custom.facts().source_blocks, [(0, text.len())]);
+    assert_eq!(
+        custom.facts().source_blocks,
+        [(0, "prepared:".len() + text.len())]
+    );
+    let start = custom.find("body").unwrap();
+    let section = custom.section(start..custom.len());
+    let section_facts = section.facts();
+    assert_eq!(section_facts.source_blocks, [(0, section.len())]);
+    assert!(Arc::ptr_eq(&section_facts, &section.clone().facts()));
+    assert!(!Arc::ptr_eq(&section_facts, &custom.facts()));
+    assert!(Arc::ptr_eq(&custom.facts(), &section.whole().facts()));
+    let ((), allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..128 {
+            std::hint::black_box(section.facts());
+        }
+    });
+    assert_eq!(allocations, 0);
+
+    let org_start = text.find("body").unwrap();
+    assert!(
+        org.section(org_start..text.len())
+            .facts()
+            .source_blocks
+            .is_empty()
+    );
+    // Real excerpts pinned to 757bbd91a: README.md and notes/C1037/index.org.
     let markdown = OutlineDocument::from_source(
         &crate::mode::MARKDOWN_MODE,
-        "```rust\nbody\n```\n",
+        "## Install\n\n```sh\nnix profile install .\n# or build the CLI without Nix\ncargo build --release\n```\n",
         Path::new("test.md"),
     );
     assert!(!markdown.facts().source_blocks.is_empty());
+    let card = "#+begin_src sh\npython3 -m unittest \\\n  scripts.bench_ab.RetainTargetTests.test_target_level_controls_flags_name_and_recipe\n#+end_src\n";
+    let org_card =
+        OutlineDocument::from_source(&crate::mode::ORG_MODE, card, Path::new("index.org"));
+    assert!(!org_card.facts().source_blocks.is_empty());
 }
 
 #[test]

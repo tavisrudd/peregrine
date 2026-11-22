@@ -5,6 +5,7 @@ use self::fold_state::FoldUndo;
 use crate::command_name::NameDisplay;
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
+use crate::document::index::source_line_offsets;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::glyph_width::visible_width;
@@ -915,10 +916,6 @@ impl buffer::Fit for App {
             self.reflow(width, height);
         }
     }
-}
-
-fn source_line_offsets(source: &str) -> Vec<usize> {
-    crate::document::source_line_offsets(source)
 }
 
 fn format_modified_label(modified: &Zoned, now: &Zoned) -> String {
