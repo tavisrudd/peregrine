@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1324
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis 2026-11-17, follow-up to C1321 session results
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ba15fdb4-d36d-4ce2-9cb0-f3c706a91fd0
 :ID: org:01a1eb15-4663-72fe-801a-f5c51630d830
 :ADDED: [2026-11-17 Tue 12:56]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-21 Sat 23:48]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 #+title: C1324 — Copy selections to the clipboard from =*selections*=
 #+date: 2026-11-17
