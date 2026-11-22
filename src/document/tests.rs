@@ -61,9 +61,15 @@ fn prepared_blocks_follow_the_mode() {
     assert!(Arc::ptr_eq(&section_facts, &section.clone().facts()));
     assert!(!Arc::ptr_eq(&section_facts, &custom.facts()));
     assert!(Arc::ptr_eq(&custom.facts(), &section.whole().facts()));
+    section.startup_visibility();
     let ((), allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..128 {
             std::hint::black_box(section.facts());
+            std::hint::black_box(section.text_view());
+            std::hint::black_box(section.literals());
+            std::hint::black_box(section.appearance());
+            std::hint::black_box(section.actions());
+            std::hint::black_box(section.startup_visibility());
         }
     });
     assert_eq!(allocations, 0);
