@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1409
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of 2026-11-21 landings
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:ID: org:01a201a5-1a6b-7581-a48e-1c14256b6d3b
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+#+title: C1409 — Name the cause of the large Org startup cursor move
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201a5-1a6b-7581-a48e-1c136533d2e9
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Startup campaign, explicit Org file open. C1346 changed the expected
+initial cursor for the =large.org= case in
+[[file-rev:a567593d2:scripts/deep_open_timing.py][deep_open_timing.py]] from row 0 column 1
+to row 0 column 0, because main's binary already showed the cursor there.
+The card recorded the mismatch but not which landing moved the initial point,
+or whether the point now sits on a generated title row. That matters because
+a recorded user rule keeps the window cursor off generated rows (C901 was
+held for crossing it), and a silent change in the first landing position is
+user-visible on every Org open. Target: name the commit that moved it and
+say whether it was intended; if not, file the fix.
+
+Origin: Fable review of the 2026-11-21 landings, finding 4 (P3, not
+verified).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201a5-1a6b-7581-a48e-1c1266aa34f3
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Research only: no source edits. Bisect between C102's
+measurement (=f230e278c=) and =d578be668= with the startup case.
+
+Done when: the card names the commit and the reason, and either cites the
+decision that allows it or links a new bug card.
+
+* TODO Name the cause of the large Org startup cursor move
+:PROPERTIES:
+:ID: org:01a201a5-1a6b-7581-a48e-1c1199bc91f7
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Find the commit that moved the initial cursor on =large.org= from
+column 1 to column 0 and record whether it was intended.

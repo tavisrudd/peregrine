@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1406
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of 2026-11-21 landings, finding 1
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:ID: org:01a201a5-0937-7609-b4d8-acb70f6366fe
+:ADDED: [2026-11-21 Sat 22:05]
+:DEPENDS_ON: C1395
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:END:
+#+title: C1406 — Neutral-module guard sees child modules
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201a5-0937-7609-b4d8-acb646a98c44
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Global, developer guard. The neutral-module allowlist guard in
+[[file-rev:a567593d2:src/import_guard/generic_edges.rs][generic_edges.rs]] keeps Org-specific
+code out of the neutral modules C1392, C1393 and C1394 created (literals,
+folds, generated records and their siblings). It collects only paths that
+start with =crate::=, =super::= or =self::=, rejects only inline modules, and
+scans a fixed list of files. A child module declared with =mod helper;= or
+=#[path = "..."] mod org;= escapes it: =mod helper; use helper::OrgThing;=
+in =src/document/literals.rs= reports no problem. This matters because the
+guard is the only thing that keeps the boundary from eroding as the epic
+continues; a guard that can be stepped around gives false confidence. The
+target: every production =mod= item in a scanned neutral file is reported
+unless allowlisted, and the planted forms fail the guard's rejection test.
+Reuse the existing =boundary_problems= rejection test and its planted-input
+table.
+
+Origin: Fable review of the 2026-11-21 landings, finding 1 (P2, verified by
+running a probe test).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201a5-0937-7609-b4d8-acb5dc81175f
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Allowed paths: =src/import_guard/generic_edges.rs= and its tests.
+Start after C1395 lands; C1395 is rebuilding the viewer boundary surface
+check in the same file, so reuse its surface-check helpers instead of a
+second scanner.
+
+Done when: each planted form (file-backed child module, =#[path]= module,
+re-export through a child module) fails the guard test; the current tree
+passes; fmt, clippy and the import-guard tests pass.
+
+Stop and record if the fix needs a second source scanner beside C1395's.
+
+* TODO Neutral-module guard sees child modules
+:PROPERTIES:
+:ID: org:01a201a5-0937-7609-b4d8-acb45d50c7b8
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Report every production module item (with or without a body) in the
+scanned neutral files unless allowlisted, and add the three planted inputs
+from the review to the rejection test.

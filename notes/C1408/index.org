@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1408
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of 2026-11-21 landings
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:ID: org:01a201a5-1a1d-72a9-87c5-15426f1126c0
+:ADDED: [2026-11-21 Sat 22:05]
+:DEPENDS_ON: C1395 C1404
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- DEPENDS_ON C1395 → C1395 C1404 [2026-11-21 Sat 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:END:
+#+title: C1408 — One block-ranges capability on Document
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201a5-1a1d-72a9-87c5-154106e550c8
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Global, mode capabilities. C1393 added block ranges as a separate
+capability key in [[file-rev:a567593d2:src/mode.rs][mode.rs]], registered by hand for three
+modes, beside the older =Document::block_ranges= method. There is one
+implementation registered three times, and a mode with a =dyn Document= that
+forgets the key silently gets no block facts; directory mode was missed once
+and fixed in =ab51f9a6b=. Correctness now depends on a test rather than the
+type. Target: block ranges are one defaulted method on the =Document=
+capability, and the separate key is deleted. Reuse the existing
+=Document= trait and its default-method pattern.
+
+Origin: Fable review of the 2026-11-21 landings, finding 3 (P3, read only).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201a5-1a1d-72a9-87c5-15405c8125ce
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/document/capabilities.rs= and
+their tests, plus callers that only repoint. Start after C1395 and C1404,
+which own =src/mode.rs= and the document facade now.
+
+Done when: the separate capability key is gone, every mode with a document
+answers block ranges through =Document=, production shrinks, the fast guard
+shows no regression, and fmt, both clippies and the ledger pass.
+
+* TODO One block-ranges capability on Document
+:PROPERTIES:
+:ID: org:01a201a5-1a1d-72a9-87c5-153f77b03d96
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Make block ranges a defaulted =Document= method and delete the
+separate key and its three registrations.

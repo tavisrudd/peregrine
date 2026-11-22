@@ -86,6 +86,12 @@ and the README syntax-theme paragraph. Gate: with no =syntax-theme= set,
 viewer's and the printer's colours, and a peregrine =syntax-theme= overrides
 both. The first frame gains no terminal query and no blocking file read.
 
+Correction (supervisor, 2026-11-21, from the day review): the delivered code
+does two small synchronous reads (the bat config file and, when a bat theme is
+set, bat's theme list) on the UI thread before the first frame; the card's
+measurement put them at about 90 to 190 microseconds, inside the 0.5 ms
+budget, so the code stands and only this gate sentence was too strong.
+
 * DONE Honour the user's bat theme when none is configured
 :PROPERTIES:
 :ID: org:01a1ff57-47a4-7744-bb2a-a97c3ec02db5

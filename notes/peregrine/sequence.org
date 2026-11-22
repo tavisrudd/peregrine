@@ -86,6 +86,9 @@ nest under it; the first wave carries priority A.
 - [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1387 and C1361).
 - [[file:../C1404/index.org][C1404]] — Diagnostics type leaves mode runtime (after C1394; small mechanical move).
 - [[file:../C1405/index.org][C1405]] — Rename the generic document facade (after C1395, C1326 and C1385; quiet window).
+- [[file:../C1406/index.org][C1406]] — Neutral-module guard sees child modules (after C1395).
+- [[file:../C1408/index.org][C1408]] — One block-ranges capability on Document (after C1395 and C1404).
+- [[file:../C1410/index.org][C1410]] — One echo-clearing spelling in the source view (after C1374).
 - [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (after C1360 and C172; coordinate C808).
 - [[file:../C1376/index.org][C1376]] — One reload restoration transaction (after C1375, C1360 and C1367).
 - [[file:../C1377/index.org][C1377]] — One exact buffer position and mark representation (after C1364, C1371 and C1369).
@@ -207,6 +210,8 @@ comes first in this group, in slice order.
 - [[file:../C1401/index.org][C1401]] — Benchmark harnesses inherit the user's bat theme.
 - [[file:../C1402/index.org][C1402]] — S on a generated heading marker resolves to the next exact byte (after C1397).
 - [[file:../C1403/index.org][C1403]] — One mouse-wheel policy for document and source pickers (after C1385).
+- [[file:../C1407/index.org][C1407]] — Zoxide forest default selection names a row that exists.
+- [[file:../C1409/index.org][C1409]] — Name the cause of the large Org startup cursor move (research).
 
 ** 4. Remaining fixes
 :PROPERTIES:

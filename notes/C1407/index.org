@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1407
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of 2026-11-21 landings
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:ID: org:01a201a5-19c7-7063-a3b0-6d182ae6be4e
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+#+title: C1407 — Zoxide forest default selection names a row that exists
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201a5-19c6-7643-ab08-5aeab021748c
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+=pere pick --zoxide= and other forest listings in the entry view.
+[[file-rev:a567593d2:src/tui/entry_view/path_tree.rs][from_paths_forest]] picks the default
+selection as the common ancestor of the targets when no scope is set. With
+=~/src/a= and =~/docs/b= and an empty query it shows rows =~/src/a/= and
+=~/docs/b/= but names =~= as selected, which is not a row; with
+=/home/other/x= and =~/y/z/w= it names =/home=. Nothing is wrong on screen
+today because =Prepared::new= falls back to the first row, but two sites in
+[[file-rev:a567593d2:src/tui/entry_view.rs][entry_view.rs]] compare =projection.selected=
+directly and would act on a missing row. Target: in forest mode without a
+scope the default selection is the first target. Reuse the existing forest
+projection tests.
+
+Origin: Fable review of the 2026-11-21 landings, finding 2 (P3, verified by
+probe); introduced by C1326.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201a5-19c6-7643-ab08-5ae9fed3e1c7
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Allowed paths: =src/tui/entry_view/path_tree.rs= and its tests.
+
+Done when: a regression with the two review inputs fails on main and passes;
+fmt, clippy and the entry-view tests pass; one terminal check of
+=pere pick --zoxide= at 100 columns shows the first row selected.
+
+* TODO Zoxide forest default selection names a row that exists
+:PROPERTIES:
+:ID: org:01a201a5-19c6-7643-ab08-5ae81067ced5
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Take the first target as the default selection in forest mode without
+a scope; add the regression first and record it failing on main.

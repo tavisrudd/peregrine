@@ -1,0 +1,58 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1410
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   Fable review of 2026-11-21 landings
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:ID: org:01a201a5-1abd-7256-85fd-7cde2d16685b
+:ADDED: [2026-11-21 Sat 22:05]
+:DEPENDS_ON: C1374
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1374 [2026-11-21 Sat 22:06]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:END:
+#+title: C1410 — One echo-clearing spelling in the source view
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201a5-1abd-7256-85fd-7cdd5b9dc4a2
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Source views, echo area. C1384 gave every view one echo access, but
+[[file-rev:a567593d2:src/tui/source_view.rs][source_view.rs]] still has three ways to clear
+the echo: =set_echo(None)= and two inherent =clear_echo_message= helpers.
+Two spellings of one behaviour invite drift (one later gains a side effect
+the other lacks). Target: the two helpers are deleted and their callers use
+=set_echo(None)=. Reuse the shared echo access from C1384.
+
+Origin: Fable review of the 2026-11-21 landings, finding 6 (P3, read only).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201a5-1abd-7256-85fd-7cdc3306f82f
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Allowed paths: =src/tui/source_view.rs= and its tests. Start after
+C1374, which edits that file.
+
+Done when: the helpers are gone, production shrinks, and fmt, clippy and
+the source-view tests pass.
+
+* TODO One echo-clearing spelling in the source view
+:PROPERTIES:
+:ID: org:01a201a5-1abd-7256-85fd-7cdbfe198fd9
+:ADDED: [2026-11-21 Sat 22:05]
+:END:
+
+Replace the two =clear_echo_message= calls with =set_echo(None)= and
+delete the helpers.
