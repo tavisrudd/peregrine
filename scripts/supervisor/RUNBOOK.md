@@ -898,3 +898,35 @@ commit card notes only when no worker's fast-forward is pending.
 - A worker's "this test case cannot occur" is spot-checked before landing
   (C1385: the overlay passes only the path to the picker, so the location
   override was unobservable; accepted after reading the call).
+- Gate exception (Tavis, 2026-11-21, C1386): +0.045% to +0.063% instructions
+  from moving paint behind one capability call (code layout plus one indirect
+  call per frame), with no production growth and no avoidable cost found by
+  two reviews, was accepted.
+- Production deltas (2026-11-21, C1387): file-level `git diff --numstat`
+  misses code that moves into `#[cfg(test)]`; use `scripts/loc_split.py`
+  before calling a gate failed.
+- Plan reviews that cut commits (C1386): a trait that only moves two unrelated
+  document and source arms behind an interface grows code and does not pay;
+  keep only commits that merge duplicated bodies, gate the card at no net
+  production growth.
+- Kind flags in disguise (C1387): an `Option` that one view fills and the
+  other leaves `None`, tested for presence by shared code, is a renamed
+  two-variant origin; send it back.
+- `c deps ID add` refuses on a STARTED card; record the prerequisite in the
+  card text instead.
+- Codex renames the tmux window (to a card ID); target panes by ID or the
+  window by index (`peregrine:0`), not by name.
+- Graph and extension work (Tavis, 2026-11-21): the general minor-mode and
+  window-presentation pattern is designed by Claude (C1415), never by a Codex
+  worker; Codex does research and measurement only. Graph rendering lives in
+  its own crate, loaded dynamically (Wasm preferred if it works), with no
+  startup cost and no growth of the default binary, and doubles as the probe
+  for fast extension startup generally. All graph and minor-mode code stays
+  on a spike branch. Decide nothing big there without Tavis.
+- Claude quota (Tavis, 2026-11-21): nights aim at productive safe use of
+  Codex quota while preserving Claude's; Codex does reviews, research and
+  bookkeeping, and any Claude review uses Opus, not Fable. Stop at the stated
+  hour, at 90% of Claude weekly quota, or when Codex weekly quota is gone.
+- Context limits: restart a Codex pane whose context passes about 80% before
+  its next card or fix round (codex-2 and codex-3 reached 86-87% on
+  2026-11-21).
