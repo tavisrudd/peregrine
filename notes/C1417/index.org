@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1417
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   C1401 worker run, 2026-11-22; confirmed by the supervisor
@@ -11,8 +11,21 @@
 :ID: org:01a2026e-ed8e-709f-963c-f91623c26516
 :ADDED: [2026-11-22 Sun 01:45]
 :END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 01:47]--[2026-11-22 Sun 01:55] => 0:08
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-22 Sun 01:47]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 01:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20270-5f44-7823-b9cd-96f19fd1ae58
+- Clock-out [2026-11-22 Sun 01:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20270-5f44-7823-b9cd-96f19fd1ae58
+- Card state STARTED → DONE [2026-11-22 Sun 01:55]
+  Note: Landed 0a5678648; supervisor diff check (test-only)
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -50,10 +63,19 @@ Allowed paths: =scripts/frame_check.py= and its tests. Done when the test
 passes on main and fails when a replayed key's binding is changed in the
 golden.
 
-* TODO Binding check reads the golden
+* DONE Binding check reads the golden
 :PROPERTIES:
 :ID: org:01a2026e-ed8d-7287-9fdd-8893c87550ac
 :ADDED: [2026-11-22 Sun 01:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 01:55] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20270-5f44-7823-b9cd-96f19fd1ae58
+:END:
 
 Point the binding check at the bindings golden and drop the source scrape.
+
+The golden checks the named fold commands are available through M-x. The
+former =EXECUTABLE= list no longer exists; the golden records its equivalent
+availability. Changing the =f 1= binding in the golden makes the test fail.
