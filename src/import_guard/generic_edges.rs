@@ -14,10 +14,20 @@ fn neutral_problems(path: &str, source: &str, allowed: &[&str]) -> Vec<String> {
         .set_language(&LANGUAGE.into())
         .expect("Rust grammar loads");
     let tree = parser.parse(&code, None).expect("Rust source parses");
+    let test_attribute = Regex::new(r"^#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]$").unwrap();
     let mut pending = vec![tree.root_node()];
     while let Some(node) = pending.pop() {
-        if node.kind() == "mod_item" && node.child_by_field_name("body").is_some() {
-            problems.push(format!("{path} contains an inline module"));
+        if node.kind() == "mod_item" {
+            let mut previous = node.prev_named_sibling();
+            let mut test_only = false;
+            while let Some(attribute) = previous.filter(|item| item.kind() == "attribute_item") {
+                test_only |= test_attribute.is_match(&code[attribute.byte_range()]);
+                previous = attribute.prev_named_sibling();
+            }
+            if test_only {
+                continue;
+            }
+            problems.push(format!("{path} contains a child module"));
         }
         let mut cursor = node.walk();
         pending.extend(node.named_children(&mut cursor));
@@ -473,6 +483,20 @@ fn rejects_original_edges_and_indirect_import_forms() {
         ),
         ("src/document/prepared_text.rs", "mod inner {}"),
         (
+            "src/document/literals.rs",
+            "mod helper; use helper::OrgThing;",
+        ),
+        ("src/document/literals.rs", "#[path = \"org.rs\"] mod org;"),
+        ("src/document/literals.rs", "#[cfg(not(test))] mod helper;"),
+        (
+            "src/document/literals.rs",
+            "#[cfg(test)] fn test() {} mod helper;",
+        ),
+        (
+            "src/document/literals.rs",
+            "mod helper; pub(crate) use helper::OrgThing;",
+        ),
+        (
             "src/document/index.rs",
             "use super::super::org_scan::block_ranges;",
         ),
@@ -606,6 +630,15 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "use super::Projection; use crate::worker::WorkerPermit;",
         ),
         ("src/document/literals.rs", "use std::ops::Range;"),
+        (
+            "src/document/origins.rs",
+            "#[cfg(test)] mod whole_host_tests;",
+        ),
+        ("src/document/diagnostics.rs", "#[cfg(test)] mod tests;"),
+        (
+            "src/document/literals.rs",
+            "#[cfg(test)] #[path = \"helper.rs\"] mod helper;",
+        ),
         ("src/position.rs", "use crate::document::PreparedPosition;"),
         (
             "src/navigation_target.rs",
