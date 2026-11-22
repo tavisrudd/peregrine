@@ -1,5 +1,5 @@
 use super::super::mark_picker::spawn_full_mark_view;
-use crate::document::{Escapes, MarkdownDocument, Projection};
+use crate::document::{Escapes, MarkdownDocument, prepared_text::Projection};
 use crate::mode::{Document, MARKDOWN_MODE};
 use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::SelectedView;
@@ -348,7 +348,8 @@ fn retained_buffers_do_not_participate_in_idle_readiness() {
     crate::tui::key_input::assert_rearmed_wait_for_test();
     nav.mode_views = BufferList::default();
     let log = message_log::MessageLog::default();
-    let snapshot = crate::document::Projection::plain("* Statistics\nFrozen result\n".into());
+    let snapshot =
+        crate::document::prepared_text::Projection::plain("* Statistics\nFrozen result\n".into());
     let mut session = SessionData::with_log(&log);
     let snapshot = std::sync::Arc::new(snapshot);
     session.interaction_statistics = Some((1, &snapshot));
@@ -3794,7 +3795,7 @@ fn a_mark_preview_in_a_short_subtree_shows_the_text_after_it() {
 fn show_inspection(nav: &mut Navigation, label: &str, text: &str) {
     let document = crate::document::OutlineDocument::from_projection(
         &crate::mode::INSPECTION_MODE,
-        crate::document::Projection::plain(std::borrow::Cow::Owned(text.to_owned())),
+        crate::document::prepared_text::Projection::plain(std::borrow::Cow::Owned(text.to_owned())),
     )
     .unwrap();
     let path = PathBuf::from(label);
@@ -5568,7 +5569,7 @@ fn generated_open_and_refresh_keep_complete_view_until_worker_publication() {
     let files = Files::new("generated-worker-publication");
     let mut log = MessageLog::default();
     log.push("initial log entry".to_owned());
-    let statistics = crate::document::Projection::plain(
+    let statistics = crate::document::prepared_text::Projection::plain(
         "* Interaction statistics\nA complete statistics snapshot\n".into(),
     );
     let statistics = std::sync::Arc::new(statistics);
@@ -5799,7 +5800,7 @@ fn refreshing_a_generated_buffer_closes_its_explicit_inspection_with_its_space()
         ) -> Result<ActionDocument, String> {
             Ok(ActionDocument {
                 label: "*detail*".into(),
-                projection: crate::document::Projection::plain("Details".into()),
+                projection: crate::document::prepared_text::Projection::plain("Details".into()),
             })
         }
     }

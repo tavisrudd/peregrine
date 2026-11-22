@@ -1,7 +1,7 @@
 use super::*;
 use crate::document::{
-    Projection,
     actions::{ActionDocument, PreparedActions, SourceAction},
+    prepared_text::Projection,
 };
 struct Nested;
 impl ActionProvider for Nested {

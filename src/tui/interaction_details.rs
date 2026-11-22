@@ -344,7 +344,7 @@ impl DispatchEvidence {
 fn summary_row(
     parts: impl IntoIterator<Item = (String, crate::faces::FaceId)>,
 ) -> Vec<crate::org_node::StyledLine> {
-    use crate::{mode::SourceFace, org_node::StyledLine};
+    use crate::{document::prepared_text::SourceFace, org_node::StyledLine};
     let empty = || StyledLine {
         text: String::new(),
         faces: Vec::new(),

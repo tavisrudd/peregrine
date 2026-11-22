@@ -101,7 +101,7 @@ pub(crate) const GENERIC_DRAWER_ITEMS: &str =
     "* H\n- outer\n  :PROPERTIES:\n  - inner\n    more\n    :END:\n    - after\n";
 
 /// Protected heading/property syntax, shared by structural facts and TAB tests.
-pub(crate) fn protected_syntax_projection() -> crate::document::Projection<'static> {
+pub(crate) fn protected_syntax_projection() -> crate::document::prepared_text::Projection<'static> {
     let source = ":PROPERTIES:\n:ID: file\n:END:\n* Fake\n:PROPERTIES:\n:ID: fake\n:END:\n* Real\n:PROPERTIES:\n:ID: hidden-key\n:CUSTOM_ID: real\n:END:\n* Other\n:PROPERTIES:\n:ID: hidden-drawer\n:END:\n* Root\n* Literal body\n";
     let spans = [
         "* Fake",
@@ -123,7 +123,8 @@ pub(crate) fn protected_syntax_projection() -> crate::document::Projection<'stat
         });
     }
     ranges.sort_by_key(|span| span.start);
-    let mut projection = crate::document::Projection::plain(std::borrow::Cow::Borrowed(source));
+    let mut projection =
+        crate::document::prepared_text::Projection::plain(std::borrow::Cow::Borrowed(source));
     projection.literals = Literals::new(ranges);
     projection
 }
@@ -752,8 +753,8 @@ pub(crate) fn included_document(
     source_start: usize,
 ) -> crate::document::OutlineDocument {
     use crate::document::{
-        Projection,
         origins::{Mapping, Origins, Run},
+        prepared_text::Projection,
     };
     let member = std::sync::Arc::new(Snapshot {
         path: member_path.to_owned(),

@@ -8,6 +8,7 @@
 //! [`crate::document::OrgCapabilities`] for the Org renderer's. The packages in
 //! [`packages`] are the only code here that names file types.
 
+use crate::document::prepared_text::Projection;
 pub mod packages;
 pub(crate) mod runtime;
 pub(crate) mod survey;
@@ -206,8 +207,8 @@ pub(crate) trait Document: Sync {
         source: &'a str,
         _path: Option<&Path>,
         _escapes: crate::document::Escapes,
-    ) -> crate::document::Projection<'a> {
-        crate::document::Projection::plain(Cow::Borrowed(source))
+    ) -> Projection<'a> {
+        Projection::plain(Cow::Borrowed(source))
     }
 
     /// Whether paragraphs follow Markdown rules (list markers, hard
@@ -407,16 +408,6 @@ pub(crate) struct RowFace {
     pub background: Option<FaceId>,
 }
 
-/// Immutable appearance in prepared-text UTF-8 byte coordinates.
-/// Styling is independent of source correspondence and navigation authority.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct SourceFace {
-    pub start: usize,
-    pub end: usize,
-    pub face: FaceId,
-    pub background: Option<FaceId>,
-}
-
 /// `dyn KeywordFaces` is the capability key of a mode's TODO keyword faces
 /// ([`crate::mode::MajorMode::get`]).
 impl pere_core::capability::Capability for dyn KeywordFaces {
@@ -478,9 +469,8 @@ pub(crate) trait Special: Sync {
 }
 
 /// A suspended interaction can supply its own generated help context.
-pub(crate) type HostedHelpInput = std::sync::Arc<
-    dyn Fn(&Keymap, &'static MajorMode, bool) -> crate::document::Projection<'static> + Send + Sync,
->;
+pub(crate) type HostedHelpInput =
+    std::sync::Arc<dyn Fn(&Keymap, &'static MajorMode, bool) -> Projection<'static> + Send + Sync>;
 
 pub(crate) trait HostedHelp {
     fn snapshot(&self) -> HostedHelpInput;
@@ -520,9 +510,8 @@ impl InputVersion {
     }
 }
 
-type Generate = dyn Fn(&crate::worker::WorkerPermit) -> Result<crate::document::Projection<'static>, String>
-    + Send
-    + Sync;
+type Generate =
+    dyn Fn(&crate::worker::WorkerPermit) -> Result<Projection<'static>, String> + Send + Sync;
 
 /// Immutable formatting input, shared by ordinary opening and preview workers.
 #[derive(Clone)]
@@ -533,9 +522,7 @@ pub(crate) struct GeneratedInput {
 impl GeneratedInput {
     pub(crate) fn new(
         version: Option<InputVersion>,
-        format: impl Fn(
-            &crate::worker::WorkerPermit,
-        ) -> Result<crate::document::Projection<'static>, String>
+        format: impl Fn(&crate::worker::WorkerPermit) -> Result<Projection<'static>, String>
         + Send
         + Sync
         + 'static,
@@ -638,8 +625,8 @@ impl From<GeneratedContent> for GeneratedRequest {
         }
     }
 }
-impl From<crate::document::Projection<'static>> for GeneratedRequest {
-    fn from(projection: crate::document::Projection<'static>) -> Self {
+impl From<Projection<'static>> for GeneratedRequest {
+    fn from(projection: Projection<'static>) -> Self {
         GeneratedContent::from(projection).into()
     }
 }
@@ -657,10 +644,7 @@ pub(crate) struct SessionData<'a> {
     /// The session's selections, which `*selections*` shows.
     pub(crate) selections: Option<&'a std::sync::Arc<crate::tui::selection::SelectionSnapshot>>,
     /// An explicitly captured statistics snapshot; live recording never changes it.
-    pub(crate) interaction_statistics: Option<(
-        u64,
-        &'a std::sync::Arc<crate::document::Projection<'static>>,
-    )>,
+    pub(crate) interaction_statistics: Option<(u64, &'a std::sync::Arc<Projection<'static>>)>,
     pub(crate) statistics_generation: Option<&'a Generation>,
     /// The session's key bindings, which `*help*` lists.
     pub(crate) keymap: &'a crate::tui::keymap::Keymap,
@@ -771,7 +755,7 @@ impl Generator for InteractionStatsBuffer {
             #[cfg(test)]
             assert!(crate::worker::WorkerPermit::current().is_some());
             Ok(projection.as_ref().map_or_else(
-                || crate::document::Projection::generated(
+                || Projection::generated(
                     "* Interaction statistics\nNo snapshot captured. Run M-x interaction-stats to capture one.\n".to_owned(),
                     Vec::new(),
                 ),
@@ -1154,7 +1138,7 @@ impl Generator for TallyBuffer {
         let count = session.log.entry_count();
         GeneratedInput::new(Some(session.log.input_version()), move |_| {
             assert!(crate::worker::WorkerPermit::current().is_some());
-            Ok(crate::document::Projection::generated(
+            Ok(Projection::generated(
                 format!("* Tally\n{count} messages\n"),
                 Vec::new(),
             ))

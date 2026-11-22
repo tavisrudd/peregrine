@@ -1,4 +1,5 @@
 use crate::document::Escapes;
+use crate::document::prepared_text::Projection;
 use crate::entry_source::{EntryPolicy, EntryPreviewPlacement, EntrySource, OwnedSnapshot};
 use crate::mode::ORG_MODE;
 use crate::resource::ResourceData;
@@ -2543,9 +2544,7 @@ fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
         assert!(runtime.select_window(stats_window));
         let first = super::super::interaction_statistics::Snapshot {
             version: 1,
-            projection: crate::document::Projection::plain(
-                "* Interaction latency\nOriginal snapshot\n".into(),
-            ),
+            projection: Projection::plain("* Interaction latency\nOriginal snapshot\n".into()),
         };
         let mut data = crate::mode::SessionData::with_log(&runtime.messages);
         let first_projection = std::sync::Arc::new(first.projection);
@@ -2588,9 +2587,7 @@ fn displayed_resource_lookup_reuses_live_windows_and_ignores_buried_buffers() {
         assert!(runtime.select_window(stats_reference.window));
         let second = super::super::interaction_statistics::Snapshot {
             version: 2,
-            projection: crate::document::Projection::plain(
-                "* Interaction latency\nRefreshed snapshot\n".into(),
-            ),
+            projection: Projection::plain("* Interaction latency\nRefreshed snapshot\n".into()),
         };
         let mut data = crate::mode::SessionData::with_log(&runtime.messages);
         let second_projection = std::sync::Arc::new(second.projection);
@@ -5736,11 +5733,7 @@ fn frame_preview_adoption_preserves_an_unkeyed_deferred_command() {
             key: (fixture.path("prepared-preview.org"), None),
             landing: super::super::preview::Landing::Start,
             text: Some(std::sync::Arc::new(
-                crate::document::Projection::generated(
-                    "* Ready preview\nbody\n".into(),
-                    Vec::new(),
-                )
-                .into(),
+                Projection::generated("* Ready preview\nbody\n".into(), Vec::new()).into(),
             )),
             preparation: None,
             search: None,

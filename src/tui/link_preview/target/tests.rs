@@ -1,7 +1,8 @@
 use super::request;
 use crate::document::{
-    OutlineDocument, Projection,
+    OutlineDocument,
     origins::{Mapping, Origins, Run},
+    prepared_text::Projection,
 };
 use crate::position::Snapshot;
 use crate::resource::ResourceData;

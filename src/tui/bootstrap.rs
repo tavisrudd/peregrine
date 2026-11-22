@@ -16,6 +16,7 @@ use super::{
 };
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
+use crate::document::prepared_text::Projection;
 use crate::org_scan::DuplicateId;
 use crossterm::terminal;
 use pere_text::fs::xdg_dir;
@@ -376,7 +377,7 @@ pub(crate) fn run_frontend(
     let path = Path::new("*frontend*");
     let empty = OutlineDocument::from_projection(
         catalog.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("inert frontend placeholder");
     run_interactive(
@@ -419,7 +420,7 @@ pub(crate) fn run_directory_launcher(
     };
     let empty = OutlineDocument::from_projection(
         catalog.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("empty startup projection has no source mappings");
     run_interactive(
@@ -564,7 +565,7 @@ pub(crate) fn run_pick(
     let path = launch.invocation_directory.join(crate::mode::LAUNCHER_NAME);
     let empty = OutlineDocument::from_projection(
         catalog.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("empty picker startup projection");
     run_session(
@@ -753,7 +754,7 @@ pub(crate) fn run_source(
     };
     let empty = OutlineDocument::from_projection(
         options.catalog.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .expect("empty startup projection has no source mappings");
     run_interactive(

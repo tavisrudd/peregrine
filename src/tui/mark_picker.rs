@@ -37,7 +37,7 @@ use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
-    document::{OutlineDocument, Projection},
+    document::{OutlineDocument, prepared_text::Projection},
     paths::display_path,
     render::{TodoKeywords, document_title, render_view_with_source_highlighting},
 };

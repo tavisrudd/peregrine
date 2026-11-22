@@ -1,5 +1,6 @@
 //! Linked breadcrumbs, member origins and scroll holds.
 
+use crate::document::prepared_text::Projection;
 use crate::glyph_width::visible_width;
 use crate::position::Snapshot;
 use crate::tui::header_line::WithHeader;
@@ -212,7 +213,7 @@ fn header_target_offsets_resolve_copied_member_and_historical_origins() {
         });
         let document = crate::document::OutlineDocument::from_projection(
             &crate::mode::ORG_MODE,
-            crate::document::Projection {
+            Projection {
                 anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),

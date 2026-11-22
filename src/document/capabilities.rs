@@ -3,7 +3,7 @@
 //! providers, elements, keyword faces, preview rendering and preparation
 //! runtime). The viewer half is [`crate::mode::ModeCapabilities`].
 
-use crate::document::{Escapes, OutlineDocument, Projection};
+use crate::document::{Escapes, OutlineDocument, prepared_text::Projection};
 use crate::folds::StartupVisibility;
 use crate::mode::runtime::{Preparation, Runtime};
 use crate::mode::{Document, Elements, KeywordFaces};

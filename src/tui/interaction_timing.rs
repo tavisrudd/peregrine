@@ -3,6 +3,7 @@
 use super::interaction_collector::Collector;
 use super::interaction_input::{InputEvent, Stamp};
 use super::interaction_statistics::{Kind, Outcome, Snapshot};
+use crate::document::prepared_text::Projection;
 use crate::event_trace::{
     self as trace, Context, EventId, Milestone, Phase, Record, SpanId, SpanKind, Status,
     UsageCapture,
@@ -14,7 +15,7 @@ use std::time::Instant;
 
 pub(super) struct FrozenStatistics {
     pub version: u64,
-    pub projection: std::sync::Arc<crate::document::Projection<'static>>,
+    pub projection: std::sync::Arc<Projection<'static>>,
 }
 
 /// One shared preview request, independent of the host tracker's completion.

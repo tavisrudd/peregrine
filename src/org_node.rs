@@ -14,8 +14,8 @@
 //! `to_org_node` (or implements `From<&T> for OrgNode`) for a nicer shape.
 
 use crate::document::literals::{LiteralKind, LiteralSpan};
-use crate::document::{Projection, validate_appearance};
-use crate::mode::SourceFace;
+use crate::document::prepared_text::SourceFace;
+use crate::document::{prepared_text::Projection, validate_appearance};
 use crate::paths::display_home_path;
 use pere_text::sanitize_label;
 use serde::Serialize;

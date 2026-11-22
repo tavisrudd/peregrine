@@ -1,5 +1,6 @@
 //! Tree lifecycle, stages, geometry, input and allocation guarantees.
 
+use crate::document::prepared_text::Projection;
 use crate::position::Affinity;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
@@ -1564,7 +1565,7 @@ fn generated_tree_refresh_maps_unique_selection_and_preview() {
         tree.state.shown = true;
         tree.labels.lines = vec!["stale cached label".to_owned()];
         nav.refresh_generated_content_for_test(
-            crate::document::Projection::generated(new.to_owned(), Vec::new()).into(),
+            Projection::generated(new.to_owned(), Vec::new()).into(),
         );
         let tree = nav.app.tree_cache.as_ref().unwrap();
         assert_eq!(
@@ -1616,7 +1617,7 @@ fn generated_tree_refresh_rejects_ambiguous_and_missing_identity() {
         tree.state.previewed = Some(selected);
         let offset = tree.offsets[selected];
         nav.refresh_generated_content_for_test(
-            crate::document::Projection::generated(new.to_owned(), Vec::new()).into(),
+            Projection::generated(new.to_owned(), Vec::new()).into(),
         );
         let tree = nav.app.tree_cache.as_ref().unwrap();
         let fallback = tree
@@ -1660,7 +1661,7 @@ fn generated_tree_refresh_uses_ids_and_preamble_identity() {
     tree.cursor = 1;
     tree.state.previewed = Some(0);
     nav.refresh_generated_content_for_test(
-        crate::document::Projection::generated(new.to_owned(), Vec::new()).into(),
+        Projection::generated(new.to_owned(), Vec::new()).into(),
     );
     let tree = nav.app.tree_cache.as_ref().unwrap();
     assert_eq!(

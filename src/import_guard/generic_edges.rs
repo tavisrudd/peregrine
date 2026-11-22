@@ -60,10 +60,13 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
                     "document::actions::PreparedActions",
                     "document::generated_records::Region",
                     "document::index::DocumentFacts",
+                    "document::literals::LiteralSpan",
+                    "document::literals::LiteralView",
                     "document::literals::Literals",
+                    "document::origins::Mapping",
                     "document::origins::Origins",
+                    "faces::FaceId",
                     "folds::StartupVisibility",
-                    "mode::SourceFace",
                     "document::diagnostics::Diagnostics",
                     "resource::SharedText",
                 ],
@@ -86,7 +89,10 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
             return neutral_problems(
                 path,
                 source,
-                &["document::Projection", "worker::WorkerPermit"],
+                &[
+                    "document::prepared_text::Projection",
+                    "worker::WorkerPermit",
+                ],
             );
         }
         "src/document/diagnostics.rs"
@@ -483,6 +489,10 @@ fn rejects_original_edges_and_indirect_import_forms() {
         ),
         ("src/document/prepared_text.rs", "mod inner {}"),
         (
+            "src/document/prepared_text.rs",
+            "use crate::mode::SourceFace;",
+        ),
+        (
             "src/document/literals.rs",
             "mod helper; use helper::OrgThing;",
         ),
@@ -627,7 +637,7 @@ fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
         (
             "src/document/actions.rs",
-            "use super::Projection; use crate::worker::WorkerPermit;",
+            "use crate::document::prepared_text::Projection; use crate::worker::WorkerPermit;",
         ),
         ("src/document/literals.rs", "use std::ops::Range;"),
         (

@@ -2,6 +2,7 @@ use super::{
     FileSpot, OrgBlock, OrgInline, OrgNode, OrgPath, OrgText, Spacing, ToOrgNode, file_link,
     write_document,
 };
+use crate::document::prepared_text::Projection;
 use crate::folds::Folds;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -45,7 +46,7 @@ impl ToOrgNode for Custom {
 }
 
 fn render_projection(
-    projection: &crate::document::Projection<'_>,
+    projection: &Projection<'_>,
     width: usize,
     color: bool,
 ) -> crate::render::RenderOutput {
@@ -376,7 +377,7 @@ fn styled_literal_rows_render_without_a_frame_or_block_background() {
                 .map(|line| StyledLine {
                     actions: Vec::new(),
                     text: (*line).into(),
-                    faces: vec![crate::mode::SourceFace {
+                    faces: vec![crate::document::prepared_text::SourceFace {
                         start: 0,
                         end: line.len(),
                         face: faces::STATS_KEY,
@@ -421,8 +422,8 @@ fn styled_literal_rows_render_without_a_frame_or_block_background() {
 #[test]
 fn styled_literal_preserves_canonical_unicode_and_structural_text() {
     use super::{StyledLine, write_blocks};
+    use crate::document::prepared_text::SourceFace;
     use crate::faces;
-    use crate::mode::SourceFace;
     let lines = ["⠿界e\u{301}", "  ,* literal", "#+end_example"];
     let projection = write_blocks(
         &[OrgBlock::StyledLiteral(
@@ -468,8 +469,8 @@ fn styled_literal_preserves_canonical_unicode_and_structural_text() {
 #[test]
 fn styled_literal_discards_faces_when_line_sanitation_or_validation_changes_them() {
     use super::{StyledLine, write_blocks};
+    use crate::document::prepared_text::SourceFace;
     use crate::faces;
-    use crate::mode::SourceFace;
     let projection = write_blocks(
         &[OrgBlock::StyledLiteral(vec![
             StyledLine {

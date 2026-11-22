@@ -1,6 +1,7 @@
 use super::*;
-use crate::document::{OutlineDocument, Projection};
-use crate::mode::{ORG_MODE, SourceFace};
+use crate::document::prepared_text::SourceFace;
+use crate::document::{OutlineDocument, prepared_text::Projection};
+use crate::mode::ORG_MODE;
 use unicode_width::UnicodeWidthStr;
 
 fn annotated_document() -> OutlineDocument {

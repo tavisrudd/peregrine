@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::prepared_text::Projection;
 use crate::mode::ORG_MODE;
 use crate::tui::{ScreenSize, window::PanelRequest};
 use crossterm::event::{KeyCode, KeyModifiers};
@@ -285,7 +286,7 @@ fn generated_backlinks_keep_the_prepared_choice_without_a_physical_origin() {
     let path = PathBuf::from("*generated*");
     let document = OutlineDocument::from_projection(
         &ORG_MODE,
-        crate::document::Projection::generated(source.to_owned(), Vec::new()),
+        Projection::generated(source.to_owned(), Vec::new()),
     )
     .unwrap();
     let start = source.find("<<goal>>").unwrap() + 2;

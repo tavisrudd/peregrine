@@ -4,6 +4,7 @@ use super::loop_harness::{
     Script, SourceScriptFixture, Step, initialize_document_script, key, source_files_fixture,
 };
 use super::support::TestOutput;
+use crate::document::prepared_text::Projection;
 use crate::tui;
 use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -453,9 +454,7 @@ impl crate::document::actions::ActionProvider for Actions {
     ) -> Result<crate::document::actions::ActionDocument, String> {
         Ok(crate::document::actions::ActionDocument {
             label: "*detail*".into(),
-            projection: crate::document::Projection::plain(
-                format!("Detail of {}", action.0).into(),
-            ),
+            projection: Projection::plain(format!("Detail of {}", action.0).into()),
         })
     }
 }

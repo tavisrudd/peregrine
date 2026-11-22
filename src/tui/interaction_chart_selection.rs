@@ -123,7 +123,7 @@ fn action_line(text: String, id: ActionId) -> StyledLine {
     let end = text.len();
     StyledLine {
         text,
-        faces: vec![crate::mode::SourceFace {
+        faces: vec![crate::document::prepared_text::SourceFace {
             start: 0,
             end,
             face: crate::faces::LINK,

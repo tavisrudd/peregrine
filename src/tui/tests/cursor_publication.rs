@@ -348,7 +348,7 @@ fn automatic_action_preview_publishes_cursor_replay_before_details_are_ready() {
             }
             Ok(ActionDocument {
                 label: "*automatic-detail*".into(),
-                projection: crate::document::Projection::plain("Details ready".into()),
+                projection: Projection::plain("Details ready".into()),
             })
         }
     }

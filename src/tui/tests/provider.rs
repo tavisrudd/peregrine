@@ -1,6 +1,7 @@
 //! Borrowed provider defaults and the ignored provider harness.
 
 use crate::document::literals::Literals;
+use crate::document::prepared_text::Projection;
 use std::{path::Path, time::Duration};
 
 #[test]
@@ -52,7 +53,7 @@ fn mode_provider_idle_harness() {
     let text = "* Delivered while idle\nNo key was needed to publish this update.\n";
     let content = crate::mode::runtime::Content {
         resource,
-        projection: crate::document::Projection {
+        projection: Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),

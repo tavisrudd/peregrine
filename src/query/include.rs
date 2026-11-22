@@ -1,9 +1,9 @@
 //! Bounded projection of selected source content, with one origin per copied run.
 use super::{Block, Entry, Source, append_copy, source_line, source_text, status};
 use crate::document::OrgCapabilities as _;
-use crate::document::Projection;
 use crate::document::literals::{LiteralSpan, Literals};
 use crate::document::origins::{Mapping, Run};
+use crate::document::prepared_text::Projection;
 use crate::org_node::{FileSpot, OrgBlock, file_link, write_blocks};
 use crate::worker::WorkerPermit;
 use std::{borrow::Cow, sync::Arc};

@@ -13,7 +13,8 @@
 
 use super::{SelectionDetails, SelectionSnapshot};
 use crate::document::actions::{ActionDocument, ActionId, ActionProvider, SourceAction};
-use crate::mode::{Generator, SessionData, SourceFace, Special};
+use crate::document::prepared_text::{Projection, SourceFace};
+use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{OrgBlock, OrgText, StyledLine};
 use crate::selection::{Candidate, CandidateId, Target};
 use crate::worker::WorkerPermit;
@@ -215,7 +216,7 @@ pub(crate) fn document(
     snapshot: &SelectionSnapshot,
     root: Option<&Path>,
     permit: &WorkerPermit,
-) -> Result<crate::document::Projection<'static>, String> {
+) -> Result<Projection<'static>, String> {
     if snapshot.members.is_empty() {
         return Ok(crate::org_node::write_blocks(
             &[OrgBlock::Paragraph(vec![OrgText::from(

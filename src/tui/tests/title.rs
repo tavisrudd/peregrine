@@ -1,6 +1,7 @@
 //! Card facts, title rows, correspondence and preview rendering.
 
 use super::support::plain_rows;
+use crate::document::prepared_text::Projection;
 use crate::tui::{App, Canvas, motion::PointMotion};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -110,7 +111,7 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     for mode in [&crate::mode::ORG_MODE, &crate::mode::HELP_MODE] {
         let document = crate::document::OutlineDocument::from_projection(
             mode,
-            crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
+            Projection::plain(std::borrow::Cow::Borrowed(source)),
         )
         .unwrap();
         let app = App::from_document(&document, Path::new("unrelated-name"), 100, 24);
@@ -122,7 +123,7 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     }
     let markdown = crate::document::OutlineDocument::from_projection(
         &crate::mode::MARKDOWN_MODE,
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed(source)),
+        Projection::plain(std::borrow::Cow::Borrowed(source)),
     )
     .unwrap();
     assert!(!markdown.is_card());

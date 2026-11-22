@@ -1,6 +1,7 @@
 //! Generated and help links and registered context authority.
 
 use crate::document::generated::GeneratedContent;
+use crate::document::prepared_text::Projection;
 use crate::mode::ModeCapabilities as _;
 use crate::position::Affinity;
 use crate::tui::App;
@@ -177,7 +178,7 @@ fn generated_navigation_does_not_grant_relative_link_authority() {
     let document = crate::document::OutlineDocument::from_generated(
         &crate::mode::ORG_MODE,
         GeneratedContent {
-            projection: crate::document::Projection::plain(std::borrow::Cow::Borrowed(
+            projection: Projection::plain(std::borrow::Cow::Borrowed(
                 "* Here\n[[file:relative.org][relative]] [[id:absent][absent]]\n",
             )),
             navigation: Some(std::sync::Arc::new(crate::resource::NavigationContext {
@@ -235,9 +236,7 @@ fn registered_generated_context_precedes_a_local_heading() {
     let path = crate::frontend::virtual_path("cards:help").unwrap();
     let document = crate::document::OutlineDocument::from_projection(
         &crate::mode::HELP_MODE,
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed(
-            "* Here\n[[* Here][local]]\n",
-        )),
+        Projection::plain(std::borrow::Cow::Borrowed("* Here\n[[* Here][local]]\n")),
     )
     .unwrap();
     let app = App::from_document(&document, &path, 100, 30);
@@ -337,10 +336,11 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
 /// plain re-parse of its text.
 #[test]
 fn generated_buffer_over_the_query_threshold_keeps_its_styling() {
-    use crate::mode::{SourceFace, runtime::RequestUpdate};
+    use crate::document::prepared_text::SourceFace;
+    use crate::mode::runtime::RequestUpdate;
     let text = format!("* Heading\n{}", "generated row\n".repeat(6_000));
     assert!(text.len() > 64 * 1024);
-    let mut projection = crate::document::Projection::plain(std::borrow::Cow::Owned(text));
+    let mut projection = Projection::plain(std::borrow::Cow::Owned(text));
     projection.appearance = vec![SourceFace {
         start: 2,
         end: 9,

@@ -2,6 +2,7 @@
 
 use super::support::{TestFrame, TestOutput, isolated};
 use crate::document::OutlineDocument;
+use crate::document::prepared_text::Projection;
 use crate::glyph_width::visible_width;
 use crate::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::tui::bootstrap::Initialized;
@@ -1941,7 +1942,7 @@ pub(in crate::tui) fn source_files_fixture(
     let path = fixture.path().join(files[0].0);
     let source = crate::document::OutlineDocument::from_projection(
         crate::test_fixtures::CATALOG.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
     let link = tui::FileLink {
@@ -2395,7 +2396,7 @@ fn launcher_quit_key_waits_while_opening() {
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
         crate::test_fixtures::CATALOG.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
     let launch = tui::entry_view::EntryLaunch {
@@ -2555,7 +2556,7 @@ fn standalone_pick_history_case(matching: bool, name: &str) {
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
         crate::test_fixtures::CATALOG.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
     let launch = tui::entry_view::EntryLaunch {
@@ -2624,7 +2625,7 @@ fn standalone_picker_case(accept: bool, name: &str) {
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
         crate::test_fixtures::CATALOG.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
     {
@@ -3025,7 +3026,7 @@ fn initial_source_open_failure_reaches_runner() {
     let path = fixture.path().join("missing.rs");
     let source = crate::document::OutlineDocument::from_projection(
         crate::test_fixtures::CATALOG.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
     let link = tui::FileLink {
@@ -4045,7 +4046,7 @@ fn pick_commands_case(width: usize, ending: &str, name: &str) {
     let root = fixture.path().to_owned();
     let source = crate::document::OutlineDocument::from_projection(
         crate::test_fixtures::CATALOG.fallback(),
-        crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+        Projection::plain(std::borrow::Cow::Borrowed("")),
     )
     .unwrap();
     {
@@ -4372,7 +4373,7 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
     {
         let source = crate::document::OutlineDocument::from_projection(
             crate::test_fixtures::CATALOG.fallback(),
-            crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+            Projection::plain(std::borrow::Cow::Borrowed("")),
         )
         .unwrap();
         let launch = tui::entry_view::EntryLaunch {

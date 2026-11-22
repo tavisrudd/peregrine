@@ -15,18 +15,18 @@ pub(crate) mod index;
 pub(crate) mod literals;
 mod org_facts;
 pub(crate) mod origins;
-mod prepared_text;
+pub(crate) mod prepared_text;
 pub(crate) mod structure;
 
 use crate::document::diagnostics::Diagnostics;
 use crate::document::generated::GeneratedContent;
 use crate::document::index::DocumentFacts;
-use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
+use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
 use crate::document::org_facts::OrgPreparedFacts;
-use crate::document::prepared_text::PreparedText;
+use crate::document::prepared_text::{PreparedText, Projection, SourceFace};
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::{Document, OutlineHeading, SourceFace};
+use crate::mode::{Document, OutlineHeading};
 use crate::org_scan::block_ranges;
 use crate::position::Origin;
 pub(crate) use capabilities::OrgCapabilities;
@@ -54,64 +54,6 @@ pub(crate) enum Escapes {
     /// The backslash stays in the text, inside the literal span: plain
     /// output prints the escape as typed.
     Typed,
-}
-
-/// A mode's projection of its text: the Org text the outline renderer
-/// reads, and the spans of it that are literal.
-#[derive(Clone)]
-pub(crate) struct Projection<'a> {
-    pub(crate) text: Cow<'a, str>,
-    pub(crate) literals: Literals,
-    pub(crate) origins: Option<origins::Origins>,
-    pub(crate) source_spans: Vec<(Range<usize>, origins::Mapping)>,
-    pub(crate) appearance: Vec<SourceFace>,
-    pub(crate) actions: actions::PreparedActions,
-    /// Mode-produced anchor names and their one-based source lines.
-    pub(crate) anchors: StableHashMap<Box<str>, usize>,
-}
-
-impl<'a> Projection<'a> {
-    /// Text that is its own projection, with no literal spans.
-    pub(crate) fn plain(text: Cow<'a, str>) -> Self {
-        Self {
-            text,
-            literals: Literals::default(),
-            origins: None,
-            source_spans: Vec::new(),
-            appearance: Vec::new(),
-            actions: Default::default(),
-            anchors: Default::default(),
-        }
-    }
-
-    /// The literal spans of the whole text.
-    pub(crate) fn literal_view(&self) -> LiteralView<'_> {
-        self.literals.view(0..self.text.len())
-    }
-}
-
-impl Deref for Projection<'_> {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        &self.text
-    }
-}
-
-impl Projection<'static> {
-    /// Owned `text` with its literal `spans`, as a generated buffer's text is
-    /// made: already its mode's projection.
-    pub(crate) fn generated(text: String, spans: Vec<LiteralSpan>) -> Self {
-        Self {
-            text: Cow::Owned(text),
-            literals: Literals::new(spans),
-            origins: None,
-            source_spans: Vec::new(),
-            appearance: Vec::new(),
-            actions: Default::default(),
-            anchors: Default::default(),
-        }
-    }
 }
 
 pub(crate) fn validate_appearance(text: &str, spans: &[SourceFace]) -> Result<(), String> {

@@ -3,7 +3,7 @@
 use crate::document::OrgCapabilities as _;
 use crate::document::diagnostics::Diagnostics;
 use crate::{
-    document::{Escapes, Projection},
+    document::{Escapes, prepared_text::Projection},
     resource::ResourceData,
     worker::WorkerPermit,
 };

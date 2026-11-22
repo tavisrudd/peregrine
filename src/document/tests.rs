@@ -69,8 +69,10 @@ fn prepared_blocks_follow_the_mode() {
             source: &'a str,
             _path: Option<&Path>,
             _escapes: super::Escapes,
-        ) -> super::Projection<'a> {
-            super::Projection::plain(Cow::Owned(format!("prepared:{source}")))
+        ) -> crate::document::prepared_text::Projection<'a> {
+            crate::document::prepared_text::Projection::plain(Cow::Owned(format!(
+                "prepared:{source}"
+            )))
         }
     }
     static CUSTOM: MajorMode = MajorMode {
@@ -231,7 +233,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
     .unwrap();
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
-        super::Projection {
+        crate::document::prepared_text::Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
@@ -346,7 +348,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: /authored\n:END:\n[[file:child.org]]\n";
     let document = OutlineDocument::from_projection(
         &crate::mode::ORG_MODE,
-        super::Projection::plain(std::borrow::Cow::Borrowed(source)),
+        crate::document::prepared_text::Projection::plain(std::borrow::Cow::Borrowed(source)),
     )
     .unwrap();
     let offset = source.find("file:child.org").unwrap();
@@ -362,7 +364,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
     let relative = source.replace("/authored", "relative");
     let document = OutlineDocument::from_projection_with_navigation(
         &crate::mode::ORG_MODE,
-        super::Projection::plain(std::borrow::Cow::Borrowed(&relative)),
+        crate::document::prepared_text::Projection::plain(std::borrow::Cow::Borrowed(&relative)),
         Some(std::sync::Arc::new(crate::resource::NavigationContext {
             directory: "/launch".into(),
             project_root: None,
@@ -546,7 +548,7 @@ fn generated_navigation_and_producer_origins_remain_separate_authorities() {
     let document = OutlineDocument::from_generated(
         &crate::mode::HELP_MODE,
         GeneratedContent {
-            projection: super::Projection {
+            projection: crate::document::prepared_text::Projection {
                 anchors: Default::default(),
                 appearance: Vec::new(),
                 actions: Default::default(),
@@ -648,8 +650,9 @@ fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing()
 #[test]
 fn c307_affinity_distinguishes_adjacent_member_boundaries() {
     use super::{
-        Affinity, Literals, Projection,
+        Affinity, Literals,
         origins::{Mapping, Origins, Run},
+        prepared_text::Projection,
     };
     let snapshot = |path, bytes: &str| {
         std::sync::Arc::new(Snapshot {

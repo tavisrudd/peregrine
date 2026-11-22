@@ -1,3 +1,4 @@
+use crate::document::prepared_text::Projection;
 use crate::retirement::Retired;
 impl super::AuxiliaryPreview {
     pub(in crate::tui) fn for_test(options: super::PreviewOptions) -> Self {
@@ -2907,7 +2908,7 @@ pub(crate) struct GeneratedFixture {
     pub mode: &'static pere_core::mode::MajorMode,
     pub log: crate::tui::message_log::MessageLog,
     pub keymap: crate::tui::keymap::Keymap,
-    pub statistics: Option<(u64, std::sync::Arc<crate::document::Projection<'static>>)>,
+    pub statistics: Option<(u64, std::sync::Arc<Projection<'static>>)>,
     pub revision: crate::mode::Generation,
 }
 impl GeneratedFixture {
@@ -2927,7 +2928,7 @@ impl GeneratedFixture {
         if present {
             fixture.statistics = Some((
                 1,
-                std::sync::Arc::new(crate::document::Projection::plain(
+                std::sync::Arc::new(Projection::plain(
                     "* Statistics\nOriginal frozen report\n".into(),
                 )),
             ));
@@ -2965,7 +2966,7 @@ impl GeneratedFixture {
                 .map_or(1, |(version, _)| version + 1);
             self.statistics = Some((
                 version,
-                std::sync::Arc::new(crate::document::Projection::plain(
+                std::sync::Arc::new(Projection::plain(
                     "* Statistics\nLatest immutable input\n".into(),
                 )),
             ));

@@ -6,10 +6,11 @@
 //! copies. Each copy keeps the file position it came from as an origin, for
 //! editor handoff only.
 
+use super::OutlineDocument;
 use super::generated_records::{self, Copy, GeneratedRowKey};
 use super::structure::{PropertySpan, TitleSpan};
-use super::{OutlineDocument, Projection};
 use crate::document::OrgCapabilities as _;
+use crate::document::prepared_text::Projection;
 use crate::resource::NavigationContext;
 use std::sync::Arc;
 

@@ -1,5 +1,7 @@
 use super::*;
-use crate::mode::{ORG_MODE, SourceFace};
+use crate::document::prepared_text::Projection;
+use crate::document::prepared_text::SourceFace;
+use crate::mode::ORG_MODE;
 use crate::position::Affinity;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 
@@ -175,7 +177,7 @@ fn final_row_appearance_stays_with_each_window_after_title_and_resize() {
     let source = "#+title: Chart\n* Plot\n#+begin_example\n⠿界e\u{301}⠇\n#+end_example\n";
     let start = source.find('⠿').unwrap();
     let end = start + "⠿界e\u{301}⠇".len();
-    let mut projection = crate::document::Projection::generated(source.into(), Vec::new());
+    let mut projection = Projection::generated(source.into(), Vec::new());
     projection.appearance.push(SourceFace {
         background: None,
         start,

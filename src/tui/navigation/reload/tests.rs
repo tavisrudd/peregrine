@@ -1,5 +1,6 @@
 use super::*;
 use crate::document::literals::Literals;
+use crate::document::prepared_text::Projection;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::LineMap;
@@ -821,7 +822,7 @@ fn provider_nav(
 fn effect(nav: &Navigation, text: &str) -> crate::mode::runtime::Content {
     crate::mode::runtime::Content {
         resource: nav.app.buffer.resource().clone(),
-        projection: crate::document::Projection {
+        projection: Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),
@@ -1679,7 +1680,7 @@ fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() 
     .unwrap();
     let content = crate::mode::runtime::Content {
         resource: nav.app.buffer.resource().clone(),
-        projection: crate::document::Projection {
+        projection: Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),

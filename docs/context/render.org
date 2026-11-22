@@ -543,6 +543,8 @@ inputs count toward the query byte budget.
 - =src/document/generated_records.rs= owns generated-copy coordinates and
   slot placement; =src/document/generated.rs= authors Org rows and interprets
   those same records for rendering.
+- =src/document/prepared_text.rs= also owns projected text and its
+  annotations, including prepared-text face spans.
 - =src/document/literals.rs= owns literal annotation ranges and their views;
   =src/document/actions.rs= owns prepared-action lookup.
 - =src/document.rs=: =PreparedRevision= identifies the canonical prepared owner,

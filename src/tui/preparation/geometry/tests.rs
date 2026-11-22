@@ -183,8 +183,8 @@ fn a_published_absolute_fold_candidate_cannot_replace_a_newer_fold_generation() 
 #[test]
 fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
     use crate::document::{
-        Projection,
         origins::{Mapping, Origins, Run},
+        prepared_text::Projection,
     };
     let member_text = "first physical line\nrepeat λ界 selected text\nlast physical line\n";
     let member = Arc::new(Snapshot {
@@ -290,7 +290,7 @@ fn geometry_slot_retries_query_fold_and_resize_without_another_projection() {
 fn replacement(app: &App) -> App {
     let content = crate::mode::runtime::Content {
         resource: app.buffer.resource().clone(),
-        projection: crate::document::Projection {
+        projection: crate::document::prepared_text::Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),

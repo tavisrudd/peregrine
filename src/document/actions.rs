@@ -1,5 +1,5 @@
 //! Immutable generated-action facts in prepared-text UTF-8 coordinates.
-use super::Projection;
+use crate::document::prepared_text::Projection;
 use crate::worker::WorkerPermit;
 use std::sync::Arc;
 

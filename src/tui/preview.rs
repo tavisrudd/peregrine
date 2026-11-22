@@ -37,9 +37,9 @@ use super::{
     file_picker::PickerOrigin,
     navigation::{BufferKey, Navigation, PreviewedBuffer, load_preview},
 };
-#[cfg(test)]
-use crate::document::Projection;
 use crate::document::generated::GeneratedContent;
+#[cfg(test)]
+use crate::document::prepared_text::Projection;
 use crate::mode::ModeCapabilities as _;
 use crate::position::SourceHint;
 use std::{

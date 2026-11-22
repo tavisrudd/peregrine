@@ -39,7 +39,7 @@ use super::{
 };
 use crate::position::SourceHint;
 use crate::{
-    document::{OutlineDocument, Projection},
+    document::{OutlineDocument, prepared_text::Projection},
     worker::{WorkerJob, WorkerPermit},
 };
 use crossterm::event::KeyEvent;

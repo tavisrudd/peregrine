@@ -12,8 +12,8 @@ use std::path::Path;
 #[test]
 fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wrap() {
     use crate::document::{
-        Projection,
         origins::{Mapping, Origins, Run},
+        prepared_text::Projection,
     };
     let text = "* Host\nmember-selected λ界 body\nmember-selected λ界 body\n";
     let raw = "ignored\nmember-selected λ界 body\n";
@@ -403,7 +403,7 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
     let text = "* Generated\n[[file:relative.org][Relative]]\n";
     let content = crate::mode::runtime::Content {
         resource,
-        projection: crate::document::Projection {
+        projection: crate::document::prepared_text::Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
             actions: Default::default(),

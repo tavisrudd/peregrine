@@ -9,7 +9,7 @@ use crate::org_scan::DuplicateId;
 use crate::retirement::Retired;
 
 use super::frame_timing::FrameReport;
-use crate::document::Projection;
+use crate::document::prepared_text::Projection;
 use crate::mode::ModeCapabilities as _;
 use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{FileSpot, OrgBlock, OrgNode, OrgText, Spacing, file_link, write_document};

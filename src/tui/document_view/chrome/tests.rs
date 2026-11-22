@@ -51,8 +51,8 @@ fn plain_generated_headings_need_no_face_preparation_allocation() {
 
 #[test]
 fn prepared_units_keep_their_face_in_a_section_header() {
-    use crate::document::{OutlineDocument, Projection};
-    use crate::mode::SourceFace;
+    use crate::document::prepared_text::SourceFace;
+    use crate::document::{OutlineDocument, prepared_text::Projection};
     let (themes, problems) = crate::tui::theme::parse_faces_file(
         r##"[themes.changed]
 org-level-2 = { fg = "#112233" }

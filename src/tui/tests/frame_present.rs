@@ -82,7 +82,7 @@ fn frame_report_uses_the_displayed_buffer_mode_and_matching_location() {
     let stats_path = std::path::Path::new(crate::mode::INTERACTION_STATS_PATH);
     let snapshot = super::super::interaction_statistics::Snapshot {
         version: 1,
-        projection: crate::document::Projection::plain(
+        projection: Projection::plain(
             "* Interaction latency\nOne retained report sample.\n".into(),
         ),
     };
@@ -879,7 +879,7 @@ fn visible_inspection_keeps_uncovered_rows_and_updates_linked_selection() {
             }
             Ok(ActionDocument {
                 label: "*retained-detail*".into(),
-                projection: crate::document::Projection::plain(
+                projection: Projection::plain(
                     format!("Detail {}", action.0).into(),
                 ),
             })

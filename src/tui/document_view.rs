@@ -4,6 +4,7 @@
 use super::*;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::Literals;
+use crate::document::prepared_text::Projection;
 use crate::faces;
 use crate::retained::RetainedCache;
 use crate::retirement::Retired;
@@ -383,7 +384,7 @@ impl App {
     ) -> Self {
         let document = OutlineDocument::from_projection(
             catalog.fallback(),
-            crate::document::Projection::plain(std::borrow::Cow::Borrowed("")),
+            Projection::plain(std::borrow::Cow::Borrowed("")),
         )
         .expect("empty projection has no source mappings");
         Self::from_document_in(&document, path, width, height, catalog)
@@ -439,11 +440,8 @@ impl App {
     ) -> Self {
         Self::with_literals(
             // Prepared as a projection, so it gets its generated text.
-            OutlineDocument::from_projection(
-                major_mode,
-                crate::document::Projection::plain(source.into()),
-            )
-            .expect("valid test projection"),
+            OutlineDocument::from_projection(major_mode, Projection::plain(source.into()))
+                .expect("valid test projection"),
             major_mode.create_runtime(path, &crate::test_fixtures::catalog()),
             path,
             width,

@@ -2,7 +2,7 @@
 use super::{QueryIndex, Source, dependencies, evaluate, has_queries, source_text};
 use crate::document::Escapes;
 use crate::document::OrgCapabilities as _;
-use crate::document::Projection;
+use crate::document::prepared_text::Projection;
 use crate::mode::runtime::{self, Provider};
 use crate::resource::ResourceData;
 use crate::worker::WorkerPermit;

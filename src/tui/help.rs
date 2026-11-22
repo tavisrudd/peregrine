@@ -10,7 +10,7 @@
 use super::keymap::registry::{CommandStack, Registry};
 use super::keymap::{BindingInputs, Command, Keymap, Mode, Scope, key_order};
 use crate::command_name::{Name, NameDisplay};
-use crate::document::Projection;
+use crate::document::prepared_text::Projection;
 use crate::mode::{Generator, SessionData, Special};
 use crate::org_node::{OrgBlock, OrgInline, OrgNode, OrgText, Spacing, write_document};
 use pere_core::mode::MajorMode;
