@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1408
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings
@@ -12,6 +12,9 @@
 :ADDED: [2026-11-21 Sat 22:05]
 :DEPENDS_ON: C1395
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 00:37]--[2026-11-22 Sun 01:23] => 0:46
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:06]
@@ -27,6 +30,16 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-22 Sun 00:36]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 00:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2022f-d37e-71c1-b31a-f297180d2701
+- Clock-out [2026-11-22 Sun 01:23]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2022f-d37e-71c1-b31a-f297180d2701
+- Card state STARTED → DONE [2026-11-22 Sun 01:24]
+  Note: Landed 2e83e23e9; supervisor diff check (registrations paired, inheritance unchanged)
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -94,12 +107,12 @@ Out of scope: The source-text =block_ranges= method and the mark picker; what
 counts as a block; the facts cache and its laziness.
 
 Done when:
-- [ ] Capability keys for block ranges go from two to one (only =Document=
+- [X] Capability keys for block ranges go from two to one (only =Document=
   remains); no =PreparedBlocks= item exists.
-- [ ] Net production lines below zero; facts for Org, Markdown, directory
+- [X] Net production lines below zero; facts for Org, Markdown, directory
   and a custom document mode are unchanged (the existing tests, with the
   custom mode implementing the new method).
-- [ ] The fast instruction guard shows no regression on an Org and a
+- [X] The fast instruction guard shows no regression on an Org and a
   Markdown fixture (one dynamic call per facts build, as today); fmt, both
   clippy configurations (with and without =ext=), focused tests.
 
@@ -108,16 +121,36 @@ Stop and record if:
   than the Org scanner and has no =Document= implementation of its own.
 - The default must be the Org scanner for some mode to keep its facts.
 
-* TODO Prepared blocks on Document
+* DONE Prepared blocks on Document
 :PROPERTIES:
 :ID: org:01a201a5-1a1d-72a9-87c5-153f77b03d96
 :ADDED: [2026-11-21 Sat 22:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 01:23] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2022f-d37e-71c1-b31a-f297180d2701
 :END:
 
 Add the defaulted method, implement it in =OrgDocument= and =MarkdownDocument=,
 read it in =facts()=, delete the separate trait, key, unit type and
 registrations, and turn the registration test into a facts test per document
 mode.
+
+The document capability now supplies prepared ranges, keeping source ranges
+separate and leaving the default empty. Org, Markdown, directory, inherited
+generated modes, custom documents and section-local caches have behaviour
+coverage. Production code decreased by 8 lines on the measured revision.
+
+The core 17 fast guard passed with its A/A null. A separate instruction-only
+comparison of Org and Markdown print fixtures at widths 100 and 54 had output
+parity; candidate/control medians were 0.99991–1.00004 and the null was
+0.99993–1.00000. These measure the earlier rebased pair =739971b00= and
+=fa650feb7=; subsequent rebasing incorporated independent changes on main.
+
+The focused test, formatting, both clippy configurations and workspace
+ledger pass on =2e83e23e9=. One earlier ledger run hit a worker-wake test
+watchdog; the full retry passed.
 
 * COMMENT grooming
 :PROPERTIES:
