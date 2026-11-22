@@ -930,3 +930,15 @@ commit card notes only when no worker's fast-forward is pending.
 - Context limits: restart a Codex pane whose context passes about 80% before
   its next card or fix round (codex-2 and codex-3 reached 86-87% on
   2026-11-21).
+- Pane shells keep `CARGO_TARGET_DIR` (2026-11-22): a relaunched Codex inherits
+  the variable from the pane shell, so builds went to the previous card's
+  removed worktree and recreated its directory. Relaunch with
+  `cd WT && export CARGO_TARGET_DIR=WT/target && codex ...` in one command, and
+  check for recreated `worktrees/codex-<n>-c<old>` directories at cleanup.
+- Workers sometimes write their results under `* COMMENT grooming` (C1408).
+  Move the text under the task heading before committing the card.
+- Boundary moves that grow (C1364, +28): new accessors on the moved type plus
+  one import line per caller are inherent to the move. Do not send the worker
+  hunting for cuts; have it finish to green, split the delta (accessors,
+  caller imports, other) and set the card WAITING as a gate exception for
+  Tavis, keeping its branch and worktree.
