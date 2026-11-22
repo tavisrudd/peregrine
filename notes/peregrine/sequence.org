@@ -224,7 +224,6 @@ comes first in this group, in slice order.
 - [[file:../C1401/index.org][C1401]] — Benchmark harnesses inherit the user's bat theme.
 - [[file:../C1402/index.org][C1402]] — S on a generated heading marker resolves to the next exact byte (after C1397).
 - [[file:../C1403/index.org][C1403]] — One mouse-wheel policy for document and source pickers (after C1385).
-- [[file:../C1407/index.org][C1407]] — Zoxide forest default selection names a row that exists.
 - [[file:../C1409/index.org][C1409]] — Name the cause of the large Org startup cursor move (research).
 
 ** 4. Remaining fixes
