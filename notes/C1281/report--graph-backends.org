@@ -1,0 +1,806 @@
+#+title: Graph backends — comparison 2026-11-21
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a201c2-20e6-73b9-bb2c-dae8c144f709
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Recommend =mmdflux= with =default-features=false= for Mermaid and
+=rs-rich-diagram= without features for a documented DOT subset. Both choices
+need Tavis's dependency approval. The DOT release tested is too recent for
+Cargo's normal publication-age policy; do not override that policy in the
+repository without a decision. Neither choice guarantees a whole graph fits
+54 columns. Keep complete generated text, clip whole terminal cells, and
+retain the source toggle. Do not silently omit graph semantics.
+
+=mmdflux= gives useful flowchart, sequence and state output and rejects the
+malformed fixture. =mermaid-text= accepts that malformed fixture and times
+out on the dependency graph. =limu= has the smallest dependency closure and
+pleasant small diagrams, but its dense-graph layout is substantially slower.
+The Rust DOT renderer avoids an external installation and a new renderer.
+=graph-easy= drops edges even in the published UNIX example and does not
+finish the larger fixture within the experiment's deadline.
+
+* Method
+:PROPERTIES:
+:ID: org:01a201c2-20e6-73b9-bb2c-dae72fe258f5
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Research at =822d71521= on Rust/Cargo 1.100.0; workspace =rust-version= is
+=1.100=. All experiments used disposable Cargo projects, six build jobs and
+=guarded-cargo=. Release builds had fresh target directories per candidate;
+Cargo's own elapsed build time excludes waiting for the host build lock.
+These are standalone compile costs, not measured incremental application
+rebuild costs. Registry downloads and the shared host affect them.
+
+Timing approval: the supervisor authorized rough timings without a quiet
+host, 2026-11-21. Three runs per backend and width, rotated/interleaved,
+pinned to core 19; no extra rounds. Times below are process elapsed medians
+and min–max spreads, including process launch and output capture, on a shared
+host. They are backend-selection evidence, not a performance gate. A 15 s
+research deadline killed each unfinished process; censored observations are
+not completed render times. Production children must use =WorkerPermit::run=.
+In-process libraries also reported render-only microseconds diagnostically;
+the comparison uses the same external clock for every candidate.
+
+Dependency weight counts compiled Linux dependency packages including the
+backend, excluding the probe executable; build/proc-macro dependencies count.
+The parenthesized delta counts package versions absent from the workspace
+lock at the research revision, not additional packages after Cargo unifies
+versions and features. The all-platform locked closure is stated separately.
+No dependency was added to the repository. =mmdflux='s optional CLI was off;
+=rs-rich-mermaid='s optional =mmdc= was off. The two recent rich crates and
+=limu= were resolved with a scratch-only publish-age override. The tested
+=mermaid-text= version is the normal age-eligible 0.57.0, not 0.58.0.
+
+Inputs:
+- The current C14 card contains an example-block pipeline, not an executable
+  Mermaid block. =c14-plan= transcribes that pipeline into a four-node
+  flowchart; no nonexistent block was treated as test data.
+- =flow=: a request/auth/cache/database/retry service flow, eleven nodes and
+  eleven edges; =sequence=: three participants, five HTTP/SQL messages and
+  =alt/else=; =state=: connection, timeout, retry, drain and shutdown.
+  These are realistic authored documentation examples, not single-edge toys.
+- =workspace200=: breadth-first first 200 dependency names from the real
+  workspace lock, rooted at =peregrine=, retaining 471 induced dependency
+  edges. DOT uses quoted labels; Mermaid uses the identical nodes and edges.
+  Resolve dependency strings by their first name token and deduplicate edges.
+  This dense dependency graph is a stress case, not a typical prose diagram.
+- DOT also uses the published
+  [[https://graphviz.org/Gallery/directed/unix.html][UNIX family tree]]
+  (41 nodes, 49 edges), and a small CI/deployment graph with two clusters,
+  edge labels and a rollback cycle. The UNIX source is linked from that page.
+- Malformed Mermaid: =flowchart TD= then =A[unclosed --> B=.
+
+The small inputs and selected actual outputs follow. Full 200-node output is
+intentionally omitted: it is thousands of columns wide and cannot establish
+phone usability from a clipped corner. No sample is evidence of viewer UI
+integration, which has not been implemented.
+
+* Mermaid comparison
+:PROPERTIES:
+:ID: org:01a201c2-20e6-73b9-bb2c-dae659b97224
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+| Candidate               | License; declared MSRV | Linux packages (new versions); locked | Clean build | Text support                                             |
+|-------------------------+------------------------+---------------------------------------+-------------+----------------------------------------------------------|
+| mermaid-text 0.57.0     | MIT; 1.92              | 7 (+5); 40                            | 7.53 s      | Flow, sequence, state, class, ER and many chart families |
+| mmdflux 2.6.1           | MIT; undeclared        | 31 (+12); 33                          | 30.31 s     | Flow, sequence, state, class; not every Mermaid family   |
+| rs-rich-mermaid 0.0.13  | MIT; 1.90              | 51 (+19); 57                          | 33.63 s     | Flow, sequence, ER; state rejected                       |
+| limu + limu-ascii 0.2.1 | MIT; 1.95              | 4 (+3); 4                             | 7.32 s      | Tested with only flowchart, sequence and state features  |
+
+All selected dependency closures compile on the workspace's 1.100 toolchain.
+An undeclared MSRV is not proof of any lower compiler support. No runtime
+tool is needed for these text paths. =rs-rich-mermaid= unconditionally enables
+its host's syntax stack despite disabling =mmdc=; the extra weight buys no
+state renderer. =limu='s other diagram families are feature-selectable, but
+its text adapter refuses geometric chart families such as pie and Gantt;
+SVG support does not imply usable text support.
+
+Probe output dimensions (columns × rows), requested at 54 / 100:
+| Candidate    | Flow          | Sequence      | State         | C14 pipeline  |
+|--------------+---------------+---------------+---------------+---------------|
+| mermaid-text | 53×64 / same  | 68×23 / same  | 71×22 / 89×20 | 54×24 / same  |
+| mmdflux      | 66×71 / same  | 51×18 / same  | 58×42 / same  | 57×23 / same  |
+| rich-mermaid | 50×42 / same  | 48×18 / same  | Error / error | 48×16 / same  |
+| limu         | 59×40 / 66×42 | 52×21 / 50×21 | 54×29 / same  | 51×16 / 54×17 |
+
+Widths here count Unicode terminal cells (the fixtures contain box glyphs
+and ASCII labels, all one cell), not UTF-8 bytes. Rich output was explicitly
+cropped by its provided API; its natural canvas can be larger. =mmdflux=
+has no terminal-width field in =RenderConfig= or =LayoutConfig=; its numeric
+edge-label width is not a viewport budget. =mermaid-text='s width argument
+is best effort and does not bound sequence/state output. =limu= accepts a
+cell-aware width budget and actually changes layout, but the service flow
+still exceeds 54 columns by five. All adapters therefore need a shared,
+cell-safe clipping policy; wrapping diagram rows would break the graph.
+
+The unclosed-label input succeeds in =mermaid-text= as a misleading partial
+graph. =mmdflux=, =rich-mermaid= and =limu= reject it with location/context.
+A successful parse alone cannot certify unsupported statements were preserved;
+contract fixtures must cover the advertised subset and backend warnings.
+
+** Large-graph timings
+:PROPERTIES:
+:ID: org:01a201c2-20e6-73b9-bb2c-dae59b576cbe
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+| Backend      | 54 columns, median [min–max]    | 100 columns, median [min–max]                      |
+|--------------+---------------------------------+----------------------------------------------------|
+| mermaid-text | >15,000 ms (3 timeouts)         | >15,000 ms (3 timeouts)                            |
+| mmdflux      | 476.5 [466.4–538.5] ms          | 463.1 [439.8–500.9] ms                             |
+| rich-mermaid | 22.0 [19.1–31.5] ms             | 18.6 [18.5–19.3] ms                                |
+| limu         | 14,187.0 [13,869.5–14,522.0] ms | 14,857.9 [14,838.2–15,000.0] ms; 1 timeout at 15 s |
+
+The limu 100-column median uses two completed runs and one right-censored
+15 s observation; it is not a three-completed-run statistic. At 54 columns
+its three completed times are 13.87–14.52 s. mmdflux emits 2,471 columns × 1,273
+rows at both requested widths before clipping. Rich crops its wide canvas;
+its speed does not imply that a dense graph fits on screen.
+
+** Alternatives screened
+:PROPERTIES:
+:ID: org:01a201c2-20e6-73b9-bb2c-dae498eb8fca
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+[[https://crates.io/crates/graphs-tui][graphs-tui 0.4.0]] advertises no
+external dependencies, flow/state/pie and D2; its AGPL-3.0-or-later license
+and lack of advertised sequence support make it a weaker default for this
+gate. No build or render timing is claimed.
+[[https://github.com/wevm/ondine][Ondine]] is MIT and has a public Rust
+implementation, but its advertised API produces SVG (and image-oriented
+integrations), not a cell diagram; no =ondine= crate exists on crates.io.
+Do not add an image renderer to solve terminal text.
+
+Primary package/source references:
+[[https://docs.rs/crate/mermaid-text/0.57.0][mermaid-text]],
+[[https://docs.rs/crate/mmdflux/2.6.1][mmdflux]],
+[[https://docs.rs/crate/rs-rich-mermaid/0.0.13][rs-rich-mermaid]],
+[[https://docs.rs/crate/limu/0.2.1][limu]], and
+[[https://docs.rs/crate/limu-ascii/0.2.1][limu-ascii]].
+
+* Graphviz comparison
+:PROPERTIES:
+:ID: org:01a201c2-20e6-73b9-bb2c-dae3a048762f
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+| Candidate              | License; MSRV                           | Dependency/build cost                                   | Coverage and installation                |
+|------------------------+-----------------------------------------+---------------------------------------------------------+------------------------------------------|
+| rs-rich-diagram 0.0.10 | MIT; 1.90                               | 28 Linux (+12), 38 locked; 21.37 s                      | Native DOT subset; no tool               |
+| graph-easy 0.76        | GPL-2.0-or-later, bundled palette terms | No Rust dependency or Rust build                        | Perl and Graph::Easy; nixpkgs#graph-easy |
+| dot 12.2.1 -Tplain     | EPL-1.0; no Rust MSRV                   | No Rust dependency; custom text renderer still required | Graphviz installation; nixpkgs#graphviz  |
+
+The Rust parser supports directed/undirected and strict graphs, attributes,
+scoped defaults, clusters, same-rank groups, quoted IDs and edge chains.
+It refuses ports, HTML labels, record nodes and multiple graphs instead of
+partially drawing them. Styling attributes can be ignored; nonrepresentable
+layout constraints produce notes. Preserve and report those notes. Its
+bounds are 64 KiB source, 500 nodes, 2,000 edges, 5,000 layout vertices and
+2,000,000 canvas cells. The library supplies both layout and a text grid;
+no application-specific box renderer is needed.
+
+Graph::Easy accepts native graphs and a DOT subset for flow/network and
+hierarchy diagrams, with directed/undirected edges, labels and groups. It
+is not a full Graphviz syntax or layout implementation.
+
+Small deployment/cluster output is 24×39 in rich and 39×43 in Graph::Easy,
+fitting both widths. The UNIX graph in rich needs clipping at both widths;
+Graph::Easy emits 162×102 and warns it placed only 45 of 49 edges despite
+exit status zero. Such a result must be a rendering failure, retaining
+source. =dot -Tplain= succeeds on both inputs but emits coordinates and
+spline points, not a terminal graph; its timing below covers layout only.
+Implementing a grid rasterizer would add collision, routing and label work
+not evaluated here. A Rust text renderer exists, so that fallback is not
+recommended. The tested Graphviz cannot emit =-Tascii=; upstream's newer
+ASCII format requires AAlib and is raster art, not this box-text contract.
+
+** Large-graph timings
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a1970011808f
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+| Backend    | 54 columns, median [min–max] | 100 columns, median [min–max] |
+|------------+------------------------------+-------------------------------|
+| rich-dot   | 22.4 [21.5–34.7] ms          | 22.2 [18.6–35.6] ms           |
+| graph-easy | >15,000 ms (3 timeouts)      | >15,000 ms (3 timeouts)       |
+| dot        | 255.8 [135.7–305.3] ms       | 134.2 [108.5–135.3] ms        |
+
+The dot figures are layout/process time only, not an implemented text
+backend. The two identical width-independent dot requests differ because
+these shared-host samples include startup/cache/scheduling noise; do not
+interpret the width difference as a layout effect. The rich result crops
+to 54/100 columns and 74 rows; nodes outside that corner remain offscreen.
+
+** Primary sources
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a1966d7fe200
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+[[https://docs.rs/crate/rs-rich-diagram/0.0.10][Rust DOT parser and renderer]],
+[[https://metacpan.org/dist/Graph-Easy][Graph::Easy]],
+[[https://graphviz.org/docs/outputs/plain/][Graphviz plain format]], and
+[[https://graphviz.org/license/][Graphviz license]]. Graph::Easy's own
+=--version= reports GPL 2.0 or later; Nix package metadata differs, so retain
+the upstream license and bundled palette notices when packaging it. The
+bundled ColorBrewer palettes use their Apache-style v1.1 license.
+[[https://github.com/nadavrot/layout][layout-rs 0.1.3]] is MIT and lays out
+DOT for SVG through a drawing trait; it does not provide a ready terminal
+text renderer. It would leave the same grid-renderer work as =dot -Tplain=.
+
+* Rendered samples
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a1957395ea51
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+These are actual output excerpts, cropped to whole cells at the labelled
+viewport width. Row omissions are outside the blocks. Equal excerpts are
+shown once for both widths; no wrapping or drawing was added by the probe.
+The pipeline excerpts show its final branch, not just decorative borders.
+
+** mermaid-text
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a194b6732042
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+c14-plan, 54 and 100 columns (same excerpt):
+
+#+begin_example
+                            │              │ │
+                            │              │ │
+                   ┌────────┘              │ │
+      ┌────────────▾───────────┐   ┌───────▾─▾───────┐
+      │ Cached rows at width W │   │ Keep raw source │
+      └────────────────────────┘   └─────────────────┘
+
+#+end_example
+
+sequence, 54 columns:
+
+#+begin_example
+       ┆ GET /orders               ┆
+       ────────────────────────────▸
+       ┆                           ┆ SELECT orders
+       ┆                           ───────────────────
+       ┆                           ┆ Order rows
+       ┆                           ◂┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+       ┆                           ┆
+╔═[alt]══[cached]═══════════════════════╗
+║░░░░░░┆░304░Not░Modified░░░░░░░░░░┆░░░░║
+║░░░░░░◂┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄░░░░║
+║░░░░░░┆░░░░░░░░░░░░░░░░░░░░░░░░░░░┆░░░░║
+╠┄[fresh]┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╣
+║░░░░░░┆░200░OK░░░░░░░░░░░░░░░░░░░░┆░░░░║
+║░░░░░░◂┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄░░░░║
+#+end_example
+
+sequence, 100 columns:
+
+#+begin_example
+       ┆ GET /orders               ┆                         ┆
+       ────────────────────────────▸                         ┆
+       ┆                           ┆ SELECT orders           ┆
+       ┆                           ──────────────────────────▸
+       ┆                           ┆ Order rows              ┆
+       ┆                           ◂┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+       ┆                           ┆                         ┆
+╔═[alt]══[cached]═══════════════════════╗                    ┆
+║░░░░░░┆░304░Not░Modified░░░░░░░░░░┆░░░░║                    ┆
+║░░░░░░◂┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄░░░░║                    ┆
+║░░░░░░┆░░░░░░░░░░░░░░░░░░░░░░░░░░░┆░░░░║                    ┆
+╠┄[fresh]┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╣                    ┆
+║░░░░░░┆░200░OK░░░░░░░░░░░░░░░░░░░░┆░░░░║                    ┆
+║░░░░░░◂┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄░░░░║                    ┆
+#+end_example
+
+state, 54 columns:
+
+#+begin_example
+                                    │▸│   ed    ││
+╭─────╮                ╭─────────╮  ││╰─────────╯├────
+(  ●  )───┐            │ Connect │──┼┘           │ dis
+╰─────╯   │╭──────╮───▸│   ing   │ accepted      │
+          ▸│ Idle │    ╰────▴────╯──┘            │
+#+end_example
+
+state, 100 columns:
+
+#+begin_example
+╭─────╮                      ╭────────────╮──────┘                disconnected──────┐
+(  ●  )──────┐              ▸│ Connecting │   accepted  timeout       ││            │
+╰─────╯      │╭──────╮──────┘╰──────▴─────╯───────────────────────────┘│            │
+             ▸│ Idle │   connect    │                                  │╭──────────╮│
+              ╰───▴──╯│             │                                  ▸│ Draining ││
+#+end_example
+
+** mmdflux
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a1930011a49c
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+c14-plan, 54 columns:
+
+#+begin_example
+             │                      │             │
+             │                      └──┐          │
+             │                         │          │
+             ▼                         ▼          ▼
+┌────────────────────────┐            ┌───────────────
+│ Cached rows at width W │            │ Keep raw sourc
+└────────────────────────┘            └───────────────
+#+end_example
+
+c14-plan, 100 columns:
+
+#+begin_example
+             │                      │             │
+             │                      └──┐          │
+             │                         │          │
+             ▼                         ▼          ▼
+┌────────────────────────┐            ┌─────────────────┐
+│ Cached rows at width W │            │ Keep raw source │
+└────────────────────────┘            └─────────────────┘
+#+end_example
+
+sequence, 54 and 100 columns (same excerpt):
+
+#+begin_example
+     │                   │                   │
+     │─GET /orders──────>│                   │
+     │                   │                   │
+     │                   │─SELECT orders────>│
+     │                   │                   │
+     │                   │<┄Order rows┄┄┄┄┄┄┄│
+     │                   │                   │
+   ┌─[alt] cached────────┼─┐                 │
+   │ │<┄304 Not Modified┄│ │                 │
+   │ │                   │ │                 │
+   ├┄[else] fresh┄┄┄┄┄┄┄┄┼┄┤                 │
+   │ │<┄200 OK┄┄┄┄┄┄┄┄┄┄┄│ │                 │
+   │ │                   │ │                 │
+   └─┼───────────────────┼─┘                 │
+#+end_example
+
+state, 54 and 100 columns (same excerpt):
+
+#+begin_example
+                      │
+                      │
+                      ▼
+                  ╭──────╮
+                  │ Idle │◄─────────────────────────┐
+#+end_example
+
+** rich-mermaid
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a192718c9cf3
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+c14-plan, 54 and 100 columns (same excerpt):
+
+#+begin_example
+                       │ │              │
+             ┌─────────┘ └───────────┐ ┌┘
+          success              error │ │
+             ▼                       ▼ ▼
+┌─────────────────────────┐  ┌─────────────────┐
+│ Cached rows at width W  │  │ Keep raw source │
+└─────────────────────────┘  └─────────────────┘
+#+end_example
+
+** limu
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a191e71e9daf
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+c14-plan, 54 columns:
+
+#+begin_example
+             │           └────────────┐    │
+          success                   error  │
+             │                        │    │
+╭────────────▼───────────╮      ╭─────▼────▼──────╮
+│ Cached rows at width W │      │ Keep raw source │
+╰────────────────────────╯      ╰─────────────────╯
+
+#+end_example
+
+c14-plan, 100 columns:
+
+#+begin_example
+             │           └───────────────┐    │
+          success                      error  │
+             │                           │    │
+╭────────────▼───────────╮         ╭─────▼────▼──────╮
+│ Cached rows at width W │         │ Keep raw source │
+╰────────────────────────╯         ╰─────────────────╯
+
+#+end_example
+
+** rich-dot
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a190edd132d3
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Deployment excerpt, 54 and 100 columns (same excerpt):
+
+#+begin_example
+   ╎ └───┬─┬───┘     ╎ │
+   └╌╌╌╌╌│╌│╌╌╌╌╌╌╌╌╌┘ │
+         │ │           │
+    ┌────┘ └────┐ ┌────┘
+ healthy        │ │
+    │   failure │ │
+    ▼           ▼ │
+┌───────┐  ┌──────┴────┐
+│ done  │  │ rollback  │
+└───────┘  └───────────┘
+#+end_example
+
+UNIX excerpt, 54 columns:
+
+#+begin_example
+                                                     ╭
+                                                     │
+                                                     ╰
+
+#+end_example
+
+UNIX excerpt, 100 columns:
+
+#+begin_example
+                                                     ╭─────────────╮
+                                                     │ 5th Edition │
+                                                     ╰─────┬─┬─────╯
+                                                           │ │
+#+end_example
+
+** graph-easy
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a18fb9473a01
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Deployment excerpt, 54 and 100 columns (same excerpt):
+
+#+begin_example
+│ done │ ◀───────── ╎ │  verify  │ ╎  │
+└──────┘            ╎ └──────────┘ ╎  │
+                    ╎              ╎  │
+                    └−−−−−−−−−−−−−−┘  │
+                        │             │
+                        │ failure     │
+                        ▼             │
+                      ┌──────────┐    │
+                      │ rollback │   ─┘
+                      └──────────┘
+#+end_example
+
+* Reproduction inputs
+:PROPERTIES:
+:ID: org:01a201c2-20e5-7330-b0b9-a18e8430f2e7
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+The authored service diagram:
+
+#+begin_src mermaid
+flowchart TD
+    request[Receive request] --> auth{Valid token?}
+    auth -->|no| denied[Return 401]
+    auth -->|yes| cache{Cache hit?}
+    cache -->|yes| cached[Return cached data]
+    cache -->|no| database[Query database]
+    database --> result{Query succeeded?}
+    result -->|yes| store[Update cache]
+    store --> response[Return response]
+    result -->|no| retry{Retry budget?}
+    retry -->|yes| database
+    retry -->|no| failed[Return 503]
+#+end_src
+
+The sequence and state inputs:
+
+#+begin_src mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as API
+    participant D as Database
+    B->>A: GET /orders
+    A->>D: SELECT orders
+    D-->>A: Order rows
+    alt cached
+        A-->>B: 304 Not Modified
+    else fresh
+        A-->>B: 200 OK
+    end
+#+end_src
+
+#+begin_src mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Connecting: connect
+    Connecting --> Connected: accepted
+    Connecting --> Backoff: timeout
+    Backoff --> Connecting: retry
+    Connected --> Draining: close
+    Draining --> Idle: flushed
+    Connected --> Backoff: disconnected
+    Idle --> [*]: shutdown
+#+end_src
+
+For the 200-node case, read Cargo.lock at =822d71521=. Build a name-to-package
+map in lock order (last version wins when names repeat), breadth-first visit
+from =peregrine= in each package's recorded dependency order, and retain the
+first 200 unique names. Keep every induced dependency edge between those
+names once. Assign =n0= through =n199= in traversal order, label with the
+package names, and emit =flowchart TD= or =digraph= with boxed nodes. This
+is a package-name dependency projection, not a version-resolved Cargo graph.
+The resulting inputs have these SHA-256 digests:
+
+#+begin_example
+workspace200.dot 6d7c8635efb8a6f420aab4f7d4360cd617086b525d0e5565c68cd8463607b135
+workspace200.mmd 0d8317afc2bc6efcbfc3c9666f877c4a1735b77cb520c222353a8643903396b7
+#+end_example
+
+APIs used: =mermaid_text::render_with_width(source, Some(width))=;
+=mmdflux::render_diagram(source, OutputFormat::Text, &default_config)=;
+=rich_diagram::dot::parse= then =draw= and =Drawing::cropped=;
+=rich_mermaid::parse= / =sequence::parse= with their =draw= functions;
+=limu::layout= with =Cells= measurer, snapped grid, font size from cells,
+=max_width=width*cells.width= and infinite direction breakpoint, then
+=limu_ascii::render=. Rich full layout precedes cropping. Limu enables only
+=flowchart=, =sequence= and =state=, not its full default feature set.
+External probes used =graph-easy --from=graphviz --as=boxart FILE= and
+=dot -Tplain FILE=. Nix's current attribute is =nixpkgs#graph-easy=,
+not =nixpkgs#perlPackages.GraphEasy=. Neither tool was installed in the
+user's profile; the experiment used Nix store executables from =nix shell=.
+
+* Wasm feasibility 2026-11-21
+:PROPERTIES:
+:ID: org:01a201e2-d59b-70dc-b746-1eb636867a11
+:ADDED: [2026-11-21 Sat 23:12]
+:END:
+Facts for Tavis's startup and size addenda. Application/source facts and
+size builds use committed main =0b3cfab8711d=, frozen before building;
+the earlier backend comparison remains at its stated revision. No repository
+source changes, feature-default changes or dependency additions were made.
+The AOT-only application variants below are scratch modifications, not
+configurations currently exposed by pere.
+
+** Startup and declarations
+:PROPERTIES:
+:ID: org:01a201e2-d59b-70dc-b746-1eb5f1ccb87b
+:ADDED: [2026-11-21 Sat 23:12]
+:END:
+The default Cargo feature set is empty. It does not link Wasmtime or build
+=src/ext/=. Enabling =ext= enables =pere-ext/cranelift= and the worker's
+extension hooks. C1114's default-on decision remains separate.
+
+Extension-specific work before the first usable frame:
+| Build and configured installation                               | Manifest/component/cache reads | Engines | Compiles | Instances |
+|-----------------------------------------------------------------+--------------------------------+---------+----------+-----------|
+| Default, zero extensions                                        | 0                              | 0       | 0        | 0         |
+| Default, one directory configured                               | 0                              | 0       | 0        | 0         |
+| ext, zero extensions                                            | 0                              | 0       | 0        | 0         |
+| ext, one manifest/component installed in a configured directory | 0                              | 0       | 0        | 0         |
+
+These are source/guard facts, not a new syscall-trace measurement. The
+committed =configured_extension_does_no_host_work_before_the_first_frame=
+guard supplies a real configured manifest and component, runs first frame
+and quit, and asserts zero engine/read/instance counters and no cache
+creation. An installed file means files in a configured directory, not a
+live InstancePre carried across process restart; session installation maps
+start empty. Normal config/state/document reads still occur.
+
+With =ext=, =GuestCommands::new= allocates its bounded queues and calls
+=Host::new=, which allocates report-channel/Arc state and empty maps.
+Bootstrap captures the cache pathname from captured startup paths. None of
+this opens the artifact cache or creates an engine, ticker or compiler
+thread. =ArtifactCache::new= itself only retains a PathBuf. Engine creation
+is in =Host::engine= on a worker; it creates the pooled engine and ticker.
+The ticker parks while no guest call runs. Cache lookup, compilation and
+once-daily eviction occur in =ext::prepare= on a worker after demand.
+
+One separate Linux startup action matters to binary footprint:
+=DeferredExtras::after_present= starts the executable-code-page prefault
+worker after the first successful frame. It visits the main ELF's readable
+executable ranges, including any linked but unused extension code. This is
+not extension initialization and does not precede first frame, but an
+unused ext build is not a promise of zero executable-page work or loader
+cost. No startup wall-time or relocation benchmark was added here.
+
+Commands, modes, docs, rules and capability names are TOML manifest data;
+=Manifest::parse= can read their declarations without an engine or guest
+instance. The existing =manifest::on_trigger= verification worker reads each
+configured manifest and its component bytes and verifies SHA-256. It does
+not compile or instantiate them. =Config::extension_trigger= currently has
+only test callers; live registry activation/discovery remains on C1115.
+The production guest-command controller also requests manifests lazily when
+an already-registered extension command first needs installation. The graph
+render export used by this probe is not a production registered capability.
+
+After artifact loading, install uses =Linker::instantiate_pre= without guest
+execution. If a component exports optional =describe=, install calls it
+through =Host::call= with a 50 ms budget, creating a fresh instance and
+checking its metadata against the manifest. Without =describe=, install
+needs no instance. Each real guest invocation subsequently creates a fresh
+store and instance from the retained InstancePre. A second invocation of an
+installed namespace reuses the engine and loaded component; it does not
+read the cache or compile again.
+
+Owners at the frozen revision:
+[[file-rev:0b3cfab8711d:Cargo.toml][feature defaults]],
+[[file-rev:0b3cfab8711d:src/ext/host.rs][Host]],
+[[file-rev:0b3cfab8711d:src/ext/manifest.rs][manifest and describe]],
+[[file-rev:0b3cfab8711d:src/ext.rs][artifact preparation]],
+[[file-rev:0b3cfab8711d:src/tui/commands/guest.rs][lazy command installation]],
+[[file-rev:0b3cfab8711d:src/tui/tests/loop_harness.rs][first-frame guard]], and
+[[file-rev:0b3cfab8711d:src/tui/bootstrap/code_pages.rs][post-frame code pages]].
+
+** First-use costs
+:PROPERTIES:
+:ID: org:01a201e2-d59b-70dc-b746-1eb41f555c57
+:ADDED: [2026-11-21 Sat 23:12]
+:END:
+The graph component is =mmdflux 2.6.1= with CLI/default features off, wrapped
+by =wit-bindgen 0.46.0= and built for =wasm32-unknown-unknown=. Its only
+component export is:
+
+#+begin_example
+render(source: string, width: u32) -> result<string, string>
+#+end_example
+
+It has no WASI/host imports and no describe export. Width is transported but
+the library still produces its natural-width text, as in the native probe.
+The cache/compiler are the existing pere-ext public implementation. Native
+runtime measurements include the frozen application's exact =host.rs=,
+=call.rs= and =ticker.rs= code, compiled into the standalone probe with the
+same process allocator and WorkerJob/WorkerPermit; no copy of their logic
+was substituted. Native and Pulley AOT assets were stored in separate cache
+roots. Today's Settings/cache identity has no Pulley-target discriminator,
+and today's application runtime_engine selects its native target.
+
+Wasmtime is exactly 50.0.2. The runtime-only host enables =runtime=, =std=,
+=component-model= and =pooling-allocator=; no compiler feature. The compiler
+utility enables the existing =pere-ext/cranelift= path and Pulley codegen.
+The interpreter helper adds Wasmtime's =pulley= feature and explicit
+=pulley64= target. Pulley consumes precompiled bytecode; it is not a
+compiler-free way to feed raw Wasm into today's application host.
+
+Measurements use core 19, three successful rounds on the shared host,
+interleaving native and Wasm large renders. There is no quiet-host or gate
+claim, no extra timing campaign and no new startup benchmark. The following
+phase samples use the small service-flow input above, width 100. Medians
+and min–max spreads are milliseconds. Engine/cache/link/instantiation are
+separate from render. Worker queueing, process launch and manifest/source
+read/hash are outside these phase clocks.
+
+| Phase                       | First use, median [min–max] ms | Repeat, median [min–max] ms  |
+|-----------------------------+--------------------------------+------------------------------|
+| Host allocation             | 0.035 [0.021–0.037]            | Reused; no second creation   |
+| Runtime engine + ticker     | 0.371 [0.238–0.387]            | Reused; no second creation   |
+| Cache read + CRC            | 3.342 [3.341–17.108]           | 3.569 [3.210–4.395]          |
+| Deserialize component       | 3.926 [3.564–4.460]            | 3.502 [3.317–4.175]          |
+| Read/CRC + deserialize      | 7.267 [6.906–21.568]           | 7.071 [6.527–8.570]          |
+| Link / instantiate_pre      | 0.014 [0.004–0.014]            | Retained InstancePre         |
+| Cache eviction check        | 0.023 [0.015–0.303]            | Only at artifact preparation |
+| Call setup + fresh instance | 0.196 [0.094–0.212]            | 0.023 [0.022–0.026]          |
+| Typed export lookup         | 0.011 [0.001–0.011]            | 0.001 [0.001–0.001]          |
+| Flow render + ABI           | 1.474 [1.393–1.488]            | 1.285 [1.280–1.341]          |
+
+Here, the instantiation clock starts just before Host::call and ends on
+entry to its body closure: it includes admission, trace, store, limiter and
+ticker arming plus InstancePre::instantiate. It is not an isolated Wasmtime
+constructor measurement. Export lookup is separate. Render includes the
+canonical ABI's string lowering/lifting and post-return cleanup.
+
+The first lookup is cold in runtime/lookup state; the second immediately
+repeats read/verify and deserialize on that engine. OS/ZFS ARC contents were
+not flushed; the component/artifact had just been built. Fully disk-cold
+storage latency was not established. In particular, do not call the first
+read's 17 ms outlier an intrinsic cold-disk cost. An actual repeat command
+on an installed namespace skips these cache reads entirely.
+
+| Cache state               | Compile phase, median [min–max] ms         |
+|---------------------------+--------------------------------------------|
+| Missing compiled artifact | 4,388.237 [4,378.240–4,421.295]            |
+| Intact compiled artifact  | 0 compilations; read and deserialize above |
+
+The compile samples include a fresh Cranelift engine, private compile-pool
+startup, translation and serialization through InProcess::compile. They
+exclude manifest reads, runtime-engine creation, artifact store/fsync and
+rendering. On a cache miss the current preparation path additionally stores
+and loads the result; on an intact hit it does no compile. Its eviction
+clock here covers only the probe's one-module cache. Larger real cache
+inventories were not measured.
+
+| 200-node render                   | Median [min–max] ms         |
+|-----------------------------------+-----------------------------|
+| Native helper, rendering only     | 409.466 [388.415–747.774]   |
+| Wasm native AOT, first call + ABI | 895.803 [895.145–1,004.809] |
+| Wasm native AOT, repeat + ABI     | 853.436 [828.437–1,780.995] |
+
+All three native and Wasm 200-node outputs are byte-identical (3,468,110
+bytes), including the report's exact input SHA-256. The small native,
+native-AOT and Pulley outputs also agree. Pulley received a functional small
+render check, not a separate timing campaign. No UI, IPC, C14 integration,
+DOT-to-Wasm compilation or loaded graph-registry implementation is claimed.
+
+** Installed size comparison
+:PROPERTIES:
+:ID: org:01a201e2-d59a-76fb-a9b5-fde5acffd7cb
+:ADDED: [2026-11-21 Sat 23:12]
+:END:
+One completed release build per variant, Rust 1.100.0, =opt-level=3=,
+=codegen-units=16=, =lto=thin= and native CPU code generation, matching
+[[file-rev:0b3cfab8711d:Cargo.toml][the deployed release profile]] and
+[[file-rev:0b3cfab8711d:flake.nix][the deployment flags]].
+ELFs were copied and stripped with =strip -S -p=, the Nix setup hook's
+ordinary bin policy. This removes debug sections, not all symbols; the
+deployed ELF likewise retains its symbol table. Sizes are file bytes and
+MiB (1,048,576 bytes), not RSS, compressed downloads or virtual reservations.
+Small shell wrappers, shared system libraries, README and shell assets are
+excluded equally. Local linkage can differ slightly from the Nix derivation;
+this is not a second Nix package build. The existing Nix-installed ELF at
+=c2031ff= was also read: 56,299,064 bytes. It is a different revision and
+is a reference, not an alternative arm in the table.
+
+| Variant                      | ELF bytes  | MiB    | Status / main-binary effect                            |
+|------------------------------+------------+--------+--------------------------------------------------------|
+| Main default                 | 56,301,784 | 53.694 | Unmodified default                                     |
+| Main --features ext          | 76,886,104 | 73.324 | Unmodified, Cranelift; +36.56%                         |
+| Main AOT runtime-only        | 58,925,488 | 56.196 | Scratch AOT-only prototype; +4.66%                     |
+| Main AOT Pulley              | 59,096,992 | 56.359 | Scratch interpreter prototype; +4.96%                  |
+| Separate native pere-graph   | 5,996,400  | 5.719  | Main default unchanged                                 |
+| Separate native-AOT host     | 2,816,368  | 2.686  | Main default unchanged; no compiler                    |
+| Separate Pulley-capable host | 3,027,976  | 2.888  | Main default unchanged; no compiler                    |
+| AOT compiler utility         | 20,957,256 | 19.986 | Scratch build/install utility, not required at runtime |
+
+The AOT-only application prototype changes the scratch feature edge from
+=pere-ext/cranelift= to =pere-ext/wasmtime= and replaces the in-process
+compiler factory with a Compile implementation that refuses cache misses.
+Cache-hit load/call code is retained. The Pulley application prototype also
+adds Wasmtime's =pulley= feature and sets runtime Config's target to
+=pulley64=. These are measured scratch configurations, not existing command
+flags or default changes. They have no dynamic compiler fallback.
+The standalone runtime helper uses the existing native host lifecycle;
+the Pulley helper additionally exercises a direct interpreter-configured
+component call. Neither helper is currently launched by pere.
+
+| Graph module asset              | File bytes | MiB    |
+|---------------------------------+------------+--------|
+| Stripped component (no imports) | 4,355,427  | 4.154  |
+| Native AOT cache artifact       | 11,758,600 | 11.214 |
+| Pulley AOT cache artifact       | 9,427,128  | 8.990  |
+
+The native and Pulley AOT artifacts are not interchangeable. The graph's
+manifest verification in today's host still needs the component bytes as
+well as an artifact-cache entry. A compiler-free deployment therefore has
+both assets in the footprint shown here; the compiler utility itself need
+not be installed in an AOT-only runtime package. The helper alternatives
+leave the main default ELF unchanged; totals do not infer a linked-pere size
+by adding a helper to it.
+
+** Measurement boundaries
+:PROPERTIES:
+:ID: org:01a201e2-d59a-76fb-a9b5-fde4ccffc0fe
+:ADDED: [2026-11-21 Sat 23:12]
+:END:
+The component was assembled with =wasm-tools 1.249.0=, then its custom
+sections stripped and its component validated. The native and interpreter
+artifact compilers use Deadline/component settings; the runtime-only native
+probe actually loads the resulting artifact from ArtifactCache and renders
+through Host::call. Only trusted, locally produced artifacts were loaded.
+The interpreter probe uses the same verified-cache reader in its own root.
+
+The application size variants came from the same git-archived main revision.
+The only scratch application changes are the AOT-only compiler stub,
+feature edges and interpreter target noted above. Helpers use the same
+release settings. The scratch host begins with the frozen workspace lock,
+so Wasmtime remains the exact project pin rather than an age-policy
+substitution. All builds go through guarded-cargo with six jobs and private
+cache targets. Build times are intentionally omitted from this size addendum.
+No retained binary, cache path or disposable log is required to read these
+results; sources and feature/ABI boundaries above identify what was measured.
