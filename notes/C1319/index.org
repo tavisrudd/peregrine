@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1319
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1262 review 2026-11-17 (pre-existing on main)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-17 Tue 11:05]
 :DEPENDS_ON: C1262
 :END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 01:38]--[2026-11-22 Sun 02:11] => 0:33
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1262 [2026-11-17 Tue 11:05]
   Agent: opus-5.5-medium
   Session-ID: c8a3f23e-c8d8-4bad-80e2-14593536b95d
 - Card state TODO → STARTED [2026-11-22 Sun 01:26]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 01:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2025d-0d97-7150-bb5e-8d1c963cc710
+- Clock-out [2026-11-22 Sun 02:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2025d-0d97-7150-bb5e-8d1c963cc710
+- Card state STARTED → DONE [2026-11-22 Sun 02:11]
+  Note: Landed 5a047cf7f; supervisor diff check (two-line shared fix, regression failed on main)
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -53,13 +66,34 @@ tests. Done when: a regression test (failing on main first) runs =S-TAB=,
 =N=, =y= on a survey and sees the answer written; the same for =P=; a
 terminal check at one width.
 
-* TODO Survey N after S-TAB overview leaves point off the revealed question
+* DONE Survey N after S-TAB overview leaves point off the revealed question
 :PROPERTIES:
 :ID: org:01a1eaaf-3788-715d-9035-7ece1122dc0d
 :ADDED: [2026-11-17 Tue 11:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 02:11] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2025d-0d97-7150-bb5e-8d1c963cc710
 :END:
 
 Reproduce with a survey file: =S-TAB=, =N=, =y=. Record the failing
 regression, then find why point stays on the overview row after the reveal
 and land it on the question through the shared point move. Runs after C1262
 lands, since C1262 rewrites survey navigation.
+
+On baseline =260ad9864=, the two overview navigation regressions fail after
+cursor reconciliation: neither answer is written after =N= or =P= and =y=.
+
+The shared mark landing now discards the previous point captured by a reveal
+reflow before placing the requested point. At 100 columns, the terminal check
+showed the current-line marker on the revealed question; =N= and =P= followed
+by =y= each wrote the intended answer. The screenshot showed the revealed
+question and marker aligned with the surrounding headings.
+
+The fast instruction guard passed with its interleaved A/A null on core 17.
+It compared =70b4383fd= with =c82627ad4=; the later rebase changed only the
+frame-check script and card bookkeeping, leaving the measured code unchanged.
+
+Fix: =5a047cf7f=. Both clippy configurations and the full workspace test
+ledger pass on the rebased tip; the Org corpus passed after the final rebase.
