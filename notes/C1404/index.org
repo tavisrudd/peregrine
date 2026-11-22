@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1404
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   C1394 plan review, 2026-11-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+:ID: org:01a2010c-1faf-7446-8921-a8117cbf641f
+:ADDED: [2026-11-21 Sat 19:18]
+:GROUPS: C1351
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1351 [2026-11-21 Sat 19:18]
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- DEPENDS_ON C1351 → (none) [2026-11-21 Sat 19:18]
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- GROUPS (none) → C1351 [2026-11-21 Sat 19:18]
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+:END:
+#+title: C1404 — Diagnostics type leaves mode runtime
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2010c-1faf-7446-8921-a810289df3c1
+:ADDED: [2026-11-21 Sat 19:18]
+:END:
+
+Global, document and source preparation. Prepared text, the neutral generic
+document layer split out by C1394, still names the diagnostics wrapper from
+the mode runtime module
+([[file-rev:68b7d35c3:src/mode/runtime.rs][Diagnostics in mode runtime]]).
+The import guard allows that one edge by name
+([[file-rev:68b7d35c3:src/import_guard/generic_edges.rs][generic edge allowlist]]).
+The edge matters because the generic buffer layer should not depend on the
+mode runtime; it is the only mode edge left on prepared text. The target is a
+diagnostics type owned by the generic document layer (for example beside
+=PreparedText= in =src/document/=), imported by the mode runtime, the source
+view and its interpretation, and the allowlist entry removed. Reuse the
+existing type unchanged: an optional shared list of messages with its
+=From<Vec<String>>= and =Deref= implementations.
+
+Origin: C1394 plan review, 2026-11-21. The move was deferred there because its
+callers in =src/tui/source_view.rs= and =source_view/interpretation.rs= were
+in flight under C1384.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2010c-1faf-7446-8921-a80f1dc37c47
+:ADDED: [2026-11-21 Sat 19:18]
+:END:
+
+- Allowed paths :: =src/mode/runtime.rs=, =src/document.rs=, =src/document/=
+  (one new or existing module), =src/tui/source_view.rs=,
+  =src/tui/source_view/interpretation.rs=, the source view's diagnostic tests,
+  =src/import_guard/generic_edges.rs=, =docs/context/render.org=.
+- Out of scope :: any change to what diagnostics hold or how they are shown.
+- Done when :: the type lives in the document layer with unchanged
+  behaviour; every user imports it through =use=; the allowlist entry is
+  gone and the guard fails when the old edge is planted; fmt, both clippy
+  configurations (with and without =ext=) and the focused tests pass. A pure
+  move runs no benchmark.
+
+* TODO Diagnostics type leaves mode runtime
+:PROPERTIES:
+:ID: org:01a2010c-1fae-73f9-bff2-9c1c574cc029
+:ADDED: [2026-11-21 Sat 19:18]
+:END:
+
+Move the diagnostics wrapper into the document layer in one mechanical
+commit, repoint its users, and remove the guard exception. Stop and record if
+the move needs any change beyond repointing imports.

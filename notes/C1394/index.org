@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1394
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1355 plan, approved by Tavis 2026-11-20
@@ -13,11 +13,38 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1393
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 18:25]--[2026-11-21 Sat 18:58] => 0:33
+CLOCK: [2026-11-21 Sat 19:05]--[2026-11-21 Sat 19:07] => 0:02
+CLOCK: [2026-11-21 Sat 19:14]--[2026-11-21 Sat 19:18] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1393 [2026-11-20 Fri 07:57]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
 - Card state TODO → STARTED [2026-11-21 Sat 18:24]
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- Clock-in [2026-11-21 Sat 18:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+- Clock-out [2026-11-21 Sat 18:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+- Clock-in [2026-11-21 Sat 19:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+- Clock-out [2026-11-21 Sat 19:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+- Clock-in [2026-11-21 Sat 19:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+- Clock-out [2026-11-21 Sat 19:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+- Card state STARTED → DONE [2026-11-21 Sat 19:18]
+  Note: 61f91b6e9..68b7d35c3 (rebased)
   Agent: opus-5.5-medium
   Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
 :END:
@@ -86,10 +113,15 @@ Done when:
 Stop and record if a hot read needs rebuilt context, a mode lookup or extra
 indirection, if paired identity cannot be preserved, or if the fast guard fails.
 
-* TODO Split canonical ownership
+* DONE Split canonical ownership
 :PROPERTIES:
 :ID: org:01a1f976-77ea-77f7-9c97-ae8e7c511eae
 :ADDED: [2026-11-20 Fri 07:57]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 18:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
 :END:
 Group the existing range view, establish paired generic and typed Org owners,
 and retain exclusive assembly, revision identity and facade accessors.
@@ -170,18 +202,85 @@ owner to reach the line target.
   separate tests. A fast-guard failure requires a supervisor decision. Run
   the full ledger and both clippy configurations at the rebased tip.
 
-* TODO Preserve startup and cache lifetimes
+The canonical allocation now retains only generic text and mode-produced facts.
+The by-value range view and sibling typed Org attachment preserve shared
+identity and independent section indexes. Commits =3ab045176= and
+=b9c6963b3= add 35 net production lines; =b190830de= adds only test lines.
+
+* DONE Preserve startup and cache lifetimes
 :PROPERTIES:
 :ID: org:01a1f976-77ea-77f7-9c97-ae8d74d12695
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 18:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+:END:
 Move the generic startup value and keep the existing scan, diagnostics,
 conversion lease, fold and saved-position lifetimes.
 
-* TODO Widen guard and verify
+Whole and section startup scans retain their existing boundaries. A saved
+position remains usable after its facade and Org attachment are dropped;
+section and whole views share conversion facts and diagnostics. Warm generic
+reads and the section index allocate nothing.
+
+* DONE Widen guard and verify
 :PROPERTIES:
 :ID: org:01a1f976-77ea-77f7-9c97-ae8c35b99255
 :ADDED: [2026-11-20 Fri 07:57]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 18:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200db-790a-7361-a014-0416e71bacd1
+:END:
 Extend and challenge the guard, run covering tests and one fast comparison,
 and record its conclusion and line delta.
+
+The neutral guard rejects a planted Org scanner import in the real prepared
+text owner; the clean guard passes. The fast instruction guard passed at core
+20 for document, source and statistics frames at desktop and phone widths.
+Candidate median ratios were 0.99997 to 1.00010 and interleaved A/A medians
+were 0.99986 to 1.00011. It compares =61f91b6e9^= and =596788859=; the
+subsequent commit changes tests only. This is an instruction guard, not a
+latency comparison.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a20108-db02-703d-939b-573f4af5bdb9
+:ADDED: [2026-11-21 Sat 19:14]
+:END:
+
+=3ab045176=: land. =b9c6963b3=: land. =b190830de=: land.
+Zero defects found.
+
+The startup value moves byte-for-byte, confirmed with moved-code coloring
+and direct comparison. The by-value range view adds no allocation or dependent
+pointer read. Revision identity points only to the generic allocation;
+whole/section views share the sibling Org handle without replacing it after
+publication. Generic appearance, action, literal and text reads do not consult
+that handle. Anchors retain the same standard map type.
+
+The saved-position lifetime regression fails with the combined production
+owner restored and field references adapted to it, then passes on the split.
+Sections start with empty independent index cells and compute their local
+prepared ranges on first access; clones and whole preserve the intended cell
+identities. Warm generic reads allocate nothing. Startup counts, diagnostics,
+generated UTF-8 origins, reload and conversion-lease checks pass. Drawing and
+runtime handoff paths gain no lookup, scan or mutex access. All 104 focused
+checks pass on the restored candidate.
+
+Real relative Org imports in prepared text and scanner imports in origins
+and folds each fail the widened guard independently; removing them restores
+the passing guard. Allowed generic edges are explicit, including only the
+approved diagnostics exception at its existing owner. Changed files stay
+within the approved list and avoid the echo/prompt and entry-layout work.
+
+The factory pays one cold Org-facts allocation for every mode, including
+source modes, as explicitly approved and recorded in the plan. The line
+counter confirms +35 production lines. The recorded core-20 comparison covers
+the production tip and includes the A/A null; its reported ratios support the
+passing instruction guard. Measurements and full worker gates were not rerun.
+Review probes and scratch were removed. No separate pre-existing defect was
+established.
