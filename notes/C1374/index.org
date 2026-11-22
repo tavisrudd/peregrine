@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1374
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
 :CREATED_BY: gpt-6.1-sol-medium
@@ -11,6 +11,12 @@
 :ADDED: [2026-11-19 Thu 21:17]
 :DEPENDS_ON: C1361 C1373
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 20:09]--[2026-11-21 Sat 20:11] => 0:02
+CLOCK: [2026-11-21 Sat 20:12]--[2026-11-21 Sat 20:24] => 0:12
+CLOCK: [2026-11-21 Sat 20:24]--[2026-11-21 Sat 20:26] => 0:02
+CLOCK: [2026-11-22 Sun 00:28]--[2026-11-22 Sun 00:33] => 0:05
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1361 C1373 [2026-11-19 Thu 21:20]
@@ -22,8 +28,37 @@
 - Card state TODO → STARTED [2026-11-21 Sat 20:08]
   Agent: opus-5.5-medium
   Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- Clock-in [2026-11-21 Sat 20:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2013a-b93e-7f70-b300-25e70b327132
+- Clock-out [2026-11-21 Sat 20:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2013a-b93e-7f70-b300-25e70b327132
+- Clock-in [2026-11-21 Sat 20:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2013a-b93e-7f70-b300-25e70b327132
+- Clock-out [2026-11-21 Sat 20:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2013a-b93e-7f70-b300-25e70b327132
+- Clock-in [2026-11-21 Sat 20:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2013a-b93e-7f70-b300-25e70b327132
+- Clock-out [2026-11-21 Sat 20:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2013a-b93e-7f70-b300-25e70b327132
+- Clock-in [2026-11-22 Sun 00:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20227-485e-76f3-9fbd-631a57a6049c
+- Clock-out [2026-11-22 Sun 00:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20227-485e-76f3-9fbd-631a57a6049c
+- Card state STARTED → TODO [2026-11-22 Sun 00:34]
+  Note: Parked: two bounded drafts grow production (+5, +14); draft on archive/C1374-ordinary-dispatcher
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1374 — One ordinary window command dispatcher
+#+filetags: :parked:
 #+date: 2026-11-19
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -36,16 +71,17 @@
 Global, the contents window and the summoned tree in document and
 source views. Today SelectedView delegates ordinary named commands to two
 switches that repeat search direction, tree motion, paging, marks, outline
-movement and recenter reset. Pop-mark pulses in documents but not source;
-SearchHeadings toggles outline search in documents but opens the symbol
-picker in source; only source echoes "No nested symbols". Repeated policy
+movement and recenter reset. Pop-mark pulses in both views. SearchHeadings
+restarts outline search in documents but opens the symbol picker in source. Both echo when child folds
+are unavailable, using their own heading or symbol wording. Documents push a
+mark around sibling, up and item jumps; source does not. Repeated policy
 makes command behavior drift between those screens.
 
 Target: one ordinary window command controller over shared capabilities.
 Heading versus symbol candidates and missing-child wording are legitimate
-mode facts. Pulse, search restart/toggle, ordering and recenter behavior
-belong to the shared controller; preserve current differences through
-explicit documented options until a product decision changes them. Reuse
+mode facts. Pulse, ordering and recenter behavior belong to the shared
+controller. The outline query operation retains mode-specific restart behavior;
+the jump mark option preserves the current difference pending a decision. Reuse
 SelectedView, which lends the active window capabilities; PointMotion,
 which supplies shared movement; OutlineMotion, which asks structural
 questions; and companion commands, which own focus and tree synchronization.
@@ -67,8 +103,8 @@ vetted by the supervisor on 2026-11-19.
 Allowed paths: a shared command controller under =src/tui/=, its wiring in
 =src/tui.rs=, ordinary named-command handling in =src/tui/source_view.rs=,
 the shared capability declarations those commands require, existing tests,
-and drawing/input and navigation context docs. Follow C1373's tree-search
-controller and C1361's accessor routing; coordinate their exact boundaries.
+and drawing/input, navigation and source-view context docs. Follow C1373's
+tree-search controller and C1361's accessor routing; coordinate their exact boundaries.
 
 Gate: two ordinary-command policy switches become one controller; no
 view-kind switch moves into it. Keyboard and named invocation agree in the
@@ -90,13 +126,37 @@ and unapproved changes to pulse or search semantics.
 Inventory the common sequences and the named mode options before changing
 routing. Use C1373 for tree-query actions and C1361's shared accessors for
 selected-window dispatch. Extend existing named-command fixtures to compare
-keyboard and named execution, including the three documented divergences.
+keyboard and named execution, including the documented differences.
 Extract the ordinary policy once; mode adapters answer only the structural
 or supported-operation questions it needs.
 
 Stop and record if preserving a difference needs copied behavior instead of
 an option or if a product decision is required. Do not add another input
 interpreter or move query lifecycle policy back out of its shared owner.
+
+** Final bounded attempt
+:PROPERTIES:
+:ID: org:01a2022c-c43b-70aa-96ed-33935028e25c
+:ADDED: [2026-11-22 Sun 00:33]
+:END:
+The rebased draft compiles, but production grows by 14 code lines against
+main (=175827= to =175841=), measured over the whole worktree with
+=scripts/loc_split.py --rev main WORKTREE=. The non-growth gate stops this
+attempt. The draft remains uncommitted in the assigned worktree on branch
+=codex/codex-1/C1374=, at rebased WIP tip =e03ad0c64=.
+
+Document line search now enters the shared operation and source structural
+jumps capture and push marks on movement. The draft still carries forwarding
+adapters and unverified unconditional focused-tree synchronization; neither
+is accepted as a finished design. The workspace all-targets check compiled
+with dead-code warnings. Behavioral tests, allocation ceilings, benchmarks,
+terminal checks, clippy and the exact-tree ledger were not run for this draft.
+
+Parked by the supervisor on 2026-11-22 under the merge-card rule (one bounded
+rework, then park if production still grows). The draft is kept as branch
+=archive/C1374-ordinary-dispatcher= (WIP =660956bfa=). A later attempt should
+start from a design that removes the forwarding adapters rather than from
+this draft.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -116,3 +176,129 @@ buffer-local mark-ring capability, and exact mark/landing contracts.
 Convert root mark popping and picker facts without losing fold-return
 ownership. Preserve current document/source pulse differences explicitly
 until an authorized product decision changes them.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a2013c-47f9-73ac-b985-d8b9303d4ca9
+:ADDED: [2026-11-21 Sat 20:10]
+:END:
+At =ed867213a6=, both switches run tree search before tree motion, then
+contents commands, then reset the focused recenter cycle except for recenter.
+Tree search and tree motion synchronize the companion before returning. Source
+also admits companion commands before these steps and synchronizes after an
+ordinary command when the tree is focused. Preserve those order and consumption
+rules, including failed mark pop returning false after resetting contents
+recenter. Source pages an active search or symbol picker before moving point;
+document item movement tries a list item before the next heading. Unsupported
+commands return false. Source companion commands remain owned by the existing
+companion controller; tree-query actions stay with the tree-search controller.
+
+Both views pulse after a successful mark pop; the shared controller pulses
+unconditionally. Both child-fold operations return whether children exist,
+and the controller echoes the mode-supplied static message on failure.
+SearchHeadings invokes one mode operation to start the outline query; the
+document operation retains its restart-on-repeat rule. A documented adapter
+boolean preserves document mark pushes around sibling, up and item jumps;
+source does not push. Shared motion remains independent of that option.
+Delete the source tree-only isearch branch unless a test proves it reachable.
+
+Concept search: [[file-rev:ed867213a6:src/tui/buffer.rs][SelectedView]] owns the selected-window loan;
+[[file-rev:ed867213a6:src/tui/motion.rs][PointMotion and OutlineMotion]] own movement and structural operations;
+[[file-rev:ed867213a6:src/tui/outline_tree.rs][TreeSearchOwner and named_tree_motion]] own tree query and tree motion;
+[[file-rev:ed867213a6:src/tui/window.rs][companion_command and synchronize_companion]] own tree focus and synchronization.
+[[file-rev:ed867213a6:src/tui/tests/named_commands.rs][Document named-command fixtures]] and
+[[file-rev:ed867213a6:src/tui/source_view/tests.rs][source named-command fixtures]] already compare key and named paths.
+The controller extends these owners and lends existing state; it creates no
+second interpreter, per-mode controller, or copied state mirror.
+
+Per-key reads and writers, with no cached duplicate facts:
+- Command and selected window come from keymap/session routing each dispatch;
+  the keymap and session selection commands write them. =SelectedView= makes
+  one dynamic call for the operation; a generic concrete controller then uses
+  statically dispatched capability methods, with no dynamic call per row.
+- Focus and companion availability come from =CompanionView= and the live
+  tree; companion commands and layout transitions write them. Tree search
+  state, direction, matches and selection belong to =TreeSearchOwner=; its
+  query actions and search workers update them. The controller only delegates.
+- Point, top, bounds, height and recenter cycle come from =PointMotion=;
+  movement, reflow, resize, landing and search write them. The focused tree
+  has its own cycle. =OutlineMotion= reads current entries, range, parent and
+  row facts; mode projection, folds, narrowing and content publication write
+  those facts. No row data is copied into a dispatch record.
+- Current mark and mark ring belong to the existing window/buffer mark owners;
+  jumps, edge movement, link landing and pop write them. The controller orders
+  capture, move, conditional push and pulse around the existing operations.
+- Search mode, origin top, picker activity and paging rows are live window
+  state; search/picker commands, query lifecycle and frame layout write them.
+  The existing search and picker owners execute their operations.
+- Fold target, child availability and missing-child message derive from live
+  mode outline and fold state; fold commands, reflow and content replacement
+  update them. Drawer support is a capability, not a view-kind branch.
+- The mark boolean and child-fold message are associated constants or methods
+  returning constants. No options object is constructed or mirrored per call.
+
+Ordered proposed commits, with net production-line removal estimates (actual
+counts reported after implementation; tests and docs excluded):
+1. Extend the existing fixtures for keyboard/named parity, consumption,
+   recenter, marks, focused tree, source search/picker paging, document
+   list-item-first movement and the documented mode differences.
+   Files: =src/tui/tests/named_commands.rs= and
+   =src/tui/source_view/tests.rs=. Net production lines removed: 0.
+2. Replace both switches together with one generic controller, using the
+   existing capability owners and narrow adapter operations. Files:
+   =src/tui/ordinary_commands.rs=, =src/tui.rs=,
+   =src/tui/source_view.rs=. Update =docs/context/drawing-and-input.org=,
+   =docs/context/navigation-and-pickers.org= and =docs/context/source-view.org=.
+   Move operation bodies into trait implementations rather than forwarding to
+   inherent methods; reuse existing motion members. Estimated net production
+   lines removed: 40-100; stop and report if fewer than 30 are removed.
+
+Coordination: =src/tui/buffer.rs= is reserved by C1385 and is not an allowed
+edit. No reserved path is planned.
+
+Verification: extend =warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing=
+in =src/tui/tests/frame_present.rs= if its current coverage misses the new
+dispatch path; include that file in commit 2 if needed. Run focused tests, fmt,
+workspace clippy with and without =ext=, then the exact-tree test ledger with
+the specified signal wrapper. Run the fast point/paging instruction guard
+=bench_fast.py BASE HEAD --cpu 17= with its interleaved A/A null, detached;
+record the result and net production lines. Check both screens at 100 and 54
+columns using the private tmux server, screen text and opened screenshots.
+
+** Extraction stop
+:PROPERTIES:
+:ID: org:01a20148-5a99-71b3-aac6-0ed1be6959f6
+:ADDED: [2026-11-21 Sat 20:24]
+:END:
+The first controller extraction is an unvalidated draft and does not meet the
+review's minimum removal gate. Against the test-only commit, the two existing
+production files remove a net 125 lines, while the new controller adds 135:
+the draft adds 10 production lines overall. The supervisor's instruction was
+to stop below 30 removed, so no further implementation or optimization was
+attempted. The draft remains uncommitted in the assigned worktree for review.
+
+The document contents/tree list-item parity test is committed as =71f979108=.
+Its focused test, formatting and workspace clippy both with and without =ext=
+passed. The draft controller has not been compiled, tested or benchmarked.
+The ledger, terminal checks and fast guard remain outstanding.
+
+** Session pause
+:PROPERTIES:
+:ID: org:01a2014a-5757-759f-a28d-643ecd33f3f6
+:ADDED: [2026-11-21 Sat 20:26]
+:END:
+WIP commit =10e445c15= preserves the bounded second extraction attempt.
+Against main, the two existing production files remove 126 lines net and the
+new controller adds 131, so production grows by 5 lines. The attempt misses
+the supervisor's non-growth gate. Formatting passes; the draft is incomplete
+and has not been compiled, tested, benchmarked or checked in a terminal.
+
+The document =start_isearch= trait operation remains unimplemented: its
+existing search body and other callers are in the reserved document search
+file. Moving that body requires sequencing that file or another approved
+shared-owner approach. The source tree's post-command synchronization was
+retained as an explicit option: synchronization can move contents point when
+the focused tree's previewed entry differs from its cursor, so it is not
+unconditionally harmless for documents. Review the draft and the failed
+line gate before any further work. The earlier focused document parity test
+and both clippy configurations passed before the draft changes.
