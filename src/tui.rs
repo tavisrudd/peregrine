@@ -3839,9 +3839,7 @@ fn open_classified_file_link(
             None
         }
         Ok(Follow::Open(job)) => {
-            if let Some(view) = &mut nav.source_view {
-                view.clear_echo_message();
-            }
+            nav.clear_echo();
             nav.app.echo_message = None;
             Some(job.with_note(note))
         }

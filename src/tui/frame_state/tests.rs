@@ -3,12 +3,13 @@ use crate::entry_source::{EntryPolicy, EntryPreviewPlacement, EntrySource, Owned
 use crate::mode::ORG_MODE;
 use crate::resource::ResourceData;
 use crate::root_policy::RootPolicy;
-use crate::test_fixtures::catalog;
+use crate::test_fixtures::{catalog, poll_until};
 use crate::tui::buffer::LineLinks;
 use crate::tui::command_context;
 use crate::tui::file_info::FileInfo;
 use crate::tui::input_orchestration::window_minor_mode;
 use crate::tui::narrowing::Narrowing;
+use crate::tui::open_classified_file_link;
 use crate::tui::window::CompanionView;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 mod registration;
@@ -1951,6 +1952,41 @@ fn pending_search_gate_uses_shared_action_interpretation() {
         None,
         Some(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE))
     ));
+}
+
+#[test]
+fn source_link_clears_hidden_echo_before_returning() {
+    let fixture = Fixture::new("source-link-hidden-echo");
+    let mut session = rust_session(&fixture, 100);
+    let source_path = session.navigation.current_path.clone();
+    session.navigation.app.echo_message = Some("stale shell echo".to_owned().into());
+    let mut job = open_classified_file_link(
+        &mut session.navigation,
+        &mut session.messages,
+        FileLink {
+            path: fixture.path("b.org"),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        },
+        session.frame.display.requested,
+        None,
+    )
+    .expect("destination opens on a worker");
+    assert!(session.navigation.app.echo_message.is_none());
+    loop {
+        let opened = poll_until(|| job.poll(), "followed source link").unwrap();
+        match session.navigation.finish_open(opened, 100, 30).unwrap() {
+            navigation::Finished::Done(_) => break,
+            navigation::Finished::Next(next) => job = next,
+        }
+    }
+    let visit = session.navigation.bury_buffer(100, 30).unwrap();
+    session.navigation.finish_visit_for_test(visit, 100, 30);
+    assert_eq!(session.navigation.current_path, source_path);
+    assert!(session.navigation.app.echo_message.is_none());
+    assert!(!echo(&session).contains("stale shell echo"));
 }
 
 #[test]
