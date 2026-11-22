@@ -1644,6 +1644,10 @@ and colour follow the source-view wrap sigil under card C895).
   first screen on large cards with long metadata
   ([[file:../notes/C1370/index.org][C1370]]) stays parked; its fix would cost
   about 3% first-frame instructions on files over 64 KiB.
+- <<decision-uniform-mark-pushing>> User decision, 2026-11-21: mark pushing
+  is the same in every kind of buffer. Structural jumps (sibling, up, item)
+  push a mark in source views as they do in documents; no mode option keeps
+  them apart ([[file:../notes/C1374/index.org][C1374]]).
 
 
 ** Compiled startup image
