@@ -36,7 +36,7 @@ use super::{
         OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob, WorkerPermit,
         resume_buried_source,
     },
-    buffer::{PickerPanel, PreviewView},
+    buffer::{PickerPanel, PreviewView, SelectedView},
     display_home_path, file_location,
     mark_picker::spawn_full_mark_view_with_runtime,
     message_log::EchoKind,
@@ -384,18 +384,6 @@ impl Buffer {
         self.view().frame_layout()
     }
 
-    /// Paint the view in `layout`, a parked window's placed allocation.
-    pub(super) fn draw_in(
-        &mut self,
-        canvas: &mut super::canvas::Canvas,
-        layout: super::window::FrameLayout,
-    ) -> io::Result<()> {
-        match self {
-            Buffer::Document(document) => document.app.draw_in(canvas, layout),
-            Buffer::Source(view) => view.draw_in(canvas, layout, std::time::Instant::now()),
-        }
-    }
-
     /// Collect finished background styling for a parked window; true when
     /// its rows changed.
     pub(super) fn poll_background(&mut self, interval: std::time::Duration) -> bool {
@@ -580,7 +568,7 @@ impl Buffer {
         self.selected_view()
     }
 
-    pub(super) fn view_mut(&mut self) -> &mut dyn PreviewView {
+    pub(super) fn view_mut(&mut self) -> &mut dyn SelectedView {
         self.selected_view_mut()
     }
 
@@ -1972,7 +1960,6 @@ impl Navigation {
     }
 
     /// The selected provider, without refreshing its buffer state.
-    // Keep the concrete selection visible to callers on the cursor hot path.
     #[inline]
     pub(super) fn selected_view(&self) -> &dyn super::buffer::SelectedView {
         match &self.source_view {

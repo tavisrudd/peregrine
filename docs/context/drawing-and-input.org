@@ -1583,7 +1583,7 @@ Tree-only views and viewport previews answer with their selected position.
   restores the requested contents =WindowId= for both painting and mouse routing;
   only a displayed whole-window tree uses the companion identity. Wheel input
   therefore scrolls contents by rows after tree accept or cancel.
-  =WindowPaint= supplies one leaf painter;
+  =WindowPaint= supplies the selected and parked window paint and hover facts;
   =draw_windows= composes tree and contents with one shared modeline and a
   =vertical-border= divider. A companion has a one-row =Outline= header,
   painted by the shared compositor with the configurable =header-line= face, unfilled by default.

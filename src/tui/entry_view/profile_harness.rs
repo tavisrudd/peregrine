@@ -80,7 +80,8 @@ fn directory_provider_profile_harness() {
     let mut canvas = Canvas::default();
     let (_, first_provider_draw) = sample(|| {
         canvas.begin_frame(columns, rows);
-        buffer.draw_in(&mut canvas, buffer.frame_layout()).unwrap();
+        let layout = buffer.frame_layout();
+        buffer.view_mut().draw_window(&mut canvas, layout).unwrap();
     });
     // Admission is now a bounded prefix. Observe full completion separately;
     // this thread's sample excludes the discovery and query workers' CPU.
@@ -157,7 +158,8 @@ fn directory_provider_profile_harness() {
     });
     let (_, first_ready_draw) = sample(|| {
         canvas.begin_frame(columns, rows);
-        buffer.draw_in(&mut canvas, buffer.frame_layout()).unwrap();
+        let layout = buffer.frame_layout();
+        buffer.view_mut().draw_window(&mut canvas, layout).unwrap();
     });
     // Measure a separate real directory preview after the main provider and
     // its explicitly selected file preview. Preview presentation changes scan limits/layout;
@@ -188,8 +190,10 @@ fn directory_provider_profile_harness() {
     };
     let (_, directory_preview_draw) = sample(|| {
         canvas.begin_frame(columns, rows);
+        let layout = directory_preview.frame_layout();
         directory_preview
-            .draw_in(&mut canvas, directory_preview.frame_layout())
+            .view_mut()
+            .draw_window(&mut canvas, layout)
             .unwrap();
     });
     println!(

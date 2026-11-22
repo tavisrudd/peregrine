@@ -31,6 +31,13 @@ fn an_undrawn_retained_window_queries_body_once_but_a_painter_still_revalidates(
         mutate: bool,
     }
     impl WindowPaint for View {
+        fn hovering_link(&self) -> bool {
+            false
+        }
+        fn draw_window(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
+            draw_windows(self, canvas, layout, Instant::now())
+        }
+
         fn companion_focused(&self) -> bool {
             false
         }

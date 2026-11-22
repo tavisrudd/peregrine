@@ -8855,6 +8855,13 @@ impl super::window::WindowInput for SourceView {
 }
 
 impl super::window::WindowPaint for SourceView {
+    fn draw_window(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
+        self.draw_in(canvas, layout, Instant::now())
+    }
+    fn hovering_link(&self) -> bool {
+        SourceView::hovering_link(self)
+    }
+
     fn retained_link_hits(&mut self) -> Option<&mut Vec<LinkHit>> {
         Some(&mut self.visible_links)
     }

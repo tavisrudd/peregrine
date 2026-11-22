@@ -3682,3 +3682,35 @@ fn reload_keeps_the_retained_preview_when_the_link_is_gone() {
     assert!(preview_shows(&session, "Old beta body"));
     assert!(!preview_shows(&session, "Preview failed"));
 }
+
+#[test]
+fn presented_hover_selects_hand_pointer_for_document_and_source() {
+    for source in [false, true] {
+        let fixture = Fixture::new("presented-hover-pointer");
+        let mut session = if source {
+            let path = fixture.path("hover.rs");
+            fs::write(&path, "// https://example.com/hover\nfn main() {}\n").unwrap();
+            rust_session_from_path(&fixture, 100, path)
+        } else {
+            fs::write(fixture.path("a.org"), "* Hover\n[[https://example.com/hover][target]]\n").unwrap();
+            session(&fixture, 100)
+        };
+        settle_highlighting(&mut session);
+        publish_checked(&mut session, "pointer hover fixture");
+        assert!(!session.frame.display.presenter.pointer_is_hand());
+        let needle = if source { "https://example.com/hover" } else { "target" };
+        let (column, row) = (0..29).find_map(|row| {
+            session.frame.display.canvas.row_text(row).find(needle).map(|column| (column, row))
+        }).expect("link is painted");
+        let layout = session.frame.display.presented;
+        let mouse = MouseEvent { kind: MouseEventKind::Moved, column: column as u16,
+            row: row as u16, modifiers: KeyModifiers::NONE };
+        assert!(session.navigation.selected_view_mut().hover_link(
+            mouse, layout, window::MouseTarget::Window(layout.window)));
+        publish_checked(&mut session, "hover pointer frame");
+        assert!(session.frame.display.presenter.pointer_is_hand(), "source={source}");
+        session.navigation.selected_view_mut().clear_link_hover();
+        publish_checked(&mut session, "cleared pointer frame");
+        assert!(!session.frame.display.presenter.pointer_is_hand(), "source={source}");
+    }
+}

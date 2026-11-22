@@ -2,9 +2,8 @@
 //! The runner retains pacing, readiness and navigation effects after success.
 use super::presenter::FrameOutput;
 use super::{
-    MessageLog, Navigation, Overlay, ScreenSize, SourceView, bootstrap::DeferredExtras, buffer,
-    entry_pointer, frame_echo, frame_report, frame_state, header_line, key_input, navigation,
-    window,
+    MessageLog, Navigation, Overlay, ScreenSize, bootstrap::DeferredExtras, buffer, entry_pointer,
+    frame_echo, frame_report, frame_state, header_line, key_input, navigation, window,
 };
 use std::{io, path::Path, time::Instant};
 
@@ -492,11 +491,9 @@ fn compose_once(
             .overlay
             .preview_mut()
             .and_then(|preview| preview.window_highlights());
-        let drawn = if let Some(view) = navigation.source_view.as_mut() {
-            view.draw_in(&mut frame.display.canvas, layout, Instant::now())
-        } else {
-            navigation.app.draw_in(&mut frame.display.canvas, layout)
-        };
+        let drawn = navigation
+            .selected_view_mut()
+            .draw_window(&mut frame.display.canvas, layout);
         frame.display.canvas.source_search = None;
         drawn?;
         frame.draw_planned_other_windows(navigation, layout)?;
@@ -703,11 +700,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
         .input
         .interaction_timing
         .phase(crate::event_trace::Phase::Encode, composite_done);
-    let hand_pointer = frame.input.overlay.is_none()
-        && navigation
-            .source_view
-            .as_ref()
-            .map_or_else(|| navigation.app.hovering_link(), SourceView::hovering_link);
+    let hand_pointer = frame.input.overlay.is_none() && navigation.selected_view().hovering_link();
     frame.display.presenter.set_pointer_shape(hand_pointer);
     let mut flushed_at = None;
     let mut changed_at_flush = false;

@@ -15,6 +15,7 @@ use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
 use super::message_log::{Echo, EchoKind};
 use super::visibility_dispatch::FoldDepth;
+use super::window::WindowPaint;
 use super::{FileMark, Mark};
 use crate::glyph_width::continues_glyph;
 use crate::glyph_width::visible_width;
@@ -629,7 +630,8 @@ pub(super) struct BodyMouse {
 
 /// Capabilities used by the selected-window event loop.
 pub(super) trait SelectedView:
-    PreviewView
+    WindowPaint
+    + PreviewView
     + EchoOwner
     + BufferFacts
     + ModeRuntimeOwner

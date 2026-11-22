@@ -977,6 +977,11 @@ impl ScreenPresenter {
         self.pointer_wanted = hand;
     }
 
+    #[cfg(test)]
+    pub(in crate::tui) fn pointer_is_hand(&self) -> bool {
+        self.pointer_hand
+    }
+
     /// Put `text` on the system clipboard with OSC 52, between frames.
     /// `Ok(false)` when it is too long to send (see [`clipboard_sequence`]).
     /// The terminal does not answer, so success means only that the

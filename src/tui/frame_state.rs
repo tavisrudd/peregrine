@@ -3228,7 +3228,9 @@ impl FrameRuntime {
                 continue;
             };
             self.display.canvas.positions.buffer = Some(peer.runtime().buffer);
-            peer.view.draw_in(&mut self.display.canvas, placed)?;
+            peer.view
+                .view_mut()
+                .draw_window(&mut self.display.canvas, placed)?;
         }
         self.display.canvas.positions.buffer = positions;
         // Dividers own their column through each window's modeline. The

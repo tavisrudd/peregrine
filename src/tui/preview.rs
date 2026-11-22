@@ -1325,7 +1325,7 @@ impl AuxiliaryPreview {
             canvas.positions.buffer = None;
             let previous_search =
                 std::mem::replace(&mut canvas.source_search, shown.highlights.clone());
-            let drawn = shown.buffer.draw_in(canvas, layout);
+            let drawn = shown.buffer.view_mut().draw_window(canvas, layout);
             canvas.source_search = previous_search;
             canvas.positions.buffer = owner;
             drawn?;
