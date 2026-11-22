@@ -13,6 +13,25 @@ import subprocess
 from pathlib import Path
 
 
+BAT_THEME_VARIABLES = ("BAT_THEME", "BAT_THEME_DARK", "BAT_THEME_LIGHT")
+
+
+def arm_environment(environment: dict) -> dict:
+    """Keep the user's bat theme and configuration out of a viewer arm."""
+    env = dict(environment)
+    for name in BAT_THEME_VARIABLES:
+        env.pop(name, None)
+    env["BAT_OPTS"] = ""
+    return env
+
+
+def arm_env_command() -> list[str]:
+    """Equivalent environment policy for commands launched by a tmux server."""
+    overrides = arm_environment({name: "" for name in BAT_THEME_VARIABLES})
+    return ["env", *(part for name in BAT_THEME_VARIABLES for part in ("-u", name)),
+            *(f"{name}={value}" for name, value in overrides.items())]
+
+
 def root() -> Path:
     """``$PERE_FIXTURE_CACHE`` when set and non-empty, else ``~/.cache/peregrine-fixtures``."""
     override = os.environ.get("PERE_FIXTURE_CACHE")

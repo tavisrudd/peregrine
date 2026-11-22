@@ -116,19 +116,6 @@ class StartupObserverTest(unittest.TestCase):
                 screen.cursor.x, screen.cursor.y = point
                 self.assertEqual(startup_content(view, case), (True, True))
 
-    def test_startup_launch_overrides_inherited_bat_settings(self):
-        viewer = SimpleNamespace(process=SimpleNamespace(pid=0), text=lambda: "")
-        with patch("deep_open_timing.TimingViewer") as observer:
-            observer.return_value.__enter__.return_value = viewer
-            run_case_in(Path("pere"), Path("/fixtures"),
-                        ("large.org@100", 100, ["{}/large.org"], None, None),
-                        0, False, 0, Path("/home"), startup=True)
-        env = observer.call_args.kwargs["extra_env"]
-        self.assertEqual(env["BAT_THEME"], "default")
-        self.assertEqual(env["BAT_CONFIG_PATH"], "/dev/null")
-        for key in ("BAT_OPTS", "BAT_THEME_DARK", "BAT_THEME_LIGHT"):
-            self.assertEqual(env[key], "")
-
     def test_attribution_rejects_absent_failed_or_stale_evidence(self):
         valid = report()
         case = STARTUP_CASES["large.org"]

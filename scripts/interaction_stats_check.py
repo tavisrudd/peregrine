@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from fixture_cache import arm_env_command
 from pathlib import Path
 import re
 import shlex
@@ -903,7 +904,7 @@ class TmuxReportObserver:
                             + shlex.quote(str(root / "open.log")) + "\n")
             path.chmod(0o755)
         command = shlex.join([
-            "env", f"_ZO_DATA_DIR={zoxide}", f"XDG_CONFIG_HOME={root / 'config'}",
+            *arm_env_command(), f"_ZO_DATA_DIR={zoxide}", f"XDG_CONFIG_HOME={root / 'config'}",
             f"XDG_STATE_HOME={self.state}", f"XDG_DATA_HOME={root / 'data'}",
             f"XDG_CACHE_HOME={root / 'cache'}", f"PATH={stubs}:{os.environ['PATH']}",
             "GIT_CONFIG_GLOBAL=/dev/null",

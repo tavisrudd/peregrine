@@ -27,8 +27,10 @@ import time
 
 if __package__:
     from .process_finalization import finalize
+    from .fixture_cache import arm_environment
 else:
     from process_finalization import finalize
+    from fixture_cache import arm_environment
 
 try:
     import pyte
@@ -120,6 +122,7 @@ class Viewer:
             "RIPGREP_CONFIG_PATH": "/dev/null",
             **(extra_env or {}),
         }
+        env = arm_environment(env)
         Path(env["HOME"]).mkdir(exist_ok=True)
         Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
         self.started_ns = time.perf_counter_ns()

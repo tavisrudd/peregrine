@@ -16,6 +16,10 @@ from repeated same-snapshot refresh. The linked-heading tree corpus isolates
 canonical title preparation through the usual output-parity comparison.
 
 * Scripts and test support
+Viewer arms clear inherited =BAT_THEME=, =BAT_THEME_DARK= and =BAT_THEME_LIGHT=
+and set =BAT_OPTS= empty. This keeps the built-in syntax palette independent of
+the shell and bat configuration in comparisons and terminal observers.
+
 Process-wide measurement and signal-sensitive fixtures use the test-only
 [[file-rev:fe92c896:src/test_fixtures.rs][run_isolated]] helper. It executes one exact test in a
 separate process and verifies that the selected case passed, so a stale or

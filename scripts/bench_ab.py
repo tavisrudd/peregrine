@@ -1246,7 +1246,7 @@ def benchmark_environment(out: Path) -> tuple[dict, dict]:
     state = out / "faces.state.toml"
     faces.write_text("# Benchmark uses the built-in default faces.\n")
     state.write_text("overlays = []\n")
-    env = {**os.environ, "PERE_FACES": str(faces.resolve())}
+    env = fixture_cache.arm_environment({**os.environ, "PERE_FACES": str(faces.resolve())})
     return env, {"theme": "built-in default", "files": [
         {"path": str(path.resolve()), "sha256": sha256_file(path)} for path in (faces, state)]}
 
@@ -1422,6 +1422,23 @@ class PrintPolicyTests(unittest.TestCase):
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_arm_environment_ignores_bat_configuration(self):
+        from unittest.mock import patch
+
+        inherited = {"BAT_THEME": "a", "BAT_THEME_DARK": "b",
+                     "BAT_THEME_LIGHT": "c", "BAT_OPTS": "--theme=d"}
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=CACHE) as directory, patch.dict(os.environ, inherited):
+            env, _ = benchmark_environment(Path(directory))
+            tmux_env = json.loads(subprocess.check_output(
+                [*fixture_cache.arm_env_command(), sys.executable, "-c",
+                 "import json, os; print(json.dumps(dict(os.environ)))"], text=True))
+        self.assertEqual({key: tmux_env.get(key) for key in inherited},
+                         {key: env.get(key) for key in inherited})
+        for name in ("BAT_THEME", "BAT_THEME_DARK", "BAT_THEME_LIGHT"):
+            self.assertNotIn(name, env)
+        self.assertEqual(env["BAT_OPTS"], "")
+
     def test_live_theme_changes_cannot_change_print_arms(self):
         from unittest.mock import patch
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from fixture_cache import arm_environment
 from pathlib import Path
 import shlex
 import subprocess
@@ -63,6 +64,7 @@ class Shell:
         env.update(PATH=f"{bindir}:{os.environ['PATH']}", TERM="xterm-256color",
                    XDG_CONFIG_HOME=str(home / "config"), XDG_STATE_HOME=str(home / "state"),
                    XDG_CACHE_HOME=str(home / "cache"), EDITOR="", PERE_EDITOR="")
+        env = arm_environment(env)
         self.pane = subprocess.check_output(
             [*self.tmux, "new-session", "-d", "-s", "session", "-x", str(width), "-y", str(HEIGHT),
              "-c", str(self.proj), "-P", "-F", "#{pane_id}",

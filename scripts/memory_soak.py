@@ -48,6 +48,7 @@ import argparse
 from contextlib import contextmanager
 import json
 import os
+from fixture_cache import arm_env_command
 from pathlib import Path
 import re
 import shlex
@@ -502,7 +503,7 @@ def run_soak(args: argparse.Namespace, phases: list[str]) -> dict:
         env = (f"env -u DISPLAY -u WAYLAND_DISPLAY PATH={session}/stubs:{os.environ['PATH']} "
                f"XDG_CONFIG_HOME={session}/config XDG_STATE_HOME={session}/state "
                + " ".join(shlex.quote(e) for e in args.env))
-        command = f"cd {shlex.quote(str(run_root))} && exec {env} {args.wrap} " \
+        command = f"cd {shlex.quote(str(run_root))} && exec {env} {shlex.join(arm_env_command())} {args.wrap} " \
                   f"{shlex.quote(str(binary))} --tui hub.org"
         tmux = ["tmux", "-L", socket, "-f", "/dev/null"]
         samples = []

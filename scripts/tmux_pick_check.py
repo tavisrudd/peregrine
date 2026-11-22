@@ -5,6 +5,7 @@ import fcntl
 import itertools
 import json
 import os
+from fixture_cache import arm_environment
 from pathlib import Path
 import pty
 import select
@@ -48,6 +49,7 @@ class Client:
         env = {**os.environ, "PATH": str(self.bin) + ":" + os.environ["PATH"],
                "TERM": "xterm-256color", "PS1": "TARGET> ", "PROMPT_COMMAND": "",
                "HISTFILE": "/dev/null", "PERE_EDITOR": "", "EDITOR": "", "FZFX_EDITOR": ""}
+        env = arm_environment(env)
         env.pop("PERE_PICK_COMMAND", None)
         env.pop("BASH_ENV", None)
         # The server and its shell inherit this fixture environment.

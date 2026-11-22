@@ -773,7 +773,7 @@ class Viewer:
             stub.write_text("#!/bin/sh\nprintf '%s\\n' \"$*\" >> "
                             + shlex.quote(str(root / "openers.log")) + "\nexit 1\n")
             stub.chmod(0o755)
-        self.environment = dict(environment)
+        self.environment = fixture_cache.arm_environment(environment)
         for key in ("TMUX", "TMUX_PANE"):
             self.environment.pop(key, None)
         if subprocess.run(self.tmux + ["list-sessions"], env=self.environment,

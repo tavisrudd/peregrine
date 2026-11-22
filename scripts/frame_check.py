@@ -64,6 +64,7 @@ import fcntl
 import hashlib
 import json
 import os
+from fixture_cache import arm_environment
 from pathlib import Path
 import pty
 import re
@@ -384,6 +385,7 @@ def capture(binary: Path, document: Path, width: int, height: int, runs: list,
             env.pop(name, None)
         else:
             env[name] = value
+    env = arm_environment(env)
     provider = Provider()
     provider.uri = "test:observer" + document.suffix
     if local_resource:
@@ -604,7 +606,7 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool,
                 row.append(char)
             index["".join(row).rstrip()].append(number)
         return index
-    env = os.environ.copy()
+    env = arm_environment(os.environ)
     env["CLICOLOR_FORCE"] = "1"
     text = subprocess.run(
         [str(binary), "--print", "--pretty", "--width", str(width), *args, str(document)],
@@ -836,7 +838,7 @@ class HeaderAnchorTests(unittest.TestCase):
 
 def source_symbols(binary: Path, document: Path) -> list[tuple[int, int, str]]:
     """The source outline as (line, depth, label), from `--tree`."""
-    tree = subprocess.run([str(binary), "--tree", str(document)], check=True, capture_output=True, text=True).stdout
+    tree = subprocess.run([str(binary), "--tree", str(document)], check=True, capture_output=True, text=True, env=arm_environment(os.environ)).stdout
     symbols = []
     for row in tree.splitlines():
         match = re.match(r"\s*(\d+) ( *)(.*)", row)
@@ -1084,7 +1086,7 @@ def narrow_line(binary: Path, document: Path) -> int | None:
         if hashlib.sha256(data).hexdigest() != MARKDOWN_FIXTURE_HASH:
             return None
         tree = subprocess.run([str(binary), "--tree", str(document)], check=True,
-                              capture_output=True, text=True).stdout.splitlines()
+                              capture_output=True, text=True, env=arm_environment(os.environ)).stdout.splitlines()
         expected = ["*" * depth + " " + label for _, depth, label in MARKDOWN_HEADINGS]
         return MARKDOWN_TARGET if tree == expected else None
     lines = data.decode().splitlines()

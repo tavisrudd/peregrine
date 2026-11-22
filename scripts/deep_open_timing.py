@@ -529,9 +529,6 @@ def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: b
                       tui_flag=arguments[0] != "peek",
                       extra_env={"XDG_STATE_HOME": str(home / "state"),
                                  "XDG_CACHE_HOME": str(home / "cache"),
-                                 **({"BAT_CONFIG_PATH": os.devnull, "BAT_OPTS": "",
-                                     "BAT_THEME": "default", "BAT_THEME_DARK": "",
-                                     "BAT_THEME_LIGHT": ""} if startup else {}),
                                  **({"PERE_INTERACTION_USAGE": "full"}
                                     if require_document_stages else {})}) as view:
         deadline = time.monotonic() + timeout

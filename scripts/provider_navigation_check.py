@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import os
+from fixture_cache import arm_environment
 from pathlib import Path
 import pty
 import select
@@ -91,6 +92,7 @@ class Terminal:
             "EDITOR": "",
             "FZFX_EDITOR_HANDLE_POS_ARGS_LIKE": "",
         }
+        env = arm_environment(env)
         Path(env["HOME"]).mkdir(exist_ok=True)
         Path(env["XDG_CONFIG_HOME"]).mkdir(exist_ok=True)
         self.process = subprocess.Popen(

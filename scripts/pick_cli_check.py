@@ -17,6 +17,7 @@ import hashlib
 import itertools
 import json
 import os
+from fixture_cache import arm_environment
 from pathlib import Path
 import pty
 import select
@@ -51,6 +52,7 @@ class Picker(Viewer):
                "TERM": "xterm-256color", "RIPGREP_CONFIG_PATH": "/dev/null",
                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}
         env.update(extra_env or {})
+        env = arm_environment(env)
         command = [str(binary), "pick", *arguments]
         if shell is not None:
             command = ["bash", "--noprofile", "--norc", "-c", shell, "pick-check", *command]
@@ -762,12 +764,12 @@ def main():
             print(f"pick {width}x{HEIGHT}: redirected transport, collection, formats and recovery passed")
         no_tty = subprocess.run([str(binary), "pick", str(fixture)], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                start_new_session=True, timeout=5)
+                                start_new_session=True, timeout=5, env=arm_environment(os.environ))
         assert no_tty.returncode == 2 and not no_tty.stdout and no_tty.stderr, no_tty
         incompatible = subprocess.run(
             [str(binary), "pick", str(fixture), "--format", "paths0", "--types", "location"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            start_new_session=True, timeout=5)
+            start_new_session=True, timeout=5, env=arm_environment(os.environ))
         assert incompatible.returncode == 2 and not incompatible.stdout
         assert b"paths0 cannot encode locations" in incompatible.stderr, incompatible
         print("pick: missing controlling terminal exits 2 without result records")
