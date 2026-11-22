@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1326
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-17
 :CREATED_BY: opus-5.5-medium
@@ -10,10 +10,51 @@
 :ID: org:01a1eb87-14e8-744f-9712-797d6b4b2fcc
 :ADDED: [2026-11-17 Tue 15:01]
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 17:32]--[2026-11-21 Sat 17:33] => 0:01
+CLOCK: [2026-11-21 Sat 17:33]--[2026-11-21 Sat 17:34] => 0:01
+CLOCK: [2026-11-21 Sat 18:22]--[2026-11-21 Sat 18:50] => 0:28
+CLOCK: [2026-11-21 Sat 19:01]--[2026-11-21 Sat 19:30] => 0:29
+CLOCK: [2026-11-21 Sat 19:43]--[2026-11-21 Sat 19:57] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 17:31]
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 17:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-out [2026-11-21 Sat 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-in [2026-11-21 Sat 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-out [2026-11-21 Sat 17:34]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-in [2026-11-21 Sat 18:22]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-out [2026-11-21 Sat 18:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-in [2026-11-21 Sat 19:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-out [2026-11-21 Sat 19:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-in [2026-11-21 Sat 19:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Clock-out [2026-11-21 Sat 19:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+- Card state STARTED → DONE [2026-11-21 Sat 20:07]
+  Note: 7e4d4bb47..79442fde0
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
 :END:
 #+title: C1326 — Zoxide view layout tweaks
 #+date: 2026-11-17
@@ -79,9 +120,213 @@ preview heading of a root has a single slash; a long name either fits after
 the divider moves or is elided at its end. Check =x d= for regressions in the
 shared tree and preview code.
 
-* TODO Home-relative roots, single-slash heading, end elision or wider tree
+* DONE Home-relative roots, single-slash heading, end elision or wider tree
 :PROPERTIES:
 :ID: org:01a1eb87-14e7-7715-879a-5d0dcabcb457
 :ADDED: [2026-11-17 Tue 15:01]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 18:50] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a200ab-1ab9-7061-8283-48986b91869e
+:END:
 
+** Plan
+:PROPERTIES:
+:ID: org:01a200ac-2add-72f7-9ad9-17d8622cd920
+:ADDED: [2026-11-21 Sat 17:33]
+:END:
+
+- Extend the shared entry-view path tree with a root presentation option:
+  retain its worker-built, admitted nodes and prepared query, but present a
+  forest of home-relative and outside-home roots without offering =/=. Keep
+  path targets, ordering, narrowing and query matching intact.
+- The existing path-tree row formatter uses =compact_path_label= for leading
+  elision; use the existing Unicode-aware =LabelFit= end elision for the new
+  option. The shared entry preview already owns its heading; correct slash
+  joining there. The shared =ListingGeometry= and =ResponsivePolicy= own
+  allocation; extend their options and carry desired width with prepared facts,
+  keeping preparation, admission and live fitting consistent. Existing launch
+  prefetch and retained preview ownership stay in their shared paths.
+- At 80 columns or wider, start at the existing 40% tree width and grow to
+  the widest needed row, capped at 65% of body width and leaving at least 30
+  columns for preview plus one separator. Below 80 columns keep the existing
+  preview-above layout and full-width tree.
+- Extend shared path-tree and entry-view regressions for mixed roots, root
+  exclusion, scope and selection, Unicode end elision, slash joining and
+  bounded geometry; retain =x d= coverage. Add allocation coverage for any
+  new per-row or per-frame work and run the core 17 fast guard if shared hot
+  paths change. Run the prescribed checks with the signal wrapper.
+- In private tmux at 100 and 54 columns, use a zoxide stub with home and
+  =/cache= entries, inspect screen text and open screenshots for roots, long
+  names, divider and preview. Exercise =x d= at both widths as a regression
+  check, then clean up the private server and scratch artifacts.
+** Outcome
+:PROPERTIES:
+:ID: org:01a200f2-63f0-7635-b0e9-6ecd443019f4
+:ADDED: [2026-11-21 Sat 18:50]
+:END:
+
+The shared tree presents home-relative and other absolute roots without =/=,
+retains common stems, and keeps full-path basenames visible. Snapshot facts
+supply the preferred width to the shared preview layout; the directory
+summary keeps one trailing slash. The ordinary directory view keeps its prior
+allocation when no preferred width is supplied.
+
+The focused regressions, workspace ledger, formatting, dependency policy and
+workspace clippy passed on the completed branch. The core 17 fast instruction
+guard passed its interleaved null comparison. Private terminal checks of the
+standalone zoxide menu, the hosted menu and =x d= at 100 and 54 columns
+confirmed the roots, preview placement and end elision in opened screenshots.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a200fb-f325-76ad-b92f-68a1c560fc1e
+:ADDED: [2026-11-21 Sat 19:00]
+:END:
+
+=f173214e0=: fix first. One P2 defect and one nonblocking P3 finding.
+
+1. P2, [[file-rev:f173214e0:src/tui/entry_view/path_tree.rs][path_tree.rs]],
+   lines 181–186: forest construction severs logical ancestry at home-child
+   roots. With ranked entries =~= and =~/src/review-project=, a query scoped
+   to home matches only =~=; the original tree matches both entries.
+   A reviewer regression confirms the 1-versus-2 result. Narrowing home in
+   the continue-style zoxide picker therefore loses its descendants.
+   Keep the original ancestry used by scope matching and project identity;
+   flatten only presentation roots. Add this ranked-home scope regression
+   without replacing raw-path identity with normalized prefix matching.
+2. P3, the same file, line 118: the new =home_dir= call uses an inline
+   foreign-module path. Import it at the module top under the import rule.
+
+The root, slash and divider regressions fail with their production behavior
+restored to the old form. On the candidate the other focused checks pass,
+including Unicode fitting, allocation bounds, idle drawing and narrow/offset
+geometry. Width measurement runs during worker query preparation; live layout
+only reads the stored fact. The shared tree, ListingGeometry and
+ResponsivePolicy retain ownership of grouping and allocation.
+
+Opened desktop and phone screenshots show aligned home roots, a separate
+=/cache/= root, no =/= row, one trailing preview slash and end elision across
+a wide Unicode character. The desktop divider grows to its cap; the phone
+preview stays above the listing. The =x d= screenshots retain its ordinary
+allocation and preview. The card records the core-17 fast guard with its
+interleaved null; measurements and full worker gates were not rerun.
+Review probes, private viewers and scratch were removed. No separate
+pre-existing defect was established.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a20117-3efc-7523-86b6-b68866d9c4d4
+:ADDED: [2026-11-21 Sat 19:30]
+:END:
+
+Raw-path ancestry now remains intact beneath the presentation roots, so a
+home-scoped query retains ranked descendants and project identity. The ranked
+snapshot measures its unfiltered width once; path listings measure their own
+unfiltered entries and use end elision. Installed rows carry their width until
+their replacement is ready. The ordinary directory view retains its 40% split.
+
+The ranked-home regression failed on =f173214e0= before the fix and passed on
+=a3da52967=. The full workspace ledger, formatting, dependency checks and
+clippy passed on that tip. The core 17 fast instruction guard passed with its
+interleaved null. Private terminal checks at 120, 100 and 54 columns confirmed
+that filtering and backspacing keep the divider fixed, and that a =~/src/=
+path listing elides long names at their ends. Screenshots were opened.
+
+** Review 2026-11-21 fix round 1
+:PROPERTIES:
+:ID: org:01a20123-1a2b-7286-b12e-130e4785a247
+:ADDED: [2026-11-21 Sat 19:43]
+:END:
+
+=a3da52967=: fix first. One P2 test defect and one nonblocking P3 finding.
+
+1. P2, [[file-rev:a3da52967:src/tui/zoxide/tests.rs][stable allocation regression]],
+   lines 1783–1812: the new test passes with all three production files
+   restored to =7e4d4bb47= (only test API adapters retained). Its one long
+   path also matches =config=, so filtering never changes the widest row
+   and cannot expose the original divider movement. Add a shorter matching
+   choice and a longer nonmatching choice, then check stable allocation
+   while filtering and clearing. Confirm that test fails on the prior
+   production code and passes here.
+2. P3, [[file-rev:a3da52967:src/tui/entry_view/path_tree.rs][forest measurement]],
+   lines 345–357 and 378: measurement copies the retained-ancestor setup
+   and child-pruning policy used by projection at lines 675–691 and 746–749.
+   Share those topology decisions with projection while keeping numeric
+   measurement free of styled-row construction. The shared =forest_roots=
+   helper merges root discovery but leaves these policy copies behind.
+
+The original ancestry and import findings are resolved. Width is measured
+once from the unfiltered ranked snapshot; query reads do not remeasure it.
+Installed rows carry the desired width with their size, so pending facts no
+longer move their layout. Zoxide opts path listings into end elision and
+unfiltered sizing without a mode branch in the shared tree. Geometry remains
+with ListingGeometry and ResponsivePolicy; ordinary directory width stays
+40%. The +283 total is largely coverage: the repository counter reports +99
+production and +166 test lines. Size alone is not a defect; the policy copy
+above is avoidable.
+
+With prior production restored, the allocation measurement, ranked-home,
+project-identity, pending-layout and path-listing checks fail as intended.
+The unchanged directory 40% compatibility check passes on both revisions.
+The measurement adapter exercises the old real measurement, which allocates
+82 times and fails the new bound. All 56 focused checks pass on the restored
+candidate. The card records the repeated core-17 fast guard and interleaved
+null; measurements and full worker gates were not rerun.
+
+At 120, 100 and 54 columns, typing and backspacing =agentic= retain the
+ranked divider. Desktop tree widths are 78 and 65 columns respectively;
+phone placement stays above the full-width list. Home and =/cache= roots,
+root exclusion, =~/src/= browsing and path-listing Unicode end elision check
+out. All six screenshots were opened. Production probes, private viewers and
+review scratch were removed. No separate pre-existing defect was established.
+
+** Second review fixes
+:PROPERTIES:
+:ID: org:01a20130-08de-7642-9641-d88ff132327e
+:ADDED: [2026-11-21 Sat 19:57]
+:END:
+
+The stable-width regression now uses a long nonmatching choice and a short
+matching choice. With the earlier production files restored, filtering moved
+the tree from 78 to 48 columns and the test failed; it passes on =79442fde0=
+while filtering and clearing. Measurement and projection share retained
+ancestors and child pruning, and derive row widths from the same marker and
+indent constants. Filtered full-path roots elide at the start to preserve the
+basename; ordinary directory names keep their start.
+
+The full workspace ledger, formatting, dependency checks and clippy passed on
+=79442fde0=. The core 17 fast instruction guard passed with its interleaved
+null. At 120 and 54 columns, opened terminal screenshots confirmed that a
+filtered full-path root retains =pere-render/= and its preview.
+
+** Review 2026-11-21 fix round 2
+:PROPERTIES:
+:ID: org:01a20138-cded-720a-b9b2-f2e65d953ff2
+:ADDED: [2026-11-21 Sat 20:07]
+:END:
+
+=79442fde0=: land. Zero defects found in this round.
+
+The stability fixture now distinguishes a longer nonmatching choice from a
+shorter matching one and checks clearing. With =7e4d4bb47= production restored
+and only test API adapters retained, it fails at the intended 48-versus-78
+width assertion. The new full-path-root regression also fails on that code,
+which cuts off =pere-render/=. Both pass on the candidate.
+
+Measurement, root compaction and projection now share retained ancestry and
+child pruning. Marker and indentation widths derive from the formatter's
+shared ASCII strings; the directory suffix also has one shared definition.
+Measurement constructs no styled rows. The approved root rule uses the
+existing start-elision helper for full paths while ordinary name rows keep
+end elision. No mode branch or new hot-path preparation is introduced.
+
+All 25 focused checks pass, including real measurement allocations, raw scope,
+project identity, pending-row geometry, directory compatibility and both
+elision policies. At 120 and 54 columns, typing =pere-ren= against deep
+=/cache= entries shows a leading ellipsis and the intact =pere-render/=
+basename with its directory preview. Clearing preserves geometry. Both
+screenshots were opened. The card records the core-17 fast guard and null;
+measurements and full worker gates were not repeated. Review probes, private
+viewers and scratch were removed.

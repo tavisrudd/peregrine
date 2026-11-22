@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1405
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: B
+:MODE:     CONTRACT
+:ORIGIN:   C1395 plan review, 2026-11-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+:ID: org:01a20111-e8b4-7646-89d9-c8b554fae2d2
+:ADDED: [2026-11-21 Sat 19:24]
+:GROUPS: C1351
+:DEPENDS_ON: C1395
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-21 Sat 19:24]
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- DEPENDS_ON (none) → C1395 [2026-11-21 Sat 19:24]
+  Agent: opus-5.5-medium
+  Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+:END:
+#+title: C1405 — Rename the generic document facade
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20111-e8b4-7646-89d9-c8b483680913
+:ADDED: [2026-11-21 Sat 19:24]
+:END:
+
+Global, the document layer and every consumer of a prepared document. The
+facade type that holds a prepared document is still called =OutlineDocument=
+([[file-rev:b5ee378eb:src/document.rs][document facade]]), an Org-era name.
+After C1394 split generic prepared text from a private typed Org attachment,
+and C1395 removes the viewer's calls to Org-specific methods and narrows their
+visibility, the facade is generic apart from that approved interim
+attachment. The old name then misleads readers into thinking every buffer is
+an Org outline. The target is one mechanical rename to a neutral name (for
+example =Document= or =PreparedDocument=; pick one that does not collide with
+the =Document= mode capability), with no behaviour change and no alias left
+behind.
+
+Reuse: nothing new; the rename touches the type, its tests, the import guard's
+allowlists and context docs.
+
+Origin: C1395 plan review, 2026-11-21. The C1395 plan proposed this rename as
+the way to reach zero viewer references; the review moved it here because
+renaming before the Org methods are gone would only hide the dependency
+(C1355's approved plan says the same).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20111-e8b4-7646-89d9-c8b366df95a7
+:ADDED: [2026-11-21 Sat 19:24]
+:END:
+
+- Allowed paths :: every file that names the facade (about a hundred, under
+  =src/=, =crates/= and =docs/context/=); no other edits in them.
+- Prerequisites :: C1395 landed, and no card in flight edits those files
+  (C1326 and C1385 touch =src/tui/entry_view.rs=). Land as one commit in a
+  quiet window, as the C979 rename did.
+- Done when :: no =OutlineDocument= remains; fmt, both clippy configurations
+  (with and without =ext=) and the full workspace tests pass. A pure rename
+  runs no benchmark.
+
+* TODO Rename the generic document facade
+:PROPERTIES:
+:ID: org:01a20111-e8b4-7646-89d9-c8b287c4b27d
+:ADDED: [2026-11-21 Sat 19:24]
+:END:
+
+Choose the neutral name, rename in one mechanical commit, and update the
+context docs. Stop and record if any change beyond the rename is needed.
