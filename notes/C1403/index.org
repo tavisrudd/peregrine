@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1403
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: C
+:MODE:     CONTRACT
+:ORIGIN:   C1385 plan review: document and source wheel bodies differ (tui.rs, source_view.rs), 2026-11-21
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 9b18e96e-8e37-479e-9386-439676febf61
+:ID: org:01a200b4-dabe-7438-8ca3-39f851b24ba8
+:ADDED: [2026-11-21 Sat 17:43]
+:DEPENDS_ON: C1385
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1385 [2026-11-21 Sat 17:43]
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+:END:
+#+title: C1403 — One mouse-wheel policy for document and source pickers
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a200b4-dabe-7438-8ca3-39f7ce145ab7
+:ADDED: [2026-11-21 Sat 17:43]
+:END:
+
+Where: the mouse wheel while a picker overlay (such as the mark picker) is
+open over a document view or a source view.
+
+Today each view has its own =picker_wheel=:
+[[file-rev:1979e218d:src/tui.rs][the document version in tui.rs]] sends the
+wheel to the tree in tree-only mode, to the contents window during search, and
+otherwise resets recenter, clears the echo and hover, and scrolls the view;
+[[file-rev:1979e218d:src/tui/source_view.rs][the source version in
+source_view.rs]] scrolls the content during search or with a picker open, and
+otherwise hands the event to the ordinary input path. The two policies differ
+(the source view does not clear echo or hover; the document one ignores a
+picker), so the same wheel motion behaves differently over the two views.
+
+Why it matters: =AGENTS.md= requires one implementation per behaviour, and
+the difference is not a mode fact but drift.
+
+Target: one wheel policy written once over shared window capabilities, with
+any real view difference expressed as an explicit option; behaviour changes
+named and checked in a terminal.
+
+Reuse: =CompanionView= (the trait both views implement, which C1385 moves
+=picker_wheel= onto with the bodies unchanged), the shared scroll and mouse
+routing in the window layer.
+
+Origin: the C1385 plan review, 2026-11-21 (the move keeps both bodies; this
+card merges them).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a200b4-dabe-7438-8ca3-39f6384fac54
+:ADDED: [2026-11-21 Sat 17:43]
+:END:
+
+Allowed paths: the two =picker_wheel= bodies, =CompanionView= and the shared
+window mouse routing, their tests. Done when: one policy serves both views;
+each behaviour difference that changes is listed on the card; terminal check
+of the wheel over document and source views with and without a picker, at 100
+and 54 columns. After C1385.
+
+* TODO One mouse-wheel policy for document and source pickers
+:PROPERTIES:
+:ID: org:01a200b4-dabe-7438-8ca3-39f53883e98c
+:ADDED: [2026-11-21 Sat 17:43]
+:END:
+
+Merge the two wheel policies into one over shared capabilities. Stop and
+record if a difference needs a user decision about wheel behaviour.

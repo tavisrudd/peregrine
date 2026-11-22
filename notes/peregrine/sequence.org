@@ -210,6 +210,7 @@ comes first in this group, in slice order.
 - [[file:../C516/index.org][C516]] — Folded point shows on its own heading.
 - [[file:../C1401/index.org][C1401]] — Benchmark harnesses inherit the user's bat theme.
 - [[file:../C1402/index.org][C1402]] — S on a generated heading marker resolves to the next exact byte (after C1397).
+- [[file:../C1403/index.org][C1403]] — One mouse-wheel policy for document and source pickers (after C1385).
 
 ** 4. Remaining fixes
 :PROPERTIES:
