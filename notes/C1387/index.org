@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1387
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -13,6 +13,13 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1361 C1386
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 22:02]--[2026-11-21 Sat 22:03] => 0:01
+CLOCK: [2026-11-21 Sat 22:06]--[2026-11-21 Sat 22:45] => 0:39
+CLOCK: [2026-11-21 Sat 22:45]--[2026-11-21 Sat 23:11] => 0:26
+CLOCK: [2026-11-21 Sat 23:26]--[2026-11-22 Sun 00:18] => 0:52
+CLOCK: [2026-11-22 Sun 00:25]--[2026-11-22 Sun 00:38] => 0:13
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
@@ -21,6 +28,40 @@
 - Card state TODO → STARTED [2026-11-21 Sat 22:01]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- Clock-in [2026-11-21 Sat 22:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-out [2026-11-21 Sat 22:03]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-in [2026-11-21 Sat 22:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-out [2026-11-21 Sat 22:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-in [2026-11-21 Sat 22:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-out [2026-11-21 Sat 23:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-in [2026-11-21 Sat 23:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-out [2026-11-22 Sun 00:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-in [2026-11-22 Sun 00:25]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Clock-out [2026-11-22 Sun 00:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
+- Card state STARTED → DONE [2026-11-22 Sun 00:39]
+  Note: Landed d2464054f c95b05f33; codex-3 review plus re-review; kind-free origin follow-up is C1416
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1387 — Link origin facts and activation
 #+date: 2026-11-20
@@ -59,10 +100,15 @@ standing performance and real-terminal gates.
 Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
 selected-window storage replacement and enum retirement.
 
-* TODO Link origin facts and activation
+* DONE Link origin facts and activation
 :PROPERTIES:
 :ID: org:01a1f810-2bf8-7761-ae5b-673184e1662e
 :ADDED: [2026-11-20 Fri 01:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 23:11] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201a2-142a-7833-884b-0633e8ae12d7
 :END:
 
 first add a =LinkOrigin= query exposing physical/editor origin and an optional
@@ -73,3 +119,324 @@ Convert the remaining root follow paths one named operation per commit. Preserve
 same-buffer prepared landing, historical/controller origin, failed-placement
 policy and stale completion rejection. Do not replace Source/Document branching
 with a renamed enum of those two origins.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a201a3-81df-7631-93a0-fe0b5258f707
+:ADDED: [2026-11-21 Sat 22:03]
+:END:
+The Context overstates the split: =prepare= and =execute= already classify and
+execute both adapters' requests. The duplication is in selecting adapters and
+building =document_facts= or =source_facts=, not two classifiers. =StorePoint=
+provides a point location, not all captured-link origins: included-member
+origins and authored base facts come from the prepared document. The source
+adapter already preserves the loaded revision for direct local search.
+
+Owners and concept search: extend =SelectedView= and the existing =LineLinks=
+and =StorePoint= capabilities in
+[[file-rev:61cbae902:src/tui/buffer.rs][buffer capabilities]];
+use =document_facts=, =source_facts=, =prepare=, =execute= and =execute_other=
+in [[file-rev:61cbae902:src/tui/link_activation.rs][link activation]] as
+the sole classification and execution owners. Reuse =OriginGuard= and
+=Request= in
+[[file-rev:61cbae902:src/tui/link_transaction.rs][link transaction]] for worker
+admission, and =Navigation= for landing and history. Searches covered these
+names, =follow_document_link=, =follow_source_link=, =follow_snapshot_link=,
+=selected_view=, =prepared_offset= and link activation callers and tests.
+No concrete getter, two-variant origin enum, mirrored facts record, side table,
+or separately invalidated cache is permitted.
+
+The estimates below are production-line deltas against the preceding commit,
+not guarantees. Measure with the production scanner at each commit; each must
+lower its named C1361 ceiling and the whole card must be at most zero net lines.
+If the body merge cannot pay for its capability, stop for review rather than
+land a wrapper or move a branch to satisfy the ratchet. Tighten each affected
+per-file and global ceiling in
+[[file-rev:61cbae902:src/import_guard/view_branches.rs][the ratchet]]
+in the same commit.
+
+1. Ordinary and other-window activation together: edit
+   [[file-rev:61cbae902:src/tui/buffer.rs][buffer capabilities]],
+   [[file-rev:61cbae902:src/tui.rs][the root]],
+   [[file-rev:61cbae902:src/tui/source_view.rs][source view]],
+   [[file-rev:61cbae902:src/tui/link_activation.rs][link activation]],
+   its tests, the ratchet and the affected context docs. Add a borrowed
+   =LinkOrigin=
+   query at the captured offset, with physical/editor origin and optional
+   prepared target; consume it once before =prepare= in both entry points.
+   Fold the two adapter entry bodies into those shared entries and remove the
+   obsolete adapter functions. Target S, Q, B and N each down by two in link
+   activation. Estimated net production delta: -10 lines. The entry bodies
+   merge; the document-specific prepared lookup remains its single owner.
+   Preserve member rebase and controller authority, including the visited path;
+   the query must borrow the active view, not the inactive document shell.
+2. Source-local search: edit the same capability and view implementation files,
+   link activation and its tests, ratchet and affected context docs. Expose a
+   small optional operation from the existing selected view, using its loaded
+   revision, and remove its separate source adapter path. Target A or N down
+   at a real remaining call site; estimated net production delta: -5 lines.
+   The common request construction merges; the source-only search operation
+   moves to its owning view. If the first commit already removes the only
+   counted site, identify another genuine site before proceeding; otherwise
+   stop, since an uncounted wrapper cannot pass the ratchet.
+3. Classified file follow: edit the root, link activation,
+   [[file-rev:61cbae902:src/tui/navigation.rs][Navigation]], relevant tests,
+   ratchet and affected context docs. Reuse its existing follow and echo
+   owners to remove the two-view echo clearing in =open_classified_file_link=;
+   keep the destination mode's existing opening policy and its error handling.
+   Target S, B and N down one and A down one in the root. Estimated net
+   production delta: -3 lines. The echo bodies merge through =clear_echo=;
+   document/source destination-opening bodies do not merge in this commit.
+4. Prepared backlink choice: edit the root, buffer capabilities, the view
+   implementations, link activation, corresponding tests, ratchet and context
+   docs. Query the selected view for the existing prepared-position operation
+   and preserve its revision validation. Target S, Q and N down one in the root.
+   Estimated net production delta: +5 lines. This moves the document-only
+   operation; it does not merge two bodies. Proceed only if earlier measured
+   savings cover it and a real selection disappears without a kind test.
+
+=OriginGuard= currently captures the document shell even for source. Its
+prepared-document identity check is part of stale rejection; changing it needs
+an optional selected-view snapshot witness and a corresponding reduction of A
+in link transaction. This is a separate candidate operation, not a promised
+commit: the guard has no duplicated bodies to pay for a new witness, so stop
+if it would cause net growth or move selection behind a renamed branch.
+Likewise =start_anchor_backlinks= is document-specific and has no counted
+source selector; do not add a wrapper merely to move its direct app access.
+The root destination-mode branch in =open_classified_file_link= selects the
+*target* mode, not the origin view, and cannot be removed by renaming it.
+
+Per-operation data ownership: =LineLinks= produces the selected link and its
+captured offset when the point or presented hit changes, at activation only.
+The active view's existing visit/resource and prepared document own physical
+and editor origins, member provenance and authored base; those change on visit,
+resource replacement or document preparation and are written by those owners.
+The source view owns loaded revision and its existing text; replacement or
+reload writes them. Navigation owns the selected window, buffer key and visit
+spelling; window selection and visit write them. The transaction captures its
+identity and revision once at activation, and admission compares those same
+owners on completion. Other-window placement remains owned by =execute_other=
+and the classified destination continuation. No per-key, per-dispatch or
+per-frame data is rebuilt or stored by this plan; the query runs once per
+activation, as permitted by the mode-mechanism decision.
+
+Coverage: retain
+=authored_same_file_follow_uses_captured_text_after_disk_change= and
+=physical_alias_activation_resolves_off_ui_and_retains_snapshot= for
+same-buffer prepared landing; =relative_links_resolve_from_the_visited_spelling=
+and existing member-origin cases for physical origin. Add behavioral cases for
+historical and controller origins and failed other-window placement if existing
+coverage does not exercise the converted entry; each new assertion must fail
+when that invariant is deliberately broken on main. Retain transaction tests
+=captured_origin_rejects_revision_identity_and_prepared_document_changes=,
+=stale_failure_is_discarded_without_changing_window_history= and
+=completion_cannot_publish_in_a_peer_window_showing_the_same_buffer=. Add a
+loaded historical source-local search case if no existing test proves it.
+Exercise both activation routes in these tests, not just the fact query.
+
+These commits require sequencing: the root and source view overlap C1374, and
+Navigation overlaps C1395. The root edits are limited to follow paths and App's
+capability implementation, but the files are explicitly held; do not edit them
+until the supervisor releases or sequences them. Read the relevant UI testing
+context before terminal checks. Run fmt, focused tests, workspace clippy with
+and without =ext= per commit, then the full ledger on the final rebased tip;
+restore SIGUSR1 and SIGPIPE as instructed for tests. Check both terminal widths.
+Only a commit changing drawing, input dispatch or caches gets the core 18 fast
+instruction guard with its A/A null; these planned per-operation changes do
+not otherwise require a benchmark.
+
+*** Supervisor's changes
+:PROPERTIES:
+:ID: org:01a201a5-e6ab-7683-b3ee-683e0a06b7e1
+:ADDED: [2026-11-21 Sat 22:06]
+:END:
+The supervisor approved the plan with these changes. Source-local search is
+covered by commit 1: the shared =DirectFile= arm already owns it. Drop the
+separate search commit. Drop the prepared-backlink choice commit; its source
+check prevents landing in the hidden document shell.
+
+Commit 1 uses a real =LinkOrigin= query, supplying physical and editor origins,
+optional search revision and prepared target. The existing document-facts
+owner performs prepared lookup; shared code does not split an optional result
+back into document and source fact constructors. Document origins retain the
+visited spelling, source origins the source buffer path. Extend the visited
+spelling test with a source case. Preserve source activation's pointer and
+external reset, including an Alt-click regression, and keep source requests'
+prepared context empty. Put implementations in the existing =LineLinks= impls.
+Tighten A in link activation if its direct app reads disappear.
+
+The classified-follow commit does not edit Navigation. Preserve clearing the
+hidden shell echo as well as the selected source echo; test that stale shell
+echo cannot return after following a source link and pressing =q=. Add tests
+for historical and controller source origins and failed other-window placement
+through the merged entry, each sensitive to its invariant on main. The card's
+net production-line, per-commit ratchet, conditional measurement and test
+gates remain unchanged.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a201c9-b2fc-76dc-b43a-38f9509def55
+:ADDED: [2026-11-21 Sat 22:45]
+:END:
+The source Alt-click instruction conflicts with the unchanged-behavior gate.
+On the assigned main baseline, =activate_selected_link= passes
+=activation.external= to =activate_source_link=, and that adapter copies it
+into the new activation; only the pointer and prepared offset are reset.
+The resulting =PreparedAction::Editor= starts the editor handoff. The mouse
+entry derives that flag from Alt-click, and the existing
+[[file-rev:61cbae902:README.md][README]] says source Alt-click opens the editor.
+See [[file-rev:61cbae902:src/tui/link_activation.rs][link activation]] and
+[[file-rev:61cbae902:src/tui.rs][mouse activation]].
+
+The supervisor's changes requested clearing the external flag and said source
+Alt-click must not hand off to the editor. The initial implementation did so,
+and its Alt-click regression would fail on main without a deliberate mutation.
+That was a user-visible behavior change rather
+than preservation of the baseline. The question was whether to preserve the
+documented handoff or change the behavior and its documentation.
+
+The two commits are on the assigned branch. The selected-origin and echo tests,
+ratchet, both clippy variants, and terminal checks passed before this conflict
+was identified. Deliberate controller-origin, historical-revision, refused
+placement and external-reset mutations were detected. The final workspace ledger
+was stopped and had not passed for that rebased tip. Production code was down
+33 lines relative to main; no benchmark ran for these per-operation changes.
+
+Supervisor's answer: the earlier instruction misread main; behaviour preserved
+as on main and README.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a201dd-76eb-73b9-b7a7-7b392f6c835b
+:ADDED: [2026-11-21 Sat 23:07]
+:END:
+The selected view supplies the captured link origin to the shared classifier
+and executor. Source Alt-click retains editor handoff; source pointer and
+prepared offset are cleared. Classified follows clear both the selected echo
+and the hidden document shell's echo before an asynchronous open.
+
+The origin commit =d2464054f= merges the activation entries, lowering the
+link-activation source-selection ceilings by two and direct app accesses by
+three. It removes 19 net production lines. The echo commit =c95b05f33= merges
+the selected echo clear, lowering the root source-selection ceilings by one;
+it removes two net production lines. The card removes 21 net production lines.
+
+Focused coverage includes source editor and ordinary clicks, captured source
+origins, historical search, same-buffer prepared landing, failed placement,
+stale completion and return after a source follow. Deliberate removal of either
+source external intent or pointer reset made the new click regression fail.
+Both clippy variants and the full workspace ledger passed on the rebased tip.
+At 100 and 54 columns, Org and source links, return and other-window follow
+worked; source Alt-click invoked the isolated editor
+stub and left the source view visible. The screenshots showed readable panes,
+links and modelines. No benchmark was required for these per-operation changes.
+
+** Review 2026-11-21
+:PROPERTIES:
+:ID: org:01a201ee-fedc-7093-b6a2-44ec079b6ffa
+:ADDED: [2026-11-21 Sat 23:26]
+:END:
+=99aac8fc1=: fix first. =ec55785b7=: land. One P2 finding.
+
+1. P2, [[file-rev:99aac8fc1:src/tui/buffer.rs][LinkOrigin]], line 262, and
+   [[file-rev:99aac8fc1:src/tui/link_activation.rs][document_facts]], lines 195,
+   200, 214 and 238: the prepared reference is only a document/source flag.
+   Sources return None and documents Some; shared code never reads the supplied
+   document. It tests presence for controller and missing-base policy, discards
+   the value in =prepared.map(|_| nav.document(startup).clone())=, and rebuilds
+   document-local and DocumentOrigin facts from Navigation. Thus the explicit
+   no-renamed-origin gate is unmet even though the old selectors disappear
+   from the lexical ratchet. Have the existing document fact owner supply the
+   completed local/controller/prepared answers, and let shared preparation
+   consume them directly. Remove this kind selector; merely changing its
+   spelling or testing prepared_target presence would retain the same defect.
+
+Production accounting: raw Git numstat on the four production files is
++138/-110, or +28. The new App and source LineLinks implementations are
+production code. However, four former activation adapters become cfg(test)
+helpers, and source link_path also becomes test-only. File-level numstat
+cannot account for that reclassification. The
+[[file-rev:ec55785b7:scripts/loc_split.py][module-aware scanner]] reports
+-32 production lines for the origin commit and -2 for the echo commit, a
+whole-card delta of -34 and +251 test lines. Per-file production deltas are
++36 in the root, +16 in buffer.rs, +14 in source_view.rs and -100 in
+link_activation.rs. The no-production-growth gate passes; -34 is the exact
+current pair's production delta. The added view implementations contain moved
+fact production, rather than forwarding bodies that need deletion for size.
+
+Behavior checks pass: document origins retain the visited spelling, source
+origins retain buffer.path and loaded revision, source pointer and prepared
+offset reset, source prepared requests remain empty, and Alt-click retains
+editor intent. OriginGuard and the classifier/executor placement guards keep
+their existing owners. The echo commit clears both the selected source and
+hidden shell. Query work runs only on activation, with no new key/frame loop.
+The ratchet passes with the named per-commit reductions and no ceiling raised.
+
+Deliberate controller-origin, historical-revision, prepared-context,
+placement-refusal, stale-admission, editor-intent and hidden-echo mutations
+all fail the covering tests. The same-buffer and physical-alias tests both
+reject dropping prepared context; stale failures and peer-window completions
+both reject bypassing admission. After restoration, focused origin, link,
+transaction, historical search, placement, return/echo and ratchet checks pass.
+
+At 100 and 54 columns, terminal checks cover Org-to-source and source-to-Org
+follow, q return, other-window follow and source Alt-click through a logging
+editor stub. The source stays visible after editor handoff. All screenshots
+were opened and show fitted contents and modelines. No benchmark was required
+for these activation-only changes. Probes were restored, review fixtures
+removed and private viewers stopped. No separate pre-existing defect found.
+
+** Review response
+:PROPERTIES:
+:ID: org:01a20219-8d84-7523-baa7-2e96b50aa6c5
+:ADDED: [2026-11-22 Sun 00:12]
+:END:
+The selected view now supplies completed local, controller, historical and
+prepared answers through the existing document fact owner. Shared preparation
+consumes those answers directly, without a document-presence discriminator.
+The former test-only activation adapters and source path helper are removed;
+tests exercise the actual entry or the view's origin answer.
+
+Coverage includes the displayed prepared snapshot, source and controller
+origins, historical search, failed placement, stale completion and hidden
+echo. Source Alt-click retains its editor handoff and ordinary clicks retain
+their original behavior. The review's production accounting is superseded:
+the origin and echo commits remove 19 and 2 production lines respectively,
+for a whole-card reduction of 21.
+
+** Review 2026-11-22 fix round 1
+:PROPERTIES:
+:ID: org:01a20224-5596-752a-b2e7-4823ceb02cfb
+:ADDED: [2026-11-22 Sun 00:24]
+:END:
+=c11812fdf=: land. =616760aee=: land. Zero findings in the requested
+P2 re-review and its fallout. Reviewed the range-diff and full branch diff.
+
+The [[file-rev:c11812fdf:src/tui/link_activation.rs][LinkOrigin answer]] contains completed facts. The unused prepared-document
+presence flag is gone: shared preparation neither tests a view-kind witness
+nor reconstructs facts from Navigation. Optional local, search and prepared
+contexts carry actual results, paths, revisions and snapshots that their
+consumers use. Document facts come from the displayed prepared owner; source
+facts retain the loaded buffer path and revision.
+
+The old test-only activation adapters and source path helper are removed.
+The converted tests call the real selected activation entries. Restoring the
+previous =Navigation::document= snapshot choice in production makes the new
+displayed-snapshot regression fail: point stays at byte 0 instead of byte 26.
+Clearing source editor intent fails the click regression; separately removing
+the production pointer reset fails its pointer assertion. Restoring production
+passes the focused activation suite, including document Enter/click landing,
+member origins, captured same-file targets and source ordinary/Alt-click
+requests. The Alt-click case reaches the real activation entry and checks the
+editor event with its worker held, so no extra terminal check was needed.
+
+Focused historical source search, other-window reuse/refusal, source external
+links, stale completion/admission, hidden-echo return and branch-ratchet checks
+also pass on restored production. Source probes are restored and the review
+worktree is clean. No separate pre-existing defect was found.
+
+The module-aware =scripts/loc_split.py= comparison confirms -19 production
+lines for =c11812fdf= and -2 for =616760aee= against =c10d50520=, or -21
+for the card. Range-diff marks the echo commit identical to the approved
+=ec55785b7=: selected echo clearing and explicit hidden-shell clearing retain
+their existing behavior and regression.
