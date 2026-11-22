@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1407
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings
@@ -11,8 +11,28 @@
 :ID: org:01a201a5-19c7-7063-a3b0-6d182ae6be4e
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 23:18]--[2026-11-21 Sat 23:31] => 0:13
+CLOCK: [2026-11-21 Sat 23:31]--[2026-11-21 Sat 23:35] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 23:18]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- Clock-in [2026-11-21 Sat 23:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201e7-cb30-7f42-8c8a-321d799a6f86
+- Clock-out [2026-11-21 Sat 23:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201e7-cb30-7f42-8c8a-321d799a6f86
+- Clock-in [2026-11-21 Sat 23:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201e7-cb30-7f42-8c8a-321d799a6f86
+- Clock-out [2026-11-21 Sat 23:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201e7-cb30-7f42-8c8a-321d799a6f86
+- Card state STARTED → DONE [2026-11-21 Sat 23:35]
+  Note: Landed e6280c0ca (supervisor diff check)
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
@@ -53,11 +73,41 @@ Done when: a regression with the two review inputs fails on main and passes;
 fmt, clippy and the entry-view tests pass; one terminal check of
 =pere pick --zoxide= at 100 columns shows the first row selected.
 
-* TODO Zoxide forest default selection names a row that exists
+* DONE Zoxide forest default selection names a row that exists
 :PROPERTIES:
 :ID: org:01a201a5-19c6-7643-ab08-5ae81067ced5
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 23:35] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201e7-cb30-7f42-8c8a-321d799a6f86
+:END:
 
 Take the first target as the default selection in forest mode without
 a scope; add the regression first and record it failing on main.
+
+On main =1eb65249da92=, the regression fails for both inputs: it selects
+=/home/tavis= and =/home= instead of the respective first targets.
+
+A visible common stem retains focus; when it is absent from the projected
+rows, focus falls back to the first target. No benchmark: this is a one-time
+projection, not a hot path. The entry-view and zoxide tests, both clippy
+configurations and the workspace ledger pass on =e6280c0ca=. The private
+zoxide check showed the first row selected and its preview at 100 and 54
+columns; both screenshots were inspected.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a201f3-5aa4-76c5-bf40-c556e8b7ac32
+:ADDED: [2026-11-21 Sat 23:30]
+:END:
+The workspace ledger fails eight zoxide tests that expect initial common-stem
+focus, including shared-stem Enter and preview cases. The requested first
+target policy changes those results even when the common stem is a visible
+row. Their test files, the observer, and the README are outside the allowed
+paths. Should the scope expand to update those expectations and docs, or
+should the policy retain common focus when that ancestor is a visible row?
+
+Supervisor decision: retain visible common-stem focus; otherwise select the
+first target.
