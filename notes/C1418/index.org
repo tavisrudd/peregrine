@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1418
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1364 worker run, 2026-11-22; reproduced on main by the supervisor
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+:ID: org:01a20298-4307-73cf-b511-3aae90c93f7f
+:ADDED: [2026-11-22 Sun 02:31]
+:END:
+#+title: C1418 — Retained-render theme ABA test fails when run alone
+#+date: 2026-11-22
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20298-4307-73cf-b511-3aadc8d81a2a
+:ADDED: [2026-11-22 Sun 02:31]
+:END:
+
+Document views, retained renders across a theme switch. The unit test
+=retained_render_keeps_captured_theme_across_aba= in
+[[file-rev:e2e69acc2:src/tui/document_view/projection/tests.rs][the projection tests]]
+fails every time it runs alone on main
+(=scripts/guarded-cargo test --lib -- retained_render_keeps_captured_theme_across_aba=):
+=app.adopt_retained_render()= returns false at the first adoption assertion.
+It passes inside the full workspace run, so its outcome depends on global face
+state that earlier tests leave behind (it calls =faces::activate= on two
+threads). It does not depend on =BAT_THEME=. Why it matters: either the test
+proves nothing about the theme ABA case in the full run, or retained renders
+are rejected after a theme switch in a state the full run never reaches;
+someone has to find out which. Target: the test sets every global it depends
+on, passes alone and in the full run, and still fails if the retained render
+stops keeping its captured theme. Origin: found by codex-2 while checking C1364
+on 2026-11-22; the supervisor reproduced it on main.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20298-4307-73cf-b511-3aac8172159e
+:ADDED: [2026-11-22 Sun 02:31]
+:END:
+
+Allowed paths: the projection tests and, if the defect is in production, the
+retained-render adoption in =src/tui/document_view/projection.rs=. Done when
+the test passes alone and in the workspace run, and a regression that breaks
+theme capture fails it.
+
+* TODO Test isolation for the theme ABA case
+:PROPERTIES:
+:ID: org:01a20298-4306-701e-9f7e-5f8f8c236f37
+:ADDED: [2026-11-22 Sun 02:31]
+:END:
+
+Find which global the test inherits in the full run, decide whether the
+defect is in the test or in adoption, and fix it there.

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1364
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of the C1351 epic plan, 2026-11-19 (Tavis approved applying it)
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,11 @@
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
 :DEPENDS_ON: C1355 C1392 C1393 C1394 C1395
+:END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 01:16]--[2026-11-22 Sun 01:17] => 0:01
+CLOCK: [2026-11-22 Sun 01:35]--[2026-11-22 Sun 01:40] => 0:05
+CLOCK: [2026-11-22 Sun 01:40]--[2026-11-22 Sun 02:16] => 0:36
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
@@ -26,6 +31,28 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-22 Sun 01:16]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 01:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-bfdd-74a2-b027-fbe7f6b7b229
+- Clock-out [2026-11-22 Sun 01:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-bfdd-74a2-b027-fbe7f6b7b229
+- Clock-in [2026-11-22 Sun 01:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-bfdd-74a2-b027-fbe7f6b7b229
+- Clock-out [2026-11-22 Sun 01:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-bfdd-74a2-b027-fbe7f6b7b229
+- Clock-in [2026-11-22 Sun 01:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-bfdd-74a2-b027-fbe7f6b7b229
+- Clock-out [2026-11-22 Sun 02:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20253-bfdd-74a2-b027-fbe7f6b7b229
+- Card state STARTED → WAITING [2026-11-22 Sun 02:30]
+  Note: Gate exception for Tavis: +28 production (17 accessors, 14 caller imports, -3 other) to remove three guard edges; branch codex/codex-2/C1364 at 0790a32d2e, ledger passes
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -135,6 +162,113 @@ Move =PreparedRevision= and =PreparedPosition= with their impls into
 =src/document/prepared_text.rs=; add =PreparedRevision::position= with the
 char-boundary check and make =OutlineDocument::position= delegate to it; repoint
 every importer directly, with no re-export; delete the =position.rs= exception.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20254-6639-765d-af36-80b40c74f6be
+:ADDED: [2026-11-22 Sun 01:16]
+:END:
+Wait for C1412 to land, then rebase and recheck its changes to the shared
+files. The earlier claim that the revision wraps the facade is stale: it
+already wraps neutral prepared text; its declaration and three guarded edges
+remain to move.
+
+Move the two types and their implementations into =prepared_text.rs= and
+repoint direct users in =document.rs=, =position.rs=, =navigation_target.rs=,
+=cli.rs=, =render.rs=, =render/recipe_queries.rs=, =target_selection.rs= and
+=tui/= consumers and tests. Update =generic_edges.rs= and the module map in
+=docs/context/render.org=. Preserve pointer identity, origin and affinity
+checks, and the existing resource mapping in =ResolvedSource=. LiteralPosition
+owns different coordinates and stays separate. Keep canonical EOF and generated
+body length semantics distinct.
+
+Delegate facade position creation to the revision, exposing only the needed
+revision readers; do not widen prepared text fields or re-export the types.
+Keep the forged invalid-byte regression with a test-only constructor in the
+position type's own module, without widening production visibility. Remove the
+=document::PreparedPosition= exception for =position.rs= and both
+=document::PreparedPosition= and =document::OutlineDocument= exceptions for
+=navigation_target.rs=. Plant =use crate::document::OutlineDocument;= in
+=navigation_target.rs= and verify the guard rejects it, then remove the plant.
+
+The existing initial-target tests call =in_document= directly, so their call
+arguments must follow the changed signature; this is more than an import edit
+in tests and needs supervisor scope confirmation before implementation. Retain
+position, reload, render-cache and navigation-target coverage, and run the
+specified fmt, both clippy configurations and workspace gate. Expected net
+production line delta is zero or less; measure it before reporting.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a20269-6d4e-725f-9155-48a5e15da62e
+:ADDED: [2026-11-22 Sun 01:39]
+:END:
+The uncommitted extraction preserves the original position and mapping logic,
+but =scripts/loc_split.py --rev HEAD WORKTREE= reports 29 more production
+lines. The new neutral imports, revision accessors and facade delegation
+account for the increase. Both direct qualified paths and imported type names
+were tried; neither met the zero-growth gate. The guard, focused tests, both
+clippy configurations and ledger have not passed on this tree. An initial
+compile found a private-field use, now changed to its accessor; its rerun was
+cancelled while waiting for the shared build lock.
+
+What in-scope simplification should fund the required production reduction?
+The implementation remains uncommitted in this worktree for review.
+
+** Results
+:PROPERTIES:
+:ID: org:01a20285-9aaa-7339-b8b8-3eed65a8a1d4
+:ADDED: [2026-11-22 Sun 02:10]
+:END:
+The supervisor directed the draft to review with the production growth gate
+unmet; Tavis has not decided whether it can land. Commit =0790a32d2e= moves the
+identity and preserves the resource, origin, affinity and body-end mapping.
+The guard rejects a planted facade import. The full workspace ledger passed;
+fmt, both clippy configurations and focused position, reload, retained-render
+and initial-target checks passed. The isolated retained-theme ABA test failed
+on both the draft and the unchanged baseline =a828bb860a=, but passed in the
+full workspace run. This remains a baseline-sensitive test limitation.
+
+=loc_split.py --rev HEAD^ HEAD= reports +28 production and +0 test lines:
+- +17 for the new revision constructor and =origins=, =len= and =position=.
+- +14 net import lines in callers.
+- -3 net for everything else, including owner imports, moved implementation,
+  facade delegation, and formatting changes in callers.
+
+=OutlineDocument::origins= can delegate its existing callers to the revision.
+Production callers are in [[file-rev:0790a32d2e:src/document.rs][document.rs]],
+[[file-rev:0790a32d2e:src/tui/document_view/reload.rs][reload.rs]],
+[[file-rev:0790a32d2e:src/tui/hover_title.rs][hover_title.rs]],
+[[file-rev:0790a32d2e:src/tui/link_activation.rs][link_activation.rs]],
+[[file-rev:0790a32d2e:src/tui/link_preview.rs][link_preview.rs]] and
+[[file-rev:0790a32d2e:src/tui/link_preview/target.rs][link preview target]].
+Test callers occur in [[file-rev:0790a32d2e:src/document/tests.rs][document tests]],
+[[file-rev:0790a32d2e:src/document/generated/tests.rs][generated document tests]],
+[[file-rev:0790a32d2e:src/document/preparation_diagnostic_tests.rs][diagnostic tests]],
+[[file-rev:0790a32d2e:src/mode/runtime/backend_tests.rs][mode backend tests]],
+[[file-rev:0790a32d2e:src/query/provider/tests.rs][query provider tests]],
+[[file-rev:0790a32d2e:src/tui/tests/header.rs][header tests]],
+[[file-rev:0790a32d2e:src/tui/tests/point_origins.rs][point origin tests]],
+[[file-rev:0790a32d2e:src/tui/tests/generated.rs][generated view tests]] and
+[[file-rev:0790a32d2e:src/tui/link_preview/target/tests.rs][link preview tests]].
+
+The facade has no =len= method: dereferencing it yields the current view's
+string length. The two uses of the explicitly whole document in
+[[file-rev:0790a32d2e:src/tui/document_view/position.rs][extension command input]]
+can use revision length. Other view-length callers, including the whole-view
+check and search key, can describe sections and cannot simply be replaced.
+Whole-document test fixtures can use revision length in
+[[file-rev:0790a32d2e:src/document/tests.rs][document tests]],
+[[file-rev:0790a32d2e:src/document/foreground_tests.rs][foreground tests]],
+[[file-rev:0790a32d2e:src/target_selection/tests.rs][target-selection tests]],
+[[file-rev:0790a32d2e:src/render/source_foreground_tests.rs][source foreground tests]],
+[[file-rev:0790a32d2e:src/render/table/tests.rs][table tests]],
+[[file-rev:0790a32d2e:src/render/tests.rs][render tests]],
+[[file-rev:0790a32d2e:src/render/fused/tests.rs][fused tests]],
+[[file-rev:0790a32d2e:src/tui/tests/mark_picker.rs][mark-picker tests]],
+[[file-rev:0790a32d2e:src/tui/tests/element_cycle.rs][element-cycle tests]] and
+[[file-rev:0790a32d2e:src/tui/preparation/geometry/tests.rs][geometry tests]].
+Only the whole-fixture cases qualify. No additional callers were changed.
 
 * TODO Navigation target takes the revision
 :PROPERTIES:
