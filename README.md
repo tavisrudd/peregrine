@@ -1978,13 +1978,16 @@ refuses, as it has no file.
 The buffer opens with the link preview on: it follows point and shows the row's
 file, the directory's listing, or a position's file at its line. `x p` turns it off
 and on. The order of the rows is the order written on exit; `-` and `+` change it,
-and point stays on the moved row. Opening `*selections*` changes nothing about
-exiting.
+and point stays on the moved row. Copying uses paths relative to the directory
+`pere` started in where possible, with `:line:column` for positions. Copy all
+separates selections with newlines. Exiting does not copy selections.
 
 | Key in `*selections*`                  | Action                                                |
 |----------------------------------------|-------------------------------------------------------|
 | `RET` (`selections-visit`)             | Open the row's file, directory listing or line:column |
 | `DEL`, `C-k` (`selections-remove`)     | Unselect the row                                      |
+| `c` (`selections-copy`)                | Copy the row to the clipboard                         |
+| `C` (`selections-copy-all`)            | Copy all selections to the clipboard                  |
 | `-` (`selections-move-up`)             | Move the row's selection one place earlier            |
 | `+` (`selections-move-down`)           | Move the row's selection one place later              |
 | `x p` (`org-link-preview-mode`)        | Turn the preview of the row at point off and on       |

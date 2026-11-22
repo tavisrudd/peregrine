@@ -2189,6 +2189,11 @@ target. Selections from listing content hits keep the hit's line and column
 context, so =*selections*= shows and visits them like positions selected in a
 buffer.
 
+The selections buffer's =c= and =C= commands copy the row at point or the
+whole collection through =kill_new=. They use the picker's text encoder and
+the invocation directory, preserving selection order without a trailing newline.
+An empty request or an unrepresentable text record sends nothing.
+
 =*selections*= (=core/selections-mode=, =src/tui/selection/review.rs=) is a
 generated Org buffer like =*log*=. =SessionRuntime::session_data= hands
 generators the collection's shared =SelectionSnapshot=

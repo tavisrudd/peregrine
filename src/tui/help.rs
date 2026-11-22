@@ -384,6 +384,8 @@ const AREAS: &[Area] = &[
             Command::ShowSelections,
             Command::SelectionsVisit,
             Command::SelectionsRemove,
+            Command::SelectionsCopy,
+            Command::SelectionsCopyAll,
             Command::SelectionsMoveUp,
             Command::SelectionsMoveDown,
             Command::PickerMode,

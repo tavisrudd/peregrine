@@ -12,6 +12,8 @@ use std::{io::Write, path::PathBuf};
 pub(super) enum CopyKind {
     /// An Org link to a place (`core/store-link`).
     Link,
+    /// Session selections.
+    Selections,
 }
 
 impl CopyKind {
@@ -20,6 +22,7 @@ impl CopyKind {
     fn verb(self) -> &'static str {
         match self {
             Self::Link => "Stored",
+            Self::Selections => "Copied",
         }
     }
 }

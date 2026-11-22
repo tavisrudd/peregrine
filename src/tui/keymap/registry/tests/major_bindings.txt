@@ -1539,11 +1539,13 @@
 * core/selections-mode
   bind + -> core/selections-move-down
   bind - -> core/selections-move-up
+  bind C -> core/selections-copy-all
   bind C-g -> core/kill-buffer
   bind C-k -> core/selections-remove
   bind DEL -> core/selections-remove
   bind ESC -> core/kill-buffer
   bind RET -> core/selections-visit
+  bind c -> core/selections-copy
   m-x + core/close-preview []
   m-x + core/consult-outline [M-t]
   m-x + core/fill-column-reset []
@@ -1568,6 +1570,8 @@
   m-x + core/outline-toggle-ids []
   m-x + core/outline-up-heading [u]
   m-x + core/previous-line [<up>]
+  m-x + core/selections-copy [c]
+  m-x + core/selections-copy-all [C]
   m-x + core/selections-move-down [+]
   m-x + core/selections-move-up [-]
   m-x + core/selections-remove [C-k]

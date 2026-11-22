@@ -293,6 +293,8 @@ pub(crate) enum Command {
     ShowSelections,
     SelectionsVisit,
     SelectionsRemove,
+    SelectionsCopy,
+    SelectionsCopyAll,
     SelectionsMoveUp,
     SelectionsMoveDown,
     PickerCollectFile,
@@ -2137,6 +2139,8 @@ builtin_identities! {
     ShowSelections => Id::global("selections"),
     SelectionsVisit => Id::global("selections-visit"),
     SelectionsRemove => Id::global("selections-remove"),
+    SelectionsCopy => Id::global("selections-copy"),
+    SelectionsCopyAll => Id::global("selections-copy-all"),
     SelectionsMoveUp => Id::global("selections-move-up"),
     SelectionsMoveDown => Id::global("selections-move-down"),
     PickerCollectFile => Id::in_mode(Mode::Picker, "collect-file"),
@@ -2427,6 +2431,12 @@ impl Command {
             }
             Self::SelectionsRemove => {
                 "Remove the selection on the current line of *selections* from the session's selections."
+            }
+            Self::SelectionsCopy => {
+                "Copy the selection on the current line of *selections* to the clipboard."
+            }
+            Self::SelectionsCopyAll => {
+                "Copy all session selections to the clipboard in selection order."
             }
             Self::SelectionsMoveUp => {
                 "Move the selection on the current line of *selections* one place earlier in the selection order, the order written on exit; point stays on it."
@@ -3048,6 +3058,8 @@ impl Command {
             Self::SelectionDwim => context.window_input,
             Self::SelectionsVisit
             | Self::SelectionsRemove
+            | Self::SelectionsCopy
+            | Self::SelectionsCopyAll
             | Self::SelectionsMoveUp
             | Self::SelectionsMoveDown => {
                 ordinary

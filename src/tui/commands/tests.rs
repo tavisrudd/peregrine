@@ -18,6 +18,7 @@ mod selections;
 struct Locals {
     source: crate::document::OutlineDocument,
     output: crate::tui::presenter::UiOutput,
+    captured_output: Rc<RefCell<TestOutput>>,
     pending_visit: Option<PendingVisit>,
     pending_entries: Option<crate::tui::entry_view::Opening>,
     root: PathBuf,
@@ -34,11 +35,11 @@ impl Locals {
             &std::fs::read_to_string(&path).unwrap_or_default(),
             &path,
         );
+        let captured_output = Rc::new(RefCell::new(TestOutput::new()));
         Self {
             source,
-            output: crate::tui::presenter::UiOutput::memory(Rc::new(RefCell::new(
-                TestOutput::new(),
-            ))),
+            output: crate::tui::presenter::UiOutput::memory(captured_output.clone()),
+            captured_output,
             pending_visit: None,
             pending_entries: None,
             root: path.parent().unwrap().to_owned(),

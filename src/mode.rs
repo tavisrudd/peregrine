@@ -950,6 +950,8 @@ pub(crate) static SELECTIONS_MODE: MajorMode = MajorMode {
     commands: &[
         Name::core("selections-visit"),
         Name::core("selections-remove"),
+        Name::core("selections-copy"),
+        Name::core("selections-copy-all"),
         Name::core("selections-move-up"),
         Name::core("selections-move-down"),
     ],
@@ -957,6 +959,8 @@ pub(crate) static SELECTIONS_MODE: MajorMode = MajorMode {
         ("RET", core("selections-visit")),
         ("C-k", core("selections-remove")),
         ("DEL", core("selections-remove")),
+        ("c", core("selections-copy")),
+        ("C", core("selections-copy-all")),
         ("-", core("selections-move-up")),
         ("+", core("selections-move-down")),
         ("ESC", core("kill-buffer")),

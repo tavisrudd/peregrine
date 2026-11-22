@@ -503,3 +503,70 @@ fn every_exit_binding_writes_the_same_result() {
         Some(SessionResult::cancel())
     );
 }
+
+#[test]
+fn copy_row_sends_exact_text_and_exit_does_not_copy() {
+    let fixture = Fixture::new("executor-selections-copy");
+    let (mut runtime, mut locals) = open_selections(&fixture);
+    std::sync::Arc::make_mut(&mut runtime.navigation_defaults).directory = fixture.path("");
+    point_on(&mut runtime, "b.org:1:1");
+    locals
+        .run(&mut runtime, Command::SelectionsCopy, named())
+        .unwrap();
+    assert_eq!(
+        locals.captured_output.borrow().bytes,
+        crate::tui::presenter::clipboard_sequence("b.org:1:1").unwrap()
+    );
+    assert_eq!(echo(&runtime).as_deref(), Some("Copied: b.org:1:1"));
+    let before = locals.captured_output.borrow().bytes.clone();
+    locals.run(&mut runtime, Command::Quit, named()).unwrap();
+    assert_eq!(locals.captured_output.borrow().bytes, before);
+}
+
+#[test]
+fn copy_all_sends_ordered_text_and_echo() {
+    let fixture = Fixture::new("executor-selections-copy-all");
+    let (mut runtime, mut locals) = open_selections(&fixture);
+    std::sync::Arc::make_mut(&mut runtime.navigation_defaults).directory = fixture.path("");
+    let file = runtime.navigation.selections.members()[0].containing_file();
+    runtime
+        .navigation
+        .selections
+        .collect(file, Captured::bare())
+        .unwrap();
+    let text = format!(
+        "a.org:1:1\nb.org:1:1\n{}\na.org",
+        fixture.path("").display()
+    );
+    locals
+        .run(&mut runtime, Command::SelectionsCopyAll, named())
+        .unwrap();
+    assert_eq!(
+        locals.captured_output.borrow().bytes,
+        crate::tui::presenter::clipboard_sequence(&text).unwrap()
+    );
+    assert_eq!(
+        echo(&runtime),
+        Some(format!("Copied: {}", pere_text::sanitize_label(&text)))
+    );
+}
+
+#[test]
+fn copy_empty_refuses_without_clipboard_write() {
+    let fixture = Fixture::new("executor-selections-copy-empty");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    locals
+        .run(&mut runtime, Command::ShowSelections, named())
+        .unwrap();
+    runtime.navigation.finish_generated_for_test(100, 30);
+    locals
+        .run(&mut runtime, Command::SelectionsCopy, named())
+        .unwrap();
+    assert_eq!(echo(&runtime).as_deref(), Some("No selection on this line"));
+    locals
+        .run(&mut runtime, Command::SelectionsCopyAll, named())
+        .unwrap();
+    assert_eq!(echo(&runtime).as_deref(), Some("No selections"));
+    assert!(locals.captured_output.borrow().bytes.is_empty());
+}

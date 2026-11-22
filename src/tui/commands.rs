@@ -172,6 +172,8 @@ pub(super) fn execute(
         }
         SelectionsVisit => selections::visit(ex),
         SelectionsRemove => selections::remove(runtime),
+        SelectionsCopy => selections::copy(runtime, ex.output, false),
+        SelectionsCopyAll => selections::copy(runtime, ex.output, true),
         SelectionsMoveUp => selections::move_row(runtime, true),
         SelectionsMoveDown => selections::move_row(runtime, false),
         KillBuffer | BuryBuffer => buffers::kill_or_bury(command, ex),
@@ -654,6 +656,7 @@ mod buffers {
 /// The `*selections*` buffer's commands, on the row point is on.
 mod selections {
     use super::*;
+    use crate::pick::{Format, PickResult, encode};
     use crate::selection::Target;
     use selection::review::{Row, Rows};
 
@@ -717,6 +720,85 @@ mod selections {
         ) {
             runtime.frame.echo.clear_notice();
             runtime.navigation.pending_source_open = Some(job);
+        }
+        Ok(Some(Redraw))
+    }
+
+    /// Copy one row or the current collection using the pick text format.
+    pub(super) fn copy(runtime: &mut SessionRuntime, output: &mut UiOutput, all: bool) -> Executed {
+        let nav = &runtime.navigation;
+        let entries: Vec<_> = if all {
+            nav.selections
+                .members()
+                .iter()
+                .zip(nav.selections.details())
+                .map(|(member, details)| (member.target.clone(), details.captured.line_column))
+                .collect()
+        } else {
+            row_at_point(nav)
+                .map(|row| vec![(row.target, row.line_column)])
+                .unwrap_or_default()
+        };
+        if entries.is_empty() {
+            runtime.navigation.echo(
+                if all {
+                    "No selections"
+                } else {
+                    "No selection on this line"
+                }
+                .to_owned(),
+            );
+            return Ok(Some(Redraw));
+        }
+        let results: Option<Vec<_>> = entries
+            .into_iter()
+            .map(|(target, position)| {
+                Some(match target {
+                    Target::File(path) => PickResult::File { path },
+                    Target::Directory(path) => PickResult::Directory { path },
+                    Target::Location { path, hint } => {
+                        let (line, column) = position?;
+                        PickResult::Location {
+                            path,
+                            byte: hint.byte,
+                            line,
+                            column,
+                        }
+                    }
+                })
+            })
+            .collect();
+        let encoded = results
+            .ok_or_else(|| "Selection has no line and column".to_owned())
+            .and_then(|results| {
+                encode(
+                    &results,
+                    Format::Text,
+                    &runtime.navigation_defaults.directory,
+                )
+            });
+        match encoded {
+            Ok(mut bytes) => {
+                bytes.pop(); // The clipboard separates records without a trailing newline.
+                let text = String::from_utf8(bytes).expect("text format is UTF-8");
+                let context = kill::CopyContext {
+                    kind: kill::CopyKind::Selections,
+                    path: None,
+                    revision: None,
+                    buffer_name: Some("*selections*".to_owned()),
+                    mode: runtime.navigation.major_mode(),
+                    line: None,
+                    heading: None,
+                };
+                kill::kill_new(
+                    &mut runtime.navigation,
+                    &mut runtime.frame.display.presenter,
+                    output,
+                    &text,
+                    &context,
+                );
+            }
+            Err(reason) => runtime.navigation.echo(format!("Not copied: {reason}")),
         }
         Ok(Some(Redraw))
     }
