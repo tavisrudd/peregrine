@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1346
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1345 startup measurement (2026-11-19)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a1f5da-c7be-73c9-90d2-7ce28ca67d98
 :ADDED: [2026-11-19 Thu 15:08]
 :END:
+:CLOCK:
+CLOCK: [2026-11-21 Sat 17:10]--[2026-11-21 Sat 17:10] => 0:00
+CLOCK: [2026-11-21 Sat 17:10]--[2026-11-21 Sat 17:30] => 0:20
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-21 Sat 17:07]
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+- Clock-in [2026-11-21 Sat 17:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20096-25eb-72b1-9e03-d5c5a6a10451
+- Clock-out [2026-11-21 Sat 17:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20096-25eb-72b1-9e03-d5c5a6a10451
+- Clock-in [2026-11-21 Sat 17:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20096-25eb-72b1-9e03-d5c5a6a10451
+- Clock-out [2026-11-21 Sat 17:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20096-25eb-72b1-9e03-d5c5a6a10451
+- Card state STARTED → DONE [2026-11-21 Sat 17:30]
+  Note: Landed 46e180487: startup cursor expectation (first row, decision-uniform-buffer-rows) and default theme pinned against inherited bat settings; Rust A/A spread 16-19% unverified because the cage cannot see host load
   Agent: opus-5.5-medium
   Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
 :END:
@@ -59,11 +79,72 @@ Allowed paths: =scripts/deep_open_timing.py= and its tests, and the
 measurement doc. Gate: =--startup-campaign= with default cases completes on
 main with two arms of the same binary.
 
-* TODO Styled-target markers that match current rendering
+* DONE Styled-target markers that match current rendering
 :PROPERTIES:
 :ID: org:01a1f5da-c7bd-70c1-8fa7-bf7248d03eeb
 :ADDED: [2026-11-19 Thu 15:08]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 17:30] \\
+  Agent: opus-5.5-medium
+  Session-ID: 9b18e96e-8e37-479e-9386-439676febf61
+:END:
 
 Find why each case's styled check fails (marker colours or moved fixture
 text), fix the markers or the check, and rerun the campaign with an A/A null.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20097-161b-72c5-adfa-fb97730c3730
+:ADDED: [2026-11-21 Sat 17:10]
+:END:
+Reproduce the failures on the main binary, inspect the target cells and cursor,
+and record which readiness condition fails for each case. Check whether inherited
+bat settings affect the launch before choosing stable witnesses.
+
+Search found =startup_content= and =styled_row= in the timing script as the
+single readiness and foreground-comparison owners; =TimingViewer= supplies the
+shared terminal replay, and the existing timing-script tests exercise readiness.
+Extend those owners and tests rather than adding another observer. Choose actual
+styled fixture text without relying on exact colour values, preserving rejection
+of unstyled frames. Isolate the campaign launch environment if needed.
+
+Run the default campaign with two identical main arms and its A/A null on core
+17; record the results and that host load is not visible. Run the applicable
+tests and checks, update the measurement doc if needed, and report for review.
+
+** Reproduction
+:PROPERTIES:
+:ID: org:01a2009b-58b6-729b-8800-f68fa87c9e21
+:ADDED: [2026-11-21 Sat 17:15]
+:END:
+On main at =d578be668=, the large Org campaign case fails despite its
+marker text and distinct foregrounds: its visible cursor is at =(0, 0)=,
+while the case requires =(0, 1)=. The retired synthetic fixture has the
+same cursor mismatch; its =fn= and =case_0= foregrounds differ under both
+the inherited and default themes. The fixture text has not moved. C1379
+replaced that synthetic case with the navigation document.
+
+The current Rust case has a separate theme dependency: this session inherits
+=BAT_THEME= as Monokai Extended Bright, which gives its two witness tokens
+the same foreground. Without inherited bat settings, the default Monokai
+Extended gives them different foregrounds. The navigation and Markdown
+witnesses passed under both settings at 100 columns.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a2009c-ea2b-7411-9c8c-183ad98a2445
+:ADDED: [2026-11-21 Sat 17:16]
+:END:
+The default startup campaign completed five interleaved rounds on core 17
+with the same main release binary in both arms. Every case passed at 100 and
+54 columns, with no frames before its target. Median launch-to-styled times
+for arms 1 and 2 in milliseconds were: navigation 15.4/14.3 and 13.5/13.6;
+large Org 14.0/14.8 and 15.0/15.2; Markdown 27.4/26.2 and 28.4/26.0; Rust
+20.9/18.1 and 20.8/17.5, respectively. The Rust null differs by about 16%
+and 19%, so it does not establish stable timing. Host load is not visible
+to this session; these wall-time results are indicative only.
+
+The fix is commit =46e180487=. Focused Python regressions, formatting,
+dependency checks, workspace clippy and the full workspace test ledger pass
+on the rebased tree. Each current witness rejects an unstyled frame.
