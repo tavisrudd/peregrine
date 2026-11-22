@@ -856,3 +856,131 @@ load and initialization are included, while compilation and manifest/raw
 component verification are excluded. OS/ZFS caches were not flushed. This
 is ten identical requests per session, not a varied-input memory soak, and
 measures no terminal, SSH or application integration.
+
+* DOT backend without the age override
+:PROPERTIES:
+:ID: org:01a20209-20bc-7407-aa3f-e755bb346b0c
+:ADDED: [2026-11-21 Sat 23:54]
+:END:
+Recommend =rs-rich-diagram 0.0.4= now for its documented DOT subset. It is
+MIT, declares Rust 1.90 (workspace: 1.100), and was published 2026-10-21.
+A fresh scratch resolution/build succeeds with the ordinary four-week age
+policy; no override was set. Waiting until 2026-12-16 for 0.0.10 adds no
+DOT feature demonstrated here. Its approximately 7 ms advantage on the dense
+200-node fixture is not an order-of-magnitude difference or a gate result.
+No dependency choice or repository source change has been made.
+
+The native entry point is =dot::parse=, =draw(false)=, then
+=Drawing::cropped(width)=. Both versions produced byte-identical rows in
+all three rounds for UNIX, CI/deployment and workspace200, at both widths.
+They also return identical rows and diagnostics on separate feature probes:
+clusters and their labels, edge/middle/head/tail labels, valid same-rank
+constraints, and quoted IDs work. Ports, HTML-like labels and record shapes
+are refused with the same explicit errors. A same-rank group containing an
+internal edge returns the same unapplied-constraint note. Such a note must
+not be mistaken for faithful rendering. The parser/layout source changes
+between these releases are edition/formatting cleanup in the inspected
+paths, rather than added DOT syntax. Both retain the existing source,
+node/edge, layout-vertex and canvas bounds described above.
+
+Build and size comparison, one clean scratch release build per arm,
+Rust 1.100.0, six jobs, opt-level 3, thin LTO, 16 codegen units. Native uses
+=target-cpu=native=; ELF stripping is =strip -S -p=. Closure counts include
+the backend, exclude the probe and dev dependencies, and count unique
+package/version pairs. The lock count also includes other-target entries.
+
+| Backend           | Linux closure / lock | Native build | Native ELF bytes | Stripped component bytes |
+|-------------------+----------------------+--------------+------------------+--------------------------|
+| rich 0.0.4        | 22 / 32              | 11.62 s      | 1,021,168        | 518,991                  |
+| rich 0.0.10       | 28 / 48              | 12.79 s      | 1,021,056        | 516,154                  |
+| hascii 0.1.3      | 27 / 31              | 15.29 s      | 760,920          | External dot required    |
+| gently-core 0.2.3 | 1 / 1                | 3.30 s       | 819,512          | Not built                |
+
+Both rich components build and validate for =wasm32-unknown-unknown= with
+=wit-bindgen 0.46.0=, no WASI or host imports, exporting the same
+=render(source: string, width: u32) -> result<string,string>= ABI used
+above. Their clean guest builds take 21.30 s and 20.51 s respectively.
+These are component file sizes and compile/validation checks, not AOT
+artifact sizes, Wasm execution timings or a second extension-host test.
+The native ELF contains only this DOT probe, not pere or the helper protocol.
+
+0.0.4 requires =rs-rich 0.0.11=; 0.0.10 requires =rs-rich 0.0.17=.
+The latter adds the compact-string family (=compact_str=, =castaway=,
+=cfg-if=, =rustversion=, =ryu= and =static_assertions=) to the Linux build.
+The rest of the lock difference includes third-party patch selections and
+Windows packages. Both rich closures offer permissive license choices;
+=compact_str= adds Apache-2.0-or-BSL-1.0. The 0.0.10 control reuses its
+publisher's existing Cargo.lock, which Cargo preserves under the age rule;
+a fresh resolution refuses its too-new rich dependency. This is a control
+only, not evidence that 0.0.10 is age-eligible. 0.0.4 resolves normally.
+
+Rough render wall times, core 19, three interleaved rounds on the shared
+host; median [min–max] milliseconds. Clocks include parse, layout, cropping
+and the small diagnostic-formatting step; they exclude source read,
+process startup and output I/O. There was no quiet-host window, cache flush
+or additional round. These are fresh paired controls, not timing reuse
+from the earlier report.
+
+| Input        | Width | Cropped rows | 0.0.4 ms               | 0.0.10 ms              |
+|--------------+-------+--------------+------------------------+------------------------|
+| unix         | 54    | 67           | 0.581 [0.577–0.924]    | 0.476 [0.462–0.985]    |
+| unix         | 100   | 72           | 0.587 [0.581–0.606]    | 0.465 [0.462–0.484]    |
+| deploy       | 54    | 39           | 0.191 [0.180–0.203]    | 0.170 [0.161–0.179]    |
+| deploy       | 100   | 39           | 0.179 [0.179–0.191]    | 0.164 [0.160–0.172]    |
+| workspace200 | 54    | 74           | 20.393 [19.770–21.689] | 12.938 [12.838–14.301] |
+| workspace200 | 100   | 74           | 19.912 [19.532–20.188] | 13.346 [12.883–13.373] |
+
+Natural drawings are UNIX 72×120, CI 39×25 and workspace200 400×1649
+(rows×columns). The CI rendering fits either width; the other two lose
+labels and edges at the right. At 54 columns UNIX still starts with the
+three mostly empty fragments in the earlier sample. workspace200 is not
+made readable by clipping: only 74 nonempty-span rows remain at either
+width. Identical rows therefore establish parity, not narrow-screen quality.
+
+The UNIX input is the same published source linked above. workspace200
+reconstructs the same 200 nodes and 471 edges from the preserved Mermaid
+fixture; its DOT whitespace/serialization differs, SHA-256:
+#+begin_example
+c98d5d4719fdcb1bd6d6ee4b2778588ac8158900f192711a8f379e78b5e54c51
+#+end_example
+The earlier CI source/bulk outputs were not retained. This paired check uses
+a reproducible replacement with the same CI/deployment concepts, rather
+than claiming byte parity with that unavailable earlier input:
+#+begin_src dot
+digraph deployment {
+  rankdir=TB; node [shape=box];
+  subgraph cluster_ci { label="CI"; checkout -> build -> test; }
+  subgraph cluster_prod { label="Production"; deploy -> verify; }
+  test -> deploy [label="pass"];
+  verify -> done [label="healthy"];
+  verify -> rollback [label="failure"];
+  rollback -> deploy [label="retry"];
+}
+#+end_src
+
+Other age-eligible Rust DOT-to-text implementations exist:
+- =hascii 0.1.3=, Apache-2.0, published 2026-04-14, has a complete text
+  renderer but requires external Graphviz (=dot -Tjson0=). It builds on
+  1.100; no MSRV is declared. With Graphviz 12.2.1 from Nix, this probe
+  renders literal =\N= instead of default node labels on UNIX and CI.
+  Small CI takes 19–20 ms; UNIX takes 23–79 ms across
+  the two widths. The first workspace200/54 attempt exceeded 30 seconds;
+  it was killed/reaped and further large hascii attempts were omitted.
+  Its library starts dot through std::process, not a WorkerPermit, and
+  cannot operate in the host's import-free Wasm target. Not recommended.
+- =gently-core 0.2.3=, GPL-2.0-or-later, published 2026-10-16, supplies
+  native DOT parsing, layout and boxart with no dependencies or system tool.
+  It builds on 1.100; no MSRV is declared. It refuses the UNIX source's
+  opening comment and the large graph's edge routing. The CI result adds a
+  spurious =node= box from the default-node declaration. Not recommended.
+- =ascii-dag 0.11.0= and =orthodag 0.1.1= are age-eligible text-layout
+  libraries but expose graph-model input, not DOT import. =graph-tui= has
+  no four-week-old release. None replaces a DOT parser plus renderer here.
+
+Primary package sources:
+[[https://docs.rs/crate/rs-rich-diagram/0.0.4][rich-diagram 0.0.4]],
+[[https://docs.rs/crate/rs-rich-diagram/0.0.10][rich-diagram 0.0.10]],
+[[https://docs.rs/crate/hascii/0.1.3][hascii]],
+[[https://docs.rs/crate/gently-core/0.2.3][gently-core]],
+[[https://docs.rs/crate/ascii-dag/0.11.0][ascii-dag]], and
+[[https://docs.rs/crate/orthodag/0.1.1][orthodag]].
