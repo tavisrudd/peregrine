@@ -24,6 +24,20 @@ fn present(
     )
 }
 
+#[test]
+fn selected_source_without_echo_paints_document_fallback() {
+    let fixture = Fixture::new("source-echo-fallback");
+    let mut session = rust_session(&fixture, 100);
+    assert_eq!(session.navigation.source_view.as_ref().unwrap().echo_message(), None);
+    session.navigation.app.echo_message = Some("document fallback".to_owned().into());
+    session.frame.echo.notice = None;
+    session.frame.echo.position_notice = None;
+
+    present(&mut session, &mut TestOutput::new()).unwrap();
+    let echo_row = session.frame.display.presented.echo.y;
+    assert!(session.frame.display.canvas.row_text(echo_row).contains("document fallback"));
+}
+
 fn report_for(session: &SessionRuntime) -> super::super::frame_timing::FrameReport {
     super::super::frame_report(
         (
