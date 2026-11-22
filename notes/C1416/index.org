@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1416
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Supervisor, C1387 landing review 2026-11-22
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a20225-843b-7527-a390-0d65617a6581
 :ADDED: [2026-11-22 Sun 00:25]
 :END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 00:42]--[2026-11-22 Sun 00:43] => 0:01
+CLOCK: [2026-11-22 Sun 00:43]--[2026-11-22 Sun 01:06] => 0:23
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-22 Sun 00:42]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 00:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20234-ccb7-7b60-a26b-9597f30936b0
+- Clock-out [2026-11-22 Sun 00:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20234-ccb7-7b60-a26b-9597f30936b0
+- Clock-in [2026-11-22 Sun 00:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20234-ccb7-7b60-a26b-9597f30936b0
+- Clock-out [2026-11-22 Sun 01:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20234-ccb7-7b60-a26b-9597f30936b0
+- Card state STARTED → DONE [2026-11-22 Sun 01:11]
+  Note: Landed 044bdb92a; supervisor diff check; workspace ledger on combined main
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -62,12 +82,63 @@ the navigation context doc. Out of scope: new link kinds and behaviour
 changes. Done when: no shared code tests which origin option is present;
 existing link activation tests pass unchanged; production does not grow.
 
-* TODO Kind-free link origin facts
+* DONE Kind-free link origin facts
 :PROPERTIES:
 :ID: org:01a20225-843b-7527-a390-0d6209443c13
 :ADDED: [2026-11-22 Sun 00:25]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 01:06] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20234-ccb7-7b60-a26b-9597f30936b0
 :END:
 
 Replace the =document= and =search= options with completed, kind-free facts
 as described in the context. Stop and record if a bare-target policy turns
 out to need a user decision (document views opening bare paths as files).
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20235-9ef8-750e-a913-249b7696cba4
+:ADDED: [2026-11-22 Sun 00:43]
+:END:
+The concept search found two =LineLinks::link_origin= implementations: =App=
+uses =document_facts= and =SourceView= uses =LinkOrigin::source=. Shared
+classification has one owner, =link_activation::prepare=; extend that owner.
+The existing =link_resolution= and =link_transaction= own file resolution and
+worker execution, respectively. No second classification implementation is
+needed.
+
+=LinkOrigin= retains =activation=, =uri=, =local=, =physical_origin=,
+=editor_origin=, =descriptor=, =missing_source_base= and =authored_target=;
+the existing providers fill them as today. Replace =document= with =prepared=,
+an optional prepared landing context, and =search= with =bare_target_base=,
+an optional path and revision authorizing direct bare-target search. Add
+=id_origin=: =document_facts= fills it from the selected member path and
+=source= fills it from the source path. =document_facts= supplies =prepared=
+and no bare-target base; =source= supplies the base and no prepared context.
+
+=prepare= uses =id_origin= for both ID branches. A local =Here= result
+consumes its associated prepared context; explicit file links pass that context
+to file resolution. The bare-target base alone authorizes =DirectFile=; absent
+that answer, unsupported schemes and the external hint remain unchanged.
+Document bare targets therefore retain their current behavior and do not open
+as files. No branch identifies the provider from an option's presence.
+
+Reuse the activation tests unchanged and check the production line delta;
+remove redundant code so production does not grow. Link following runs per
+activation, so no additional benchmark is planned.
+
+** Result
+:PROPERTIES:
+:ID: org:01a2024b-2a29-770f-aa66-36aae769c41e
+:ADDED: [2026-11-22 Sun 01:06]
+:END:
+The supervisor approved the plan with local prepared landings carried in the
+local answer. Shared preparation uses the supplied ID origin and bare-target
+capability; document bare-target behavior stays unchanged.
+
+Commit =044bdb92a= passes formatting, both clippy configurations, the unchanged
+activation tests and the workspace ledger on the rebased tip. The
+=scripts/loc_split.py= comparison against its parent reports three fewer
+production lines and no test-line change.
