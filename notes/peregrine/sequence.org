@@ -83,7 +83,6 @@ C1309 (pere-directory) is parked outside the epic behind C1363 (Tavis,
 nest under it; the first wave carries priority A.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1386/index.org][C1386]] — Frame paint and readiness capabilities (after C1385 and C1361).
 - [[file:../C1387/index.org][C1387]] — Link origin facts and activation (after C1386 and C1361).
 - [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1387 and C1361).
 - [[file:../C1404/index.org][C1404]] — Diagnostics type leaves mode runtime (after C1394; small mechanical move).
