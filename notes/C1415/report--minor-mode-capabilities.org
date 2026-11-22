@@ -1,0 +1,762 @@
+#+title: C1415 — Minor-mode capabilities and window presentations
+
+Designer: opus-5.5-medium, 2026-11-21, read at main =0b3cfab87=. Design only:
+nothing built or measured. Code links are pinned to that commit. Revised the
+same day after fable-5.2's review; every point of that review was checked
+against the code before it was adopted.
+
+* Summary
+:PROPERTIES:
+:ID: org:01a201db-3a4c-7796-8e52-d33555374ee7
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+- A minor mode record gains typed capabilities, the same records major modes
+  use since C1260, looked up without a lineage. Everything else in this plan
+  is a capability value, so =pere-core= gains one field and one method.
+- Which buffers offer a minor mode keeps its one existing mechanism: a major
+  mode lists the minor modes it offers (=MajorMode::minor_modes=), and each
+  buffer stores the resulting set (=BufferModeDefaults::offered=). This plan
+  extends that set to source buffers instead of adding a second one.
+- A window presentation is one capability (=dyn WindowPresentation=): a minor
+  mode that carries it shows an asynchronously produced surface in one window
+  instead of the window's buffer, without a visit. The window has one
+  presentation slot holding the origin view and the surface on screen; a
+  session-level controller owns the worker jobs. The surface is an ordinary
+  generated buffer, so motion, search and painting need nothing new.
+- A long-lived surface makes the displayed view differ from the visited
+  buffer under ordinary keys, which today only a modal picker does. An
+  enumerated audit of every reader of that distinction is its own slice,
+  before the slot.
+- Producers sit behind one worker-side interface (=RowProducer=) with one
+  packed-rows wire format. The same viewer code drives an in-process producer,
+  a WebAssembly guest through the extension host (only with the =ext= feature)
+  or a helper process; the default =pere= binary links only the generic code
+  and the helper client. The same interface serves Mermaid blocks in documents
+  (C14), which is not a window presentation.
+- The graph view is one capability key on two major modes, which also list
+  =core/graph-view-mode=, plus one static presentation value. No graph code,
+  graph crate or Wasm runtime enters the default binary.
+- The general mechanism is its own slice series, separate from the graph
+  slices. Every slice holds a number, a startup gate and a binary-size gate.
+  Everything stays on the spike branch (Tavis, 2026-11-21).
+- Nothing about sizes or extension startup in this plan is measured yet; the
+  Wasm feasibility and size figures are codex-5's, still pending on C1281.
+
+* Problem and what exists today
+:PROPERTIES:
+:ID: org:01a201db-3a4c-7796-8e52-d334fcbf4b46
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+** What exists
+:PROPERTIES:
+:ID: org:01a201db-3a4c-7796-8e52-d33391570992
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+- Typed capability records:
+  [[file-rev:0b3cfab87:crates/pere-core/src/capability.rs][Entry, find and capabilities! (capability.rs lines 26, 69, 77)]].
+  A key type names its value type; a lookup scans a short list and makes one
+  type check. [[file-rev:0b3cfab87:crates/pere-core/src/mode.rs][MajorMode::get (mode.rs line 244)]]
+  walks the lineage; =add_capability= (line 251) attaches one to a descriptor
+  built at run time.
+- Minor mode records:
+  [[file-rev:0b3cfab87:crates/pere-core/src/mode/minor.rs][MinorMode (minor.rs line 13)]]
+  holds a name, doc, keys, =exclusive=, =buffer_local=, =starts_on=,
+  =requires=, help, hint and lighter. It has no capabilities.
+- Offering: a major mode lists the minor modes its buffers offer
+  ([[file-rev:0b3cfab87:crates/pere-core/src/mode.rs][MajorMode::minor_modes and offered_minor_modes (mode.rs lines 162, 270)]]),
+  and a document buffer stores the result when it is prepared
+  ([[file-rev:0b3cfab87:src/tui/keymap/minor.rs][BufferModeDefaults::of (keymap/minor.rs lines 106 to 125)]],
+  called from =document_view.rs= line 604). A source buffer stores nothing:
+  [[file-rev:0b3cfab87:src/tui/navigation.rs][Navigation::buffer_minor_modes (navigation.rs lines 1364 to 1367)]]
+  returns an empty set for a source view.
+- Registered minor modes today: the built-in input modes in
+  [[file-rev:0b3cfab87:src/tui/keymap/minor.rs][the records! table (keymap/minor.rs line 50)]]
+  (tree, picker, directory search, zoxide, the searches, find-file, buffer
+  search, command palette, xref, choice list, which-key, minibuffer, confirm,
+  card and companion preview);
+  [[file-rev:0b3cfab87:src/mode/survey.rs][core/survey-mode (survey.rs line 17)]], the one
+  buffer-local package mode; the sample package's
+  [[file-rev:0b3cfab87:crates/pere-sample-mode/src/lib.rs][sample-marks-mode]];
+  and extension modes through
+  [[file-rev:0b3cfab87:src/tui/keymap/registry.rs][Registry::register_minor_mode (registry.rs line 492)]],
+  which has no production caller until C1115.
+- Activation: the window's user-enabled set is
+  [[file-rev:0b3cfab87:src/tui/keymap.rs][EnabledModes inside KeyState (keymap.rs lines 612, 628)]],
+  which parks with its window. Buffer toggles are
+  [[file-rev:0b3cfab87:src/tui/keymap/minor.rs][BufferModeToggles (keymap/minor.rs line 135)]].
+  The one activation rule is
+  [[file-rev:0b3cfab87:src/tui/input_orchestration.rs][active_minor_modes over MinorModeFacts (input_orchestration.rs lines 745, 806)]].
+  Both callers (=activate_key_modes= in
+  [[file-rev:0b3cfab87:src/tui/frame_state.rs][frame_state.rs line 1462]] and the confirmation
+  path in [[file-rev:0b3cfab87:src/tui.rs][tui.rs line 7609]]) build the same facts.
+- Toggle: [[file-rev:0b3cfab87:src/tui/commands.rs][toggle_minor_mode (commands.rs line 192)]]
+  flips a keymap bit (window mode) or a buffer toggle (buffer-local mode).
+  Availability is in
+  [[file-rev:0b3cfab87:src/tui/keymap.rs][Command::available (keymap.rs lines 3001 to 3010)]]:
+  a window mode needs only =window_input=.
+- Showing another view in a window without visiting it: the picker preview in
+  [[file-rev:0b3cfab87:src/tui/preview.rs][Preview (preview.rs line 1667)]] moves the
+  window's own view out with
+  [[file-rev:0b3cfab87:src/tui/navigation.rs][Navigation::replace_display (navigation.rs line 1969)]]
+  at four call sites (preview.rs lines 3109, 3161, 3246, 3258), keeps it as
+  =origin= (a =DisplayedParts=, navigation.rs line 958), and puts it back.
+  Navigation separates the window's visit (=selected_id=, =current_path=)
+  from the displayed provider (=displayed_identity=, line 1012), but only a
+  modal picker ever makes them differ.
+- Generated text:
+  [[file-rev:0b3cfab87:src/mode.rs][GeneratedInput, GeneratedRequest and Generator (mode.rs lines 517, 540, 686)]].
+  =GeneratedRequest::prepare= (line 575) runs a captured formatting closure
+  on a worker. Admission is a visit: =finish_generated= calls =switch_buffer=
+  (navigation.rs line 1862), and the open rides the single
+  =pending_source_open= slot (lines 1002, 1691), whose comment states that
+  parked windows do not own jobs.
+- Workers and data:
+  [[file-rev:0b3cfab87:crates/pere-runtime/src/worker.rs][WorkerJob::spawn_waking_with_deadline, WorkerPermit::run and run_command with stdin (worker.rs lines 1301, 337, 1010)]];
+  [[file-rev:0b3cfab87:src/retained.rs][RetainedCache (retained.rs line 15)]] with a
+  non-waiting =get= and worker-only deduplicating =prepare=;
+  [[file-rev:0b3cfab87:src/retirement.rs][Retired (retirement.rs line 241)]].
+- Extension host: [[file-rev:0b3cfab87:docs/context/extensions.org][the extensions context doc]].
+  Engine created on first use on a worker, artifact cache, epoch deadlines,
+  fresh instance per call, quarantine; WIT contracts only for outline and
+  command; an empty linker; behind the off-by-default =ext= feature
+  ([[file-rev:0b3cfab87:Cargo.toml][Cargo.toml features, lines 77 to 81]]).
+  Guest commands already load lazily on first invocation:
+  [[file-rev:0b3cfab87:src/tui/commands/guest.rs][the guest command controller (guest.rs line 538)]]
+  starts =manifest::on_trigger= when a guest command first runs.
+
+** The gap, per consumer
+:PROPERTIES:
+:ID: org:01a201db-3a4c-7796-8e52-d3321ea92473
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+| Consumer                          | What it needs                                               | Missing today                                                                                  |
+|-----------------------------------+-------------------------------------------------------------+------------------------------------------------------------------------------------------------|
+| Graph view (C1281)                | Offered toggle in source buffers; window surface            | No capabilities on minor modes; no offered set for source buffers; no long-lived surface owner |
+| Viewport preview (C1082)          | Its commands from a mode in the active stack                | A check in front of =execute= (commands.rs line 992) instead of a fact-driven mode             |
+| Input-mode records (C1317)        | Owner-declared commands for built-in records                | Hand lists in =records!=; unrelated to capabilities                                            |
+| =pere pick= (C1337)               | Admission, exit outcome and lighter from a mode record      | Window modes have no lighter and no place for typed policy                                     |
+| UI modes as packages (C1242)      | Packages filling core interfaces for pickers and minibuffer | Minor records cannot carry interface values                                                    |
+| Confirmation activation (C1061)   | One activation                                              | Already one fact builder and one rule; only the three-line call is repeated                    |
+| Survey and picker overlays        | Nothing new                                                 | Nothing                                                                                        |
+| Mermaid blocks in documents (C14) | Same producer and cache, output inside buffer text          | No shared producer interface                                                                   |
+
+* The pattern
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5546c3e4d42
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+** Minor mode capabilities
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f55329969ff0
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+#+begin_example
+// pere-core, minor.rs: one field, one method; BASE gains capabilities: &[]
+pub struct MinorMode { ..., pub capabilities: &'static [Entry] }
+impl MinorMode {
+    pub fn get<K: Capability + ?Sized>(&self) -> Option<&'static K::Value> {
+        capability::find::<K>(self.capabilities)   // no lineage: minor modes do not derive
+    }
+}
+#+end_example
+
+A run-time record (an extension's, built by =register_minor_mode=) gets
+=add_capability= exactly as =MajorMode= has it. Capability keys and their
+traits live with their owners (the viewer for presentation, a package for its
+own), so =pere-core= names none of them, as C1260 requires.
+
+** Offering: the one existing set
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f55284d6057a
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+A major mode that supports a presentation lists the presenting minor mode in
+=MajorMode::minor_modes= and carries that presentation's producer capability.
+The doc of =minor_modes= widens from "buffer-local minor modes" to "minor
+modes this mode's buffers offer"; a window-scoped mode in the list is offered,
+not started. =BufferModeDefaults::offered= stays the one stored answer, but it
+moves from the document view's buffer to the buffer state both view kinds
+share, written once where the buffer is prepared, so a source buffer offers
+modes too (this closes the gap at navigation.rs lines 1364 to 1367 as part of
+this work). The toggle's availability for a presenting mode reads one
+membership test of that set. A catalog test checks that every major mode
+listing a presenting minor mode carries that presentation's producer key, so
+the two declarations cannot drift. Nothing of the viewer's keymap types moves
+into =src/mode/=.
+
+** Window presentation
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f551172cb312
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+*** What is held where
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5506601cdfc
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+#+begin_example
+WindowState (parks with the window, as KeyState does)
+  presentation: Option<Box<PresentationSlot>>
+
+PresentationSlot                           window-owned, no jobs
+  mode:      &'static MinorMode            the presenting minor mode
+  origin:    OriginWitness                 BufferId, RuntimeId, content generation
+  intent:    u64                           bumped on toggle, content change, sensitive resize
+  displayed: Option<SurfaceKey>            the surface on screen, if any
+  retained:  DisplayOrigin                 the origin view while a surface is shown
+
+PresentationController (one per session, beside Navigation's disposal owner)
+  jobs:     small inline map WindowRef -> (intent, SurfaceKey, WorkerJob)
+  cache:    RetainedCache<SurfaceKey, Retired<ProducedRows>>
+  reported: last failure key per window, so a failure is logged once
+#+end_example
+
+The slot's existence is the mode being on; there is no separate enabled bit
+that could outlive its buffer. The window's visit (=selected_id=,
+=current_path=, history, =window_buffers=) is never touched.
+
+Jobs live in the controller, not the window, which keeps the rule that parked
+windows own no jobs (navigation.rs line 1002) and still lets a side-by-side
+window that is not focused receive its surface: adoption looks up the window
+by =WindowRef= and installs into the selected window's live fields or the
+parked view alike. Focus changes cancel nothing. A test requests a surface in
+one window, moves focus to another, and checks that the first window shows
+the surface without being focused again.
+
+=DisplayOrigin= is the piece factored out of the picker preview: an owned
+=Option<DisplayedParts>= with =show(nav, parts) -> outgoing= and
+=restore(nav) -> surface=, including the fitted-size restoration and
+interaction reset of =Preview::show_origin=. =Preview= keeps its target,
+kept-buffer and prefetch logic and calls =DisplayOrigin= for its four swaps.
+When C1351 retires the two view kinds, =DisplayedParts= shrinks to one view
+and the slot follows without change.
+
+*** Lifecycle
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54f36ab9773
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+| Event                                 | Effect                                                                                                                        |
+|---------------------------------------+-------------------------------------------------------------------------------------------------------------------------------|
+| Toggle on                             | Slot created; request captured from immutable origin input; no echo, lighter or frame change                                  |
+| Toggle while pending                  | Job dropped (cancelled), slot removed; screen unchanged                                                                       |
+| Surface ready                         | Adopt only if window, origin witness, intent and key still match; the surface view is built on the worker; swap in            |
+| Toggle while shown                    | =DisplayOrigin::restore= puts the exact origin view back (point, zoom, folds, scroll); surface retired                        |
+| First request fails                   | Origin kept, slot removed, mode off; one echo and one typed =MessageLog= entry                                                |
+| Refresh fails (content or width)      | Last good surface stays and the mode stays on; one echo and one log entry per failing key; the next change retries            |
+| Resize, width-insensitive producer    | No request: natural-width rows are clipped at whole cells by the shared cell-safe policy                                      |
+| Resize, width-sensitive producer      | One request after the frame's resize burst settles, superseding any pending one; the old surface stays until the new is ready |
+| Origin content changes (reload, mode) | Intent bumped, new request against the new snapshot; old surface stays until ready                                            |
+| Visit changes, kill, window deleted   | Slot ends first: job dropped, origin restored, surface retired through the deferred disposal owner                            |
+| Focus moves                           | Slot parks with =WindowState=; the controller keeps the job                                                                   |
+| Split                                 | The new window starts with the origin and no slot                                                                             |
+
+Width sensitivity is a producer answer (=RowProducer::width_sensitive=); a
+producer that lays out for the width asks for it, and C1281's recommended
+graph backend output (natural width, clipped) does not, so most resizes cost
+nothing. The request deadline is 2 seconds per request; the first-ever call of
+a guest producer adds its artifact compile, bounded separately by the
+extension host's low-priority preparation. A request past its deadline is a
+failure under the rows above, and its echo may say it timed out, which is the
+one exception =decision-no-loading-states= allows. No other step shows
+anything until a complete surface is ready; the lighter appears with the
+surface, not with the request.
+
+*** What the window shows over a surface
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54ebe95a0c2
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+The modeline names the window's visit as it does today (the origin's file
+spelling and buffer name), the origin's major-mode label, and the presenting
+mode's lighter. Window minor modes gain the lighter field that only
+buffer-local modes use today. The header line is the surface buffer's own;
+a generated surface has no outline, so the header is empty rather than
+showing the origin's breadcrumb for text that is not on screen.
+
+*** Point, search, history and editor handoff
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54d53c1e48c
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+The surface is an ordinary generated buffer: own prepared text, positions,
+point and search, reached through the existing =SelectedView= traits. Keys
+use the surface's major mode (a read-only generated mode), so origin-specific
+commands such as symbol outlines never run on generated text; the presenting
+mode's map stays active, so the toggle key exits. Origin point, folds and
+narrowing stay in the retained origin view and the shared buffer. The toggle
+adds no history entry; history commands act on the window's visit and end the
+slot first. Editor handoff from the surface goes through the link-origin fact
+C1387 introduces: the surface's generated rows carry an anchor origin at the
+origin file's start, and the ordinary handoff reads it. There is no
+surface-to-source position map in this cut and no handoff special case.
+
+*** Displayed view differs from the visited buffer: the audit
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54c83dc572d
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+Today the displayed provider differs from the window's visit only while a
+modal picker previews. A surface makes it the normal state under ordinary
+keys and across focus changes. Each reader below must be classified before
+the slot lands, and the classification decides how the slot answers it:
+follows the surface, follows the origin (the slot lends its retained origin
+or its witness), or ends the slot first.
+
+| Reader (main =0b3cfab87=)                                                                          | Today with a surface shown                                                                                                                                              | Proposed class                                                                        |
+|----------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------|
+| =resource_snapshot= (navigation.rs lines 2796 to 2810)                                             | Returns =None=, silencing every caller below                                                                                                                            | Follows origin: answers from the slot's origin witness                                |
+| Reload capture (reload.rs lines 366 to 367)                                                        | Captures the surface's runtime, then finds no snapshot                                                                                                                  | Follows origin; the retained origin view is captured as a peer                        |
+| Reload peer capture of parked windows (reload.rs lines 383 to 400)                                 | Pairs =state.selected_id= with =window.view=; would apply source state to a surface                                                                                     | Follows origin: a parked slot's retained origin is the peer, not =view=               |
+| File subscription (=visible_file_resource=, navigation.rs lines 2766 to 2776; tui.rs 3135 to 3142) | Follows the painted provider, so the source file is unwatched                                                                                                           | Follows origin                                                                        |
+| Point information (point_information.rs lines 33 to 35)                                            | Silent                                                                                                                                                                  | Follows surface: it describes the point on screen, and says it is generated           |
+| Link origin guard (link_transaction.rs lines 27 to 50)                                             | Captures a surface identity with no resource                                                                                                                            | Follows surface (no links today); stale results rejected as now                       |
+| Relative-path context (=filesystem_navigation_context=, navigation.rs line 2788)                   | Silent                                                                                                                                                                  | Follows origin                                                                        |
+| Frontend target check (frontend.rs lines 111 to 124)                                               | Fails: displayed buffer differs from the visit                                                                                                                          | Follows origin: a controller target names the visited buffer                          |
+| Kill's origin check (kill.rs lines 105 to 117)                                                     | Fails                                                                                                                                                                   | Ends the slot first, then checks as now                                               |
+| Command owner runtime (tui.rs lines 4472 to 4480 and 4815)                                         | The surface's runtime                                                                                                                                                   | Follows surface for its commands; the toggle and reload name the origin               |
+| Provider ownership (windows.rs lines 45 to 48)                                                     | The slot holds the origin's lease while the window displays the surface                                                                                                 | The slot is a holder of the origin's provider for the ownership rule                  |
+| A picker opened over a surface (preview.rs line 3109)                                              | =Preview= captures the surface as its origin                                                                                                                            | Picker returns to the surface; the slot stays underneath, unchanged                   |
+| Other non-test =displayed_identity= readers                                                        | Spread over navigation.rs, windows.rs, frame_present.rs, frame_state.rs, survey.rs, zoxide.rs, overlay.rs, cell_map.rs, entry_pointer.rs and interaction_diagnostics.rs | Each classified in the audit slice                                                    |
+| Parked-window sites pairing =state.selected_id= with =window.view=                                 | Mostly in windows.rs, navigation.rs, kill.rs, reload.rs and buffer_list.rs                                                                                              | Each classified; the default is "view is the slot's surface, the visit is the origin" |
+
+** Producers: one interface, three hostings
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54b28c4633e
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+#+begin_example
+// viewer, src/presentation.rs (application crate)
+trait WindowPresentation: Sync {                       // minor-mode capability
+    fn producer(&self, mode: &'static MajorMode) -> Option<&'static dyn RowProducer>;
+}
+impl Capability for dyn WindowPresentation { type Value = Self; }
+
+trait RowProducer: Sync {                              // major-mode capability value
+    fn identity(&self) -> ProducerId;                      // namespace, name, version
+    fn width_sensitive(&self) -> bool;
+    fn produce(&self, input: &RowInput, permit: &WorkerPermit)
+        -> Result<ProducedRows, ProducerError>;            // worker only
+}
+RowInput     { text: Arc<ResourceData snapshot>, language: Name, width: u16 }
+ProducedRows { packed UTF-8, row starts, natural width, warnings }   // no window state
+
+// graph, the whole viewer-side graph code:
+struct GraphRendering;  impl Capability for GraphRendering { type Value = dyn RowProducer; }
+static GRAPH_VIEW: ProducerPresentation<GraphRendering>;   // producer = mode.get::<K>()
+#+end_example
+
+The controller's worker job calls the producer through the shared cache, then
+formats the rows as =StyledLiteral= text with the formatting half of
+=GeneratedRequest::prepare=, and builds the surface view on the worker. That
+preparation is the only part of the generated path reused: generated
+admission is a visit and rides the single open slot, so the controller has its
+own job and its own adoption. =SurfaceKey= is producer identity and version,
+the origin's immutable content identity, the width when the producer is width
+sensitive, and options. UI probes use =get=, workers =prepare=.
+
+Hostings, each a =RowProducer= implementation chosen by the package that
+registers the major mode, never by generic code:
+
+| Hosting            | Built when                     | How it runs                                                                                          | Interruption                     |
+|--------------------+--------------------------------+------------------------------------------------------------------------------------------------------+----------------------------------|
+| In process, native | the producer's crate is linked | Direct call on the worker                                                                            | Cooperative only (permit checks) |
+| Guest (Wasm)       | viewer feature =ext=           | =Host::call= with =Policy::Budget= on a fresh instance; WIT =rows= interface                         | Epoch deadline, memory limit     |
+| Helper process     | always (client only)           | =run_command= with the text on stdin, bounded stdout, the permit's deadline; one process per request | Killed and reaped by the permit  |
+
+The guest and the helper return the same packed framing (a header, row
+starts, then text), decoded by one bounded validator in the viewer before any
+allocation is trusted, as the outline decoder does. The helper binary is
+either a native =pere-graph= built from the graph crate, or a small
+=pere-ext-host= that links =pere-ext= with the runtime engine only and runs the
+same Wasm component. The viewer side is the same client either way. The
+in-process native hosting is for the test fake only: it would link the
+producer's crate into =pere=.
+
+** Riding existing owners
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54a74790210
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+- Minor records, registration, toggle command and help: C1201's, extended by
+  one field; the toggle routes a presenting mode to the slot instead of
+  =EnabledModes=.
+- Offering: =MajorMode::minor_modes= and =BufferModeDefaults::offered=,
+  extended to source buffers.
+- Showing a view without a visit: =replace_display=, through the factored
+  =DisplayOrigin= shared with =Preview=.
+- Generated text: =GeneratedRequest::prepare='s formatting and the
+  worker-side view build; not generated admission, which visits.
+- Worker, cache and disposal: =WorkerJob::spawn_waking_with_deadline=,
+  =RetainedCache=, =Retired= and the navigation disposal owner.
+- Diagnostics: =MessageLog= typed entries and the extension host's fault
+  reports and quarantine for guest producers.
+- Editor handoff: C1387's link-origin fact.
+
+* Fit
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54977a44abd
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+| Consumer                          | Verdict                  | How, or why not                                                                                                                                                                                                                                   |
+|-----------------------------------+--------------------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Graph view (C1281)                | Fits                     | First user of both parts: =GraphRendering= on two major modes that list =core/graph-view-mode=, =GRAPH_VIEW= on that mode                                                                                                                         |
+| Viewport preview (C1082)          | Fits the capability part | A viewer-switched minor mode (no doc) whose activity is a window fact, like =core/companion-preview-mode=; not a presentation: it is the same buffer's provisional rows (commands.rs lines 991 to 1001), which C1348's viewport-first rows absorb |
+| Input-mode records (C1317)        | Fits, orthogonal         | Records gain an empty capability list; owner-declared commands are its own change                                                                                                                                                                 |
+| =pere pick= (C1337)               | Plausible, unproven      | A command-admission and an exit-outcome capability on =core/pick-mode= look sufficient, but C1337's own research decides                                                                                                                          |
+| UI modes as packages (C1242)      | Fits                     | This field is where packages put the core window, minibuffer and completion interfaces C1242 designs                                                                                                                                              |
+| Confirmation activation (C1061)   | Fits                     | The slot enters =MinorModeFacts::of=, which both activation sites call                                                                                                                                                                            |
+| Survey mode                       | Fits, unchanged          | Buffer-local; its offered entry now also reaches source buffers, where its =requires= keep it unavailable                                                                                                                                         |
+| Picker and companion overlays     | Excluded from the slot   | Modal, frame-level and selection-driven; they keep =Preview=, which shares =DisplayOrigin=; a picker over a surface returns to the surface                                                                                                        |
+| Mermaid blocks in documents (C14) | Excluded from the slot   | Diagram rows are buffer text produced per region during document preparation, not a window surface; C14 reuses =RowProducer=, its wire format, the cache and the hostings, keyed by block language                                                |
+
+* Hot-path facts and costs
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f54840c28796
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+| Path                        | Cost added                                                                                    | Changes when                                   |
+|-----------------------------+-----------------------------------------------------------------------------------------------+------------------------------------------------|
+| Per key, mode setup         | One =Option= read of the window's slot in =MinorModeFacts::of=; one more slot in =MinorModes= | Toggle, adoption, slot end                     |
+| Per dispatch of the toggle  | One membership test of the buffer's stored offered set                                        | Buffer preparation (load, reload, mode change) |
+| =M-x= and =*help*= listings | Same test per presenting record                                                               | As above                                       |
+| Per frame                   | None: the surface is an ordinary buffer; pending work is one bounded field (rule 8)           | Job start and completion                       |
+| Resize                      | None for a width-insensitive producer; one coalesced request otherwise                        | Resize burst settles                           |
+| Buffer preparation          | The offered walk that document buffers already do, now for source buffers too                 | Buffer load, mode change                       |
+| Startup and first frame     | None beyond static records in the catalog (next section)                                      | Never                                          |
+
+No per-row work, no side-table lookup per key, no context build per call.
+Adoption is a pointer swap on the UI thread; the surface view and its rows
+are built on the worker. Slices ship the idle-admission regression proving
+unrelated input never touches the slot or the controller.
+
+* Extension loading without startup or size cost
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5478d5255aa
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+This section is general; the graph producer is its first user.
+
+** What the host does today
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5467fc89e38
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+- Process start: nothing. =ext::Host::new= allocates a report channel; the
+  engine, the ticker thread, manifest reads and instantiation all wait for a
+  worker. The guard test
+  =configured_extension_does_no_host_work_before_the_first_frame= (C1114)
+  holds this.
+- First use: guest commands already load lazily. The guest command
+  controller starts =manifest::on_trigger= on the first guest command
+  (guest.rs line 538); manifest verification, artifact lookup or compile on
+  the low-priority lane, and installation against an empty linker follow on
+  workers. =Config::extension_trigger= itself is test-only. Outline
+  activation and live registration of declarations remain C1115's.
+- Feature cost with =ext= on (C1114's measurement): about 265,000 user
+  instructions and 90 page faults at every start from dynamic relocations,
+  about 2,000 unexplained instructions per key, and a stripped binary about
+  30 percent larger. That is why =ext= stays off.
+
+** The lazy model
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f545d1543706
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+1. Startup reads only static declarations. Native packages declare modes,
+   file rules, minor modes and capabilities as static records; an
+   extension's declarations (derived modes and rules, commands, minor modes,
+   which capability keys it fills) are registered as cheap records from the
+   compiled startup image (=decision-extension-activation=, long term) or,
+   until it exists, from declarations already in the configuration file that
+   startup reads anyway. Never a manifest read, a component read, an engine
+   or an instance. An extension's capability value is a static adapter naming
+   the provider (namespace and export, or helper program), not a loaded module.
+2. First invocation resolves the provider on a worker, built on the guest
+   command controller's existing lazy route: verify the pinned hash, create
+   the engine if needed, look up or compile the artifact, install, call; or
+   spawn the helper. The UI never waits; the window keeps its content until
+   the result is ready.
+3. Later sessions hit the artifact cache, so the first call pays only the
+   artifact read and deserialization.
+
+In-process and out-of-process hosting share the adapter's interface
+(=RowProducer= here; =Symbols= and the command adapter have the same shape
+for outlines and commands) and one wire format. A build without =ext= routes a
+guest provider to the helper host binary; the viewer code above the adapter
+is identical.
+
+** What the host lacks for a presentation producer
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5449fa7b81a
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+- Live registration of manifest declarations into the session registry and
+  catalog (C1115), including a derived major mode's file rules being known
+  before a file opens.
+- Manifest and =describe= support for minor modes and for a =rows= capability
+  kind; today only =outline= and =command= kinds exist.
+- A =rows= WIT interface and its bounded decoder, beside =outline.wit= and
+  =command.wit=.
+- WASI: the linker is empty, so a component that imports clocks or random (a
+  standard hash map seed does) fails at link time. Either the guest is built
+  without those imports or the host offers a deterministic stub; codex-5's
+  mmdflux check will show which.
+- A helper host binary (=pere-ext-host=) and its packaging; C1107's compile
+  helper is related but compiles rather than runs.
+- With =ext= off, which the size constraint keeps, the in-process guest path
+  does not exist; the helper is the only route.
+
+** What this implies for C1114
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5435b4ddecb
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+Graph view does not need =ext= on in the default build: the helper route
+gives it with only the client in =pere=. C1114's default-on decision stays
+open on its own terms (per-key cost traced, C1104 link mode, size). This plan
+adds a size and relocation figure per variant to that decision. If Tavis
+later turns =ext= on, the same providers move in process with no viewer change.
+
+* Alternatives considered and rejected
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5429b8b4dec
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+- Graph as a major mode, or a derived buffer visited normally (=M-x
+  graph-mode=, or a =*graph: x.mmd*= buffer). A visit adds history, changes
+  the window's buffer, the modeline and the back stack, and loses the source
+  point unless a second mechanism keeps it; a major-mode swap re-interprets
+  the same text, but the graph is different text with its own positions.
+- Graph as a window-local alternate projection of the same buffer (the
+  buffer keeps one text, the window shows a different projection of it).
+  Under =decision-uniform-buffer-type= the prepared text, positions and folds
+  belong to the buffer, and the projection is the mode's; a second,
+  window-owned projection would give one buffer two texts with two position
+  spaces, which every position consumer (marks, search, folds, reload
+  transfer) would have to tell apart. The surface as its own buffer keeps one
+  text per buffer.
+- Presentation through the ordinary generated open path. That path visits
+  (=finish_generated= calls =switch_buffer=), keys freshness on session data
+  rather than an origin buffer's content, uses the single open slot, and has
+  no origin to restore.
+- Extending the picker preview directly. =Preview= is modal,
+  selection-driven, latest-wins across many targets, with kept buffers,
+  prefetch, superseded candidates and acceptance; a presentation has one
+  target, lives across focus changes and reloads, and is never accepted. Only
+  the origin swap is common, so only that is factored.
+- A presentation toggle per feature, or a graph-specific hook. One generic
+  route keyed by a capability gives every future presentation the same
+  lifecycle.
+- A second offered set computed from capabilities at runtime creation. It
+  would mirror =MajorMode::minor_modes=; the listing plus a catalog test is
+  one mechanism.
+- Linking the graph crate into the viewer, as C1281's slices propose. It
+  grows every binary and cannot be interrupted mid-layout.
+- Loading native shared libraries (=dlopen=). A crash or hang in the library
+  takes the UI with it, and =decision-extensions= excludes it for now.
+
+* Claims in the C1281 sketch, checked
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f5413deb194e
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+| Claim                                                                             | Holds?     | Note                                                                                          |
+|-----------------------------------------------------------------------------------+------------+-----------------------------------------------------------------------------------------------|
+| A window toggle only flips a keymap bit; buffer-local =requires= does not gate it | Yes        | keymap.rs lines 789, 3010                                                                     |
+| Navigation separates selected identity from a displayed provider                  | Yes        | =displayed_identity= versus =selected_id=, but only modal pickers make them differ today      |
+| Common retained-origin operations can be factored from the preview path           | Partly     | The swap can; the readers in the audit table and parked windows are new work                  |
+| Use existing staged generated admission                                           | No         | Admission is a visit; only =GeneratedRequest::prepare= and the worker view build are reusable |
+| Focus parking retains the slot and its pending request                            | Partly     | The slot parks; the job lives in a session controller, since parked windows own no jobs       |
+| =spawn_waking_with_deadline= notifies; =RetainedCache::prepare= deduplicates      | Yes        | worker.rs line 1301; retained.rs line 139                                                     |
+| Pure library calls cannot be interrupted                                          | Yes        | In process only; the guest and helper routes can be stopped                                   |
+| The cache belongs to the buffer's graph preparation data                          | No         | One session cache owned by the presentation controller                                        |
+| Graph modules live in =src/graph.rs= in the library                               | Superseded | Conflicts with the size and isolation constraints                                             |
+| On failure, restore source and disable the display                                | Partly     | Only for a first request; a refresh failure keeps the last good surface                       |
+
+* Implementation slices
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f540c8aadf5c
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+Everything lands on the spike branch, one commit per slice. Slices 3 to 6
+edit =navigation.rs=, =preview.rs=, =reload.rs= and =windows.rs=, which C1351's
+deduplication members are changing on main; the spike branch will need
+rebasing over them, and each slice records the main commit it was rebased on.
+
+Gates on every slice besides the usual checks:
+
+- Startup: =scripts/deep_open_timing.py --startup-campaign= with
+  =--syscall-diagnostic= (the startup campaign in
+  [[file-rev:0b3cfab87:docs/context/measurement.org][the measurement doc]]),
+  interleaving the slice binary against main with an A/A null. Instructions
+  and system calls to the first frame stay within the null on the Org,
+  Markdown and Rust fixtures, and the C1114 guard test passes with an
+  extension and a helper configured.
+- Size: the size script written in slice 1 records, for the default release
+  build against main, the stripped size, the dynamic relocation count
+  (=readelf -r=, since C1114 traced startup cost to relocations and new static
+  records with pointers add some that an instruction null can hide), and a
+  =cargo tree -e normal= plus symbol check that no graph or Wasm crate is in
+  the default build. No such script exists today. The byte bounds below are
+  proposals for Tavis to adjust once codex-5's variant figures are in.
+- Performance tier: slices that change existing input, drawing or reload
+  paths run =scripts/bench_fast.py=; purely additive ones do not, per AGENTS.md.
+
+** General series
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f53f5c676de2
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+1. Minor-mode capabilities and the size script. Paths:
+   =crates/pere-core/src/mode/minor.rs= and its tests, the =records!= macro
+   and =register_minor_mode= (empty lists), a new size script under
+   =scripts/= with its section in =docs/context/measurement.org=, the
+   navigation context doc. Number: help and =M-x= dumps byte-identical;
+   stripped growth at most 4 KiB and dynamic relocations recorded. Fails if a
+   lookup of an absent key returns a value or a registered record loses its
+   entries. Stop if any key type has to be named in =pere-core=.
+2. Offered set for every buffer and the gated toggle. Paths: where
+   =BufferModeDefaults= is computed and stored (moved to the shared buffer
+   state), =src/tui/navigation.rs= =buffer_minor_modes=, =src/tui/keymap.rs=
+   availability, =src/tui/commands.rs= toggle, new =src/presentation.rs= with
+   the traits and a fake producer, the catalog consistency test. Number: zero
+   warm allocation at toggle dispatch; help dumps unchanged for every
+   built-in; stripped growth at most 16 KiB. Fails if the toggle is offered in
+   a buffer whose mode does not list it, or if a source buffer cannot offer
+   it. Stop if the stored set needs a second writer.
+3. =DisplayOrigin= factored from =Preview=. Paths: =src/tui/preview.rs=,
+   =src/tui/navigation.rs=, a new small module. Number: net production lines
+   at or below zero; all preview tests unchanged; fast guard on picker cases
+   within the null. Stop if preview behaviour needs an option to survive.
+4. Displayed-differs-from-visit audit. Paths: the readers in the audit table,
+   their tests, the navigation context doc. Number: every non-test reader of
+   =displayed_identity= and every parked-window site pairing
+   =state.selected_id= with =window.view= is listed with its class on the
+   card, with zero unclassified; one regression per class using a test-only
+   displayed provider that differs from the visit (reload refreshes the
+   origin, the file stays watched, kill ends the slot, a frontend target names
+   the visit, a picker over it returns to it). Stop if a reader needs a
+   per-feature branch rather than a class.
+5. Presentation slot and controller with the fake producer. Paths:
+   =src/tui/navigation/windows.rs=, the controller module,
+   =src/tui/input_orchestration.rs= facts, the modeline lighter for window
+   modes. Number: adoption within one frame (8 ms) of the fake producer's
+   completion; zero allocation and no controller entry on unrelated key
+   turns (idle-admission regression); frame check shows no mixed frame; the
+   exact origin (point, top, folds) restored; a parked window receives its
+   surface; a refresh failure keeps the surface; no history entry; stripped
+   growth at most 32 KiB. Stop if it needs a second navigation stack, a copy
+   of preview logic or a branch on view kind.
+6. Origin-facing reload with a surface shown. Paths:
+   =src/tui/navigation/reload.rs=, the file subscription owner. Number: a
+   reload while a surface is shown produces zero frames of source between the
+   old and new surface (frame check); reload tests unchanged. Touches
+   =document.rs= only if reload capture needs it, and then waits for C1395.
+   Stop if reload code would be copied for the slot.
+7. Helper client and wire format. Paths: the presentation module, a bounded
+   rows decoder, =crates/pere-runtime= only if =run_command= needs a stdin
+   size bound. Number: decoder refuses bad framing, invalid UTF-8 and output
+   over 4 MiB or 65,536 rows whole; a fake helper's toggle-to-surface latency
+   (spawn, run, decode, adopt) recorded at the median and worst of an
+   interleaved run with a target of 50 ms for a trivial helper; cancellation
+   kills the child; stripped growth at most 32 KiB. Stop if a shell or GNU
+   =timeout= is needed.
+8. Guest route (only under =ext=). Paths: =crates/pere-ext/wit/rows.wit=,
+   =src/ext/rows.rs=, manifest kinds for minor modes and =rows=, the registry
+   adapter, built on the guest command controller's lazy loading. Depends on
+   C1115's live registration. Number: the C1114 guard test stays at zero host
+   activity before the first frame; first-ever (compile) and warm (artifact
+   hit) toggle-to-surface latency recorded per fixture; epoch deadline stops a
+   spinning guest fixture; quarantine after repeated faults; default build
+   size, relocations and =cargo tree= unchanged. Stop if the default build
+   gains any =pere-ext= runtime dependency.
+
+** Graph series
+:PROPERTIES:
+:ID: org:01a201db-3a4b-7110-9a40-f53ebb1282b5
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+1. Graph producer crate and helper binary, outside the viewer. Paths: a new
+   crate and binary, =flake.nix= packaging; no viewer paths. Number: fixtures
+   for flow, sequence, state and DOT at 54 and 100 columns; cold helper
+   toggle-to-surface latency on a 200-node graph recorded, with a target of
+   250 ms; helper binary size recorded. Backend and dependency choice goes to
+   Tavis with C1281's comparison and codex-5's figures.
+2. Graph modes and capability. Paths: =src/mode.rs= descriptors and
+   =src/mode/packages.rs= rules (or a mode crate), the =GraphRendering= key,
+   =GRAPH_VIEW=, the help area. Overlaps C1395 on =src/mode.rs=; rebase after
+   it. Number: help generated from the map; =v= and =M-x= toggle both
+   languages; stripped growth at most 8 KiB (static records only); startup
+   campaign within the null; a test that opening a =.mmd= file starts no job,
+   process, engine or manifest read before the toggle.
+3. Terminal gate. Private tmux at 100 and 54 columns: toggle, cursor, search,
+   paging, wheel, resize, error on first request and on refresh, reload,
+   split, focus, kill, a picker over the surface; screenshots opened. Startup
+   campaign and size gate as above.
+
+In-flight overlap: C1374 owns =src/tui.rs= dispatch, =source_view.rs= and
+=ordinary_commands.rs=; no slice edits them except where the audit (slice 4)
+reclassifies the command-owner readers in =src/tui.rs=, which waits for C1374.
+C1387 owns =link_activation.rs=; untouched, and its link-origin fact is
+consumed for editor handoff. C1395 owns =document.rs=, =mode.rs=, =render.rs=
+and the document view; slice 6 (if needed) and graph slice 2 rebase after it.
+
+* Open questions for Tavis
+:PROPERTIES:
+:ID: org:01a201db-3a4a-7650-85ca-85daf4cd0d28
+:ADDED: [2026-11-21 Sat 23:04]
+:END:
+
+1. Window or buffer scope for a presenting mode. Window scope lets a source
+   and its graph sit side by side in two windows of one buffer; buffer scope
+   is closer to Emacs's =doc-view= but turns the graph on in every window.
+   Recommendation: window scope, ended when the window leaves the buffer.
+2. A native helper binary shipped with the viewer, run as an external tool
+   like =git= (not an extension). Recommendation: yes; it needs no change to
+   =decision-extensions=.
+3. Wasm components running out of process (a =pere-ext-host= binary), in
+   general, not only for graphs. This amends =decision-extensions=, which says
+   extensions never run out of process. Recommendation: decide separately, and
+   only if the graph choice below needs it.
+4. Native helper or Wasm component in a helper, for the graph producer.
+   Pending codex-5's numbers. What decides it: whether mmdflux builds and runs
+   under the host's Wasm target without WASI imports; the per-request latency
+   of the Wasm helper (engine start plus artifact deserialization) against a
+   native helper spawn on the 200-node fixture; and the two helpers' sizes.
+   If the Wasm route fails the first test, the native helper is the answer.
+5. Declarations before the startup image exists. Recommendation: static
+   records for the graph modes and minor mode, which cost nothing at startup;
+   configuration declarations only once a second extension needs them.
+6. Width overflow. Recommendation: clip natural-width rows at whole glyphs,
+   with search still seeing hidden columns; horizontal panning as its own card.
+7. The 2-second request deadline and the byte bounds per slice.
+   Recommendation: accept them as proposals and revise once codex-5's figures
+   and the first helper latency are measured.
