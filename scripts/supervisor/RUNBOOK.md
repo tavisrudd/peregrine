@@ -875,3 +875,26 @@ commit card notes only when no worker's fast-forward is pending.
   branch but warns that it cannot drop the branch's config section, which is
   harmless. Avoid commands that must write config (`git config`, setting an
   upstream).
+  In the cage, `send.sh` and `status.sh` need
+  `PERE_SUPERVISOR_TMUX_SOCKET=pere-codex` and pane IDs (`%0`), not worker
+  names; without the socket they try Tavis's default server and fail.
+- Renames are not boundary progress (2026-11-21, C1395): a plan that reaches
+  "zero references to type X" by renaming X is rejected (C1355's plan: it
+  "would merely rename the dependency"). Measure the call sites of the
+  forbidden methods instead, lower that count per commit, and finish with
+  narrowed visibility plus planted guard cases; the rename becomes its own
+  mechanical card after the boundary holds (C1405).
+- A guard that catches a laundering attempt is not a budget stop (C1395: a
+  `use structure::copy_text as copy_outline_title` re-export failed the
+  import guard). Send the design fix (a method on the neutral answer) and
+  have the worker fold it into the commit that introduced it.
+- Merge cards whose first draft grows (C1374, +10 lines): look at the draft
+  before parking. Adapter weight (fn-pointer consts, split flags, forwarding
+  methods) gets one bounded rework with a "no production growth" gate; if it
+  still grows, park the card with the draft as a branch.
+- Plan reviews check the card's own Context against the code: C1374's card
+  listed two divergences that were not real (both views already pulse and
+  echo) and missed one (outline jumps mark only in documents).
+- A worker's "this test case cannot occur" is spot-checked before landing
+  (C1385: the overlay passes only the path to the picker, so the location
+  override was unobservable; accepted after reading the call).
