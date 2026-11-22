@@ -86,7 +86,6 @@ startup slot and open entry point run before the crate moves (supervisor's
 call); the order below is the plan on C1351's grooming.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1406/index.org][C1406]] — Neutral-module guard sees child modules (after C1395).
 - [[file:../C1364/index.org][C1364]] — Position types stop naming the prepared document (after C1395).
 - [[file:../C1412/index.org][C1412]] — Projection and SourceFace move to neutral modules (after C1395).
 - [[file:../C1357/index.org][C1357]] — Layer guard for the generic set (after C1364, C1406 and C1412).

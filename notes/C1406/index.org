@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1406
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings, finding 1
@@ -20,6 +20,9 @@
 - GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- Card state TODO → STARTED [2026-11-22 Sun 00:54]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
 #+title: C1406 — Neutral-module guard sees child modules
 #+date: 2026-11-21
