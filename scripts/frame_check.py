@@ -623,52 +623,35 @@ def reference_rows(binary: Path, document: Path, width: int, source: bool,
 
 class ReplayActionsTests(unittest.TestCase):
     def test_outline_actions_match_current_mode_bindings(self):
-        # Check the cross-layer contract: terminal bytes, named recipe action,
-        # and the current major-mode binding must agree. RET's command is also
-        # checked so a future keymap change cannot silently invalidate replay.
-        source = (ROOT / "src/mode.rs").read_text()
-        pair = r'\("([^"\n]+)", Command::(\w+)\)'
-        bindings = dict(re.findall(pair, source))
-        # `d` is Org mode's own key (ORG_KEYS), unbound in Markdown mode, so
-        # read it from Org's additions to the outline map, not the whole file.
-        org_keys = source.split("const ORG_KEYS:", 1)[1].split("};", 1)[0]
-        bindings["d"] = dict(re.findall(pair, org_keys))["d"]
-        # RET is bound in several modes (the directory mode's is MenuAccept),
-        # so read the Org outline map the checker drives, not the whole file.
-        outline = source.split("static OUTLINE_KEYS:", 1)[1].split("];", 1)[0]
-        outline_bindings = dict(re.findall(pair, outline))
-        for action, terminal_bytes, binding, command in [
-            ("fold-children", b"\x1b[1;3C", "M-<right>", "FoldChildren"),
-            ("unfold-children", b"\x1b[1;3D", "M-<left>", "UnfoldChildren"),
-            ("drawers", b"d", "d", "ToggleDrawers"),
-            ("narrow", b"z", "z", "NarrowToSubtreeToggle"),
-            ("levels-1", b"f1", "f 1", "FoldLevel"),
-            ("levels-0", b"f0", "f 0", "FoldLevel"),
-            ("tab", b"\t", "TAB", "OrgCycle"),
-            ("shifttab", b"\x1b[Z", "<backtab>", "OrgShifttab"),
-            ("page-down", b"\x1b[6~", "<next>", "HalfPageDown"),
-            ("page-up", b"\x1b[5~", "<prior>", "HalfPageUp"),
+        # The golden separates inherited outline bindings from Org additions.
+        golden = (ROOT / "src/tui/keymap/registry/tests/major_bindings.txt").read_text()
+        outline = golden.split("* core/fundamental-mode\n", 1)[1].split("\n* ", 1)[0]
+        org = golden.split("* core/org-mode\n", 1)[1].split("\n* ", 1)[0]
+        for action, terminal_bytes, binding, command, section in [
+            ("fold-children", b"\x1b[1;3C", "M-<right>", "fold-children", outline),
+            ("unfold-children", b"\x1b[1;3D", "M-<left>", "unfold-children", outline),
+            ("drawers", b"d", "d", "toggle-drawers", org),
+            ("narrow", b"z", "z", "outline-narrow-to-subtree-toggle", outline),
+            ("levels-1", b"f1", "f 1", "outline-show-levels 1", outline),
+            ("levels-0", b"f0", "f 0", "outline-show-levels 0", outline),
+            ("tab", b"\t", "TAB", "org-cycle", org),
+            ("shifttab", b"\x1b[Z", "<backtab>", "org-shifttab", org),
+            ("page-down", b"\x1b[6~", "<next>", "scroll-up-half-command", outline),
+            ("page-up", b"\x1b[5~", "<prior>", "scroll-down-half-command", outline),
+            ("search-accept", b"\r", "RET", "org-enter", outline),
         ]:
             with self.subTest(action=action):
                 self.assertEqual(KEYS[action], terminal_bytes)
-                if command == "FoldLevel":
-                    level = binding[-1]
-                    self.assertIn(f'("{binding}", Command::FoldLevel({level}))', source)
-                else:
-                    self.assertEqual(bindings[binding], command)
-        self.assertEqual(outline_bindings["RET"], "OrgEnter")
-        self.assertEqual(KEYS["search-accept"], b"\r")
+                self.assertIn(f"  bind {binding} -> core/{command}", section.splitlines())
         keymap = (ROOT / "src/tui/keymap.rs").read_text()
         self.assertIn('("RET", Command::MenuAccept)', keymap)
-        executable = keymap.split("const EXECUTABLE:", 1)[1].split("];", 1)[0]
-        for action, name, command in [
-            ("fold", "outline-hide-entry", "FoldEntry"),
-            ("unfold", "outline-show-entry", "UnfoldEntry"),
+        for action, name in [
+            ("fold", "outline-hide-entry"),
+            ("unfold", "outline-show-entry"),
         ]:
             with self.subTest(action=action):
                 self.assertEqual(KEYS[action], b"\x1bx" + name.encode() + b"\r")
-                self.assertIn(f'Self::{command} => Id::global("{name}")', keymap)
-                self.assertIn(f"Self::{command}", executable)
+                self.assertIn(f"  m-x + core/{name} []", org.splitlines())
 
     def test_markdown_runs_drop_the_unbound_drawers_key(self):
         source = (ROOT / "src/mode.rs").read_text()
