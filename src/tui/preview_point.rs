@@ -14,6 +14,7 @@ use super::{
     navigation::BufferKey,
     window::{FrameLayout, WindowPaint, WindowRef},
 };
+use crate::document::prepared_text::PreparedPosition;
 use std::{io, time::Instant};
 
 pub(super) enum PreviewCheckpoint {
@@ -71,7 +72,7 @@ pub(super) trait PreviewPoint:
     }
     fn prepared_action(
         &self,
-        _position: &crate::document::PreparedPosition,
+        _position: &PreparedPosition,
     ) -> Option<super::prepared_action::Action> {
         None
     }
@@ -124,7 +125,7 @@ impl PreviewPoint for App {
 
     fn prepared_action(
         &self,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<super::prepared_action::Action> {
         (position.revision() == &self.buffer.prepared_document().revision())
             .then(|| App::prepared_action(self, position.byte()))

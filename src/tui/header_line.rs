@@ -15,7 +15,7 @@
 use super::canvas::{Canvas, Rect};
 use super::label::{LabelFit, label_width};
 use crate::faces;
-use crate::render::heading_style;
+use crate::{document::prepared_text::PreparedRevision, render::heading_style};
 use std::time::{Duration, Instant};
 
 /// How long a shrinking breadcrumb is held while the window scrolls fast.
@@ -143,7 +143,7 @@ pub(super) trait HeaderOutline {
         &'a self,
         _entry: usize,
         _context: &Self::Context<'a>,
-    ) -> Option<(crate::document::PreparedRevision, usize)> {
+    ) -> Option<(PreparedRevision, usize)> {
         None
     }
 
@@ -197,7 +197,7 @@ pub(super) struct HeaderHit {
 /// Immutable prepared links travel with the held label, including its snapshot.
 #[derive(Clone, Debug, Eq)]
 pub(super) struct HeaderLinks {
-    pub(super) revision: crate::document::PreparedRevision,
+    pub(super) revision: PreparedRevision,
     pub(super) links: std::sync::Arc<[crate::render::TitleLink]>,
     pub(super) label_prefix: usize,
 }
@@ -229,12 +229,12 @@ pub(super) struct HeaderFace {
 
 #[derive(Default, PartialEq)]
 struct HeadingFaces {
-    key: Option<(crate::document::PreparedRevision, usize, u64)>,
+    key: Option<(PreparedRevision, usize, u64)>,
     spans: Vec<HeaderFace>,
 }
 
 struct PreparedFaces {
-    revision: crate::document::PreparedRevision,
+    revision: PreparedRevision,
     theme: u64,
     headings: rustc_hash::FxHashMap<usize, Vec<HeaderFace>>,
 }
@@ -254,7 +254,7 @@ impl HeaderCache {
     fn prepare<'a, O: HeaderOutline>(
         &mut self,
         index: usize,
-        key: Option<(crate::document::PreparedRevision, usize, u64)>,
+        key: Option<(PreparedRevision, usize, u64)>,
         outline: &'a O,
         entry: usize,
         label: &str,
@@ -758,7 +758,7 @@ impl HeaderLine {
     pub(super) fn link_hit(
         &self,
         column: usize,
-        revision: &crate::document::PreparedRevision,
+        revision: &PreparedRevision,
     ) -> Option<&crate::render::TitleLink> {
         let hit = self.embedded_hit(column)?;
         let facts = self.shown.links[hit.segment].as_ref()?;
@@ -799,7 +799,7 @@ impl HeaderLine {
 
     pub(super) fn hovered_link(
         &self,
-        revision: &crate::document::PreparedRevision,
+        revision: &PreparedRevision,
     ) -> Option<&crate::render::TitleLink> {
         self.link_hit(self.link_hover?, revision)
     }

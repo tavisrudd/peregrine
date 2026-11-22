@@ -2,10 +2,12 @@
 //! The unresolved target grants no position authority; a loading worker
 //! resolves source coordinates against its immutable resource.
 
-use crate::document::{OutlineDocument, PreparedPosition};
 use crate::position::{Affinity, LiteralPosition, Origin, Snapshot};
-use crate::resource::ResourceData;
 use crate::worker::WorkerPermit;
+use crate::{
+    document::prepared_text::{PreparedPosition, PreparedRevision},
+    resource::ResourceData,
+};
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
@@ -46,34 +48,35 @@ impl ResolvedSource {
     }
 
     pub(crate) fn in_document(
-        document: &OutlineDocument,
+        revision: &PreparedRevision,
+        resource: &Arc<ResourceData>,
         path: &Path,
         line: usize,
         column: usize,
         permit: &WorkerPermit,
     ) -> Result<Option<Self>, String> {
-        let mut source = match Self::at(document.resource(), line, column, permit)? {
+        let mut source = match Self::at(resource, line, column, permit)? {
             Some(source) => source,
             None => return Ok(None),
         };
         let origin = Origin {
             source: Arc::new(Snapshot {
                 path: path.to_owned(),
-                resource: document.resource().clone(),
+                resource: resource.clone(),
             }),
             offset: source.exact.byte(),
         };
-        let rebased = document.origins().rebase(&origin, permit)?.or_else(|| {
-            document
+        let rebased = revision.origins().rebase(&origin, permit)?.or_else(|| {
+            revision
                 .origins()
-                .end_position(document.len())
+                .end_position(revision.len())
                 .filter(|end| {
                     end.offset == origin.offset
                         && Arc::ptr_eq(&end.source.resource, &origin.source.resource)
                 })
-                .map(|_| document.len())
+                .map(|_| revision.len())
         });
-        source.prepared = rebased.and_then(|byte| document.position(byte, Affinity::Before));
+        source.prepared = rebased.and_then(|byte| revision.position(byte, Affinity::Before));
         if source.prepared.is_none() {
             return Err("source position has no prepared-text correspondence".to_owned());
         }

@@ -3,7 +3,7 @@
 use super::support::app;
 use crate::document::generated::Region;
 use crate::position::{Affinity, SnapshotPosition};
-use crate::tui::App;
+use crate::{document::prepared_text::PreparedPosition, tui::App};
 use std::path::Path;
 
 #[test]
@@ -104,7 +104,7 @@ fn search_to(app: &mut App, needle: &str) {
 }
 
 /// Put point exactly on prepared `byte`, and the cursor on its row.
-fn point_at(app: &mut App, byte: usize) -> crate::document::PreparedPosition {
+fn point_at(app: &mut App, byte: usize) -> PreparedPosition {
     let document = app.buffer.prepared_document().clone();
     let position = document.position(byte, Affinity::Before).unwrap();
     app.cursor = app

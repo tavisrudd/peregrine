@@ -2,10 +2,10 @@
 //! This is distinct from the auxiliary picker preview.
 
 use super::App;
-use crate::tui::window;
 use crate::tui::{
     CodeHighlightCache, MotionOptions, Moved, PointMotion, RecenterCycle, WindowRows,
 };
+use crate::{document::prepared_text::PreparedPosition, tui::window};
 
 pub(in crate::tui) struct ViewportPreview {
     pub(in crate::tui) lines: Vec<String>,
@@ -24,10 +24,10 @@ pub(in crate::tui) struct ViewportPreview {
     /// source line names (a generated metadata row): the window's point
     /// the preview was found for, or the start of the row motion in the
     /// preview moved to ([`Self::set_cursor`]).
-    pub(in crate::tui) point: Option<crate::document::PreparedPosition>,
+    pub(in crate::tui) point: Option<PreparedPosition>,
     /// The start positions of the generated metadata rows at the top of
     /// the preview, one per row; empty when the preview has none.
-    pub(in crate::tui) meta_points: Vec<crate::document::PreparedPosition>,
+    pub(in crate::tui) meta_points: Vec<PreparedPosition>,
     pub(in crate::tui) top: isize,
     pub(in crate::tui) wheel_scrolled: bool,
     /// The metadata toggle put point's row first in a window that started at

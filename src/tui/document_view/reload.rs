@@ -1,10 +1,10 @@
 //! Shared document window restoration for content and geometry workers.
 use super::*;
 use crate::faces;
-use crate::position::Affinity;
 use crate::position::{LineMap, unique_matches};
 use crate::position::{Origin, Snapshot};
 use crate::tui::async_open::WorkerPermit;
+use crate::{document::prepared_text::PreparedPosition, position::Affinity};
 
 /// Geometry captured from ordinary rows or the bounded preview's body rows.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -834,10 +834,7 @@ impl<'a> Map<'a> {
 /// =decision-buffer-text=); `Some(None)` when `target` has no generated
 /// rows. Its file origin is metadata and never decides the landing. `None`
 /// when `position` is not generated text.
-fn generated_place(
-    position: &crate::document::PreparedPosition,
-    target: &OutlineDocument,
-) -> Option<Option<usize>> {
+fn generated_place(position: &PreparedPosition, target: &OutlineDocument) -> Option<Option<usize>> {
     let slot = position
         .revision()
         .generated()

@@ -1,5 +1,6 @@
 //! Immutable document search capture and worker-prepared fold projections.
 use super::*;
+use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 use crate::tui::search_worker::{Query, SearchCorpus, SearchSource, SearchWork};
 use crate::worker::{Latest, WorkerPermit};
@@ -151,7 +152,7 @@ impl Source {
 
 impl SearchSource for Source {
     type Key = (
-        crate::document::PreparedRevision,
+        PreparedRevision,
         usize,
         usize,
         usize,

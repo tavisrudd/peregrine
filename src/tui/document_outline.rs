@@ -11,8 +11,8 @@ use super::*;
 use crate::document::copy_text;
 use crate::document::literals::{LiteralView, Literals};
 use crate::faces;
-use crate::render::outline_rows;
 use crate::retirement::Retired;
+use crate::{document::prepared_text::PreparedRevision, render::outline_rows};
 use crossterm::event::KeyEvent;
 use std::ops::Range;
 
@@ -265,7 +265,7 @@ impl TreeEntries for TreeOutline {
 pub(super) struct DocumentLabelKey {
     frame: window::FrameId,
     window: window::WindowId,
-    revision: crate::document::PreparedRevision,
+    revision: PreparedRevision,
     outline: std::sync::Weak<Vec<OutlineItem>>,
     folded: Folds,
     generation: u64,

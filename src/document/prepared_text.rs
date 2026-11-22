@@ -7,7 +7,8 @@ use crate::document::literals::{LiteralSpan, LiteralView, Literals};
 use crate::document::origins::{Mapping, Origins};
 use crate::faces::FaceId;
 use crate::folds::StartupVisibility;
-use crate::resource::SharedText;
+use crate::position::{Affinity, Origin};
+use crate::resource::{ResourceData, SharedText};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, DefaultHasher};
@@ -100,5 +101,111 @@ impl Projection<'static> {
             actions: Default::default(),
             anchors: Default::default(),
         }
+    }
+}
+
+/// Opaque canonical preparation identity. Its owner stays alive while positions
+/// or maps refer to it; sections share it even when their local facts differ.
+#[derive(Clone)]
+pub(crate) struct PreparedRevision(Arc<PreparedText>);
+impl PreparedRevision {
+    pub(super) fn new(text: Arc<PreparedText>) -> Self {
+        Self(text)
+    }
+    pub(crate) fn origins(&self) -> &Origins {
+        &self.0.origins
+    }
+    pub(crate) fn len(&self) -> usize {
+        self.0.body_len
+    }
+    pub(crate) fn position(&self, byte: usize, affinity: Affinity) -> Option<PreparedPosition> {
+        let text = &self.0.text;
+        (byte <= text.len() && text.is_char_boundary(byte)).then(|| PreparedPosition {
+            revision: self.clone(),
+            byte,
+            affinity,
+        })
+    }
+
+    /// Prepared text in `range`, including generated text.
+    pub(crate) fn text(&self, range: std::ops::Range<usize>) -> Option<&str> {
+        self.0.text.get(range)
+    }
+    /// The generated region of this preparation.
+    pub(crate) fn generated(&self) -> Option<&Region> {
+        self.0.generated.as_ref()
+    }
+    pub(crate) fn copied_range(
+        &self,
+        range: std::ops::Range<usize>,
+    ) -> Option<(&Arc<ResourceData>, std::ops::Range<usize>)> {
+        self.0.origins.copied_range(range)
+    }
+}
+impl PartialEq for PreparedRevision {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for PreparedRevision {}
+impl std::fmt::Debug for PreparedRevision {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PreparedRevision")
+    }
+}
+/// A position in canonical prepared text, preserving an included occurrence.
+/// Physical source coordinates are resolved independently through Origins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PreparedPosition {
+    revision: PreparedRevision,
+    byte: usize,
+    affinity: Affinity,
+}
+impl PreparedPosition {
+    #[cfg(test)]
+    pub(crate) fn with_byte_for_test(mut self, byte: usize) -> Self {
+        self.byte = byte;
+        self
+    }
+
+    pub(crate) fn affinity(&self) -> Affinity {
+        self.affinity
+    }
+    pub(crate) fn revision(&self) -> &PreparedRevision {
+        &self.revision
+    }
+    pub(crate) fn byte(&self) -> usize {
+        self.byte
+    }
+    /// The physical source position this snapshot byte came from. The
+    /// position retains its preparation, so no live document is needed.
+    pub(crate) fn origin(&self) -> Option<Origin> {
+        let prepared = &self.revision.0;
+        if self.byte > prepared.text.len() || !prepared.text.is_char_boundary(self.byte) {
+            return None;
+        }
+        let origin = if self.affinity == Affinity::After {
+            prepared
+                .origins
+                .before_boundary(self.byte)
+                .or_else(|| prepared.origins.resolve(self.byte))
+        } else {
+            prepared.origins.resolve(self.byte)
+        };
+        origin.or_else(|| {
+            (self.byte == prepared.body_len)
+                .then(|| prepared.origins.end_position(self.byte))
+                .flatten()
+        })
+    }
+    /// Like [`Self::origin`], but only where bytes have exact byte-aligned
+    /// source correspondence, not a generated text's anchor.
+    pub(crate) fn copied_origin(&self) -> Option<Origin> {
+        let origin = self.origin()?;
+        self.revision
+            .0
+            .origins
+            .is_copied(self.byte, self.affinity == Affinity::After)
+            .then_some(origin)
     }
 }

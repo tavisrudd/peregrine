@@ -6,8 +6,8 @@ use crate::document::index::DocumentFacts;
 use crate::document::literals::Literals;
 use crate::document::prepared_text::Projection;
 use crate::faces;
-use crate::retained::RetainedCache;
 use crate::retirement::Retired;
+use crate::{document::prepared_text::PreparedPosition, retained::RetainedCache};
 
 mod adoption;
 pub(in crate::tui) mod chrome;
@@ -180,7 +180,7 @@ pub(super) struct App {
     pub(super) hovered_link: Option<(usize, usize, usize)>,
     /// Last exact point considered by the shared automatic action preview.
     /// Retained across dismissal so stationary point cannot reopen a companion.
-    pub(super) action_preview_point: Option<crate::document::PreparedPosition>,
+    pub(super) action_preview_point: Option<PreparedPosition>,
     pub(super) action_selection: Option<std::sync::Arc<super::prepared_action::Selection>>,
     /// Where point lands when this window's generated text is next made
     /// again: the start of this action in the new text. A command that
@@ -202,7 +202,7 @@ pub(super) struct App {
     pub(super) cursor: usize,
     pub(super) current_line_highlight: CurrentLineHighlight,
     /// Persistent canonical source point; cursor is only its projection hint.
-    pub(super) point: Option<crate::document::PreparedPosition>,
+    pub(super) point: Option<PreparedPosition>,
     pub(super) visual_point: Option<super::motion::VisualPoint>,
     pub(super) cursor_visibility: super::cursor_visibility::CursorVisibility,
     pub(super) top: usize,

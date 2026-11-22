@@ -3,7 +3,7 @@ use super::{buffer_store::BufferId, canvas::Rect, window::WindowRef};
 use crate::position::Affinity;
 use crate::provenance;
 
-use crate::{document::PreparedRevision, resource::ResourceBytes};
+use crate::{document::prepared_text::PreparedRevision, resource::ResourceBytes};
 use std::{
     num::{NonZeroU16, NonZeroUsize},
     ops::Range,

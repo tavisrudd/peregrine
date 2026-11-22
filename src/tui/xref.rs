@@ -14,11 +14,11 @@ use super::{
     selection_counter,
     window::FrameLayout,
 };
-use crate::document::{OutlineDocument, PreparedPosition, project_root_with_permit};
-use crate::paths::display_home_path;
+use crate::document::{OutlineDocument, project_root_with_permit};
 use crate::position::Affinity;
 use crate::resource::ResourceBytes;
 use crate::xref::{Location, SEARCH_DEADLINE, Search, XrefQuery, location_in, resource_index};
+use crate::{document::prepared_text::PreparedPosition, paths::display_home_path};
 use crossterm::event::{Event, KeyEventKind};
 use pere_core::mode::MajorMode;
 use pere_syntax::line_index::SourceIndex;

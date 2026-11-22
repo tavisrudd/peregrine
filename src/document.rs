@@ -23,7 +23,9 @@ use crate::document::generated::GeneratedContent;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
 use crate::document::org_facts::OrgPreparedFacts;
-use crate::document::prepared_text::{PreparedText, Projection, SourceFace};
+use crate::document::prepared_text::{
+    PreparedPosition, PreparedRevision, PreparedText, Projection, SourceFace,
+};
 #[cfg(test)]
 use crate::mode::mode_for;
 use crate::mode::{Document, OutlineHeading};
@@ -186,101 +188,15 @@ fn file_fill_column(bytes: &[u8]) -> (Option<usize>, Option<String>) {
     }
 }
 
-/// Opaque canonical preparation identity. Its owner stays alive while positions
-/// or maps refer to it; sections share it even when their local facts differ.
-#[derive(Clone)]
-pub(crate) struct PreparedRevision(Arc<PreparedText>);
-impl PreparedRevision {
-    /// Prepared text in `range`, including generated text.
-    pub(crate) fn text(&self, range: std::ops::Range<usize>) -> Option<&str> {
-        self.0.text.get(range)
-    }
-    /// The generated region of this preparation.
-    pub(crate) fn generated(&self) -> Option<&generated_records::Region> {
-        self.0.generated.as_ref()
-    }
-    pub(crate) fn copied_range(
-        &self,
-        range: std::ops::Range<usize>,
-    ) -> Option<(&Arc<crate::resource::ResourceData>, std::ops::Range<usize>)> {
-        self.0.origins.copied_range(range)
-    }
-}
-impl PartialEq for PreparedRevision {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-impl Eq for PreparedRevision {}
-impl std::fmt::Debug for PreparedRevision {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("PreparedRevision")
-    }
-}
-/// A position in canonical prepared text, preserving an included occurrence.
-/// Physical source coordinates are resolved independently through Origins.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PreparedPosition {
-    revision: PreparedRevision,
-    byte: usize,
-    affinity: Affinity,
-}
-impl PreparedPosition {
-    pub(crate) fn affinity(&self) -> Affinity {
-        self.affinity
-    }
-    pub(crate) fn revision(&self) -> &PreparedRevision {
-        &self.revision
-    }
-    pub(crate) fn byte(&self) -> usize {
-        self.byte
-    }
-    /// The physical source position this snapshot byte came from. The
-    /// position retains its preparation, so no live document is needed.
-    pub(crate) fn origin(&self) -> Option<Origin> {
-        let prepared = &self.revision.0;
-        if self.byte > prepared.text.len() || !prepared.text.is_char_boundary(self.byte) {
-            return None;
-        }
-        let origin = if self.affinity == Affinity::After {
-            prepared
-                .origins
-                .before_boundary(self.byte)
-                .or_else(|| prepared.origins.resolve(self.byte))
-        } else {
-            prepared.origins.resolve(self.byte)
-        };
-        origin.or_else(|| {
-            (self.byte == prepared.body_len)
-                .then(|| prepared.origins.end_position(self.byte))
-                .flatten()
-        })
-    }
-    /// Like [`Self::origin`], but only where bytes have exact byte-aligned
-    /// source correspondence, not a generated text's anchor.
-    pub(crate) fn copied_origin(&self) -> Option<Origin> {
-        let origin = self.origin()?;
-        self.revision
-            .0
-            .origins
-            .is_copied(self.byte, self.affinity == Affinity::After)
-            .then_some(origin)
-    }
-}
 impl OutlineDocument {
     pub(crate) fn revision(&self) -> PreparedRevision {
-        PreparedRevision(self.prepared.clone())
+        PreparedRevision::new(self.prepared.clone())
     }
     pub(crate) fn position(&self, byte: usize, affinity: Affinity) -> Option<PreparedPosition> {
-        let text = &self.prepared.text;
-        (byte <= text.len() && text.is_char_boundary(byte)).then(|| PreparedPosition {
-            revision: self.revision(),
-            byte,
-            affinity,
-        })
+        self.revision().position(byte, affinity)
     }
     pub(crate) fn resolve_position(&self, position: &PreparedPosition) -> Option<Origin> {
-        (self.revision() == position.revision).then(|| position.origin())?
+        (self.revision() == *position.revision()).then(|| position.origin())?
     }
     /// Sections and whole views of one canonical preparation share this identity.
     pub(crate) fn shares_prepared(&self, other: &Self) -> bool {
@@ -670,7 +586,7 @@ impl OutlineDocument {
     /// when a generated row repeats it.
     pub(crate) fn generated_twin(&self, position: &PreparedPosition) -> Option<PreparedPosition> {
         let byte = self.generated()?.twin(position.byte())?;
-        self.position(byte, position.affinity)
+        self.position(byte, position.affinity())
     }
 
     /// The raw byte a generated `byte` copies; any other byte as it is.

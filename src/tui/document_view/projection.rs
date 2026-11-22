@@ -5,6 +5,7 @@ use super::super::keymap::Command;
 use super::position::line_at_or_above;
 use super::viewport_preview::PreviewGeometry;
 use super::*;
+use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
@@ -12,7 +13,7 @@ use crate::faces;
 const PREVIEW_BLOCK_CAP: usize = 256 * 1024;
 
 pub(super) struct HoverWitness {
-    revision: crate::document::PreparedRevision,
+    revision: PreparedRevision,
     target: (usize, usize),
     anchor: bool,
     pointer: MouseEvent,
@@ -25,7 +26,7 @@ pub(super) struct HoverWitness {
 /// width, which `width` already names.
 #[derive(Clone, PartialEq)]
 pub(in crate::tui) struct RenderKey {
-    revision: crate::document::PreparedRevision,
+    revision: PreparedRevision,
     /// Byte base and length of the rendered section.
     section: (usize, usize),
     width: usize,

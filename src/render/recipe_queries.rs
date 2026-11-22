@@ -5,6 +5,7 @@ mod tests {
 
     use super::super::*;
     use crate::document::OutlineDocument;
+    use crate::document::prepared_text::PreparedPosition;
     use crate::mode::ORG_MODE;
     use crate::position::Affinity;
     use std::path::Path;
@@ -444,7 +445,7 @@ mod tests {
                         {
                             for affinity in [Affinity::Before, Affinity::After] {
                                 let point = document.position(byte, affinity).unwrap();
-                                let pair = |point: Option<crate::document::PreparedPosition>| {
+                                let pair = |point: Option<PreparedPosition>| {
                                     point.map(|point| (point.byte(), point.affinity()))
                                 };
                                 assert_eq!(

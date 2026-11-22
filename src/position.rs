@@ -1,8 +1,7 @@
 //! Immutable positional maps shared by content preparation and view transfer.
-use crate::document::PreparedPosition;
-use crate::file_link::LinkTarget;
 use crate::resource::{FileStamp, ResourceData};
 use crate::worker::WorkerPermit;
+use crate::{document::prepared_text::PreparedPosition, file_link::LinkTarget};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

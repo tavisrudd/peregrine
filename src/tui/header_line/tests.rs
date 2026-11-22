@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::prepared_text::PreparedRevision;
 
 /// A nested outline, one entry per line: `(line, depth, parent)`.
 struct Outline {
@@ -103,7 +104,7 @@ fn linked_outline() -> LinkedOutline {
 fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
     use std::cell::Cell;
     struct StyledOutline {
-        revision: crate::document::PreparedRevision,
+        revision: PreparedRevision,
         preparations: Cell<usize>,
         heading: usize,
         visible: bool,
@@ -124,11 +125,7 @@ fn inline_faces_are_cached_clipped_and_invalidated_independently_of_labels() {
             label.push_str("pré 界 ms tail");
             (self.heading, 1)
         }
-        fn entry_face_key(
-            &self,
-            _: usize,
-            _: &(),
-        ) -> Option<(crate::document::PreparedRevision, usize)> {
+        fn entry_face_key(&self, _: usize, _: &()) -> Option<(PreparedRevision, usize)> {
             Some((self.revision.clone(), self.heading))
         }
         fn entry_faces(&self, _: usize, label: &str, faces: &mut Vec<HeaderFace>, _: &()) {

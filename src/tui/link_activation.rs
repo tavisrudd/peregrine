@@ -1,12 +1,12 @@
 //! Shared link action classification and execution for document and source buffers.
 
 use super::*;
-use crate::file_link::LinkTarget;
 use crate::frontend::{active, link_resolution_uri};
 use crate::position::Affinity;
 use crate::position::Origin;
 use crate::resource::OriginDescriptor;
 use crate::target_selection::{InternalLink, internal_link, lexical_file_selector};
+use crate::{document::prepared_text::PreparedPosition, file_link::LinkTarget};
 
 /// One link activation, whether selected by point or by the pointer.
 pub(super) struct LinkActivation {
@@ -105,7 +105,7 @@ pub(super) fn finish_prepared(
 /// Optional prepared point extends the existing local-target landing behavior.
 struct PreparedLanding {
     target: InitialTarget,
-    point: Option<crate::document::PreparedPosition>,
+    point: Option<PreparedPosition>,
 }
 
 /// Source-local search is a capability supplied lazily; explicit link forms
@@ -633,7 +633,7 @@ fn execute(
 /// generated or included content into a filesystem link.
 pub(super) fn activate_prepared_position(
     nav: &mut Navigation,
-    position: &crate::document::PreparedPosition,
+    position: &PreparedPosition,
     screen: ScreenSize,
 ) -> Result<(), String> {
     let full_source = nav.app.buffer.prepared_document().whole();
@@ -675,7 +675,7 @@ fn host_occurrence(
     host: &OutlineDocument,
     member: &Origin,
     target: &InitialTarget,
-) -> Option<(usize, crate::document::PreparedPosition)> {
+) -> Option<(usize, PreparedPosition)> {
     let InitialTarget::Jump(JumpTarget::Line(line)) = target else {
         return None;
     };

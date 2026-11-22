@@ -4,6 +4,7 @@ use super::App;
 use super::position::line_at_or_above;
 use crate::document::OutlineView;
 use crate::document::literals::LiteralKind;
+use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 use crate::provenance;
 
@@ -392,7 +393,7 @@ impl HeaderOutline for App {
         &'a self,
         entry: usize,
         context: &Self::Context<'a>,
-    ) -> Option<(crate::document::PreparedRevision, usize)> {
+    ) -> Option<(PreparedRevision, usize)> {
         Some((
             self.buffer.prepared_document().revision(),
             self.source_byte_base + self.header_item(entry, context)?.offset,

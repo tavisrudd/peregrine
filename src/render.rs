@@ -18,8 +18,11 @@ use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals}
 use crate::file_link::{bare_url_len, org_link_close};
 use crate::folds::{Fold, Folds};
 use crate::latex;
-use crate::position::Affinity;
 use crate::provenance::{self, Kind};
+use crate::{
+    document::prepared_text::{PreparedPosition, PreparedRevision},
+    position::Affinity,
+};
 pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
 pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook};
@@ -856,7 +859,7 @@ pub(crate) fn take_cell_drawn(
 pub(crate) struct RenderOutput {
     conversion_layout: conversion::Layout,
     pub(crate) provenance: Vec<provenance::Run>,
-    map_revision: Option<(crate::document::PreparedRevision, usize)>,
+    map_revision: Option<(PreparedRevision, usize)>,
     map_layout: u64,
     #[cfg(test)]
     recipe_index_layout: Option<u64>,
@@ -963,7 +966,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<conversion::RawBoundary> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision()
@@ -982,7 +985,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: Option<&crate::document::PreparedPosition>,
+        position: Option<&PreparedPosition>,
         query: impl FnOnce(&conversion::Layout) -> Option<T>,
     ) -> RecipeQuery<T> {
         let Some((revision, map_base)) = self.map_revision.as_ref() else {
@@ -1025,7 +1028,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<conversion::RawBoundary> {
         match self.recipe_query(document, base, Some(position), |layout| {
             layout.source_boundary(position.byte(), position.affinity())
@@ -1047,8 +1050,8 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
-    ) -> Option<crate::document::PreparedPosition> {
+        position: &PreparedPosition,
+    ) -> Option<PreparedPosition> {
         self.nearest_visible_position_legacy(document, base, position)
     }
 
@@ -1057,8 +1060,8 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
-    ) -> Option<crate::document::PreparedPosition> {
+        position: &PreparedPosition,
+    ) -> Option<PreparedPosition> {
         match self.recipe_query(document, base, Some(position), |layout| {
             layout.nearest_visible(
                 position.byte(),
@@ -1080,7 +1083,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<usize> {
         self.row_for_position_legacy(document, base, position)
     }
@@ -1090,7 +1093,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<usize> {
         let boundary = self.mapped_boundary(document, base, position)?;
         self.row_at_boundary(boundary.rendered, position.affinity())
@@ -1120,7 +1123,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
         include_copied: bool,
     ) -> Option<(usize, usize)> {
         let boundary = self.mapped_boundary(document, base, position)?;
@@ -1141,7 +1144,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
         row: usize,
     ) -> Option<(usize, usize)> {
         self.plain_boundary_on_row_for_position_legacy(document, base, position, row)
@@ -1152,7 +1155,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
         row: usize,
     ) -> Option<(usize, usize)> {
         match self.recipe_query(document, base, Some(position), |layout| {
@@ -1182,7 +1185,7 @@ impl RenderOutput {
         document: &crate::document::OutlineDocument,
         base: usize,
         row: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> bool {
         self.contains_position_legacy(document, base, row, position)
     }
@@ -1193,7 +1196,7 @@ impl RenderOutput {
         document: &crate::document::OutlineDocument,
         base: usize,
         row: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> bool {
         match self.recipe_query(document, base, Some(position), |layout| {
             if layout
@@ -1224,7 +1227,7 @@ impl RenderOutput {
         base: usize,
         row: usize,
         after: bool,
-    ) -> Option<crate::document::PreparedPosition> {
+    ) -> Option<PreparedPosition> {
         self.row_boundary_position_legacy(document, base, row, after)
     }
 
@@ -1235,7 +1238,7 @@ impl RenderOutput {
         base: usize,
         row: usize,
         after: bool,
-    ) -> Option<crate::document::PreparedPosition> {
+    ) -> Option<PreparedPosition> {
         self.row_boundary_queries.fetch_add(1, Ordering::Relaxed);
         match self.recipe_query(document, base, None, |layout| {
             layout.row_endpoint(self.recipe_window(row)?, after, &self.index.plain_segments)
@@ -1262,8 +1265,8 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
-    ) -> Option<crate::document::PreparedPosition> {
+        position: &PreparedPosition,
+    ) -> Option<PreparedPosition> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision() || *revision != document.revision() || *map_base != base
         {
@@ -1455,7 +1458,7 @@ impl RenderOutput {
         base: usize,
         row: usize,
         after: bool,
-    ) -> Option<crate::document::PreparedPosition> {
+    ) -> Option<PreparedPosition> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if *revision != document.revision() || *map_base != base {
             return None;
@@ -1506,7 +1509,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<(&provenance::Run, usize)> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision() || *revision != document.revision() || *map_base != base
@@ -1553,7 +1556,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<usize> {
         let (_, rendered) = self.positioned_boundary(document, base, position)?;
         self.row_at_boundary(rendered, position.affinity())
@@ -1565,7 +1568,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<(usize, usize)> {
         self.plain_boundary_for_position_kind(document, base, position, false)
     }
@@ -1577,7 +1580,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> Option<(usize, usize)> {
         #[cfg(test)]
         {
@@ -1614,7 +1617,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
         row: usize,
     ) -> Option<(usize, usize)> {
         if let Some(boundary) =
@@ -1653,7 +1656,7 @@ impl RenderOutput {
         &self,
         document: &crate::document::OutlineDocument,
         base: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
         include_copied: bool,
     ) -> Option<(usize, usize)> {
         let (run, rendered) = self.positioned_boundary(document, base, position)?;
@@ -1689,7 +1692,7 @@ impl RenderOutput {
         document: &crate::document::OutlineDocument,
         base: usize,
         row: usize,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
     ) -> bool {
         if self.row_for_position_legacy(document, base, position) == Some(row) {
             return true;
@@ -1731,7 +1734,7 @@ impl RenderOutput {
         base: usize,
         row: usize,
         byte: usize,
-    ) -> Option<crate::document::PreparedPosition> {
+    ) -> Option<PreparedPosition> {
         let plain_end = self.index.plain_rows.get(row)?.1;
         self.position_at_plain_byte_with_affinity(
             document,
@@ -1753,7 +1756,7 @@ impl RenderOutput {
         row: usize,
         byte: usize,
         affinity: Affinity,
-    ) -> Option<crate::document::PreparedPosition> {
+    ) -> Option<PreparedPosition> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if *revision != document.revision() || *map_base != base {
             return None;

@@ -2,7 +2,6 @@
 //! Shared movement and mark commands retain their existing behavior owners.
 
 use super::App;
-use crate::position::Affinity;
 use crate::position::Origin;
 #[cfg(feature = "ext")]
 use crate::source_outline::OutlineLevels;
@@ -14,6 +13,10 @@ use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
     OutlineMotion, PointMotion, RecenterCycle, WindowRows, buffer, cell_map, cursor_visibility,
     motion,
+};
+use crate::{
+    document::prepared_text::{PreparedPosition, PreparedRevision},
+    position::Affinity,
 };
 #[cfg(test)]
 use unicode_width::UnicodeWidthChar;
@@ -79,7 +82,7 @@ impl App {
     /// names.
     fn mark_for_position(
         &self,
-        position: &crate::document::PreparedPosition,
+        position: &PreparedPosition,
         visual_row: usize,
         screen_offset: usize,
     ) -> Option<Mark> {
@@ -125,8 +128,8 @@ impl App {
     /// line landings show it here.
     pub(in crate::tui) fn shown_twin(
         &self,
-        position: &crate::document::PreparedPosition,
-    ) -> Option<(crate::document::PreparedPosition, usize)> {
+        position: &PreparedPosition,
+    ) -> Option<(PreparedPosition, usize)> {
         let document = self.buffer.prepared_document();
         let twin = document.generated_twin(position)?;
         let row = self
@@ -135,13 +138,13 @@ impl App {
         Some((twin, row))
     }
 
-    pub(in crate::tui) fn source_point(&self) -> Option<&crate::document::PreparedPosition> {
+    pub(in crate::tui) fn source_point(&self) -> Option<&PreparedPosition> {
         self.point
             .as_ref()
             .filter(|position| position.revision() == &self.buffer.prepared_document().revision())
     }
 
-    pub(in crate::tui) fn exact_point(&self) -> Option<&crate::document::PreparedPosition> {
+    pub(in crate::tui) fn exact_point(&self) -> Option<&PreparedPosition> {
         let position = self.source_point()?;
         self.view
             .contains_position(
@@ -375,7 +378,7 @@ impl App {
     }
 
     /// Where buffer `line` starts in the file its text came from, through
-    /// the start's [`PreparedPosition::origin`](crate::document::PreparedPosition::origin):
+    /// the start's [`PreparedPosition::origin`](PreparedPosition::origin):
     /// copied text names its file line at column 1, an anchored start its
     /// anchor.
     fn line_origin(&self, line: usize) -> Option<Origin> {
@@ -833,13 +836,13 @@ impl motion::CursorWindow for App {
 
 /// Only the document mode interprets these opaque preview tokens.
 struct MarkVisibilityBefore {
-    revision: crate::document::PreparedRevision,
+    revision: PreparedRevision,
     folded: crate::folds::Folds,
     drawers: bool,
     narrowing: Option<usize>,
 }
 struct MarkVisibilityUndo {
-    revision: crate::document::PreparedRevision,
+    revision: PreparedRevision,
     folds: FoldUndo,
     drawers: Option<(bool, bool)>,
     narrowing: Option<(Option<usize>, Option<usize>)>,

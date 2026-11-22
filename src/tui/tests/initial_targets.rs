@@ -56,7 +56,8 @@ fn initial_source_mark_reveals_fold_and_keeps_proved_unicode_point() {
     app.folded.insert(app.outline[0].offset);
     app.reflow(12, 16);
     let source = ResolvedSource::in_document(
-        app.buffer.prepared_document(),
+        &app.buffer.prepared_document().revision(),
+        app.buffer.prepared_document().resource(),
         path,
         3,
         13,
@@ -79,7 +80,8 @@ fn initial_source_mark_at_virtual_eof_anchors_last_row_and_keeps_exact_end() {
     let path = Path::new("end.org");
     let mut app = App::new(text, path, 30, 12);
     let source = ResolvedSource::in_document(
-        app.buffer.prepared_document(),
+        &app.buffer.prepared_document().revision(),
+        app.buffer.prepared_document().resource(),
         path,
         99,
         99,

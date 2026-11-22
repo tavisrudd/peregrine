@@ -1,14 +1,14 @@
 //! Immutable target queries over document text and mode-produced outlines.
 //! Window adapters retain point, folds and scope application; ranges here never
 //! manufacture physical source authority.
-use crate::document::{OutlineDocument, PreparedRevision};
-use crate::folds::Folds;
+use crate::document::OutlineDocument;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::org_scan::{id_source_section, property_source_section};
 use crate::paths::display_home_path;
 use crate::render::{HeadingRow, plain_title_text};
 use crate::search_pattern::Orderless;
 use crate::source_outline::{OutlineExtents, OutlineLevels, containing_entry};
+use crate::{document::prepared_text::PreparedRevision, folds::Folds};
 use regex::Regex;
 use std::{
     io,

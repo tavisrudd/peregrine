@@ -2,7 +2,6 @@
 //! Fields, callers and control flow retain their existing owners.
 
 use crate::faces;
-use crate::position::Affinity;
 use crate::render::{RenderInput, Renderer};
 use crate::tui::motion::{OutlineMotion, PointMotion};
 use crate::tui::window::render_width;
@@ -11,6 +10,7 @@ use crate::tui::{
     initial_search_selection, search_ui,
 };
 use crate::tui::{STAGED_FOLD_BYTES, half_page};
+use crate::{document::prepared_text::PreparedPosition, position::Affinity};
 use crossterm::event::KeyEvent;
 
 pub(in crate::tui) struct DocumentSearchRows<'a> {
@@ -739,7 +739,7 @@ impl App {
         }
     }
 
-    fn install_search_point(&mut self, row: usize, position: crate::document::PreparedPosition) {
+    fn install_search_point(&mut self, row: usize, position: PreparedPosition) {
         self.cursor = row;
         self.point = Some(position);
         self.visual_point = None;

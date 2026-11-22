@@ -69,6 +69,9 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
                     "folds::StartupVisibility",
                     "document::diagnostics::Diagnostics",
                     "resource::SharedText",
+                    "resource::ResourceData",
+                    "position::Affinity",
+                    "position::Origin",
                 ],
             );
         }
@@ -115,15 +118,7 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
         _ => return problems,
     };
     for edge in crate_edges(path, source) {
-        let allowed = match path {
-            "src/position.rs" => edge == "document::PreparedPosition",
-            "src/navigation_target.rs" => matches!(
-                edge.as_str(),
-                "document::PreparedPosition" | "document::OutlineDocument"
-            ),
-            _ => false,
-        };
-        if !allowed
+        if !edge.starts_with("document::prepared_text::")
             && roots
                 .iter()
                 .any(|root| edge == *root || edge.starts_with(&format!("{root}::")))
@@ -465,6 +460,11 @@ fn removed_generic_edges_stay_removed() {
 fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
         (
+            "src/navigation_target.rs",
+            "use crate::document::OutlineDocument;",
+        ),
+        ("src/position.rs", "use crate::document::PreparedPosition;"),
+        (
             "src/document/prepared_text.rs",
             "use crate::document::structure::SourceFacts;",
         ),
@@ -648,11 +648,6 @@ fn rejects_original_edges_and_indirect_import_forms() {
         (
             "src/document/literals.rs",
             "#[cfg(test)] #[path = \"helper.rs\"] mod helper;",
-        ),
-        ("src/position.rs", "use crate::document::PreparedPosition;"),
-        (
-            "src/navigation_target.rs",
-            "use crate::document::{PreparedPosition, OutlineDocument};",
         ),
     ] {
         assert!(

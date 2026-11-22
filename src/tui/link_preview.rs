@@ -7,8 +7,11 @@ use super::{
     preview::{AuxiliaryPreview, PreviewOptions, PreviewReadiness, Target},
     window::{FrameLayout, LinkPreviewSpace},
 };
-use crate::document::{OutlineDocument, PreparedRevision};
-use crate::position::Snapshot;
+use crate::document::OutlineDocument;
+use crate::{
+    document::prepared_text::{PreparedPosition, PreparedRevision},
+    position::Snapshot,
+};
 use std::{collections::VecDeque, io, time::Duration};
 
 pub(super) mod target;
@@ -31,7 +34,7 @@ pub(super) struct Companion {
     visible: bool,
     above: bool,
     requests: VecDeque<CachedTarget>,
-    anchor: Option<crate::document::PreparedPosition>,
+    anchor: Option<PreparedPosition>,
     surface: (usize, usize),
     layout_epoch: Option<LayoutEpoch>,
     hover: Option<(usize, usize, usize)>,

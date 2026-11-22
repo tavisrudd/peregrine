@@ -3,7 +3,6 @@
 use self::buffer::SelectedView;
 use self::entry_view::EntryWindow;
 use self::fold_state::FoldUndo;
-use crate::command_name::NameDisplay;
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
 use crate::document::index::source_line_offsets;
@@ -29,6 +28,7 @@ use crate::target_selection::internal_link;
 use crate::target_selection::{
     InternalLink, anchor_source_line, search_line_in_bytes, zoom_source_section,
 };
+use crate::{command_name::NameDisplay, document::prepared_text::PreparedPosition};
 use crossterm::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -2618,7 +2618,7 @@ fn large_file_section<'a>(
 
 #[derive(Clone)]
 struct FoldReturn {
-    exact: Option<crate::document::PreparedPosition>,
+    exact: Option<PreparedPosition>,
     heading_line: usize,
     point_line: usize,
     visual_row: usize,

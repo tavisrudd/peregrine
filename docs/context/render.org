@@ -538,7 +538,8 @@ inputs count toward the query byte budget.
   Maps still cover the whole rendered projection. Frame cell arenas are bounded
   to the visible terminal image; whole-pipeline storage and cooperative
   renderer/index cancellation remain source-position work.
-- [[file-rev:b9c6963b3:src/document/prepared_text.rs][src/document/prepared_text.rs]] owns canonical generic text and mode facts.
+- [[file-rev:b9c6963b3:src/document/prepared_text.rs][src/document/prepared_text.rs]] owns canonical generic text, mode facts,
+  and prepared revision and position identity.
 - [[file-rev:b9c6963b3:src/document/org_facts.rs][src/document/org_facts.rs]] owns the typed Org attachment's lazy facts.
 - =src/document/generated_records.rs= owns generated-copy coordinates and
   slot placement; =src/document/generated.rs= authors Org rows and interprets
@@ -547,7 +548,7 @@ inputs count toward the query byte budget.
   annotations, including prepared-text face spans.
 - =src/document/literals.rs= owns literal annotation ranges and their views;
   =src/document/actions.rs= owns prepared-action lookup.
-- =src/document.rs=: =PreparedRevision= identifies the canonical prepared owner,
+- =PreparedRevision= identifies the canonical prepared owner,
   shared by whole and section views. =PreparedPosition= validates a UTF-8 byte
   and boundary affinity against that revision. Raw resource identity is separate:
   derived preparations and repeated included occurrences can share raw bytes.

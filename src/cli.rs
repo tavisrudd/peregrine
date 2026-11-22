@@ -1304,7 +1304,8 @@ fn run_arguments(
             let source_location = source_coordinates
                 .map(|(line, column)| {
                     crate::navigation_target::ResolvedSource::in_document(
-                        &prepared,
+                        &prepared.revision(),
+                        prepared.resource(),
                         &envelope.path,
                         line,
                         column,

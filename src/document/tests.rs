@@ -726,7 +726,7 @@ fn c307_prepared_positions_validate_boundaries_and_retain_section_identity() {
     let second =
         OutlineDocument::from_source(&crate::mode::ORG_MODE, "* A\nλ界\n", Path::new("pos.org"));
     assert!(second.resolve_position(&point).is_none());
-    let forged = super::PreparedPosition { byte: 5, ..point };
+    let forged = point.with_byte_for_test(5);
     assert!(first.resolve_position(&forged).is_none());
 }
 
