@@ -125,6 +125,8 @@ cursor window supplies position witnesses using the caller's presented layout;
 the selected companion supplies tree focus to the controller. Its wheel
 eligibility combines provider prompt/viewport facts
 with the last presented body geometry; =wheel_pane= still performs the scroll.
+Mark-picker wheel fallback uses the selected =CompanionView=, retaining each
+provider's existing handling of native candidate rows and window targets.
 The shared outline notice policy retains buffer echo and frame pulse/expiry
 options, so each existing caller keeps its presentation. Flash timing uses the
 same selected provider through the navigation deadline owner. Optional

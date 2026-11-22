@@ -1,5 +1,6 @@
 //! Presented native-picker rows, zero-panel guards and fallback wheel.
 
+use crate::tui::window::CompanionView;
 use crate::tui::{App, Canvas, SearchMode, first_visible_match};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;

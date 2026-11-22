@@ -838,6 +838,15 @@ fn source_view_mark_picker_uses_the_retained_raw_resource() {
             .line
             .contains("COMMENT literal source")
     );
+    assert!(!nav.app.show_drawers);
+    nav.app.show_drawers = true;
+    let picker_with_shell_drawers = MarkPicker::new(&nav, &startup, Ring::Buffer);
+    assert!(nav.app.show_drawers);
+    assert_eq!(picker_with_shell_drawers.matches.len(), 1);
+    assert_eq!(
+        picker_with_shell_drawers.labels[picker_with_shell_drawers.matches[0]].line,
+        picker.labels[picker.matches[0]].line
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

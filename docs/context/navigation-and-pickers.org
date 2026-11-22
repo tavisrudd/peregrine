@@ -15,6 +15,8 @@ use the same non-refreshing selected-provider accessors for their shared facts.
 =ModeRuntimeOwner= lends its runtime. The store still validates the active
 identity before supplying an accepted resource snapshot. The same selected
 view lends its header for navigation and header interactions.
+File-picker projection uses =Navigation::location_at= with its listing path;
+ordinary history capture adds the current return-target policy separately.
 
 This document covers what the window shows and how it changes: history, marks, buffer
 switching, the overlay and every picker with its preview, and how a file picks its major

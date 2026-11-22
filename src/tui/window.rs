@@ -1911,6 +1911,7 @@ pub(super) enum PendingCompanion {
 pub(super) trait CompanionView:
     OutlineMotion + super::buffer::Fit + super::buffer::LinkHover
 {
+    fn picker_wheel(&mut self, mouse: MouseEvent, layout: FrameLayout, target: MouseTarget);
     fn tree_motion(&mut self) -> Option<super::outline_tree::TreeWindow<'_>> {
         None
     }

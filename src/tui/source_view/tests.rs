@@ -4,7 +4,7 @@ use super::super::frame_state::tests::{Fixture, rust_session};
 use super::super::header_line::WithHeader;
 use super::super::motion::half_page;
 use super::super::preview::PreviewOptions;
-use super::super::window::focus_companion;
+use super::super::window::{CompanionView, focus_companion};
 use super::super::{Overlay, update_optional_work};
 use crate::alloc_count::count_allocations;
 use crate::position::Affinity;

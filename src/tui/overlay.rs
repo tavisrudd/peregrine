@@ -9,7 +9,6 @@ use super::{
     command_palette::CommandPalette,
     confirm::Confirmation,
     file_info::FileInfo,
-    file_location,
     file_picker::FilePicker,
     frame_rate::{self, FrameRate},
     keymap::{Command as ViewCommand, Mode as KeyMode},
@@ -346,12 +345,7 @@ fn project_file_picker(
     recent_files: &[PathBuf],
     height: usize,
 ) -> FilePicker {
-    let current = file_location(
-        &nav.app,
-        nav.source_view.as_ref(),
-        listed_from,
-        nav.current_revision.as_deref(),
-    );
+    let current = nav.location_at(listed_from);
     let recent: Vec<_> = recent_files.iter().rev().cloned().collect();
     let context = nav.filesystem_navigation_context();
     let mut picker = FilePicker::with_navigation(

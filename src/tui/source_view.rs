@@ -6590,21 +6590,6 @@ impl SourceView {
             || self.full_pending
     }
 
-    pub(super) fn picker_wheel(
-        &mut self,
-        mouse: MouseEvent,
-        layout: FrameLayout,
-        target: MouseTarget,
-    ) {
-        // External candidate data and native candidate data are separate.
-        if !self.tree_only() && (self.search().is_some() || self.picker.is_some()) {
-            self.scroll_content_from_mouse(mouse, layout.mouse_body(target));
-        } else {
-            // Ordinary and tree wheels retain their unbounded baseline.
-            self.handle_in(Event::Mouse(mouse), None);
-        }
-    }
-
     /// Return true when the viewer should close. Mouse events have already
     /// been routed to window-local or frame-panel coordinates by the loop.
     #[cfg(test)]
@@ -9014,6 +8999,16 @@ impl super::window::WindowPaint for SourceView {
 }
 
 impl super::window::CompanionView for SourceView {
+    fn picker_wheel(&mut self, mouse: MouseEvent, layout: FrameLayout, target: MouseTarget) {
+        // External candidate data and native candidate data are separate.
+        if !self.tree_only() && (self.search().is_some() || self.picker.is_some()) {
+            self.scroll_content_from_mouse(mouse, layout.mouse_body(target));
+        } else {
+            // Ordinary and tree wheels retain their unbounded baseline.
+            self.handle_in(Event::Mouse(mouse), None);
+        }
+    }
+
     fn tree_motion(&mut self) -> Option<TreeWindow<'_>> {
         Some(self.symbol_tree())
     }

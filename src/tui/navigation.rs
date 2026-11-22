@@ -2166,16 +2166,20 @@ impl Navigation {
     }
 
     pub(super) fn location(&self) -> FileMark {
-        let mut saved = file_location(
-            &self.app,
-            self.source_view.as_ref(),
-            &self.current_path,
-            self.current_revision.as_deref(),
-        );
+        let mut saved = self.location_at(&self.current_path);
         if saved.path == self.current_path {
             saved.target = self.location_target();
         }
         saved
+    }
+
+    pub(super) fn location_at(&self, path: &Path) -> FileMark {
+        file_location(
+            &self.app,
+            self.source_view.as_ref(),
+            path,
+            self.current_revision.as_deref(),
+        )
     }
 
     pub(super) fn location_target(&self) -> super::mark_ring::ReturnTarget {

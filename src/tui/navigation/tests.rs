@@ -3821,6 +3821,13 @@ fn q_restores_a_frozen_inspection_without_reopening_its_label() {
         super::super::mark_ring::ReturnTarget::Retained(_)
     );
     assert!(nav.is_virtual());
+    let listed_from = files.root.join("listing-root");
+    let listing_location = nav.location_at(&listed_from);
+    assert_eq!(listing_location.path, listed_from);
+    assert_eq!(
+        listing_location.target,
+        super::super::mark_ring::ReturnTarget::Resource
+    );
     nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.return_target_live(&saved));
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -3840,6 +3847,15 @@ fn q_restores_a_frozen_inspection_without_reopening_its_label() {
             .any(|mark| mark.path == saved.path)
     );
     assert_eq!(nav.location().target, saved.target);
+}
+
+#[test]
+fn location_at_preserves_ordinary_document_and_source_locations() {
+    let files = Files::new("location-at");
+    let mut nav = navigation_at(&files.a);
+    assert_eq!(nav.location_at(&files.a), nav.location());
+    files.show_rust(&mut nav);
+    assert_eq!(nav.location_at(&files.root), nav.location());
 }
 
 #[test]

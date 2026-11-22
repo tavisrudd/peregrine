@@ -2251,27 +2251,6 @@ impl App {
         self.mouse_in(mouse, layout, target)
     }
 
-    fn picker_wheel(
-        &mut self,
-        mouse: MouseEvent,
-        layout: window::FrameLayout,
-        target: window::MouseTarget,
-    ) {
-        // External menu rows do not grant selection of native candidate data.
-        if self.tree_only() {
-            self.tree_mouse_in(mouse, layout.body_input(target));
-        } else if self.search().is_some() {
-            if matches!(target, window::MouseTarget::Window(_)) {
-                self.mouse_in(mouse, layout, target);
-            }
-        } else if let Some(amount) = wheel_direction(mouse.kind) {
-            self.recenter.reset();
-            self.echo_message = None;
-            self.hovered_link = None;
-            self.scroll(amount);
-        }
-    }
-
     fn mouse_in(
         &mut self,
         mouse: MouseEvent,
