@@ -1387,6 +1387,8 @@ impl App {
             found = self.mark_row(&mark);
         }
         if let Some(found) = found {
+            // A reveal reflow captures the old point; this jump supersedes it.
+            self.cursor_visibility.explicit_motion();
             let row = found.row;
             if self
                 .link_landing

@@ -5,6 +5,7 @@ use crate::mode::survey::{Answer, question_at, tally};
 use crate::org_scan::survey_facts;
 use crate::tui::frame_state::{SessionRuntime, session_around};
 use crate::tui::quit_wait::{self, QuitWait};
+use crate::tui::{ViewCommand, visibility_dispatch, window::WindowPaint};
 
 pub(in crate::tui) const THREE: &str =
     "#+pere_survey: t\n* Questions [0/3]\n- [ ] one\n- [ ] two\n- [ ] three\n";
@@ -923,6 +924,45 @@ const RECORDED: &[(&str, usize)] = &[
         3,
     ),
 ];
+
+fn overview_navigation_answers_the_revealed_question(
+    command: &str,
+    initial: usize,
+    expected: &str,
+) {
+    let source = "#+pere_survey: t\n* First [0/1]\n- [ ] one\n* Second [0/1]\n- [ ] two\n* End\n";
+    let mut fixture = Fixture::new(command, 100, source);
+    land(&mut fixture.runtime.navigation, initial);
+    let reconcile = |fixture: &mut Fixture| {
+        let nav = &mut fixture.runtime.navigation;
+        let layout = nav.app.frame_layout();
+        let selected = nav.selected_id;
+        WindowPaint::reconcile_cursor(&mut nav.app, layout, selected);
+    };
+    reconcile(&mut fixture);
+    visibility_dispatch::run_org_cycle(&mut fixture.runtime.navigation, ViewCommand::OrgShifttab);
+    reconcile(&mut fixture);
+    fixture.run(command);
+    reconcile(&mut fixture);
+    fixture.run("yes");
+    fixture.drive();
+    assert!(fixture.text().contains(expected), "{}", fixture.text());
+}
+
+#[test]
+fn overview_next_answers_the_revealed_question() {
+    overview_navigation_answers_the_revealed_question("next-unanswered", 0, "- [X] one → yes");
+}
+
+#[test]
+fn overview_previous_answers_the_revealed_question() {
+    let source = "#+pere_survey: t\n* First [0/1]\n- [ ] one\n* Second [0/1]\n- [ ] two\n* End\n";
+    overview_navigation_answers_the_revealed_question(
+        "previous-unanswered",
+        source.find("* End").unwrap(),
+        "- [X] two → yes",
+    );
+}
 
 /// Survey answers through the command path and the worker write the bytes
 /// recorded before the answers moved onto the effect contract (C1262): a
