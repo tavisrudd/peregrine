@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1415
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-21 (C1281 review: plan the general pattern first, designed by Claude)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:ID: org:01a201cc-de23-72b7-8197-967ed359dd7a
+:ADDED: [2026-11-21 Sat 22:48]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-21 Sat 22:49]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+:END:
+#+title: C1415 — Minor modes carry capabilities and window presentations
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201cc-de23-72b7-8197-967db0f8ad98
+:ADDED: [2026-11-21 Sat 22:48]
+:END:
+
+Global, the minor-mode machinery shared by every window. Today a registered
+minor mode (C1201's =MinorMode= records, the per-window enabled set and
+=toggle_minor_mode=) can only switch a keymap layer on and off. It cannot
+carry typed capabilities the way a major mode does since C1260, and it
+cannot put an alternate presentation in a window: an asynchronously prepared
+surface shown over the origin buffer, which keeps the origin's point, folds
+and search, adds no history entry, and is replaced only when the new surface
+is ready (window plan =decision-no-loading-states=). Why it matters: the graph
+view (C1281) needs exactly this, and so do other planned minor modes (the
+viewport preview C1082, input-mode minor modes C1317, =pere pick= as a minor
+mode C1337); designing it for graphs alone would give one special case per
+feature. Target: one general pattern, written before any code, for minor
+modes with typed capabilities and an optional window presentation, checked
+against every existing and planned minor mode and against the one-buffer-type
+end state (=decision-uniform-buffer-type=). Reuse C1260's capability records,
+C1201's minor-mode records and toggle, the preview path's retained-origin and
+displayed-provider handling, generated documents, =WorkerJob= and =Retired=.
+
+Origin: Tavis, 2026-11-21, approving minor-mode capabilities for C1281 on the
+condition that the general pattern is planned first by Claude (not a Codex
+worker) and reviewed by Fable.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201cc-de23-72b7-8197-967cea1210c1
+:ADDED: [2026-11-21 Sat 22:48]
+:END:
+
+Design only: a plan report under this card, no source edits. Designed by a
+Claude sub-agent, reviewed by a Fable sub-agent, then brought to Tavis.
+
+Done when: the plan names the extension to =MinorMode= and the presentation
+slot, shows how each existing and planned minor mode fits or why it does not,
+states hot-path facts and costs, and lists ordered implementation slices with
+gates; Fable's review is answered; Tavis approves.
+
+* TODO Minor modes carry capabilities and window presentations
+:PROPERTIES:
+:ID: org:01a201cc-de23-72b7-8197-967b84d2968b
+:ADDED: [2026-11-21 Sat 22:48]
+:END:
+
+Write the general minor-mode capability and window presentation plan in
+=report--minor-mode-capabilities.org=, have it reviewed, and bring it to Tavis.
