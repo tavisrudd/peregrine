@@ -84,7 +84,7 @@ STARTUP_CASES = {
     "navigation.org": ("org-mode", ("Navigation and pickers", "selected provider"),
                        ("through", "Navigation::selected_view"), (0, 0)),
     "large.org": ("org-mode", ("Context", "The user requested an ADR-style"),
-                  ("CANCELLED", "C600"), (0, 1)),
+                  ("CANCELLED", "C600"), (0, 0)),
     "large.md": ("markdown-mode", ("peregrine", "terminal viewer for Org", "Install"),
                  ("cargo build", "--release"), (0, 0)),
     "large.rs": ("rust-mode", ("Read-only outline browser", "command_name::NameDisplay"),
@@ -529,6 +529,9 @@ def run_case_in(binary: Path, root: Path, case: tuple, timeout: float, stages: b
                       tui_flag=arguments[0] != "peek",
                       extra_env={"XDG_STATE_HOME": str(home / "state"),
                                  "XDG_CACHE_HOME": str(home / "cache"),
+                                 **({"BAT_CONFIG_PATH": os.devnull, "BAT_OPTS": "",
+                                     "BAT_THEME": "default", "BAT_THEME_DARK": "",
+                                     "BAT_THEME_LIGHT": ""} if startup else {}),
                                  **({"PERE_INTERACTION_USAGE": "full"}
                                     if require_document_stages else {})}) as view:
         deadline = time.monotonic() + timeout

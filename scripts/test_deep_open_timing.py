@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pyte
 
 from deep_open_timing import (STARTUP_CASES, VIEWPORT_ORG, viewport_fixtures, check_viewport_parity, expected_viewport_parity, frame_witness, require_stages_before_first,
-                              stage_spans, startup_content, syscall_stage_counts,
+                              run_case_in, stage_spans, startup_content, syscall_stage_counts,
                               validate_startup)
 
 
@@ -88,10 +88,10 @@ class StartupObserverTest(unittest.TestCase):
                                rows=lambda: [line.rstrip() for line in screen.display])
         case = STARTUP_CASES["large.org"]
         stream.feed("Title: CANCELLED C600\r\nContext\r\nThe user requested an ADR-style")
-        screen.cursor.x, screen.cursor.y = 0, 1
+        screen.cursor.x, screen.cursor.y = 0, 0
         self.assertEqual(startup_content(view, case), (True, False))
         stream.feed("\x1b[1;8H\x1b[31mCANCELLED")
-        screen.cursor.x, screen.cursor.y = 0, 1
+        screen.cursor.x, screen.cursor.y = 0, 0
         self.assertEqual(startup_content(view, case), (True, True))
         screen.cursor.x = 1
         self.assertEqual(startup_content(view, case), (True, False))
@@ -100,6 +100,34 @@ class StartupObserverTest(unittest.TestCase):
         self.assertEqual(startup_content(view, case), (True, False))
         screen.cursor.hidden = False
         self.assertEqual(startup_content(view, STARTUP_CASES["large.md"]), (False, False))
+
+    def test_every_startup_witness_rejects_an_unstyled_frame(self):
+        for name, case in STARTUP_CASES.items():
+            with self.subTest(name=name):
+                screen = pyte.Screen(100, 30)
+                stream = pyte.Stream(screen)
+                view = SimpleNamespace(screen=screen, height=30,
+                                       rows=lambda: [line.rstrip() for line in screen.display])
+                _, markers, (before, after), point = case
+                stream.feed("\r\n".join((*markers, f"{before} {after}")))
+                screen.cursor.x, screen.cursor.y = point
+                self.assertEqual(startup_content(view, case), (True, False))
+                stream.feed(f"\x1b[{len(markers) + 1};1H\x1b[31m{before}")
+                screen.cursor.x, screen.cursor.y = point
+                self.assertEqual(startup_content(view, case), (True, True))
+
+    def test_startup_launch_overrides_inherited_bat_settings(self):
+        viewer = SimpleNamespace(process=SimpleNamespace(pid=0), text=lambda: "")
+        with patch("deep_open_timing.TimingViewer") as observer:
+            observer.return_value.__enter__.return_value = viewer
+            run_case_in(Path("pere"), Path("/fixtures"),
+                        ("large.org@100", 100, ["{}/large.org"], None, None),
+                        0, False, 0, Path("/home"), startup=True)
+        env = observer.call_args.kwargs["extra_env"]
+        self.assertEqual(env["BAT_THEME"], "default")
+        self.assertEqual(env["BAT_CONFIG_PATH"], "/dev/null")
+        for key in ("BAT_OPTS", "BAT_THEME_DARK", "BAT_THEME_LIGHT"):
+            self.assertEqual(env[key], "")
 
     def test_attribution_rejects_absent_failed_or_stale_evidence(self):
         valid = report()

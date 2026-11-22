@@ -142,7 +142,9 @@ flush. The former generated source-heavy startup fixture is superseded by
 navigation context document with visible text and styling markers.
 Each case requires its own body markers, styling, visible cursor, matching
 startup request, destination and mode, expected cursor position, and a
-successful startup event and flush. Named stages share that startup trace and
+successful startup event and flush. The campaign selects the default syntax
+theme and ignores inherited bat configuration, so both arms use the same
+styling witnesses. Named stages share that startup trace and
 start before its successful flush; an overlapping stage may end later. Missing
 roots or stages fail the run. The observer settles for 250 ms after recording
 the usable receipt before asking for the startup statistics, as the startup
