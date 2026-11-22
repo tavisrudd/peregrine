@@ -266,8 +266,8 @@ correspondence to the displayed character cache. Shared canvas painting resolves
 named faces and retains search, selection and cursor precedence.
 
 - [[file-rev:fae7084b:src/tui/link_activation.rs][src/tui/link_activation.rs]]: shared link request preparation, operation
-  classification, placement and execution. Document and source adapters provide
-  local target facts, physical/editor origins and search capability. Explicit
+  classification, placement and execution. The selected view supplies completed
+  origin and local-target facts, including any source-local search revision. Explicit
   web, ID, file and editor forms have one classifier and executor. Prepared
   document/member landing retains its exact snapshot and parked-peer proof;
   source-local search bypasses file classification to retain its loaded revision.
@@ -1004,14 +1004,12 @@ retain kernel waiting; this fact does not change polling or adoption.
   =core/org-enter= selects under point first, then on the displayed row.
   Document views use rendered link ranges; source views use exact raw resource
   bytes for under-point selection and sanitized displayed text plus the literal
-  row projection for row fallback. Source click and Enter activation share
-  =activate_source_link=, with the source path as origin. Document activation
-  retains its document destination resolution; source activation retains source
-  search and restart behavior. Both preserve their existing mark, widening,
-  landing and browser-prompt behavior. Unlinked source Enter leaves the view
-  unchanged; source Enter does not fold symbols. Document and source destination
-  resolution remain separate; shared destination resolution remains on
-  [[file:../../notes/C179/index.org][C179]].
+  row projection for row fallback. Click and Enter use the same selected-view
+  activation. Document origins retain their visited spelling; source origins
+  use the loaded buffer path and revision. Source activation clears the pointer
+  and prepared offset while preserving editor intent. Both retain their mark,
+  widening, landing and browser-prompt behavior. Unlinked source Enter leaves the view
+  unchanged; source Enter does not fold symbols.
   Failed anchors, empty file paths and unsupported link types get distinct echo
   reasons. Slash-delimited file-link searches compile fallibly; malformed
   expressions reach the existing open-result error path instead of becoming a

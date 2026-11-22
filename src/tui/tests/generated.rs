@@ -49,7 +49,7 @@ fn generated_buffers_open_directly_and_q_returns() {
 #[test]
 fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
     use crate::tui::{
-        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
         run_org_enter,
     };
     let path = Path::new("/outside-launch/notes.org");
@@ -133,7 +133,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
                     let job = if enter {
                         run_org_enter(&mut nav, &startup, &mut messages, &mut overlay, screen)
                     } else {
-                        activate_document_link(
+                        activate_selected_link(
                             &mut nav,
                             &startup,
                             LinkActivation {
@@ -198,7 +198,7 @@ fn generated_navigation_does_not_grant_relative_link_authority() {
     for hit in hits {
         let before = nav.app.current_mark();
         assert!(
-            crate::tui::activate_document_link(
+            crate::tui::activate_selected_link(
                 &mut nav,
                 &document,
                 crate::tui::LinkActivation {
@@ -244,7 +244,7 @@ fn registered_generated_context_precedes_a_local_heading() {
     let hit = app.link_hits().pop().unwrap();
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path);
     let before = nav.app.current_mark();
-    let job = crate::tui::activate_document_link(
+    let job = crate::tui::activate_selected_link(
         &mut nav,
         &document,
         crate::tui::LinkActivation {

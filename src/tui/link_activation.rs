@@ -1,6 +1,8 @@
 //! Shared link action classification and execution for document and source buffers.
 
 use super::*;
+use crate::file_link::LinkTarget;
+use crate::frontend::{active, link_resolution_uri};
 use crate::position::Affinity;
 use crate::position::Origin;
 use crate::resource::OriginDescriptor;
@@ -32,7 +34,7 @@ impl PreparedContext {
     pub(super) fn local_target(
         &self,
         permit: &WorkerPermit,
-        target: &crate::file_link::LinkTarget,
+        target: &LinkTarget,
     ) -> Result<Option<InitialTarget>, String> {
         let source =
             self.document
@@ -113,35 +115,35 @@ struct SearchOrigin {
     revision: Option<String>,
 }
 
-struct LinkFacts {
+pub(super) struct LinkOrigin {
     activation: LinkActivation,
     uri: Option<String>,
     local: Option<io::Result<Option<InternalLink>>>,
     document: Option<DocumentOrigin>,
     search: Option<SearchOrigin>,
-    physical_origin: PathBuf,
+    pub(super) physical_origin: PathBuf,
     editor_origin: PathBuf,
     descriptor: Option<Arc<OriginDescriptor>>,
     missing_source_base: bool,
-    authored_target: Result<crate::file_link::LinkTarget, String>,
+    authored_target: Result<LinkTarget, String>,
 }
 
 enum PreparedAction {
     ResourceUri {
         uri: String,
-        target: crate::file_link::LinkTarget,
+        target: LinkTarget,
     },
     Web,
     Editor {
         origin: PathBuf,
-        target: crate::file_link::LinkTarget,
+        target: LinkTarget,
     },
     IdElsewhere {
         origin: PathBuf,
         id: String,
     },
     ResolveFile {
-        target: crate::file_link::LinkTarget,
+        target: LinkTarget,
         prepared: Option<PreparedContext>,
         physical_origin: PathBuf,
         descriptor: Option<Arc<OriginDescriptor>>,
@@ -184,51 +186,47 @@ impl PreparedAction {
     }
 }
 
-fn document_facts(
-    nav: &Navigation,
-    startup: &OutlineDocument,
+pub(super) fn document_facts(
+    app: &App,
+    visited: &Path,
+    key: navigation::BufferKey,
+    window: window::WindowRef,
     activation: LinkActivation,
-) -> LinkFacts {
-    let mut authored_target = nav
-        .app
-        .buffer
-        .prepared_document()
-        .link_target(activation.prepared_offset, &activation.link);
+) -> LinkOrigin {
+    let document = app.buffer.prepared_document();
+    let full_source = document.whole();
     let member = activation
         .prepared_offset
-        .and_then(|offset| nav.app.buffer.prepared_document().origins().resolve(offset));
-    // The displayed resource's own text resolves from the spelling this
-    // window visits, not the one it was prepared from; included members and
-    // mounted origins keep their own authority.
-    let visited = member.as_ref().is_some_and(|member| {
+        .and_then(|offset| document.origins().resolve(offset));
+    let visited_here = member.as_ref().is_some_and(|member| {
         member
             .source
-            .visited_elsewhere(nav.app.buffer.resource(), &nav.current_path)
+            .visited_elsewhere(app.buffer.resource(), visited)
     });
-    if let (true, Some(member), Ok(target)) = (visited, &member, authored_target.as_mut()) {
-        member.source.rebase_on_visit(target, &nav.current_path);
+    let mut authored_target = document.link_target(activation.prepared_offset, &activation.link);
+    if let (true, Some(member), Ok(target)) = (visited_here, &member, authored_target.as_mut()) {
+        member.source.rebase_on_visit(target, visited);
     }
     let uri = (!activation.external)
         .then(|| {
-            let client = crate::frontend::active();
-            crate::frontend::link_resolution_uri(
+            let client = active();
+            link_resolution_uri(
                 client.as_deref(),
                 &activation.link,
                 member
                     .as_ref()
                     .map(|origin| origin.source.resource.as_ref()),
-                &nav.current_path,
+                visited,
             )
         })
         .flatten();
-    let path = member.as_ref().filter(|_| !visited).map_or_else(
-        || nav.current_path.clone(),
-        |member| member.source.path.clone(),
-    );
-    let full_source = nav.document(startup).clone();
+    let path = member
+        .as_ref()
+        .filter(|_| !visited_here)
+        .map_or_else(|| visited.to_owned(), |member| member.source.path.clone());
     let member_source = member
         .as_ref()
-        .filter(|member| member.source.path != nav.current_path)
+        .filter(|member| member.source.path != visited)
         .and_then(|member| member.source.resource.text().ok());
     let link = &activation.link;
     let needs_file_identity =
@@ -254,53 +252,74 @@ fn document_facts(
             .is_ok_and(|target| target.has_base());
     let physical_origin = member
         .as_ref()
-        .filter(|_| !visited)
+        .filter(|_| !visited_here)
         .and_then(|member| member.source.resource.backing_path.clone())
         .unwrap_or_else(|| path.clone());
     let descriptor = member
         .as_ref()
         .and_then(|member| member.source.resource.origin.clone());
-    LinkFacts {
+    LinkOrigin {
         activation,
         uri,
         local: Some(local),
         document: Some(DocumentOrigin {
             member,
             path: path.clone(),
-            key: nav.key(),
-            window: nav.selected_window_ref(),
+            key,
+            window,
             full_source,
         }),
         search: None,
         physical_origin,
-        editor_origin: path.clone(),
+        editor_origin: path,
         descriptor,
         missing_source_base,
         authored_target,
     }
 }
 
-fn source_facts(nav: &Navigation, origin: &Path, activation: LinkActivation) -> LinkFacts {
-    LinkFacts {
-        authored_target: Ok(crate::file_link::LinkTarget::new(&activation.link, None)),
-        activation,
-        uri: None,
-        local: None,
-        document: None,
-        search: Some(SearchOrigin {
-            path: origin.to_owned(),
-            revision: nav.current_revision.clone(),
-        }),
-        physical_origin: origin.to_owned(),
-        editor_origin: origin.to_owned(),
-        descriptor: None,
-        missing_source_base: false,
+impl LinkOrigin {
+    pub(super) fn source(
+        path: &Path,
+        revision: Option<&str>,
+        mut activation: LinkActivation,
+    ) -> Self {
+        activation.pointer = None;
+        activation.prepared_offset = None;
+        Self {
+            authored_target: Ok(LinkTarget::new(&activation.link, None)),
+            activation,
+            uri: None,
+            local: None,
+            document: None,
+            search: Some(SearchOrigin {
+                path: path.to_owned(),
+                revision: revision.map(str::to_owned),
+            }),
+            physical_origin: path.to_owned(),
+            editor_origin: path.to_owned(),
+            descriptor: None,
+            missing_source_base: false,
+        }
     }
 }
 
+fn link_facts(
+    nav: &Navigation,
+    _startup: &OutlineDocument,
+    activation: LinkActivation,
+) -> LinkOrigin {
+    nav.selected_view().link_origin(
+        &nav.current_path,
+        nav.key(),
+        nav.selected_window_ref(),
+        activation,
+    )
+}
+
 /// Resolve shared link syntax after each provider supplies only its local facts.
-fn prepare(facts: LinkFacts) -> PreparedLink {
-    let LinkFacts {
+fn prepare(facts: LinkOrigin) -> PreparedLink {
+    let LinkOrigin {
         activation,
         uri,
         local,
@@ -479,22 +498,8 @@ pub(super) fn activate_selected_link(
     overlay: &mut Overlay,
     screen: ScreenSize,
 ) -> Option<OpenJob> {
-    if let Some(origin) = nav
-        .source_view
-        .as_ref()
-        .map(|source| source.link_path().to_owned())
-    {
-        return activate_source_link(
-            nav,
-            messages,
-            overlay,
-            &origin,
-            &activation.link,
-            activation.external,
-            screen,
-        );
-    }
-    activate_document_link(nav, startup, activation, messages, overlay, screen)
+    let plan = prepare(link_facts(nav, startup, activation));
+    execute(nav, messages, overlay, screen, plan)
 }
 
 pub(super) fn run_org_enter_other(
@@ -510,15 +515,8 @@ pub(super) fn activate_selected_link_other(
     startup: &OutlineDocument,
     activation: LinkActivation,
 ) -> Option<OpenJob> {
-    if let Some(origin) = runtime
-        .navigation
-        .source_view
-        .as_ref()
-        .map(|source| source.link_path().to_owned())
-    {
-        return activate_source_link_other(runtime, &origin, &activation.link);
-    }
-    activate_document_link_other(runtime, startup, activation)
+    let plan = prepare(link_facts(&runtime.navigation, startup, activation));
+    execute_other(runtime, plan)
 }
 
 fn execute(
@@ -812,65 +810,6 @@ fn execute_prepared_here(
 
 /// Follow a link in a source buffer. The adapter supplies its physical origin
 /// and local-search capability; shared classification owns explicit link forms.
-pub(super) fn activate_source_link(
-    nav: &mut Navigation,
-    messages: &mut MessageLog,
-    overlay: &mut Overlay,
-    origin: &Path,
-    link: &str,
-    external: bool,
-    screen: ScreenSize,
-) -> Option<OpenJob> {
-    let activation = LinkActivation {
-        link: link.to_owned(),
-        prepared_offset: None,
-        external,
-        pointer: None,
-    };
-    let plan = prepare(source_facts(nav, origin, activation));
-    execute(nav, messages, overlay, screen, plan)
-}
-
-pub(super) fn activate_source_link_other(
-    runtime: &mut frame_state::SessionRuntime,
-    origin: &Path,
-    link: &str,
-) -> Option<OpenJob> {
-    let plan = prepare(source_facts(
-        &runtime.navigation,
-        origin,
-        LinkActivation {
-            link: link.to_owned(),
-            prepared_offset: None,
-            external: false,
-            pointer: None,
-        },
-    ));
-    execute_other(runtime, plan)
-}
-
-/// The document link command shared by clicking and `core/org-enter`.
-pub(super) fn activate_document_link(
-    nav: &mut Navigation,
-    startup: &OutlineDocument,
-    activation: LinkActivation,
-    messages: &mut MessageLog,
-    overlay: &mut Overlay,
-    screen: ScreenSize,
-) -> Option<OpenJob> {
-    let plan = prepare(document_facts(nav, startup, activation));
-    execute(nav, messages, overlay, screen, plan)
-}
-
-pub(super) fn activate_document_link_other(
-    runtime: &mut frame_state::SessionRuntime,
-    startup: &OutlineDocument,
-    activation: LinkActivation,
-) -> Option<OpenJob> {
-    let plan = prepare(document_facts(&runtime.navigation, startup, activation));
-    execute_other(runtime, plan)
-}
-
 fn execute_other(
     runtime: &mut frame_state::SessionRuntime,
     mut plan: PreparedLink,

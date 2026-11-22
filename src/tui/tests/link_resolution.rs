@@ -3,7 +3,7 @@
 use super::support::{drawn_link_targets, finish_classified_link_job};
 use crate::navigation_target::InitialTarget;
 use crate::test_fixtures::{git, git_commit};
-use crate::tui::App;
+use crate::tui::{App, LinkActivation, activate_selected_link};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
 
@@ -39,7 +39,7 @@ fn internal_links_find_ids_custom_ids_anchors_and_headings() {
 #[test]
 fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
     use crate::tui::{
-        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
         org_enter_link, run_org_enter,
     };
     let path = Path::new("links.org");
@@ -90,7 +90,7 @@ fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
             };
             if let Some(activation) = activation {
                 assert!(
-                    activate_document_link(
+                    activate_selected_link(
                         &mut nav,
                         &document,
                         activation,
@@ -138,7 +138,7 @@ fn malformed_link_regex_is_an_error_not_a_literal_search() {
 #[test]
 fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
     use crate::tui::{
-        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
         run_org_enter,
     };
     let root = std::env::temp_dir().join(format!(
@@ -183,7 +183,7 @@ fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
                 modifiers: KeyModifiers::NONE,
             };
             let selected = nav.app.link_hit_at_in(mouse, body).unwrap();
-            activate_document_link(
+            activate_selected_link(
                 &mut nav,
                 &document,
                 LinkActivation {
@@ -431,6 +431,7 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
             .contains("historical_marker")
     );
     let app = App::new("", &path, 80, 24);
+    let app_document = app.buffer.prepared_document().clone();
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
     nav.switch_buffer(
         (path.clone(), Some(revision.clone())),
@@ -439,13 +440,17 @@ fn source_local_search_keeps_the_historical_resource_when_a_current_file_exists(
     );
     let mut messages = MessageLog::default();
     let mut overlay = Overlay::None;
-    let job = crate::tui::activate_source_link(
+    let job = activate_selected_link(
         &mut nav,
+        &app_document,
+        LinkActivation {
+            link: "historical_marker".into(),
+            prepared_offset: None,
+            external: false,
+            pointer: None,
+        },
         &mut messages,
         &mut overlay,
-        &path,
-        "historical_marker",
-        false,
         ScreenSize {
             width: 80,
             height: 24,
@@ -945,7 +950,7 @@ fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
             let mut overlay = Overlay::None;
             let screen = ScreenSize { width, height: 30 };
             let hit = nav.app.link_hits().into_iter().next().unwrap();
-            let job = crate::tui::activate_document_link(
+            let job = crate::tui::activate_selected_link(
                 &mut nav,
                 &document,
                 LinkActivation {

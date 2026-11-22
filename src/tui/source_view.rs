@@ -34,12 +34,14 @@ use super::header_line::{
 };
 use super::keymap::Command as ViewCommand;
 use super::line_wrap::LineWrapOwner;
+use super::link_activation::{LinkActivation, LinkOrigin};
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
     WindowRows, half_page, scroll_key_move,
 };
 use super::narrowing::Narrowing;
+use super::navigation::BufferKey;
 use super::outline_tree::{
     Companion, OutlineFoldEntries, TreeEntries, TreeLabelSnapshot, TreeLabelWork, TreeRows,
     TreeSearch as SourceTreeSearch, TreeSearchOwner, TreeViewport, TreeWindow, fold_children,
@@ -50,7 +52,9 @@ use super::search_ui::{
     SearchSelection, draw_line_result_occurrence, draw_result, line_indicator, match_patch,
     selection_counter, wheel_direction,
 };
-use super::window::{FrameLayout, MouseTarget, PendingCompanion, resolve_pending_companion};
+use super::window::{
+    FrameLayout, MouseTarget, PendingCompanion, WindowRef, resolve_pending_companion,
+};
 use super::{
     CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext,
     LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
@@ -4867,10 +4871,6 @@ impl SourceView {
         self.pending_link.take()
     }
 
-    pub(super) fn link_path(&self) -> &std::path::Path {
-        &self.buffer.path
-    }
-
     pub(super) fn xref_context(&self) -> XrefContext {
         let column = self
             .point_column
@@ -8298,6 +8298,20 @@ impl Narrowing for SourceView {
 }
 
 impl buffer::LineLinks for SourceView {
+    fn link_origin(
+        &self,
+        _: &Path,
+        _: BufferKey,
+        _: WindowRef,
+        activation: LinkActivation,
+    ) -> LinkOrigin {
+        LinkOrigin::source(
+            &self.buffer.path,
+            self.buffer.resource.revision.as_deref(),
+            activation,
+        )
+    }
+
     fn link_at_point(&self) -> Option<buffer::SelectedLink> {
         if self.tree_only() {
             return None;

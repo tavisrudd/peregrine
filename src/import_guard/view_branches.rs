@@ -33,7 +33,7 @@ const CEILINGS: &[(&str, Counts)] = &[
         [0, 0, 1, 1, 1, 0, 1, 0],
     ),
     ("src/tui/line_wrap.rs", [0, 0, 0, 0, 0, 0, 0, 0]),
-    ("src/tui/link_activation.rs", [0, 0, 2, 2, 2, 20, 2, 0]),
+    ("src/tui/link_activation.rs", [0, 0, 0, 0, 0, 17, 0, 0]),
     ("src/tui/link_transaction.rs", [0, 0, 0, 0, 0, 2, 0, 0]),
     ("src/tui/mark_picker.rs", [0, 0, 1, 0, 1, 4, 1, 0]),
     ("src/tui/mark_ring.rs", [0, 0, 0, 0, 0, 0, 0, 2]),

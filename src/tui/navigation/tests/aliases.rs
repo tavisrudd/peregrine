@@ -2,6 +2,10 @@
 //! (window plan, =decision-resource-alias-identity=).
 use super::*;
 use crate::retirement::Retired;
+use crate::tui::PositionData;
+use crate::tui::buffer::LineLinks;
+use crate::tui::link_activation::LinkActivation;
+use crate::tui::window::WindowRef;
 use std::os::unix::fs::symlink;
 
 /// `b.org` reached through `alias/b.org`, a symlink in its own directory
@@ -80,10 +84,25 @@ fn window_lookup_finds_an_aliased_visit() {
     );
 }
 
-fn view_path(view: &Buffer) -> &Path {
+fn source_link_origin(view: &SourceView) -> PathBuf {
+    view.link_origin(
+        view.position_path(),
+        (view.position_path().to_owned(), None),
+        WindowRef::PRIMARY,
+        LinkActivation {
+            link: String::new(),
+            prepared_offset: None,
+            external: false,
+            pointer: None,
+        },
+    )
+    .physical_origin
+}
+
+fn view_path(view: &Buffer) -> PathBuf {
     match view {
-        Buffer::Document(document) => document.app.buffer.path(),
-        Buffer::Source(view) => view.link_path(),
+        Buffer::Document(document) => document.app.buffer.path().to_owned(),
+        Buffer::Source(view) => source_link_origin(view),
     }
 }
 
@@ -129,7 +148,7 @@ fn assert_views_follow_visits(nav: &Navigation) {
             Some(view) => {
                 use crate::tui::modeline::ModelineData;
                 (
-                    view.link_path(),
+                    source_link_origin(view),
                     view.modeline_path(),
                     view.major_mode(),
                     view.buffer.resource().clone(),
@@ -138,7 +157,7 @@ fn assert_views_follow_visits(nav: &Navigation) {
             None => {
                 use crate::tui::modeline::ModelineData;
                 (
-                    nav.app.buffer.path(),
+                    nav.app.buffer.path().to_owned(),
                     nav.app.modeline_path(),
                     nav.app.buffer.major_mode(),
                     nav.app.buffer.resource().clone(),
@@ -614,13 +633,16 @@ fn selected_source_receives_window_visit_without_changing_document_shell() {
         Follow::Shown => panic!("source must open"),
     }
     let shell_path = nav.app.buffer.path().to_path_buf();
-    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), files.rust);
+    assert_eq!(
+        source_link_origin(nav.source_view.as_ref().unwrap()),
+        files.rust
+    );
     nav.primary.current_path = alias.clone();
 
     nav.bind_window_visits();
 
     assert_eq!(nav.primary.current_path, alias);
-    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), alias);
+    assert_eq!(source_link_origin(nav.source_view.as_ref().unwrap()), alias);
     assert_eq!(nav.app.buffer.path(), shell_path);
 }
 
@@ -688,10 +710,13 @@ fn a_link_to_another_spelling_of_the_shown_file_moves_the_visit() {
     open(nav, &text);
     assert_eq!(nav.selected_id, source);
     assert_eq!(nav.key(), (text.clone(), None));
-    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), text);
+    assert_eq!(source_link_origin(nav.source_view.as_ref().unwrap()), text);
     open(nav, &files.rust);
     assert_eq!(nav.key(), (files.rust.clone(), None));
-    assert_eq!(nav.source_view.as_ref().unwrap().link_path(), files.rust);
+    assert_eq!(
+        source_link_origin(nav.source_view.as_ref().unwrap()),
+        files.rust
+    );
 }
 
 /// A kill while an open of the alias is still pending leaves that open a

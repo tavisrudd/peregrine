@@ -13,9 +13,14 @@ use super::entry_view::EntryWindow;
 use super::header_line::HeaderAccess;
 use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
+use super::link_activation::{LinkActivation, LinkOrigin};
 use super::message_log::{Echo, EchoKind};
+use super::navigation::BufferKey;
 use super::{FileMark, Mark};
-use super::{visibility_dispatch::FoldDepth, window::WindowPaint};
+use super::{
+    visibility_dispatch::FoldDepth,
+    window::{WindowPaint, WindowRef},
+};
 use crate::glyph_width::continues_glyph;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
@@ -252,6 +257,14 @@ pub(super) fn link_at_position<T>(
 }
 
 pub(super) trait LineLinks {
+    fn link_origin(
+        &self,
+        visited: &Path,
+        key: BufferKey,
+        window: WindowRef,
+        activation: LinkActivation,
+    ) -> LinkOrigin;
+
     fn anchor_supported(&self) -> bool {
         false
     }

@@ -1,13 +1,14 @@
 //! Member origin authority, Enter and click parity, and landing.
 
-use super::support::finish_classified_link_job;
+use super::support::{finish_classified_link_job, view_from_text};
 use crate::document::literals::Literals;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::Snapshot;
-use crate::tui::App;
 use crate::tui::buffer::SelectedView;
+use crate::tui::{App, FileLink, SourceView};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use pere_syntax::prog::FUNDAMENTAL_MODE;
 use std::{path::Path, time::Duration};
 
 #[test]
@@ -123,7 +124,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
         origins::{Mapping, Origins, Run},
     };
     use crate::tui::{
-        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
         org_enter_link,
     };
     let root = std::env::temp_dir().join(format!("pere-link-origins-{}", std::process::id()));
@@ -231,7 +232,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
                     assert_eq!(activation.prepared_offset, Some(expected));
                     let mut messages = MessageLog::default();
                     let mut overlay = Overlay::None;
-                    let job = activate_document_link(
+                    let job = activate_selected_link(
                         &mut nav,
                         &document,
                         activation,
@@ -282,7 +283,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
             .unwrap();
         let mut nav = Navigation::new(app, None, false, host.clone());
         assert!(
-            activate_document_link(
+            activate_selected_link(
                 &mut nav,
                 &gap,
                 LinkActivation {
@@ -308,7 +309,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
 #[test]
 fn org_enter_and_click_share_destination_marks_and_landing() {
     use crate::tui::{
-        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
+        LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
         run_org_enter,
     };
     let source = "* Origin\n[[* First][first link]] and [[* Second][second link]]\n* First\nFirst body\n* Second\nSecond body\n";
@@ -341,7 +342,7 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
             let job = if enter {
                 run_org_enter(&mut nav, &document, &mut messages, &mut overlay, screen)
             } else {
-                activate_document_link(
+                activate_selected_link(
                     &mut nav,
                     &document,
                     LinkActivation {
@@ -402,7 +403,9 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
 
 #[test]
 fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() {
-    use crate::tui::{App, MessageLog, Navigation, Overlay, ScreenSize, activate_source_link};
+    use crate::tui::{
+        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
+    };
     let root = std::env::temp_dir().join(format!("pere-source-link-status-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let origin = root.join("origin.rs");
@@ -416,14 +419,31 @@ fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() 
         false,
         origin.clone(),
     );
+    let source = SourceView::open(
+        &FileLink {
+            path: origin.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        },
+        80,
+        24,
+    )
+    .unwrap();
+    nav.install_initial_source(source);
     let mut messages = MessageLog::default();
-    let job = activate_source_link(
+    let job = activate_selected_link(
         &mut nav,
+        &document,
+        LinkActivation {
+            link: "file:target.org".into(),
+            prepared_offset: None,
+            external: false,
+            pointer: None,
+        },
         &mut messages,
         &mut Overlay::None,
-        &origin,
-        "file:target.org",
-        false,
         ScreenSize {
             width: 80,
             height: 24,
@@ -448,7 +468,7 @@ fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() 
 #[test]
 fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
     use crate::document::OutlineDocument;
-    use crate::tui::{MessageLog, Navigation, Overlay, activate_document_link, org_enter_link};
+    use crate::tui::{MessageLog, Navigation, Overlay, activate_selected_link, org_enter_link};
     use crate::tui::{ScreenSize, message_log, navigation::Opened};
     let root = std::env::temp_dir().join(format!("pere-log-opening-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
@@ -467,7 +487,7 @@ fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
         let row = nav.app.link_hits()[0].row;
         nav.app.set_point_row(row);
         let activation = org_enter_link(&nav.app).expect("point is on the link");
-        let job = activate_document_link(
+        let job = activate_selected_link(
             nav,
             document,
             activation,
@@ -523,8 +543,7 @@ fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
 #[test]
 fn document_and_source_web_links_share_the_confirmation_action() {
     use crate::tui::{
-        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
-        activate_source_link,
+        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
     };
     let target = "https://example.invalid/path";
     let path = Path::new("web-link.org");
@@ -541,7 +560,7 @@ fn document_and_source_web_links_share_the_confirmation_action() {
     let mut document_overlay = Overlay::None;
     let mut document_messages = MessageLog::default();
     assert!(
-        activate_document_link(
+        activate_selected_link(
             &mut document_nav,
             &document,
             LinkActivation {
@@ -567,16 +586,33 @@ fn document_and_source_web_links_share_the_confirmation_action() {
         false,
         path.to_owned(),
     );
+    source_nav.install_initial_source(view_from_text(
+        &FileLink {
+            path: path.to_owned(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        },
+        &FUNDAMENTAL_MODE,
+        "source\n",
+        80,
+        24,
+    ));
     let mut source_overlay = Overlay::None;
     let mut source_messages = MessageLog::default();
     assert!(
-        activate_source_link(
+        activate_selected_link(
             &mut source_nav,
+            &document,
+            LinkActivation {
+                link: target.to_owned(),
+                prepared_offset: None,
+                external: false,
+                pointer: None
+            },
             &mut source_messages,
             &mut source_overlay,
-            path,
-            target,
-            false,
             ScreenSize {
                 width: 80,
                 height: 24,
@@ -592,8 +628,7 @@ fn document_and_source_web_links_share_the_confirmation_action() {
 #[test]
 fn empty_id_and_file_targets_fail_without_changing_either_origin() {
     use crate::tui::{
-        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_document_link,
-        activate_source_link,
+        App, LinkActivation, MessageLog, Navigation, Overlay, ScreenSize, activate_selected_link,
     };
     let path = Path::new("empty-target.org");
     let source = "* Host\nBody\n";
@@ -617,7 +652,7 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
         let mut document_messages = MessageLog::default();
         let mut document_overlay = Overlay::None;
         assert!(
-            activate_document_link(
+            activate_selected_link(
                 &mut document_nav,
                 &document,
                 LinkActivation {
@@ -652,19 +687,36 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
             false,
             path.to_owned(),
         );
+        source_nav.install_initial_source(view_from_text(
+            &FileLink {
+                path: path.to_owned(),
+                revision: None,
+                line: None,
+                search: None,
+                column: None,
+            },
+            &FUNDAMENTAL_MODE,
+            "source\n",
+            screen.width,
+            screen.height,
+        ));
         let source_key = source_nav.key();
         let source_mark = source_nav.app.current_mark();
         let source_marks = source_nav.app.buffer.marks().snapshot();
         let mut source_messages = MessageLog::default();
         let mut source_overlay = Overlay::None;
         assert!(
-            activate_source_link(
+            activate_selected_link(
                 &mut source_nav,
+                &document,
+                LinkActivation {
+                    link: target.to_owned(),
+                    prepared_offset: None,
+                    external: false,
+                    pointer: None
+                },
                 &mut source_messages,
                 &mut source_overlay,
-                path,
-                target,
-                false,
                 screen,
             )
             .is_none()
@@ -673,7 +725,7 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
         assert_eq!(source_nav.app.current_mark(), source_mark);
         assert_eq!(source_nav.app.buffer.marks().snapshot(), source_marks);
         assert_eq!(
-            source_nav.app.echo_message.as_deref(),
+            source_nav.echo_message().map(|(message, _)| message),
             Some(if target == "id:" {
                 "Link failed: ID is empty"
             } else {

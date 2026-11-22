@@ -123,14 +123,11 @@ pub(crate) mod keymap;
 mod kill;
 mod label;
 mod link_activation;
+#[cfg(test)]
+use link_activation::org_enter_link;
 use link_activation::{
     LinkActivation, activate_selected_link, activate_selected_link_other, run_org_enter,
     run_org_enter_other,
-};
-#[cfg(test)]
-use link_activation::{
-    activate_document_link, activate_document_link_other, activate_source_link,
-    activate_source_link_other, org_enter_link,
 };
 mod interaction_chart_selection;
 mod interaction_collector;
@@ -468,6 +465,16 @@ impl App {
 }
 
 impl buffer::LineLinks for App {
+    fn link_origin(
+        &self,
+        visited: &Path,
+        key: navigation::BufferKey,
+        window: window::WindowRef,
+        activation: LinkActivation,
+    ) -> link_activation::LinkOrigin {
+        link_activation::document_facts(self, visited, key, window, activation)
+    }
+
     fn anchor_supported(&self) -> bool {
         self.anchor_link_span().is_some()
     }

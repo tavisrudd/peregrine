@@ -1984,7 +1984,7 @@ fn other_link_reuses_generated_origin_and_preserves_its_window() {
     // input waits for it before the next window command is dispatched.
     land_stage(&mut session);
 
-    let opened = crate::tui::activate_document_link_other(
+    let opened = crate::tui::activate_selected_link_other(
         &mut session,
         &prepared,
         crate::tui::LinkActivation {
@@ -2032,7 +2032,7 @@ fn other_link_refuses_narrow_split_without_changing_origin() {
     let before = session.navigation.app.current_mark();
     let prepared = session.navigation.app.buffer.prepared_document().clone();
     assert!(
-        crate::tui::activate_document_link_other(
+        crate::tui::activate_selected_link_other(
             &mut session,
             &prepared,
             crate::tui::LinkActivation {
@@ -2055,9 +2055,18 @@ fn source_unsupported_scheme_and_web_link_keep_the_origin_window() {
     let fixture = Fixture::new("other-source-external");
     let mut session = rust_session(&fixture, 120);
     let origin_window = session.frame.selection.selected();
-    let origin_path = session.navigation.current_path.clone();
+    let document = session.navigation.app.buffer.prepared_document().clone();
     for link in ["mailto:user@example.com", "https://example.com/"] {
-        let job = crate::tui::activate_source_link_other(&mut session, &origin_path, link);
+        let job = crate::tui::activate_selected_link_other(
+            &mut session,
+            &document,
+            LinkActivation {
+                link: link.to_owned(),
+                prepared_offset: None,
+                external: false,
+                pointer: None,
+            },
+        );
         drop(job);
         assert_eq!(session.frame.selection.windows().len(), 1, "{link}");
         assert_eq!(session.frame.selection.selected(), origin_window, "{link}");

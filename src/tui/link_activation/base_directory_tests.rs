@@ -1,4 +1,136 @@
 use super::*;
+use crate::mode::mode_for;
+use crate::resource::ResourceData;
+use crate::test_fixtures::FixtureDir;
+use crate::tui::message_log::{EntryKind, LinkEvent};
+use crate::tui::navigation::{HeldWorker, hold_next_worker};
+
+#[test]
+fn source_click_preserves_editor_intent_and_resets_pointer() {
+    let fixture = FixtureDir::new(&[
+        ("origin.rs", b"// source link\n"),
+        ("target.org", b"* Target\n"),
+    ]);
+    let path = fixture.path().join("origin.rs");
+    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
+    let mut nav = Navigation::new(
+        App::from_document(&document, &path, 80, 24),
+        None,
+        false,
+        path.clone(),
+    );
+    let view = SourceView::open(
+        &FileLink {
+            path,
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        },
+        80,
+        24,
+    )
+    .unwrap();
+    nav.install_initial_source(view);
+    let screen = ScreenSize {
+        width: 80,
+        height: 24,
+    };
+    for external in [false, true] {
+        let activation = || LinkActivation {
+            link: "file:target.org".into(),
+            prepared_offset: Some(3),
+            external,
+            pointer: Some((
+                MouseEvent {
+                    kind: MouseEventKind::Down(MouseButton::Left),
+                    column: 2,
+                    row: 3,
+                    modifiers: if external {
+                        KeyModifiers::ALT
+                    } else {
+                        KeyModifiers::NONE
+                    },
+                },
+                None,
+            )),
+        };
+        let facts = link_facts(&nav, &document, activation());
+        assert!(facts.activation.pointer.is_none());
+        assert!(facts.activation.prepared_offset.is_none());
+        assert_eq!(facts.activation.external, external);
+        let plan = prepare(facts);
+        assert!(plan.pointer.is_none());
+        assert!(if external {
+            matches!(plan.action, PreparedAction::Editor { .. })
+        } else {
+            matches!(
+                plan.action,
+                PreparedAction::ResolveFile { prepared: None, .. }
+            )
+        });
+
+        // Keep the worker held until cancellation, so no editor is launched.
+        let release = hold_next_worker(HeldWorker::LinkResolution);
+        let mut messages = MessageLog::default();
+        let job = activate_selected_link(
+            &mut nav,
+            &document,
+            activation(),
+            &mut messages,
+            &mut Overlay::None,
+            screen,
+        )
+        .expect("click starts the shared link transaction");
+        let expected = if external {
+            LinkEvent::Editor
+        } else {
+            LinkEvent::Follow
+        };
+        assert!(messages.entries().any(|entry| matches!(
+            &entry.kind, EntryKind::Link { event, .. } if *event == expected
+        )));
+        drop(job);
+        drop(release);
+    }
+}
+
+#[test]
+fn document_link_uses_the_displayed_prepared_snapshot() {
+    let path = Path::new("displayed.org");
+    let source = "* Origin\n[[*Destination]]\n* Destination\nDisplayed body\n";
+    let displayed = OutlineDocument::from_source(mode_for(path), source, path);
+    let stale = OutlineDocument::from_source(mode_for(path), "* Stale\n", path);
+    let mut nav = Navigation::new(
+        App::from_document(&displayed, path, 80, 24),
+        None,
+        false,
+        path.to_owned(),
+    );
+    nav.switched_source = Some(stale);
+    let job = activate_selected_link(
+        &mut nav,
+        &displayed,
+        LinkActivation {
+            link: "*Destination".into(),
+            prepared_offset: source.find("*Destination"),
+            external: false,
+            pointer: None,
+        },
+        &mut MessageLog::default(),
+        &mut Overlay::None,
+        ScreenSize {
+            width: 80,
+            height: 24,
+        },
+    );
+    assert!(job.is_none());
+    assert_eq!(
+        nav.app.source_point().unwrap().byte(),
+        source.find("* Destination").unwrap()
+    );
+    assert!(nav.app.source.contains("Displayed body"));
+}
 
 #[test]
 fn authored_same_file_follow_uses_captured_text_after_disk_change() {
@@ -29,7 +161,7 @@ fn same_file_snapshot_follow(alias: bool) {
     if alias {
         std::os::unix::fs::symlink(&path, fixture.path().join("alias.org")).unwrap();
     }
-    let document = OutlineDocument::from_source(crate::mode::mode_for(&path), raw, &path);
+    let document = OutlineDocument::from_source(mode_for(&path), raw, &path);
     let mut nav = Navigation::new(
         App::from_document(&document, &path, 80, 24),
         None,
@@ -44,7 +176,7 @@ fn same_file_snapshot_follow(alias: bool) {
     };
     let job = if alias {
         let before = crate::target_selection::tests::canonicalizations();
-        let job = activate_document_link(
+        let job = activate_selected_link(
             &mut nav,
             &document,
             activation,
@@ -64,7 +196,7 @@ fn same_file_snapshot_follow(alias: bool) {
         std::fs::write(&path, "* Changed\nDifferent disk content\n").unwrap();
         job
     } else {
-        let facts = document_facts(&nav, &document, activation);
+        let facts = link_facts(&nav, &document, activation);
         let PreparedAction::ResolveFile {
             target,
             physical_origin,
@@ -129,14 +261,14 @@ fn base_directory_delimiter_path_uses_the_shared_follow_transaction() {
         "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: {}\n:END:\n[[file:item.org::id:chosen]]\n",
         fixture.path().join("base::named").display()
     );
-    let document = OutlineDocument::from_source(crate::mode::mode_for(&path), &raw, &path);
+    let document = OutlineDocument::from_source(mode_for(&path), &raw, &path);
     let mut nav = Navigation::new(
         App::from_document(&document, &path, 80, 24),
         None,
         false,
         path.clone(),
     );
-    let facts = document_facts(
+    let facts = link_facts(
         &nav,
         &document,
         LinkActivation {
@@ -184,14 +316,14 @@ fn base_directory_delimiter_path_uses_the_shared_follow_transaction() {
 fn base_directory_follow_preserves_origin_and_changes_same_file_target() {
     let path = PathBuf::from("/project/index.org");
     let raw = "* Origin\n:PROPERTIES:\n:BASE-DIRECTORY: other\n:END:\n[[file:index.org::*Destination]]\n* Destination\n";
-    let document = OutlineDocument::from_source(crate::mode::mode_for(&path), raw, &path);
+    let document = OutlineDocument::from_source(mode_for(&path), raw, &path);
     let nav = Navigation::new(
         App::from_document(&document, &path, 80, 24),
         None,
         false,
         path.clone(),
     );
-    let facts = document_facts(
+    let facts = link_facts(
         &nav,
         &document,
         LinkActivation {
@@ -221,7 +353,7 @@ pub(in crate::tui) fn followed_path(
     raw: &str,
     link: &str,
 ) -> PathBuf {
-    let facts = document_facts(
+    let job = activate_selected_link(
         nav,
         document,
         LinkActivation {
@@ -230,27 +362,14 @@ pub(in crate::tui) fn followed_path(
             external: false,
             pointer: None,
         },
-    );
-    let PreparedAction::ResolveFile {
-        target,
-        physical_origin,
-        descriptor,
-        prepared,
-    } = prepare(facts).action
-    else {
-        panic!("file action")
-    };
-    let job = link_transaction::start(
-        nav,
-        link_transaction::Request {
-            physical_origin,
-            target,
-            descriptor,
-            editor: false,
-            other: false,
-            prepared,
+        &mut MessageLog::default(),
+        &mut Overlay::default(),
+        ScreenSize {
+            width: 80,
+            height: 24,
         },
-    );
+    )
+    .expect("file resolution job");
     let Opened::LinkResolved(completion) =
         crate::test_fixtures::poll_until(|| job.poll(), "link completion").unwrap()
     else {
@@ -278,12 +397,13 @@ fn relative_links_resolve_from_the_visited_spelling() {
         ("real/sub/item.org", b"* Real item\n"),
         ("alias/sib.org", b"* Alias sibling\n"),
         ("alias/sub/item.org", b"* Alias item\n"),
+        ("real/source.rs", b"// file:sib.org\n"),
     ]);
     let real = fixture.path().join("real");
     let alias = fixture.path().join("alias");
     std::os::unix::fs::symlink(real.join("notes.org"), alias.join("notes.org")).unwrap();
     let canonical = real.join("notes.org");
-    let document = OutlineDocument::from_source(crate::mode::mode_for(&canonical), raw, &canonical);
+    let document = OutlineDocument::from_source(mode_for(&canonical), raw, &canonical);
     for (visit, directory) in [
         (canonical.clone(), &real),
         (alias.join("notes.org"), &alias),
@@ -303,6 +423,65 @@ fn relative_links_resolve_from_the_visited_spelling() {
             directory.join("sub/item.org")
         );
     }
+    // A source view uses its loaded buffer path even if Navigation's visit
+    // spelling differs; documents above use the visit spelling instead.
+    let source_path = real.join("source.rs");
+    let source = SourceView::open(
+        &FileLink {
+            path: source_path.clone(),
+            revision: None,
+            line: None,
+            search: None,
+            column: None,
+        },
+        80,
+        24,
+    )
+    .unwrap();
+    let mut nav = Navigation::new(
+        App::from_document(&document, &canonical, 80, 24),
+        None,
+        false,
+        canonical,
+    );
+    nav.install_initial_source(source);
+    nav.current_path = alias.join("source.rs");
+    assert_eq!(
+        followed_path(&mut nav, &document, "// file:sib.org", "file:sib.org"),
+        real.join("sib.org")
+    );
+    // A controller-backed source still uses its own buffer path for links.
+    let mut resource = ResourceData::from_backend(
+        b"// file:sib.org\n".to_vec(),
+        None,
+        "controller-version".into(),
+    );
+    Arc::get_mut(&mut resource).unwrap().origin = Some(Arc::new(OriginDescriptor {
+        path: alias.join("source.rs"),
+        cwd: alias.clone(),
+        repository: None,
+        link_repository: None,
+    }));
+    let link = FileLink {
+        path: source_path.clone(),
+        revision: None,
+        line: None,
+        search: None,
+        column: None,
+    };
+    let source =
+        SourceView::from_resource(&link, mode_for(&source_path), 80, 24, None, resource).unwrap();
+    let mut nav = Navigation::new(
+        App::from_document(&document, &source_path, 80, 24),
+        None,
+        false,
+        source_path,
+    );
+    nav.install_initial_source(source);
+    assert_eq!(
+        followed_path(&mut nav, &document, "// file:sib.org", "file:sib.org"),
+        real.join("sib.org")
+    );
 }
 
 /// A same-file selector inside an included member resolves its alias on the
@@ -331,7 +510,7 @@ fn included_member_alias_follow_resolves_off_ui() {
         path.clone(),
     );
     let before = crate::target_selection::tests::canonicalizations();
-    let job = activate_document_link(
+    let job = activate_selected_link(
         &mut nav,
         &document,
         LinkActivation {
