@@ -51,6 +51,25 @@ Origin: C1394 plan review, 2026-11-21. The move was deferred there because its
 callers in =src/tui/source_view.rs= and =source_view/interpretation.rs= were
 in flight under C1384.
 
+Where: global, document and source preparation. Today the neutral prepared
+text (=src/document/prepared_text.rs:9= and =:18=) holds a =Diagnostics=
+value declared in the mode runtime (=src/mode/runtime.rs:20=), an optional
+shared list of sanitized messages with a report-once flag. The neutral
+allowlist guard names that edge as an exception
+(=mode::runtime::Diagnostics= in =src/import_guard/generic_edges.rs=). Other
+users name it by inline path: =src/document.rs:926=,
+=src/tui/source_view.rs:2823=, =src/tui/source_view/interpretation.rs:9=
+and the source view's diagnostic test. Why it matters: it is one of the
+remaining edges from the generic buffer layer into the mode runtime, which
+stays in the library, so the =pere-buffer= move (C1358) cannot take prepared
+text while it exists. Target: the type and its private message record move
+unchanged into a new neutral module =src/document/diagnostics.rs= with its
+tests, under the neutral allowlist with no crate edges; every user imports
+it with =use=; the exception is deleted and no re-export remains in the mode
+runtime. Reuse the existing type and its =From<Vec<String>>=, =Deref=,
+=with= and =claim=, and the tests in =src/mode/runtime/diagnostic_tests.rs=.
+Origin: C1394 plan review, 2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a2010c-1faf-7446-8921-a80f1dc37c47
@@ -68,12 +87,45 @@ in flight under C1384.
   configurations (with and without =ext=) and the focused tests pass. A pure
   move runs no benchmark.
 
-* TODO Diagnostics type leaves mode runtime
+Allowed paths: =src/mode/runtime.rs=, =src/mode/runtime/diagnostic_tests.rs=
+(moves), =src/document.rs=, =src/document/diagnostics.rs= (new) and its tests,
+=src/document/prepared_text.rs=, =src/tui/source_view.rs= and
+=src/tui/source_view/interpretation.rs= (import lines only), the source view's
+diagnostic tests, =src/import_guard/generic_edges.rs=,
+=docs/context/render.org=.
+
+Out of scope: What diagnostics hold or how they are shown; any other
+mode-runtime type.
+
+Done when:
+- [ ] The neutral allowlist exceptions for the mode runtime go from one to
+  zero; =rg 'mode::runtime::Diagnostics'= finds nothing.
+- [ ] The new module passes the neutral allowlist with no crate edges, and a
+  planted =use crate::mode::runtime::Diagnostics;= in prepared text fails.
+- [ ] Production lines unchanged apart from import lines; fmt, both clippy
+  configurations (with and without =ext=), the moved and focused tests. A
+  pure move runs no benchmark.
+
+Stop and record if:
+- The move needs any change beyond moving the type and repointing imports.
+
+* TODO Diagnostics move to the document layer
 :PROPERTIES:
 :ID: org:01a2010c-1fae-73f9-bff2-9c1c574cc029
 :ADDED: [2026-11-21 Sat 19:18]
 :END:
 
-Move the diagnostics wrapper into the document layer in one mechanical
-commit, repoint its users, and remove the guard exception. Stop and record if
-the move needs any change beyond repointing imports.
+Create the module with the type, its record and tests, repoint every user with
+=use=, delete the guard exception and add the planted case.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f1fd-71a0-9122-516b5fc1c52d
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3883-738a-bb65-cbda252e1728
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

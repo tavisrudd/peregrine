@@ -10,7 +10,7 @@
 :ID: org:01a1f6c4-60e6-7571-bcef-3de22c117241
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
-:DEPENDS_ON: C1348
+:DEPENDS_ON: C1366
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
@@ -19,6 +19,12 @@
 - DEPENDS_ON (none) → C1348 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1348 → (none) [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON (none) → C1366 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1367 — One open entry point for every route
 #+date: 2026-11-19
@@ -57,6 +63,45 @@ the displayed buffer's major mode and does not go through the mode loader
 (C540); a major mode the user chose survives reopening the buffer (C124).
 Both get regression tests in this card's gate.
 
+Where: global, every route that opens a buffer into a window: startup, link
+follow, find-file, return to a buried or closed buffer, major-mode switch and
+toggle, reload, generated buffers and previews.
+
+Today (main =c2031ff88=, unchanged since filing): source views open through
+the worker functions in =src/tui/async_open.rs= (=prepare_initial_source=,
+=prepare_initial_source_from_envelope=, =prepare_existing_source=,
+=prepare_resized_visit=, =prepare_resized_fresh=, =prepare_resized_reload=,
+=resume_buried_source=, =resume_source_with=, lines 506-793) and the
+registry's =prepared_source= (=src/tui/navigation.rs:2874= and 3681).
+Documents open through =prepare_document= (=src/tui/navigation.rs:5129=,
+called at 4091, 4159, 4201 and 5194), =open_return_document= (5087),
+=prepare_generated_open= (1274), =prepare_major_mode= (2829) and
+=prepare_document_replacement= (=src/tui/navigation/reload.rs:175=). Each
+pair repeats loading, mode choice, target placement and first-screen
+preparation; the routes differ only in target and demand.
+
+Why it matters: the largest plumbing duplicate of the view split (C1351):
+open fixes land in one kind and not the other, and C1348's later slices
+would otherwise have to plug viewport-first preparation into every copy.
+C1368 cannot retire the =Buffer= enum while two open families build it.
+
+Target: one open entry point that loads, picks the major mode through the
+mode loader, prepares the first screenful through the mode's preparation,
+places the target and returns a buffer; each route supplies only its target
+and demand. Today's whole-file document preparation stays behind the entry
+point until C1348 replaces it.
+
+Reuse: the existing worker jobs and =WorkerPermit= checks, the preview
+loader, =ResumeTarget= and the navigation target types, the reload transfer,
+C1366's startup slot.
+
+Constraints: an in-buffer local link target keeps the displayed buffer's
+major mode and bypasses the mode loader (C540); a major mode the user chose
+survives reopening (C124). Both get regression tests.
+
+Origin: C1348's plan slice 5, filed by the epic review 2026-11-19; refined
+2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6c4-60e6-7571-bcef-3de0d1647c38
@@ -68,11 +113,99 @@ first-frame numbers and C618's numbers hold; link follow, return, reload,
 generated and preview routes checked in a real terminal; the C540 and C124
 constraints hold, with regression tests.
 
+Allowed paths: For the plan: this card. For the slices: =src/tui/async_open.rs=,
+=src/tui/navigation.rs=, =src/tui/navigation/reload.rs=,
+=src/tui/navigation/readiness.rs=, =src/tui/navigation/kill.rs=,
+=src/tui/keymap/registry.rs= (=prepared_source= only), the ratchet in
+=src/import_guard/view_branches.rs=, their tests and the navigation and
+background context docs.
+
+Out of scope: Viewport-first preparation (C1348); reload restoration policy
+(C1376); startup (C1366); split preparation (C384); new open behaviour or
+targets.
+
+Done when:
+- [ ] The plan maps every route above to the entry point with its target and
+  demand, names each slice's member card and the functions it deletes.
+- [ ] Each slice deletes its family's paired open functions (the number:
+  open functions in the list above, down to one entry point plus per-route
+  target constructors) and lowers the E, S or N count of the files it
+  touches in =src/import_guard/view_branches.rs=.
+- [ ] Each slice has no net production growth, recorded per commit.
+- [ ] C540 and C124 regression tests; first-frame counts of the C1369
+  fixtures and C618's source numbers within their nulls; link follow,
+  return, reload, generated and preview routes checked in a real terminal
+  at 100 and 54 columns.
+
+Stop and record if: A route needs a per-mode branch inside the entry point, or a
+new two-variant request or result type that only renames the document and source
+arms; merging a family adds lines without deleting a body; or a slice would
+change when a target is placed or what a route shows.
+
+Decision (supervisor's call, 2026-11-21): this card runs after C1366 without
+waiting for C1348; today's preparation stays behind the entry point until C1348
+replaces it.
+
 * TODO Plan the entry point and its slices
 :PROPERTIES:
 :ID: org:01a1f6c4-60e6-7571-bcef-3ddf874b16f3
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
 
-Map each route onto the entry point; file slices if it exceeds a few commits.
+Map the routes, name the deleted functions per family, file the slice members
+with their numbers.
 
+* TODO Return routes
+:PROPERTIES:
+:ID: org:01a201c2-37bf-75ce-91f5-5bb77df3d0b4
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Merge the buried-buffer return pair.
+
+* TODO Visits and link follows
+:PROPERTIES:
+:ID: org:01a201c2-37bf-75ce-91f5-5bb6c9a7d5c0
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Merge the visit and fresh-open pair with =prepare_document=.
+
+* TODO Generated buffers and mode switches
+:PROPERTIES:
+:ID: org:01a201c2-37bf-75ce-91f5-5bb5d27a121c
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Merge =prepare_generated_open=, =prepare_major_mode= and the registry route.
+
+* TODO Reload
+:PROPERTIES:
+:ID: org:01a201c2-37bf-75ce-91f5-5bb4364f6df3
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Merge the reload pair, in order with C1376.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b2-b802-737c-abed-86e5dbd76805
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-37be-7025-a85d-3957d510ed4b
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Keep this card as the plan and file one member per route family, each
+merging that family's document and source bodies onto the entry point:
+returns (=resume_buried_source= with =open_return_document=), reload
+(=prepare_resized_reload= with =prepare_document_replacement=, after
+C1376 lands), visits and link follows
+(=prepare_resized_visit= and =prepare_resized_fresh= with =prepare_document=),
+generated buffers and mode switches (=prepare_generated_open=,
+=prepare_major_mode= and the registry's =prepared_source=). Startup arrives
+through C1366's slot.

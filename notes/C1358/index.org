@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8c0a-77bd-9020-10c88489b5cf
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1352 C1357
+:DEPENDS_ON: C1352 C1357 C1364 C1404 C1412 C1413
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -22,6 +22,18 @@
 - DEPENDS_ON C1357 → C1352 C1357 [2026-11-19 Thu 19:08]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1352 C1357 → C1352 C1357 C1364 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1352 C1357 C1364 → C1352 C1357 C1364 C1404 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1352 C1357 C1364 C1404 → C1352 C1357 C1364 C1404 C1413 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1352 C1357 C1364 C1404 C1413 → C1352 C1357 C1364 C1404 C1412 C1413 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1358 — pere-buffer crate: the generic buffer layer
 #+date: 2026-11-19
@@ -45,12 +57,44 @@ later member builds on it.
 
 Target: =crates/pere-buffer= holding those modules, depending only on
 =pere-core=, =pere-runtime=, =pere-render= and =pere-text=; the move lands with
-root re-exports as a stepping stone (=AGENTS.md= import rule), replaced by C1359.
+root re-exports as a stepping stone (=AGENTS.md= import rule), replaced by
+C1359.
 
 Reuse: the =pere-modes= crate pattern: layer list, manifest check with a
 planted case, =flake.nix= source list, lock files, test-support feature.
 
 Origin: the Fable end-state review, 2026-11-19.
+
+Where: global, a new workspace crate below the viewer. Today the generic
+buffer modules are root library modules: resources and loading
+(=src/resource.rs=, =src/loading.rs= and their directories), =src/paths.rs=,
+=src/file_link.rs=, =src/position.rs=, =src/search_pattern.rs=,
+=src/navigation_target.rs=, the frontend transport (=src/frontend.rs=,
+=src/frontend/=), =src/producer.rs=, =src/input_safety.rs=, =src/folds.rs=
+and the neutral document modules C1392 to C1394 split out
+(=src/document/prepared_text.rs=, =origins.rs=, =literals.rs=,
+=generated_records.rs=, =index.rs=, =actions.rs=). Display runs and glyph
+geometry already left the Org renderer as Org-free root modules
+(=src/provenance.rs=, =src/glyph_width.rs=; C1354, C1391), and C1352
+decided they belong in =pere-render= and =pere-text=, not here. The
+remaining edges out of the generic set at main are into the Org facade and
+the mode runtime: =src/position.rs:2=, =src/navigation_target.rs:5=,
+=src/document/prepared_text.rs:8-9= (=mode::SourceFace=,
+=mode::runtime::Diagnostics=) and =src/document/actions.rs:2=
+(=document::Projection=). Why it matters: the crate makes the guarded
+boundary structural, so no later card can erode it. Target: the leaf moves
+first, then =crates/pere-buffer= holding the generic set once C1357's debt
+list is empty, then explicit imports. C1352 found that an unannotated
+display-run move regresses both the fast and the retained release tiers
+(=notes/C1352/report--inlining.org=, probe =382a702c8=), so every move that
+crosses a per-frame or per-key path carries that report's =#[inline]= list
+and a release-tier comparison with its A/A null. Reuse the =pere-modes= crate
+pattern (layer list in =src/import_guard/layers.rs=, manifest check with a
+planted case, =flake.nix= source list, lock files, test-support feature) and
+C1352's placement list. Tests that need the library's catalog stay in the
+library: a moved crate's tests cannot dev-depend on the library without the
+C1250 duplicate-type hazard. Origin: the Fable end-state review, 2026-11-19;
+C1359's explicit imports were folded in.
 
 * Scope and gate
 :PROPERTIES:
@@ -58,23 +102,48 @@ Origin: the Fable end-state review, 2026-11-19.
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Allowed paths: the new crate, the moved modules, manifests, lock files,
-=flake.nix=, the guards, test fixtures and the docs that route moved files
-(=AGENTS.md= code layout, =#+routes:= lines). The layer list gains the
-=pere-buffer= row between =pere-runtime= and =pere-syntax=. Display runs and
-glyph widths go where C1352 decided. The move commit is mechanical, with root
-re-exports; the second commit replaces them with explicit imports and
-removes them, in a quiet window. C1357's module rule for the generic set is
-deleted in favour of the manifest rule. Gate: goldens unchanged; workspace
-tests; the release-tier comparison C1352 names, within its A/A null.
+Allowed paths: =crates/pere-buffer/= (new), the moved modules and their tests,
+workspace and crate manifests, =Cargo.lock=, =flake.nix=, =src/lib.rs=, import
+lines in library modules, =src/import_guard/= (layer list, manifest rule, and
+removal of C1357's set rule), =crates/pere-bin= imports if any, =AGENTS.md= code
+layout and the =#+routes:= lines of the context docs that route moved files.
 
-* TODO Create pere-buffer and move the generic layer
+Out of scope: The renderer's row output and row indexes (=RenderOutput= in
+=src/render.rs=), which C1352 also places in =pere-buffer= but which need
+the Org split first (C1308, C1363); the Org facade; =key_column= unless
+C1357's decision puts it in the set; any behaviour or API change beyond
+visibility.
+
+Done when:
+- [ ] =pere-buffer= exists in the layer list between =pere-runtime= and
+  =pere-syntax=, depends only on =pere-core=, =pere-runtime=, =pere-render=
+  and =pere-text=, and the manifest rule fails on a planted upward edge.
+- [ ] The library names no moved module by its old root path; no root
+  re-export of =pere_buffer= remains after the import commit.
+- [ ] C1357's generic-set rule is deleted in favour of the manifest rule.
+- [ ] Goldens unchanged; workspace tests; the C1352 benchmark set on the
+  retained release tier within its A/A null, with the report's inline
+  annotations on small exported accessors (positions, shared text, literal
+  views, fold predicates).
+
+Stop and record if:
+- C1357's debt list is not empty when the move starts.
+- A moved item needs =pub= fields or methods that the viewer then uses to
+  bypass an operation the module owns; record the item instead of widening.
+- The release-tier comparison regresses beyond its null after the
+  annotations C1352 names.
+- A moved module's tests need the library catalog and cannot stay in the
+  library.
+
+* TODO Create pere-buffer and move the generic set
 :PROPERTIES:
 :ID: org:01a1f6b4-8c0a-77bd-9020-10c5498dce5a
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Create the crate, move the modules, add the guards, run the benchmarks.
+One mechanical commit with temporary root re-exports, the layer list row,
+manifest rule and planted case, =flake.nix=, lock file and the release-tier
+comparison.
 
 * TODO Explicit imports for pere-buffer
 :PROPERTIES:
@@ -82,5 +151,24 @@ Create the crate, move the modules, add the guards, run the benchmarks.
 :ADDED: [2026-11-19 Thu 19:25]
 :END:
 
-Replace the root re-exports with imports at the top of each module and remove them.
+Replace the root re-exports with imports at the top of each module and remove
+them.
 
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f238-71a1-b0f8-52ad667423fa
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-374a-7191-bc90-8403ccc68dd4
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: - This card keeps the =pere-buffer= move and its imports (tasks 2 and 3).
+- Filed as C1413: display runs to =pere-render= and glyph geometry to =pere-text=,
+  with C1352's =#[inline]= list and the release-tier comparison. It has no
+  prerequisite in the C1364 chain, carries the hot-path risk on its own, and
+  touches the viewer's paint files, so it runs in a quiet window when no
+  =src/tui/= card is in flight.

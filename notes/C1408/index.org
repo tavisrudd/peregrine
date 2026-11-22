@@ -10,7 +10,8 @@
 :SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :ID: org:01a201a5-1a1d-72a9-87c5-15426f1126c0
 :ADDED: [2026-11-21 Sat 22:05]
-:DEPENDS_ON: C1395 C1404
+:DEPENDS_ON: C1395
+:GROUPS: C1351
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:06]
@@ -19,6 +20,12 @@
 - DEPENDS_ON C1395 → C1395 C1404 [2026-11-21 Sat 22:06]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1395 C1404 → C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1408 — One block-ranges capability on Document
 #+date: 2026-11-21
@@ -42,25 +49,81 @@ capability, and the separate key is deleted. Reuse the existing
 
 Origin: Fable review of the 2026-11-21 landings, finding 3 (P3, read only).
 
+Where: global, the document mode capability in =src/mode.rs= and the
+prepared-text facts in =src/document.rs=. Today block ranges are asked two
+ways. =Document::block_ranges= (=src/mode.rs:248=) answers for the mode's
+source text and is called by the mark picker on raw source
+(=src/tui/mark_picker.rs:206=): Org scans Org blocks, Markdown scans its
+fences (=src/document.rs:1057= and =:1101=). The separate =PreparedBlocks=
+capability (=src/mode.rs:177=) answers for the prepared text, which every
+document mode projects as Org text; its one implementation,
+=OrgPreparedBlocks=, is registered by hand for Org, Markdown and directory
+mode (=src/mode.rs:856=, =:880=, =:1083=) and read once per facts build
+(=src/document.rs:727=). The card's first draft called this one
+implementation beside a duplicate; it is two questions about two texts, and
+for Markdown the answers differ (fences in the source, Org blocks in the
+projection), so the source method stays. Why it matters: a mode with a
+=dyn Document= that forgets the extra key silently gets no prepared block
+facts; directory mode was missed once (=ab51f9a6b=), and correctness rests
+on a test (=org_projection_modes_register_the_prepared_block_scanner= in
+=src/mode/tests.rs=) instead of the type. Target: a second defaulted
+=Document= method for prepared-text blocks, with an empty default,
+implemented by =OrgDocument= and =MarkdownDocument= (directory mode reuses
+=OrgDocument=, so it needs nothing); =facts()= asks the mode's =Document=;
+the =PreparedBlocks= trait, its capability key, =OrgPreparedBlocks= and the
+three registrations are deleted, and the registration test becomes a
+behaviour test. An empty default keeps the trait free of Org code, which
+matters when =Document= moves below the viewer (C1363). Reuse the
+=Document= trait's default-method pattern and the existing
+=prepared_blocks_follow_the_mode= test in =src/document/tests.rs=. Origin:
+Fable review of the 2026-11-21 landings, finding 3.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a201a5-1a1d-72a9-87c5-15405c8125ce
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
 
-Allowed paths: =src/mode.rs=, =src/document/capabilities.rs= and
-their tests, plus callers that only repoint. Start after C1395 and C1404,
-which own =src/mode.rs= and the document facade now.
+Allowed paths: =src/mode.rs=, =src/document.rs=, =src/mode/tests.rs=,
+=src/document/tests.rs=, =docs/context/render.org=.
 
-Done when: the separate capability key is gone, every mode with a document
-answers block ranges through =Document=, production shrinks, the fast guard
-shows no regression, and fmt, both clippies and the ledger pass.
+Out of scope: The source-text =block_ranges= method and the mark picker; what
+counts as a block; the facts cache and its laziness.
 
-* TODO One block-ranges capability on Document
+Done when:
+- [ ] Capability keys for block ranges go from two to one (only =Document=
+  remains); no =PreparedBlocks= item exists.
+- [ ] Net production lines below zero; facts for Org, Markdown, directory
+  and a custom document mode are unchanged (the existing tests, with the
+  custom mode implementing the new method).
+- [ ] The fast instruction guard shows no regression on an Org and a
+  Markdown fixture (one dynamic call per facts build, as today); fmt, both
+  clippy configurations (with and without =ext=), focused tests.
+
+Stop and record if:
+- A mode with a =dyn Document= needs a prepared-text block scanner other
+  than the Org scanner and has no =Document= implementation of its own.
+- The default must be the Org scanner for some mode to keep its facts.
+
+* TODO Prepared blocks on Document
 :PROPERTIES:
 :ID: org:01a201a5-1a1d-72a9-87c5-153f77b03d96
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
 
-Make block ranges a defaulted =Document= method and delete the
-separate key and its three registrations.
+Add the defaulted method, implement it in =OrgDocument= and =MarkdownDocument=,
+read it in =facts()=, delete the separate trait, key, unit type and
+registrations, and turn the registration test into a facts test per document
+mode.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f1e8-7554-a576-84e1f70d3513
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-38bc-7129-98e8-dece563afb9c
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

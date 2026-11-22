@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1405
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: CANCELLED
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   C1395 plan review, 2026-11-21
@@ -20,6 +20,10 @@
 - DEPENDS_ON (none) → C1395 [2026-11-21 Sat 19:24]
   Agent: opus-5.5-medium
   Session-ID: 26527717-450d-4b9a-bd7e-63d11de6d65f
+- Card state TODO → CANCELLED [2026-11-21 Sat 22:40]
+  Note: No interim facade rename; C1368 names it once (decision-uniform-buffer-type)
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :END:
 #+title: C1405 — Rename the generic document facade
 #+date: 2026-11-21
@@ -74,3 +78,78 @@ renaming before the Org methods are gone would only hide the dependency
 
 Choose the neutral name, rename in one mechanical commit, and update the
 context docs. Stop and record if any change beyond the rename is needed.
+
+* Disposition
+:PROPERTIES:
+:ID: org:01a201c0-4a12-76f7-8f76-fcf684e9eba0
+:ADDED: [2026-11-21 Sat 22:35]
+:END:
+Cancelled 2026-11-21: a standalone rename is the wrong step. Renaming
+=OutlineDocument= to a document name now bakes in the document and source
+split the epic removes (window plan =decision-uniform-buffer-type=, Tavis).
+The facade is named once, to its end-state name, in the change that makes it
+the text of every buffer: after C1363's slice moves the Org attachment out
+and C1377 gives source files an identity prepared text. C1368 carries that
+rename as its last task, with a stop rule against any interim rename.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f212-764d-bded-261bc43c87b9
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement 2026-11-21
+:PROPERTIES:
+:ID: org:01a201b1-f212-764d-bded-261a24310ae0
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+Groomed against main =c2031ff88= by opus-5.5-medium; not yet vetted.
+
+Context:
+Where: global, the document layer and every consumer of a prepared
+document. Today the facade that holds prepared text plus the private typed
+Org attachment is still called =OutlineDocument= (=src/document.rs:151=); it
+is named across most of =src/= and its tests. C1395 (in flight on
+=codex/codex-4/C1395=) removes the viewer's calls to the Org fact methods and
+adds a surface guard that allows only =OutlineDocument='s own Org methods by
+owner name (=org_surface_problems= in =src/import_guard/generic_edges.rs=),
+and C1364 moves the position types out of the facade. Why it matters: the
+old name tells readers every buffer is an Org outline, which is no longer
+true once the boundary holds; renaming earlier would only hide the
+dependency (the rename-is-not-progress rule). Target: one mechanical rename
+to a neutral name that does not collide with the =Document= mode capability
+or the viewer's =PreparedBuffer=
+(=src/tui/navigation.rs:284=); =PreparedDocument= is free. Every mention
+moves, including the guard's owner allowlist and the context docs, with no
+alias. Reuse nothing new. Origin: C1395 plan review, 2026-11-21.
+
+Allowed paths:
+Every file that names =OutlineDocument= under =src/=, =crates/= and
+=docs/context/=; no other edits in them.
+
+Out of scope:
+Any behaviour change; renaming methods, modules or the =Prepared= wrapper;
+splitting the facade (C1308, C1363).
+
+Done when:
+- [ ] =rg -w OutlineDocument src crates docs/context= finds nothing, and no
+  =type= alias or re-export of the old name exists.
+- [ ] The C1395 surface guard still names the facade as the only owner of
+  the Org fact methods, under the new name, and its planted cases fail.
+- [ ] Production lines unchanged; fmt, both clippy configurations (with and
+  without =ext=) and the full workspace tests. A pure rename runs no
+  benchmark.
+
+Stop and record if:
+- Any change beyond the rename is needed.
+- A card in flight edits more than a few of the renamed files; wait for it
+  rather than rebasing it through the rename.
+
+Ordered small tasks:
+1. Rename the facade — in a quiet window after C1395, C1364, C1374 and
+   C1387 land, rename the type in one commit, including tests, guards and
+   context docs.
+
+Open questions for Tavis:
+- The new name. Recommendation: =PreparedDocument=, since the facade is the
+  prepared form of a document buffer and the name is unused; =BufferText= is
+  the alternative if the end state calls every buffer's prepared text that.

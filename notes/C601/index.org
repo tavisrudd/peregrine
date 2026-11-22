@@ -9,8 +9,6 @@
 :SESSION_ID: 01a13b1d-363e-7fd0-a6da-4fc5490f2d2c
 :ID: org:01a1426a-7301-70ce-bf5e-113e64fac65a
 :ADDED: [2026-10-15 Thu 18:53]
-:GROUPS: C1351
-:DEPENDS_ON: C1308
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:36]
@@ -19,8 +17,15 @@
 - DEPENDS_ON (none) → C1308 [2026-11-19 Thu 19:36]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- GROUPS C1351 → (none) [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1308 → (none) [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C601 — Enforce preparation performance rules at ownership and test boundaries
+#+filetags: :parked:
 #+date: 2026-10-15
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -155,6 +160,19 @@ wall-clock thresholds; use controlled measurements to enforce the latency gate.
 A recorded budget miss is unresolved work, not a passing check merely because
 it ran off the UI thread.
 
+* Disposition
+:PROPERTIES:
+:ID: org:01a201c0-4a26-7212-84d9-948601fadd3a
+:ADDED: [2026-11-21 Sat 22:35]
+:END:
+Parked outside C1351 on 2026-11-21 (Tavis): its open tasks guard C600's
+cancelled packed-arena design (worker-only arena builders, sealed row arenas,
+native arena exhaustion, offline regex programs), which no current or planned
+card builds. Its two live rules ride on C1348's slice gates: first-frame heap
+allocations do not grow with file size, and whole-file preparation is
+reachable only through a worker-permit type boundary. The card returns to
+the epic only if a plan revives retained arena or sealed-row storage.
+
 * COMMENT grooming
 :PROPERTIES:
 :ID: org:01a1f6d0-5956-7142-865d-bca0ec366110
@@ -166,3 +184,77 @@ which this card was written to land beside, was cancelled; C1348 is its
 successor. This card joins the architectural clarity epic (C1351) beside
 C1348, with the same prerequisite (C1308): its guards land with C1348's
 slices 0 and 3, not after the whole card.
+
+** Codex-ready refinement 2026-11-21
+:PROPERTIES:
+:ID: org:01a201b2-b772-7282-8d26-e7350cb36017
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+Context:
+Where: global, the guards that keep preparation bounded: allocation counters,
+architecture guards and cold-start observers around the first-frame
+preparation of every mode.
+
+Today: the card's tasks were written for C600's packed-arena design:
+worker-only mutable arena builders, sealed row arenas with reserve and
+growth, borrowed grammar programs, native arena exhaustion, offline-compiled
+regex programs in place of Syntect's lazy =Regex= compilation. C600 was
+cancelled and C613 rebuilt main without it. Its successor's approved plan
+(=notes/C1348/report--viewport-first-plan.org=) builds no arena: Org gets a
+byte-speed skeleton and a section render, Markdown a line classifier and a
+slice projection, and source views keep C618's code. C1369 landed slice 0
+with only the guard its own boundary needed (first-frame text and styling
+equal the settled frame, checked on the C1369 real-file fixtures). No current
+or planned card builds the types the remaining tasks guard.
+
+Why it matters: a guard for a design that does not exist cannot fail for the
+right reason, and the card reads as required work behind C1308 while it
+blocks nothing.
+
+Target: the two rules that still apply become gate items of C1348's slices 3
+and 4: first-frame heap allocations and instructions do not grow with file
+size (the C1369 base and ten-times fixture pair), and no UI-thread caller can
+reach whole-file preparation on the first-frame path. The rest leaves the
+epic and stays parked until a storage redesign (C617's packed rows, say)
+resumes.
+
+Reuse: =count_allocations=, the startup stage spans in
+=src/tui/startup_timing.rs=, =scripts/deep_open_timing.py=, the C1369
+fixture pairs.
+
+Origin: user request after the C600 spike, 2026-10-18; joined the epic
+2026-11-19; refined 2026-11-21.
+
+Recommended split:
+Move the size-independence allocation check and the first-frame
+whole-preparation guard into C1348 (its slice 3 and slice 4 gates). Remove
+this card from C1351 and park it with its arena, native-allocator and
+offline-regex tasks, which name no live design.
+
+Allowed paths:
+This card and the C1348 card only (the split is a planning change).
+
+Out of scope:
+Any guard code; reviving arena or native-allocator work; Syntect replacement.
+
+Done when:
+- [ ] C1348's slice 3 and slice 4 gates name the allocation check (heap
+  allocations on the first-frame path equal at the base and ten-times
+  fixtures) and the whole-preparation guard.
+- [ ] This card is parked outside C1351 with a note naming the cancelled
+  design it was written for.
+
+Stop and record if:
+C1348's plan is revised to build a retained arena or sealed-row storage; then
+the arena guards return to this card inside the epic.
+
+Ordered small tasks:
+1. Move the live guards — Add the two gate items to C1348's slice tasks; the
+   supervisor runs =c groups 601 remove 1351=, =c deps 601 remove 1308= and
+   =c park 601=.
+
+Open questions for Tavis:
+Should C601 leave the epic and be parked? Recommendation: yes. Its remaining
+guards target the cancelled C600 arena design; the two rules that still bind
+the viewport-first work ride on C1348's slice gates.

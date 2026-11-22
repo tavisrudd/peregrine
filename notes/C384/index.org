@@ -10,7 +10,7 @@
 :ID: org:01a11262-953d-7794-a5da-3e0955d9c6f2
 :ADDED: [2026-10-06 Tue 11:03]
 :GROUPS: C1351
-:DEPENDS_ON: C1367
+:DEPENDS_ON: C1348
 :END:
 :CLOCK:
 CLOCK: [2026-11-01 Sun 20:51]--[2026-11-01 Sun 20:51] => 0:00
@@ -108,8 +108,15 @@ CLOCK: [2026-11-01 Sun 21:58]--[2026-11-01 Sun 21:59] => 0:01
 - DEPENDS_ON (none) → C1367 [2026-11-19 Thu 19:36]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1367 → (none) [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON (none) → C1348 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C384 — Move the split window's first reflow off the UI thread
+#+filetags: :parked:
 #+date: 2026-10-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -119,23 +126,36 @@ CLOCK: [2026-11-01 Sun 21:58]--[2026-11-01 Sun 21:59] => 0:01
 :ADDED: [2026-10-06 Tue 11:03]
 :END:
 
-=C-x 3= reflows the new window on the UI thread, about 15 ms on a 235 KB Org file in a release build, over the 8 ms frame budget. The new window should show retained rows until a background reflow lands, per the window plan's red-team gate that a split never parses or highlights on the UI thread.
+Where: global, =C-x 3= and =C-x 2= in a document or source window: the new
+peer window's first preparation at its new width.
 
-Global split windows: on main =1696aa3f3=, splitting still attaches the peer
-synchronously through [[file-rev:1696aa3f3:src/tui/navigation/windows.rs][Navigation's window attachment]]. The document factory calls reflow;
-the source factory rebuilds visibility and projects rows before returning.
-That leaves first-width preparation on the input thread. The old fifteen-ms
-observation is historical, not a current latency measurement. The target is
-a prepared, usable peer without bulk UI-thread layout or a loading state.
+Today (main =c2031ff88=): =split_window= (=src/tui/navigation/windows.rs:565=)
+attaches the peer synchronously, and the document factory reflows it on the
+UI thread (=src/tui/document_view/shared.rs:184=). Tavis parked this card on
+2026-11-01: the only measured freeze (about 0.8 to 1.1 seconds) was on the
+synthetic 4.7 MB source-heavy Org benchmark, sources stay mostly within the
+frame budget, and the deferred-admission design projected roughly +440 to
++620 net production lines (=archive/C384-split-preparation= keeps the
+drafts). The card carries no =parked= file tag, so =c next= still lists it.
+The epic later made it slice 6 of C1348's viewport-first plan, behind C1367.
 
-Reuse the existing WindowPreparation/PreparedBuffer and guarded return/adoption
-path, the buffer's capture/restore interface, WorkerJob/WorkerPermit and the
-provider-owned document/source geometry. Selected and parked attachment
-factories currently repeat the same provider construction; extend one shared
-preparation owner rather than adding another split-only renderer. Keep C803's
-outline/label identity and C1034's source coverage owner intact. C1012's screen
-reset owner remains authoritative. Origin: the split red-team gate and the
-recorded large-document synchronous reflow observation on this card.
+Why it matters: a split that reflows a whole large document on the UI thread
+misses the frame budget; but C1348's slice 3 already plans "a section render
+on the attached window" for splits, in-place link follows and zoom widening,
+which removes most of that work without this card's admission machinery.
+
+Target: after C1348's slice 3, time a split on realistic files (the C1369 Org
+and README fixtures, not the synthetic benchmark) at 100 and 54 columns. If
+the split's UI-thread work fits the frame budget, cancel this card with the
+numbers; otherwise resume with the smallest change on top of the section
+render.
+
+Reuse: C1348's section render and provisional readiness; the parked branch's
+net-zero attachment consolidation (=de931d7d5=) and held-producer regression
+(=49cff1999=) if work resumes.
+
+Origin: the split red-team gate, 2026-10-06; parked 2026-11-01; joined the
+epic as slice 6, 2026-11-19; refined 2026-11-21.
 
 * Scope and gate
 :PROPERTIES:
@@ -145,51 +165,51 @@ recorded large-document synchronous reflow observation on this card.
 
 Allowed paths and gate are set when the card is refined.
 
-Allowed paths: =src/tui/navigation/windows.rs=, the existing WindowPreparation/PreparedBuffer
-seams in =src/tui/navigation.rs= and =src/tui/navigation/kill.rs= only where
-shared preparation/admission needs extending; =src/tui/buffer.rs= at the
-existing window restore capability; =src/tui/document_view/shared.rs= and
-its existing reflow/adoption owner; =src/tui/source_view.rs= only attached
-view capture/preparation; =src/tui/frame_state.rs= for split admission and
-existing tests/loop scripts. Update navigation, background, source and drawing
-context where ownership changes. C1013 overlaps frame-state and loop fixtures:
-coordinate or start after it lands. C111's store/picker and C102's timing
-observer are not implementation paths.
+Allowed paths: This card (the measurement is recorded here); code paths only if
+the card resumes, as listed in Scope and gate.
 
-Out of scope: A new renderer, projection implementation, queue or navigation controller;
-loading/blank peers; buffer fold ownership changes; history redesign; moving
-all frame layout or runtime startup into this card; C111/C1013/C1040 work.
+Out of scope: The deferred-admission design on the archive branch; the synthetic
+4.7 MB benchmark as the deciding case.
 
 Done when:
-- [ ] A held existing preparation producer proves split input returns before
-  document reflow/source projection completes, using the shared worker path
-  with cancellation and bounded permit checks. No per-provider split copy.
-- [ ] The agreed presentation policy keeps a complete usable frame until
-  matching geometry is ready. No old-width rows gain new-width cursor/hit
-  proofs. Window/runtime, interpretation, dimensions, folds and theme changes
-  reject stale work; close, resize, another split and failure publish no stale
-  peer or focus change.
-- [ ] Shared buffer/fold/mark identity, independent point/zoom, history and
-  selected/parked window attachment remain correct for Org, Markdown and source.
-  Extend existing attachment, return and successful-frame fixtures rather
-  than creating a second harness. Regressions fail on synchronous preparation.
-- [ ] Pending polling is armed only while work exists; warmed paint/admission
-  adds no allocation. Inspect C-x 2/C-x 3, other-window, close and resize at
-  100/54 columns with opened screenshots and retained complete content.
-- [ ] One measurement: the existing fast instruction guard with its null on
-  motion/key-repeat, recording that it does not measure cold split latency.
-  Held-producer/thread assertions prove the mechanism. Run normal final gates
-  and document the actual preparation and publication owner.
+- [ ] =c park 384= applied and its prerequisite moved from C1367 to C1348.
+- [ ] After C1348's slice 3: split latency on the realistic fixtures at both
+  widths recorded, UI-thread instruction count with its interleaved null.
+- [ ] Either cancelled with those numbers, or resumed with a re-refined gate
+  of no more than the growth Tavis accepts.
 
-Stop and record if: Preparation needs a new input/quit policy, another provider owner, unguarded
-shared-state mutation or UI-thread bulk fallback; complete retained content
-cannot be proved at the new geometry; or sharing requires a broad transaction
-rewrite. Resolve the presentation question before coding.
+Stop and record if: The realistic split misses the budget after the section
+render; then bring Tavis the numbers before writing any admission code.
 
-* TODO Publication contract
+Parked 2026-11-21 (Tavis parked it 2026-11-01): re-measure on realistic files
+after C1348's slice 3, then cancel or resume.
+
+* TODO Park and re-point
+:PROPERTIES:
+:ID: org:01a201c2-36f1-7749-bed6-6cbc2208b2de
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Supervisor runs =c park 384=, =c deps 384 remove 1367=, =c deps 384 add 1348=.
+
+* TODO Time realistic splits
+:PROPERTIES:
+:ID: org:01a201c2-36f1-7749-bed6-6cbb3abe7699
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+After C1348's slice 3, measure and decide.
+
+* CANCELLED Publication contract
 :PROPERTIES:
 :ID: org:01a11262-953d-7794-a5da-3e064b644af4
 :ADDED: [2026-10-06 Tue 11:03]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-21 Sat 22:37] \\
+  Superseded by the 2026-11-21 refinement tasks
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 
 Extend existing attachment and worker fixtures for held preparation, stale
@@ -390,13 +410,20 @@ including source projection readiness, or should that broader transaction be
 planned separately? The immediate other-window link path still uses its
 synchronous clone reflow and needs the previously requested follow-up.
 
-* TODO Shared preparation
+* CANCELLED Shared preparation
 :PROPERTIES:
 :ID: org:01a1977a-6e8e-72c4-b6c0-4a3e0743bad8
 :ADDED: [2026-11-01 Sun 06:19]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-21 Sat 22:37] \\
+  Superseded by the 2026-11-21 refinement tasks
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:END:
 
-Extend the existing capture/adoption seam for selected and parked peers, retaining buffer authorities and source coverage.
+Extend the existing capture/adoption seam for selected and parked peers,
+retaining buffer authorities and source coverage.
 
 
 ** Plan
@@ -770,13 +797,20 @@ attachment consolidation =de931d7d5=, the failing held-producer regression
 =49cff1999= and the deferred-admission draft =a7606e51a=. Resume when the
 freeze shows on real documents; time a realistic file first.
 
-* TODO Acceptance
+* CANCELLED Acceptance
 :PROPERTIES:
 :ID: org:01a1977a-6e8e-72c4-b6c0-4a3da1690deb
 :ADDED: [2026-11-01 Sun 06:19]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-21 Sat 22:37] \\
+  Superseded by the 2026-11-21 refinement tasks
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:END:
 
-Prove complete frames, allocation bounds and lifecycle parity; inspect both widths, run the one guard and update owning context.
+Prove complete frames, allocation bounds and lifecycle parity; inspect both
+widths, run the one guard and update owning context.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -786,11 +820,7 @@ Prove complete frames, allocation bounds and lifecycle parity; inspect both widt
 
 ** Codex-ready refinement
 :PROPERTIES:
-:ID: org:01a1977a-6e8e-72c4-b6c0-4a3c3876b1cd
-:ADDED: [2026-11-01 Sun 06:19]
+:ID: org:01a201c2-36f1-7749-bed6-6cba831c2014
+:ADDED: [2026-11-21 Sat 22:37]
 :END:
 Vetted by the supervisor and merged into the card body.
-
-Recommended split: Keep a bounded shared preparation/publication slice for both providers. Resolve
-the presentation question before implementation; broader window-transaction
-or input-admission changes need a separately vetted slice.

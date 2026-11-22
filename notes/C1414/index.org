@@ -1,0 +1,92 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1414
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:ID: org:01a201be-27cc-747c-8ea3-de8a5aeaea5e
+:ADDED: [2026-11-21 Sat 22:32]
+:GROUPS: C1351
+:DEPENDS_ON: C1357
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON (none) → C1357 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:END:
+#+title: C1414 — Org capability declarations leave the mode module
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201be-27cc-747c-8ea3-de89f5345410
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Where: global, the mode module =src/mode.rs= and the Org and Markdown
+layer that C1308 moves into =pere-org=.
+
+Today: the Org modules name no viewer module, but they still reach up into
+=src/mode.rs= for the Org capability declarations (=PreparedBlocks=,
+=Document=, =Elements=, =RowFace=, =SourceFace= and =KeywordFaces=,
+=src/mode.rs:177-426=), the mode runtime (=src/mode/runtime.rs=, named by
+=src/document.rs= and =src/query/provider.rs=), =mode_for= (=src/document.rs=,
+=src/render/recipe_queries.rs=) and =ORG_MODE=. Those declarations share the
+file with the viewer's half (=Special=, =Generator=, =HostedHelp=) and with
+the viewer-owned generated modes whose parent is =ORG_MODE=
+(=src/mode.rs:901-1108=).
+
+Why it matters: C1308 cannot be a mechanical crate move while the Org
+modules depend on a file that also holds viewer declarations.
+
+Target: the Org half of =src/mode.rs= (the declarations above, the Org mode
+statics and the Org runtime) lives in an Org-owned library module; the Org
+modules look modes up through the =pere-core= catalog instead of =mode_for=;
+the count of Org-module edges into =crate::mode= is zero and C1357's rule
+holds it there. Behaviour is unchanged.
+
+Reuse: C1353's split of the capability lookup into Org and viewer halves,
+the =pere-core= catalog lookup, and C1357's guard.
+
+Origin: split from C1308 by the C1351 grooming, 2026-11-21.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201be-27cc-747c-8ea3-de88b5c2d96b
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Allowed paths: =src/mode.rs=, =src/mode/=, a new Org-owned module under
+=src/document/= or =src/render/=, import lines in the Org modules and their
+tests, =src/import_guard/=, and the render context doc. Start after C1357
+lands.
+
+Out of scope: the crate move (C1308); any change to mode inheritance or
+capability answers; the viewer-owned generated modes' parentage (C1363).
+
+Done when:
+- [ ] No Org module names =crate::mode= except through the Org-owned module;
+  C1357's guard holds the count at zero with a planted case.
+- [ ] Net production lines at or below zero; fmt, clippy with and without
+  =--features ext=, and the mode, document and render tests pass unchanged.
+
+Stop and record if: an Org declaration is also needed by the viewer half in
+a way that would need a re-export, or the catalog lookup would add a
+per-row dynamic call.
+
+* TODO Move the Org half of the mode module
+:PROPERTIES:
+:ID: org:01a201be-27cc-747c-8ea3-de870a3a2bfa
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Move the Org capability declarations, statics and runtime into an
+Org-owned module, replace =mode_for= in the Org modules with the catalog
+lookup, and extend the guard with the zero-edge rule.

@@ -11,13 +11,16 @@
 :ID: org:01a1f810-2c53-7370-86a3-2fe758288195
 :ADDED: [2026-11-20 Fri 01:26]
 :GROUPS: C1351
-:DEPENDS_ON: C1360 C1361 C1387
+:DEPENDS_ON: C1360 C1361 C1374 C1387
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
 - DEPENDS_ON (none) → C1360 C1361 C1387 [2026-11-20 Fri 01:27]
   Agent: gpt-6.1-sol-medium   Session-ID: 01a1f804-b0d0-7cd3-ae40-2d3e62517d79
+- DEPENDS_ON C1360 C1361 C1387 → C1360 C1361 C1374 C1387 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1388 — Visibility, survey and fill-column capabilities
 #+date: 2026-11-20
@@ -42,6 +45,37 @@ pop/discard/pulse work belongs to C1374, the ordinary window command dispatcher.
 
 Origin: C1361 branch-site inventory, 2026-11-20.
 
+Global: the named fold, cycle, drawer and children commands, the survey
+answer pipeline and the fill-column commands, run against whichever window
+is selected (document or source view). Today their dispatchers in
+=src/tui/visibility_dispatch.rs=, =src/tui/survey.rs= and
+=src/tui/fill_column.rs= test =nav.source_view= and then read the document
+shell =nav.app= directly; those three files hold ratchet ceilings of S 9 and
+A 45 in =src/import_guard/view_branches.rs=. Only some of those sites are
+duplicates. Cursor projection capture is one body written twice
+(=visibility_dispatch.rs:192-196=: the same =capture_projection= call on the
+source view or on =nav.app=; the helper takes =impl CursorWindow= at
+=cursor_dispatch.rs:125=, which =SelectedView= already includes). The
+drawer and child-fold arm (=visibility_dispatch.rs:223-230=) and the
+entry-fold arm (=:207-218=) end in the same named-command call in both
+views; only the document adds a staged viewport change and the fold-return
+bookkeeping of =FoldCommandState= (=:9-60=), which is a document-only
+feature (=b= after a fold returns to the saved point). Survey (four source
+checks at =survey.rs:123,235,449,662=) and fill column (=fill_column.rs:14=)
+have no source body at all: the source arm only refuses. Turning those into
+capabilities moves one document arm behind a trait and merges nothing, the
+pattern this epic stopped on C1386. Why it matters: duplicate bodies drift,
+and every remaining direct field read blocks the storage rewrite (C383).
+Target: merge the bodies that are the same, lower the ratchet in each
+commit, and leave document-only features in place unless a conversion is
+net-negative. Reuse =SelectedView= and =CursorWindow= (=src/tui/buffer.rs=),
+=FoldDepth= (=visibility_dispatch.rs:93=), which already answers fold-depth
+for both views, and =selected_view_mut= on =Navigation=. C1387 (link
+activation) and C1374 (the ordinary command dispatcher) are in flight and
+edit =src/tui.rs=, =src/tui/source_view.rs= and =src/tui/buffer.rs=;
+C1374 rewrites =selected_named_command=. Origin: C1361 branch-site
+inventory, 2026-11-20; re-checked after C1386 and C1374's draft.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f810-2c53-7370-86a3-2fe57b55b5cf
@@ -53,24 +87,94 @@ branch-site ratchet. Each commit must lower its named metric, keep behavior and
 authority unchanged, retain regression coverage and record net lines. Follow the
 standing performance and real-terminal gates.
 
-Out of scope: concrete-view getters, renamed view-kind dispatch, new behavior,
-selected-window storage replacement and enum retirement.
+Allowed paths: =src/tui/visibility_dispatch.rs= and its tests,
+=src/tui/cursor_dispatch.rs=, =src/tui/survey.rs=, =src/tui/fill_column.rs=, the
+=FoldDepth= or =SelectedView= declarations in =src/tui/buffer.rs= and their two
+implementations (=src/tui.rs=, =src/tui/source_view.rs=,
+=src/tui/document_view/projection.rs= for =viewport_command=),
+=src/import_guard/view_branches.rs=, existing tests, and the drawing-and-input
+context doc.
 
-* TODO Visibility, survey and fill-column capabilities
+Out of scope: Fold-return for source views (a behaviour change), the mark ring
+and ordinary command switch (C1374), link activation (C1387), selected-window
+storage (C383), the view enum (C1368), concrete-view getters, and any capability
+whose only source answer is "unsupported" unless the commit is net-negative.
+
+Done when:
+- [ ] =visibility_dispatch.rs= captures cursor projection through the
+  selected view once; S, Q, B and N in that file drop by at least one each.
+- [ ] The drawer/children arm and, if feasible, the entry-fold arm call one
+  body for both views; the remaining =nav.source_view= tests in
+  =visibility_dispatch.rs= are only the cycling refusal and fold-return.
+- [ ] Each commit lowers a named ceiling in =view_branches.rs= and tightens
+  it in the same commit; the card's net production delta is zero or less.
+- [ ] Fold, cycle, drawer, survey and fill-column tests pass unchanged;
+  named and keyed invocation agree in both views; checked in a terminal at
+  100 and 54 columns in an Org file and a Rust file.
+- [ ] Clippy also passes with =--features ext=.
+
+Stop and record if: A conversion only moves a document arm behind a new trait
+method without deleting a second body; the card would grow production code; a
+merged arm would change refusal wording, staging or fold-return behaviour; or
+C1374's landed dispatcher already removed the site.
+
+* TODO Rebase on C1374 and C1387
 :PROPERTIES:
 :ID: org:01a1f810-2c53-7370-86a3-2fe495ffaddc
 :ADDED: [2026-11-20 Fri 01:26]
 :END:
 
-convert cursor projection capture and existing =selected_named_command=
-delegation first. Add an optional fold-change transaction capability exposing
-the current capture/apply result, then convert fold restoration and viewport
-command routing together. Keep exact fold-return ownership. Mark-ring operations
-are outside this card and remain on C1374.
+Start after both land; recount the three files' ceilings and drop tasks whose
+sites are gone.
 
-Survey needs a borrowed =survey_facts= query and its existing guarded write
-owner, not a source-kind test. Fill column needs a small capability for its
-effective value, file default and setter. Implement each optional capability and
-its first dispatch conversion as one commit, with default unsupported answers
-preserving today's command eligibility. Do not merge fold representations or
-implement single-view storage on this member.
+* TODO Shared projection capture
+:PROPERTIES:
+:ID: org:01a201c2-36b0-7390-a084-77d92c06a57b
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Let =capture_projection= accept =?Sized= and call it once on
+=nav.selected_view_mut()=; tighten S, Q, B, N, A.
+
+* TODO One drawer and children arm
+:PROPERTIES:
+:ID: org:01a201c2-36b0-7390-a084-77d811fbd7b9
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Give the selected view an optional staged viewport change (default none, the
+document answers through =viewport_command=) so one body stages or runs the
+named command; extend to the entry-fold arm only if fold-return capture can stay
+document-owned without a source test. Tighten the ceilings.
+
+* TODO Survey facts, conditional
+:PROPERTIES:
+:ID: org:01a201c2-36b0-7390-a084-77d7c6a2aafd
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Try one borrowed survey-facts query replacing the four source checks and the
+=nav.app= reads in =Origin= and =support=; land it only if the commit is
+net-negative, otherwise record the measured delta and drop it.
+
+* TODO Fill column, conditional
+:PROPERTIES:
+:ID: org:01a201c2-36b0-7390-a084-77d6a45355bb
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Same rule as survey; record the result.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-56fe-7272-8d0d-2a2cc3827afa
+:ADDED: [2026-11-21 Sat 22:18]
+:END:
+Groomed 2026-11-21 against main =c2031ff88=.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-36b0-7390-a084-77d585233fb3
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

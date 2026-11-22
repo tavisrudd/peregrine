@@ -126,3 +126,57 @@ ownership boundary is resolved. After that decision, move the one owner,
 repoint all callers and remove the guard exception; preserve the existing
 highlight and directory coverage, run clippy including =ext=, the guard and
 highlight tests, and the core 17 fast instruction guard.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f226-71ff-8928-4767362eb475
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement 2026-11-21
+:PROPERTIES:
+:ID: org:01a201b1-f226-71ff-8928-47662ecdf975
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+Groomed against main =c2031ff88= by opus-5.5-medium; not yet vetted.
+Recommendation: park with the options below. The card's own plan already hit
+its stop condition, and the clean fix is a wider change owned elsewhere.
+
+Context:
+Where: global, the directory picker's excerpt previews and the mode
+catalog. Today the directory source carries its excerpt highlighter as a
+typed function field, set at the directory mode's registration in the mode
+catalog (=src/mode.rs:38= imports =crate::tui::highlight_excerpt=); the
+viewer re-exports it from the source view (=src/tui.rs:181=), and the
+zoxide preview, the directory profile harness and the test fixtures pass
+the same function. The import guard records the catalog's edge as
+temporary (=src/import_guard.rs:46=). The card's plan found that the
+excerpt function uses the source view's own engines (the tree-sitter row
+visitor, the syntect chunk highlighter, grammar assets, faces and theme), so
+moving it alone keeps a viewer dependency and moving the engines moves
+source-view state. Why it matters less than the card says: the catalog file
+=src/mode.rs= is not in the =pere-buffer= move set, so this edge does not
+block C1358; it is one of a class of catalog-to-viewer edges (=*help*=,
+=*log*= and selections buffers, the keymap) listed beside it in the same
+allowlist. The highlighter already arrives by injection, which is the right
+shape; only the place that injects it is wrong. Target: with one buffer type
+(window plan =decision-uniform-buffer-type=) the highlighting engines the
+excerpt function uses move below the viewer with the buffer layer, and the
+excerpt highlighter follows them, so the catalog injects a function that
+no longer lives in the viewer; any viewer-owned registration left over
+moves to the composition root with C1363's viewer-modes slice. Reuse the
+function field and =DirectorySource=. Origin: C1380's highlighter boundary,
+2026-11-20.
+
+Out of scope:
+Moving or copying the highlight engines; any change to directory preview
+behaviour.
+
+Stop and record if:
+- Taken up before the highlighting engines have a card that moves them
+  below the viewer with the buffer layer: stay parked and point at that
+  card.
+
+Open questions for Tavis:
+None. Parked (supervisor's call, 2026-11-21): the edge blocks no crate
+move, and the excerpt highlighter follows the engines when they move below
+the viewer with the buffer layer.

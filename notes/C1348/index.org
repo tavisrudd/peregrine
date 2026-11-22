@@ -10,7 +10,7 @@
 :ID: org:01a1f5f0-c2db-764e-9b0f-b8ef2c82874e
 :ADDED: [2026-11-19 Thu 15:32]
 :GROUPS: C1351
-:DEPENDS_ON: C1308 C1369
+:DEPENDS_ON: C1308 C1369 C1395
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-19 Thu 16:18]
@@ -33,6 +33,9 @@
 - DEPENDS_ON C1308 → C1308 C1369 [2026-11-19 Thu 19:39]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1308 C1369 → C1308 C1369 C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1348 — Viewport-first preparation for every mode
 #+date: 2026-11-19
@@ -135,6 +138,54 @@ blocks are [[file:../C82/index.org][C82]]).
 Origin: Tavis asked why =p AGENTS.md= starts in about 10 ms and =README.md=
 in about 42 ms (2026-11-19).
 
+Where: global, the first frame of an open or jump in every major mode:
+startup, link follows, outline jumps, splits and previews, for Org, Markdown,
+generated buffers and source views.
+
+Today (main =c2031ff88=): the document worker prepares the whole file before
+the first frame (=src/cli.rs:1294-1322= starts the initial document job and
+waits on it before the terminal exists); source views alone are
+viewport-first through C618's partial layout and approximate rows. C1369
+landed slices 0 and 1: the real-file fixture pairs (README and an Org note
+with ten-times copies, the C618 Rust pair) with first-frame versus
+settled-frame parity, one cached startup visibility result per document, and
+a permit-bounded Markdown Git-root walk. C1394 moved startup visibility into
+the fold layer; C1386 added the selected-view readiness and paint
+capabilities (=waiting_background= at =src/tui/buffer.rs:619=) that the plan
+called "the selected-view accessor". Still missing: the provisional flag
+(=RowReadiness= at =src/tui/buffer.rs:329= has =styled= and
+=geometry_pending= only), the restart capability (no =restart_before=
+anywhere), the Org skeleton and the Markdown classifier. The whole-structure
+command wait (=stage_wait=, =src/tui/navigation.rs:1023=) exists and is
+reused as planned.
+
+Why it matters: first-frame time grows with file size although the first
+frame shows one screenful; README misses the 16 ms first-frame budget
+(=decision-startup=, =performance.org= rule 7).
+
+Target: the approved plan's slices 3 and 4
+(=notes/C1348/report--viewport-first-plan.org=): an Org skeleton and a
+section render, so Org text needs no swap; a Markdown forward classifier
+with a slice projection swapped through the reload transfer; one restart
+capability declared beside the buffer traits with the Org skeleton, the
+Markdown classifier and the source engines' existing rules as its
+implementations; the provisional readiness flag with its first document
+user.
+
+Reuse: C1369's fixtures and observers (=scripts/deep_open_timing.py=,
+=scripts/startup_interaction_check.py=); the startup stage spans in
+=src/tui/startup_timing.rs=; the reload transfer; =stage_wait=; C1386's
+readiness capability; C1395's neutral outline answers, which the Org
+skeleton fills for the first frame instead of a second fact record.
+
+Origin: Tavis, 2026-11-19 (=decision-viewport-first-all-modes=, plan
+approved as =decision-viewport-first-gate=); refined 2026-11-21.
+
+Design gate (Tavis, 2026-11-21, window plan =decision-uniform-buffer-type=):
+the viewport-first first frame and the restart capability extend the source
+view's existing approximate-then-exact rows and partial layout (C618) into
+one mechanism for every buffer, not an Org-only path beside it.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f5f0-c2db-764e-9b0f-b8eddb8f1e92
@@ -185,8 +236,7 @@ that are missing. Read C618, C600's reports on branch =c600-rabbits= (what
 failed and why), C102, C1040, and the architecture review and ADRs in =docs/=.
 Write it as =notes/C1348/report--preparation-architecture.org=.
 
-Result: [[file:report--preparation-architecture.org][the preparation
-architecture review]]. Viewport-first preparation exists only inside the
+Result: [[file:report--preparation-architecture.org][the preparation architecture review]]. Viewport-first preparation exists only inside the
 source view; every other path prepares the whole file, and documents have
 five partial-first mechanisms, none viewport-sized. The report names the
 duplications to merge, the missing interfaces (a restart-point capability, a
@@ -283,17 +333,69 @@ is checked again against the split layout before its first slice.
 
 Per the plan; slices 2 and 5 are C1366 and C1367.
 
-* TODO Slice 3: Org skeleton, section first frame and the restart capability
+Allowed paths: For the planning check: this card and its plan report. For slice
+3: the Org scan and document preparation modules (in =pere-org= after C1308),
+the restart capability declaration beside the buffer traits, =RowReadiness= and
+its readers (frame hold, presenter, input holds), the document startup and
+section render paths in =src/tui/document_view/=, =stage_wait= routing, their
+tests and the render, drawing and background context docs. Slice 4 adds the
+Markdown mode's projection and classifier.
+
+Out of scope: Moving the source view onto a new owner (dropped by the
+re-review); the startup slot (C1366) and the open entry point (C1367); split
+preparation (C384); row publication storage (C617); first-screen code-block
+colouring latency (C82); any loading state.
+
+Done when:
+- [ ] The plan is checked against the split layout and C1395's neutral
+  facts: the skeleton, classifier, restart capability and provisional flag
+  each have a named crate and owner, recorded on this card.
+- [ ] Org first frame at the ten-times C1369 fixture, top and deep target,
+  100 and 54 columns, stays within the 16 ms budget and within the null of
+  the base-size fixture's first-frame instruction count.
+- [ ] Markdown likewise at the ten-times README pair.
+- [ ] First-frame heap allocations do not grow with file size (equal counts
+  at the base and ten-times fixtures), and whole-file preparation is
+  reachable only through a type boundary: it takes a =&WorkerPermit= (or a
+  worker-only capability handle) that UI-thread code cannot construct, and a
+  planted UI-thread call fails to compile in a guard test; not a scan for
+  function names. These are C601's live guards.
+- [ ] First-frame text and styling equal the settled frame (C1369's parity
+  observer), except C618's recorded provisional colours; C618's source
+  numbers within their null.
+- [ ] Each slice commit records its net production lines; one dynamic call
+  per region or operation, none per row.
+
+Stop and record if: A slice does not move its number; the skeleton needs a
+second fact record beside C1395's neutral answers; a first-frame parity
+difference appears that is not a recorded exception; the Markdown swap shows a
+visible jump; or the work needs an admission, lease or ownership type ahead of
+its producer (the C600 rule). Also stop for review if extending C618's mechanism
+to every buffer needs a wide change; do not build an Org-only path instead.
+
+Decision (Tavis, 2026-11-21, window plan =decision-uniform-buffer-type=): slice
+3 stays after C1308; the viewport-first first frame and the restart capability
+extend the source view's approximate-then-exact rows and partial layout (C618)
+into one mechanism for every buffer. If that needs a wide change, stop for
+review rather than build an Org-only path.
+
+* TODO Check the plan against the split layout
 :PROPERTIES:
 :ID: org:01a1f6c6-41a0-77b3-903f-4ecde86b6f49
 :ADDED: [2026-11-19 Thu 19:25]
 :END:
 
-Includes declaring =restart_before= once beside the buffer traits, with the
-Org skeleton as its first implementation and the source engines' existing
-restart rules as the second. The extendable row map should also cover C1035's
-page-burst case over unprepared lines. C601's guards land with this slice
-and slice 0.
+After C1308, place the skeleton, classifier, restart capability and provisional
+flag in their crates; reconcile with C1395's neutral outline records and C1386's
+readiness capability; record the result and file the slice members.
+
+* TODO Slice 3: Org skeleton, section first frame and the restart capability
+:PROPERTIES:
+:ID: org:01a201c2-371e-7521-b86b-03b4fa4d2086
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+As planned, with the allocation and whole-preparation guards from C601.
 
 * TODO Slice 4: Markdown classifier and slice projection
 :PROPERTIES:
@@ -320,3 +422,17 @@ syntax-run work. Parked C617 concerns packed retained rows; coordinate its
 storage boundary when this contract is designed, without resuming its work.
 This is a contract refinement for the supervisor's next plan pass, not an
 additional execution queue or permission to widen the current slices.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-371d-77d1-b7bc-edfb22476015
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: File slices 3 and 4 as their own members, as slices 0-1, 2 and 5 already
+are (C1369, C1366, C1367): "Org skeleton, section first frame and the restart
+capability" and "Markdown classifier and slice projection" (after the
+first). Each is several measured commits with its own number. This card then
+holds the plan, the split-layout check below and the epic's gate, and closes
+when its slice members close.

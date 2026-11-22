@@ -59,6 +59,31 @@ Evidence: =src/tui/document_view/paint.rs:53-465= versus
 Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
 vetted by the supervisor on 2026-11-19.
 
+Where: global, body-row painting in document and source contents windows.
+
+Today (main =c2031ff88=): C1386 routed window paint through a capability and
+moved the document window painter out of =src/tui.rs= into
+=src/tui/document_view/paint.rs= (=draw_leaf= at line 52, =draw_window= at
+490, =paint_leaf= at 637); the source body painter is
+=SourceView::draw= and =draw_leaf= (=src/tui/source_view.rs:7210= and 7239).
+The two body-row loops (retained-cell skip, syntax, search, current-line and
+pulse layers, position witnesses) are still separate, so the card's problem
+stands; only its line evidence moved. Its prerequisites are open: C59 (typed
+style runs for document code blocks) is TODO, C974 (source syntax faces as
+runs over shared row geometry) is parked, and C1348's row publication
+contract is not yet designed.
+
+Why it matters: overlay and hit-proof fixes can diverge between the two
+views; one compositor is part of the one-view end state (C1351).
+
+Target: unchanged from the card: one body-row compositor over shared row and
+overlay facts, with explicit gutter, clipping and preview options.
+
+Reuse: as the card lists; the C1386 paint capability is now the single
+dispatch point the compositor sits behind.
+
+Origin: the C1362 inventory, 2026-11-19; refined 2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f72c-c47e-74a1-a733-f7bd78f106aa
@@ -78,8 +103,16 @@ frame_check and a retained release comparison with an A/A null, output parity
 and source_scroll_harness; the generic path must match the old path's cost
 before routing existing views through it. Record net lines removed.
 
-Out of scope: replacing mode parsers, another syntax painter, speculative
-row scaffolding, or moving producer preparation into the draw loop.
+Allowed paths: None until resumed; the card's planning surface stands.
+
+Out of scope: As the card states.
+
+Done when:
+- [ ] Stays parked until C59, C974 and C1348's row publication contract have
+  landed; then the card's own gate applies (the second body-row loop
+  deleted, net lines recorded, retained release comparison with its null).
+
+Stop and record if: Resumed before its prerequisites land.
 
 * TODO One body-row compositor
 :PROPERTIES:
@@ -87,13 +120,18 @@ row scaffolding, or moving producer preparation into the draw loop.
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
 
-When the supervisor resumes this parked card, first read the landed C1348
-row publication contract and C59/C974 face-run owner. Inventory the two
-body loops and separate producer facts from composition policy. Propose a
-bounded slice that removes one duplicated layer or loop while preserving
-accepted snapshot witnesses; extend existing overlay/frame fixtures.
+Unchanged; on resumption, re-cite the two loops at the then-current revision
+before planning.
 
-Store geometry and face facts at their publication writers, never rebuild a
-whole context per row or frame. Stop and record if the shared row boundary
-is not ready, the merge adds per-frame indirection, or the retained comparison
-cannot hold the old path's cost.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b2-b8c1-77d1-a924-1cfe355eb311
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3865-75fb-a227-0077fdc8284c
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

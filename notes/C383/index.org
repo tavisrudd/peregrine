@@ -10,7 +10,7 @@
 :ID: org:01a1121d-f88f-76c5-b6ae-b179fc77d323
 :ADDED: [2026-10-06 Tue 09:48]
 :GROUPS: C1351
-:DEPENDS_ON: C1361
+:DEPENDS_ON: C1361 C1388
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:36]
@@ -19,8 +19,12 @@
 - DEPENDS_ON (none) → C1361 [2026-11-19 Thu 19:36]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1361 → C1361 C1388 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C383 — Equal window ownership instead of the selected-window slot
+#+filetags: :parked:
 #+date: 2026-10-06
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -58,6 +62,32 @@ accessors C1361 moves callers onto.
 
 Origin: C380's follow-up; refined into the epic, 2026-11-19.
 
+Global: how windows hold their views (=Navigation= in
+=src/tui/navigation.rs=, =AttachedWindow= in =src/tui/navigation/windows.rs=).
+Today the selected window still keeps its view in two live fields,
+=app: App= and =source_view: Option<SourceView>= (=navigation.rs:1015-1016=),
+where =app= is an empty placeholder document while a source file is shown;
+every other window is an =AttachedWindow= holding a =Buffer=
+(=windows.rs:40-49=). Selecting a window swaps shapes through =take_facade=
+and =put_facade= (=windows.rs:588-630=), which rebuild a placeholder each
+time. C1361 to C1386 moved many callers onto =selected_view()=, but the
+ratchet in =src/import_guard/view_branches.rs= still allows S 99 (55 of them
+outside the navigation module) and A 231 direct field reads, and
+navigation's own
+modules read =self.app= on their own. Much of that is the hidden document
+shell serving a source window (its echo, its prepared facts), which C1387
+is removing for links. Why it matters: two storage shapes for one thing,
+and the placeholder shell is where source and document behaviour still
+cross. Deleting the fields now means renaming every =nav.app= read into an
+accessor that returns an optional document, which is a rename, not a
+boundary (the C1395 lesson); the reads have to disappear first, one merged
+duplicate at a time. Target: one record per window, the selected window an
+ID, the two fields and the placeholder gone, one-window path within noise.
+Reuse =AttachedWindow= and =DocumentBuffer= (which already bundles =app=,
+=switched_source=, =stage_rx=, =partial_zoom= and =fold_return=), the
+=SelectedView= accessors, and the ratchet. Origin: C380's follow-up; refined
+into the epic 2026-11-19; regroomed after C1386.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1121d-f88f-76c5-b6ae-b17733ea9d87
@@ -70,15 +100,37 @@ fields are deleted and every window is one record; tests; the one-window
 path within noise of the swap route (fast benchmark guard). Plan the slices
 first if the rewrite exceeds a few commits.
 
-* TODO Equal window ownership instead of the selected-window slot
+Allowed paths: For the plan task only: this card and new member cards. Storage
+slices get their own allowed paths from the plan.
+
+Out of scope: Retiring the =Buffer= enum (C1368), the startup slot (C1366), the
+open entry point (C1367), renaming =nav.app= reads into optional accessors, and
+any behaviour change.
+
+Done when:
+- [ ] The plan classifies the remaining =nav.app=, =self.app= and
+  =source_view= sites into: reads that merge with a source duplicate,
+  document-only operations reached through a capability, and hidden-shell
+  uses while a source view is selected; with counts per class.
+- [ ] Storage slices are filed as members, each with a ratchet ceiling it
+  lowers and a no-growth gate; the last slice deletes =app=, =source_view=
+  and =App::placeholder= and holds the one-window instruction guard.
+
+Stop and record if: The hidden-shell class cannot shrink without behaviour
+change, or a slice can only proceed by renaming field reads into accessors.
+
+Parked 2026-11-21 (supervisor's call): deleting the selected-window fields now
+would only rename the ratchet's direct reads; resume as a storage plan after
+C1374, C1387 and C1388.
+
+* TODO Plan the storage slices
 :PROPERTIES:
 :ID: org:01a1121d-f88f-76c5-b6ae-b1767e00483b
 :ADDED: [2026-10-06 Tue 09:48]
 :END:
 
-Replace the swap with one window record per window, so the selected window
-is only an ID; measure the one-window path against the swap route and keep
-it within noise.
+After C1374, C1387 and C1388 land, recount the ratchet, classify the sites as
+above, and file slices.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -101,3 +153,10 @@ provider leases, frame/window identities, peer folds and marks. Convert
 typed publication closures through owner-built operations. Keep provider
 extraction, alternate storage, split/join and placeholder installation in
 this ownership rewrite; do not hide them behind concrete-view getters.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-36db-71a6-a7a3-b71c54d6954c
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

@@ -1648,6 +1648,19 @@ and colour follow the source-view wrap sigil under card C895).
   is the same in every kind of buffer. Structural jumps (sibling, up, item)
   push a mark in source views as they do in documents; no mode option keeps
   them apart ([[file:../notes/C1374/index.org][C1374]]).
+- <<decision-uniform-buffer-type>> User direction, 2026-11-21: the
+  architectural clarity refactor ends in one buffer type for document and
+  source buffers. Every buffer holds the same prepared text, positions and
+  rows; the mode supplies the projection and region answers. Applied by the
+  supervisor the same day: the source view's
+  approximate-then-exact rows and partial layout grow into the one
+  viewport-first mechanism for every buffer rather than an Org-only path
+  beside them. No interim rename of the prepared-text facade: it is named
+  once, in the change that makes it the text of every buffer
+  ([[file:../notes/C1351/index.org][C1351]]).
+- <<decision-source-prepared-text>> User decision, 2026-11-21: source files
+  get an identity prepared text so one exact position type serves every
+  buffer ([[file:../notes/C1377/index.org][C1377]]).
 
 
 ** Compiled startup image

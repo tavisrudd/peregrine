@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8bc6-7526-aa16-44fbf375ffcc
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1353 C1354 C1356 C1364 C1365
+:DEPENDS_ON: C1353 C1354 C1356 C1364 C1365 C1406 C1412
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -31,6 +31,12 @@
 - DEPENDS_ON C1353 C1354 C1356 C1364 → C1353 C1354 C1356 C1364 C1365 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1353 C1354 C1356 C1364 C1365 → C1353 C1354 C1356 C1364 C1365 C1406 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1353 C1354 C1356 C1364 C1365 C1406 → C1353 C1354 C1356 C1364 C1365 C1406 C1412 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1357 — Layer guard for generic and Org modules inside the library
 #+date: 2026-11-19
@@ -64,20 +70,99 @@ Reuse: =tui_edges=, the allowed-edge list and the planted-case pattern.
 Origin: the Fable end-state review; corrected by the epic review,
 2026-11-19.
 
+Where: global, the library's import guards (=src/import_guard.rs=,
+=src/import_guard/generic_edges.rs=, =src/import_guard/layers.rs=). Today
+the Org half of this card's target already holds: every non-viewer module
+is scanned for viewer edges with a short allowlist (=src/import_guard.rs:43=),
+and the Org modules may name only the Org half of the mode lookup
+(=ORG_MODULES= and =org_lookup_problems=, =src/import_guard/layers.rs:131=).
+Mode packages are separate crates, so their rule is structural. The generic
+half does not hold as one rule: the landed cuts (C1356, C1392, C1393, C1394)
+each added a per-file rule, either an allowlist (=neutral_problems= for the
+neutral =src/document/= modules and =src/folds.rs=) or a forbidden-root list
+(=src/paths.rs=, =src/position.rs=, =src/navigation_target.rs=,
+=src/frontend/transport.rs=). Files such as =src/resource.rs=,
+=src/loading.rs=, =src/file_link.rs=, =src/search_pattern.rs=,
+=src/producer.rs= and =src/input_safety.rs= have no generic rule at all, and
+a new file in the set is not covered. Why it matters: the =pere-buffer= move
+(C1358) is mechanical only if the set it moves is closed; the guard is what
+proves that before the crate exists. Target: one declared generic module
+set, the C1358 move list including whole directories, with one closure
+rule: a member names only other members, the runtime and core services the
+library names from its root (=worker=, =wake=, =event_trace=, =platform=,
+=faces=, =command_name=), and an explicit debt list where each entry names
+the card that removes it. Each entry is listed only if its card has not
+landed when this card starts: =document::PreparedPosition= and
+=document::OutlineDocument= (C1364, which the plan lands first),
+=mode::runtime::Diagnostics= (C1404, also planned first), and
+=mode::SourceFace= plus =document::Projection= (C1412). The per-file rules for
+set members are replaced by the set rule. Child modules count as members
+(C1406's fix). The number is the debt list's length; C1358 starts when it is
+zero. Reuse =neutral_problems=, =crate_edges=, =import_form_problems= and the
+planted rejection table. Origin: the Fable end-state review; corrected by the
+epic review, 2026-11-19; narrowed to the generic set after the 2026-11-21
+landings.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6b4-8bc6-7526-aa16-44f91ca96cbf
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Allowed paths: =src/import_guard/= and its tests. Gate: the guard passes
-on main and fails on each planted case.
+Allowed paths: =src/import_guard.rs=, =src/import_guard/generic_edges.rs=,
+=src/import_guard/layers.rs= (only to cross-reference the set), the guards'
+tests, =docs/context/render.org= (guard notes).
 
-* TODO Module layer list with planted cases
+Out of scope: Production code changes of any kind; removing a debt entry (each
+owning card does that); the viewer surface guard C1395 adds; the Org and
+mode-package rules, which already hold; source-view edge rules for
+=src/tui/source_view*= and =src/source_outline.rs=.
+
+Done when:
+- [ ] One declared generic set, by file and directory prefix, matching the
+  C1358 move list; a file added under a set directory is checked without
+  editing the guard.
+- [ ] One closure rule replaces the per-file allowlists and forbidden-root
+  lists for set members; the debt list holds only edges present at main,
+  each with its owning card in a comment.
+- [ ] Planted cases fail: a new file under =src/resource/= naming
+  =crate::render=; =use crate::query as q;= in a member; a file-backed child
+  module; an edge to a non-member such as =crate::tui= or =crate::mode=.
+- [ ] The current tree passes; fmt, clippy, the import-guard tests.
+
+Stop and record if:
+- A set member has an edge to a non-member that no card owns; record it as a
+  new debt entry and ask for a card rather than moving code.
+- The rule needs a second source scanner beside the existing ones.
+- The set disagrees with the C1358 move list; record the difference.
+
+* TODO Declare the generic set
 :PROPERTIES:
 :ID: org:01a1f6b4-8bc6-7526-aa16-44f8e7adf9da
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Declare the generic and Org module sets, add the rules and the planted
-cases.
+List the members and directory prefixes in one constant, with the debt list and
+its owning cards, and route every member through =neutral_problems= with the set
+as the allowed edges.
+
+* TODO Retire the per-file rules
+:PROPERTIES:
+:ID: org:01a201c2-3733-707d-8428-2d3e5c6cb425
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Delete the per-file allowlists and forbidden-root entries that the set rule now
+covers, keeping the planted cases, and add the new planted cases.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f1c0-7258-91da-9857ed988118
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3732-7211-b046-096feeb345e6
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

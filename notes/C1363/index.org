@@ -10,7 +10,7 @@
 :ID: org:01a1f6b4-8d50-719d-a15d-644d66c504c2
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
-:DEPENDS_ON: C1308 C1348 C1368
+:DEPENDS_ON: C1308 C1395
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -31,6 +31,15 @@
 - DEPENDS_ON C1308 C1348 → C1308 C1348 C1368 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1308 C1348 C1368 → C1308 C1368 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1308 C1368 → C1308 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1308 → C1308 C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1363 — Inversion: the viewer stops naming pere-org
 #+date: 2026-11-19
@@ -62,6 +71,39 @@ Reuse: the capability machinery; C1348's restart capability, if it lands in
 
 Origin: the Fable end-state review, 2026-11-19.
 
+Where: global, the viewer library's dependency on the Org layer.
+
+Today (main =c2031ff88=): the viewer names Org modules directly; many
+production files under =src/tui= name =render=, =document=, =org_scan=,
+=query=, =latex=, =org_node=, =target_selection= or =key_column=, and several
+use =org_node= to author generated buffers. The viewer-owned generated modes
+take =ORG_MODE= as parent (=src/mode.rs:901-1108=). C1395 (in
+flight) is building the first neutral answers the inversion needs: a
+borrowed, mode-neutral outline record (=OutlineHeading= in =src/mode.rs= on
+its branch), card identity on the =Document= capability, and a guard that the
+viewer calls no Org structure, TODO, card or fold method. The facade keeps
+its name until it becomes the text of every buffer (C1368, window plan
+=decision-uniform-buffer-type=). After C1308 the viewer depends on =pere-org=.
+
+Why it matters: in C1351's end state Org is a mode package like =pere-lang=
+that only =pere-bin= names; the viewer reaches it through per-region
+capabilities declared in =pere-buffer=.
+
+Target: a plan, approved by Tavis, whose slices are filed as members: the
+neutral fact records (C1395's answers) and the =org_node= builder move to
+=pere-buffer=; render-region, structure, outline-label and link
+capabilities are declared there and filled by =pere-org=; the viewer-owned
+Org-child modes are listed by =pere-bin=; the guard that the library names
+no language widens to =pere_org=.
+
+Reuse: C1395's neutral records and guard; the capability machinery in
+=pere-core=; C1352's reflow-boundary decision (renderer called once per
+region, rows read as concrete data); the end-state review's interface table
+in =notes/C1351/report--crate-end-state.org=; C1348's restart capability if
+it lands in =pere-buffer=.
+
+Origin: the Fable end-state review, 2026-11-19; refined 2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6b4-8d4f-7196-9357-8c83bc509fc8
@@ -75,10 +117,52 @@ Org commits edit =pere-buffer= (measure from the log first). The plan covers
 the fact structs, the =org_node= builder, and the viewer modes whose parent is
 =org-mode=.
 
+Allowed paths: This card and a plan report under =notes/C1363/=. Read-only
+otherwise.
+
+Out of scope: Any code; renaming the facade (C1368); retiring the view enum
+(C1368); viewport-first slices (C1348).
+
+Done when:
+- [ ] The commit-share measurement: over the log since the epic began, the
+  share of Org commits that would have edited a =pere-buffer= fact struct
+  under the proposed split, stated with the stop threshold applied.
+- [ ] Each viewer call into =pere-org= is assigned to a capability, a
+  =pere-buffer= record or a deletion; the plan states the count of
+  =pere_org= names in viewer production files that each slice removes,
+  ending at zero (the number later slices hold).
+- [ ] Each slice names its call frequency (per load, per region, per tree
+  build; none per row or per frame) and its benchmark tier per C1352.
+- [ ] Tavis approves; slices filed as C1351 members with dependencies.
+
+Stop and record if: The measurement shows most Org commits would edit
+=pere-buffer= (stop at the =pere-org= resting point and record why); a
+capability needs a per-row callback; or the neutral records cannot carry a field
+a viewer consumer needs (C1395's own stop rule).
+
+Decision (supervisor's call, 2026-11-21): the plan starts after C1308 and C1395;
+each slice carries its own prerequisites. Window plan
+=decision-uniform-buffer-type= (Tavis) sets the end state: one buffer type.
+
 * TODO Plan the inversion
 :PROPERTIES:
 :ID: org:01a1f6b4-8d4f-7196-9357-8c822b62987d
 :ADDED: [2026-11-19 Thu 19:06]
 :END:
 
-Measure where Org commits land, design the capabilities, write the plan.
+Measure where Org commits land, inventory the remaining viewer-to-Org names
+after C1395, assign each, write the plan with slices and numbers, and ask for
+approval.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b2-b831-7607-9e35-ef576ac0b20b
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3767-719c-9002-9ec8dd57135e
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

@@ -9,7 +9,7 @@
 :SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
 :ID: org:01a1f72c-c433-7176-9c7c-0f03a1751913
 :ADDED: [2026-11-19 Thu 21:17]
-:DEPENDS_ON: C1364 C1369 C1371
+:DEPENDS_ON: C1364 C1369 C1371 C1411
 :GROUPS: C1351
 :END:
 :LOGBOOK:
@@ -19,6 +19,9 @@
 - GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- DEPENDS_ON C1364 C1369 C1371 → C1364 C1369 C1371 C1411 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1377 — One exact buffer position and mark representation
 #+date: 2026-11-19
@@ -55,6 +58,35 @@ window fields =src/tui/document_view.rs:201= and
 Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
 vetted by the supervisor on 2026-11-19.
 
+Global: exact point, saved marks and reload layouts in document and source
+windows. Two representations exist at each level. Positions: source views
+hold =LiteralPosition= over the raw resource (=src/position.rs:62=),
+documents =PreparedPosition= over prepared text (=src/document.rs:222=),
+and =SnapshotPosition= (=src/position.rs:112=) is the sum of both. Saved
+marks: documents use =Mark= (=src/tui.rs:352=: exact =SnapshotPosition=,
+source line and column, heading offset, visual row, screen offset); source
+views use =SourceMark= (=src/tui/source_view.rs:277=: exact
+=LiteralPosition=, line, column, screen offset), a strict subset. The mark
+pair costs a conversion family: =From<SourceMark> for Mark=
+(=src/tui.rs:383=), =source_mark= and =document_mark= in
+=src/tui/source_view/reload.rs:603-627=, =FileMark::source_mark=
+(=src/tui/mark_ring.rs:187=) and its callers in navigation, readiness,
+preview, entry view and the source view, plus a second =SameLocation= impl
+(=mark_ring.rs:24=) and =Layout<SourceMark>= beside =Layout<Mark>= in
+reload. Why it matters: every mark consumer converts, and C1376's two
+reload bodies differ mostly because of the two mark types. Target, first:
+source views keep the common =Mark= (with a literal exact position, no
+heading offset, visual row zero); =SourceMark= and the conversions that
+only change the record shape are deleted. The conversion from a prepared
+position to a literal one inside =FileMark::source_mark= is real work and
+stays, returning =Mark=; that part is C1411. Then one exact position
+type for every buffer: source files get an identity prepared text that
+keeps raw bytes and sanitation proof (Tavis, window plan
+=decision-source-prepared-text=; the end state is one buffer type,
+=decision-uniform-buffer-type=). Reuse =Mark::same_location=, the generic
+=Layout<P>= in =src/tui/state_transfer.rs= and C1371's one insertion
+policy. Origin: C1362 inventory, 2026-11-19.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f72c-c433-7176-9c7c-0f01f5726573
@@ -74,23 +106,61 @@ include occurrences, generated rows, wrapped links and sanitized-control
 coverage. Hold existing point-motion allocation ceilings and fast instruction
 numbers, and C1369's first/exact-frame parity at 100 and 54 columns.
 
-Out of scope: resuming parked C359's bounded-map experiments, changing C357's
-saved-position contract, or erasing generated/include origin distinctions.
+Allowed paths: The card and its plan report only; the slices it files name their
+own paths.
 
-* TODO One exact buffer position and mark representation
+Out of scope: Changing =Mark::same_location= semantics, motion behaviour, C357's
+saved position contract, C359's bounded maps, and the saved-mark merge (C1411).
+
+Done when:
+- [ ] A plan for the identity prepared text of source files: where it
+  lives, how =LiteralPosition= and =SnapshotPosition= fold into one exact
+  position type, its measured memory and first-frame instruction cost on
+  realistic Rust files with an A/A null, and the slices filed as members,
+  each with its number.
+
+Stop and record if: Source positions would compare differently in the mark ring
+or in reload applicability; a heading offset, =line_in_heading=
+(=src/tui.rs:356=) or visual row would leak into source behaviour; the identity
+prepared text needs a per-key side table or copies source text per frame; or its
+cost is outside noise on the source scroll harness, in which case report how to
+shape it, not whether to build it.
+
+Decision (Tavis, 2026-11-21, window plan =decision-source-prepared-text=):
+source files get an identity prepared text so one exact position type serves
+every buffer; the plan designs it directly.
+
+* TODO Plan the identity prepared text
 :PROPERTIES:
 :ID: org:01a1f72c-c433-7176-9c7c-0f001bf41e89
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
 
-Read the landed prepared-text split and position relocation before writing
-the implementation plan. Trace literal identity preparation into the same
-snapshot model without treating sanitized display bytes as raw proof.
-Inventory and bound the conversion sites, extend the existing point/mark
-fixture cases, then propose slices that each delete a named representation
-or conversion family and hold its number.
+After C1364 and C1411 land, design the identity prepared text for source files
+and the one exact position type, measure its cost, and file the slices.
 
-Stop and record if the merge needs a per-key side-table lookup, changes
-revision identity, loses distinct include/generated occurrences or resumes
-C359 without the user's authorization. Do not widen this into a new motion
-engine or renderer rewrite.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-57f3-7663-94a3-56c786426ca2
+:ADDED: [2026-11-21 Sat 22:18]
+:END:
+Groomed 2026-11-21 against main =c2031ff88=. Since C1394,
+=PreparedRevision= wraps the generic =PreparedText=
+(=src/document.rs:191=), so C1364's move is smaller than this card assumed;
+the position merge still needs literal source to become an identity
+prepared text, which is wide. The saved-mark half needs neither and is
+bounded.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-384c-71df-9b06-883f433b5085
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Filed as C1411, "One saved mark type for document and source windows",
+holding the =SourceMark= deletion. This card keeps the position merge,
+depends on C1411 and C1364, and plans the identity prepared text directly:
+its first task designs it and measures its cost (memory, first-frame
+instructions on the source scroll harness) to size and shape the slices,
+not to decide whether.

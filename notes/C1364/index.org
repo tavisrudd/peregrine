@@ -10,7 +10,7 @@
 :ID: org:01a1f6c4-6026-722d-826e-a2bf550f9a7f
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
-:DEPENDS_ON: C1355 C1392 C1393 C1394
+:DEPENDS_ON: C1355 C1392 C1393 C1394 C1395
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
@@ -22,6 +22,9 @@
 - DEPENDS_ON C1355 → C1355 C1392 C1393 C1394 [2026-11-20 Fri 07:57]
   Agent: gpt-6.1-terra-high
   Session-ID: 01a1f94e-2b48-7f63-a49e-110ada336f59
+- DEPENDS_ON C1355 C1392 C1393 C1394 → C1355 C1392 C1393 C1394 C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1364 — Position types stop naming the prepared document
 #+date: 2026-11-19
@@ -52,16 +55,72 @@ Reuse: C1355's split.
 
 Origin: the epic review, 2026-11-19 (split from the generic-edges card).
 
+Where: global, the position and navigation-target modules of the generic
+buffer layer. Today, after C1394, =PreparedRevision= already wraps only the
+neutral =PreparedText= (=src/document.rs:191=), and =PreparedPosition=
+(=src/document.rs:222=) reads only that text and its origins. Both types are
+still declared in the Org facade module =src/document.rs=, which also holds
+the typed Org attachment. So =src/position.rs:2= imports
+=document::PreparedPosition=, and =src/navigation_target.rs:5= imports
+=document::{OutlineDocument, PreparedPosition}=; =ResolvedSource::in_document=
+(=src/navigation_target.rs:48=) takes the whole facade although it reads only
+=resource()=, =origins()=, =len()= and =position()=. The import guard carries
+these three edges as named exceptions (=src/import_guard/generic_edges.rs=,
+the =allowed= match for =position.rs= and =navigation_target.rs=). Why it
+matters: they are the last edges from the generic position modules into the
+Org facade, and the =pere-buffer= move (C1358) cannot take them. Target: the
+two types live in the neutral =src/document/prepared_text.rs= beside the
+text they wrap, under its allowlist guard; =PreparedRevision= answers
+=position=, =origins= and the canonical length, and =OutlineDocument::position=
+delegates to it; =in_document= takes the revision and the resource, not the
+facade; both exceptions are deleted. Revision identity stays pointer
+identity. This is a move of the declaration, so the number is the deleted
+guard exceptions, not a reference count. Reuse the neutral allowlist rule
+=neutral_problems= in the same guard file and the existing position, reload
+and render-cache tests. Order: after C1395, which edits the same guard and
+=document_view/*= files; C1357 follows this card, because both edit the
+exception block of =src/import_guard/generic_edges.rs:101-108=. Overlap with
+C1374 and C1387 is import lines only, a rebase rather than a prerequisite.
+Origin: the epic review, 2026-11-19; refreshed after C1394.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6c4-6026-722d-826e-a2bdb6de8479
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
 
-Allowed paths: =src/position.rs=, =src/navigation_target.rs=,
-=src/document.rs= and callers' imports. Gate: no behaviour change; position,
-reload and render-cache tests; the generic modules import nothing from
-=crate::document=.
+Allowed paths: =src/document.rs=, =src/document/prepared_text.rs=,
+=src/position.rs=, =src/navigation_target.rs=, =src/cli.rs= (the one
+=in_document= caller), =src/import_guard/generic_edges.rs=, and import lines
+only in the files that name the two types (=src/render.rs=,
+=src/render/recipe_queries.rs=, =src/target_selection.rs=, =src/tui/= consumers
+and their tests); =docs/context/render.org= module map.
+
+Out of scope: Any change to position semantics, affinity or revision identity;
+the exact mark representation (C1377); renaming the facade (named once in
+C1368); moving =Projection= or =SourceFace= (separate card); a re-export of the
+moved types from =src/document.rs=.
+
+Done when:
+- [ ] The import guard's exception list for =src/position.rs= and
+  =src/navigation_target.rs= is empty: three named edges at main become zero,
+  and both files pass with no edge into =document.rs= or its Org modules.
+- [ ] =PreparedRevision= and =PreparedPosition= are declared in
+  =src/document/prepared_text.rs=, which still passes its neutral allowlist;
+  no =pub(crate) use= of them remains in =src/document.rs=.
+- [ ] Net production lines at or below zero; position, reload, render-cache
+  and navigation-target tests pass unchanged; fmt, both clippy
+  configurations (with and without =ext=).
+- [ ] A planted =use crate::document::OutlineDocument;= in
+  =src/navigation_target.rs= fails the guard.
+
+Stop and record if:
+- =in_document= needs a facade fact other than resource, origins, length and
+  position (for example a section view), which would mean the facade is not
+  generic at that call.
+- Moving the types requires widening =PreparedText= field visibility beyond
+  its module and =src/document.rs=.
+- A caller outside the listed files needs more than an import change.
 
 * TODO Move the position types
 :PROPERTIES:
@@ -69,5 +128,30 @@ reload and render-cache tests; the generic modules import nothing from
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
 
-Move the types, repoint the callers, check with =rg=.
+Move =PreparedRevision= and =PreparedPosition= with their impls into
+=src/document/prepared_text.rs=; add =PreparedRevision::position= with the
+char-boundary check and make =OutlineDocument::position= delegate to it; repoint
+every importer directly, with no re-export; delete the =position.rs= exception.
 
+* TODO Navigation target takes the revision
+:PROPERTIES:
+:ID: org:01a201c2-3785-7379-814b-9db86ccc9e07
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Change =ResolvedSource::in_document= to take the revision and resource, add the
+revision's =origins= and length readers if the existing ones do not suffice,
+repoint =src/cli.rs=, delete both =navigation_target.rs= exceptions and add the
+planted case.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f1aa-7570-ac67-5d841ebc2a43
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3785-7379-814b-9db776061a82
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

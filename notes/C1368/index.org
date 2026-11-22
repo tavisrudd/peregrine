@@ -10,7 +10,7 @@
 :ID: org:01a1f6c4-612c-76b0-b7ad-15e0daa44bce
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
-:DEPENDS_ON: C383 C1361 C1366 C1367
+:DEPENDS_ON: C383 C1361 C1366 C1367 C1376 C1377
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
@@ -28,6 +28,12 @@
 - DEPENDS_ON C1361 C1366 C1367 → C383 C1361 C1366 C1367 [2026-11-19 Thu 19:36]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C383 C1361 C1366 C1367 → C383 C1361 C1366 C1367 C1376 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C383 C1361 C1366 C1367 C1376 → C383 C1361 C1366 C1367 C1376 C1377 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1368 — Retire the document and source view enum
 #+date: 2026-11-19
@@ -57,6 +63,36 @@ point.
 
 Origin: the epic review, 2026-11-19.
 
+Where: global, the =Buffer= enum (=Document(Box<DocumentBuffer>)= and
+=Source(Box<SourceView>)=, =src/tui/navigation.rs:211-214=) that windows and
+the buffer store hold, and the selected window's =app= and =source_view=
+fields (=src/tui/navigation.rs:960-961= and 1015-1016).
+
+Today (main =c2031ff88=): C1361's ratchet in
+=src/import_guard/view_branches.rs= counts the sites. =Buffer::Document= or
+=Buffer::Source= arms (metric E) sit mostly in =src/tui/navigation.rs=,
+=src/tui/navigation/windows.rs= and =src/tui/navigation/reload.rs=, with a
+few in =document_view/shared.rs=, =entry_view.rs=, =prepared_action.rs= and
+=source_view.rs=; =Self::Document= arms inside =impl Buffer= (metric V)
+remain in =navigation.rs=; =source_view= field uses (S, Q, B) and
+=nav.app= uses (A) remain across the viewer. Those arms are open paths
+(C1367), reload restoration (C1376), window attachment (C383) and per-kind
+accessors. Deleting the enum while its arms still hold two different bodies
+would only move them behind a trait object or a renamed type, which grows
+code and removes no duplicate.
+
+Why it matters: the enum is the last of the view-split plumbing in C1351;
+the epic's gate is the ratchet at its floor.
+
+Target: windows and the buffer store hold one view type reached through the
+shared traits; the enum is deleted once the duplicate-removal members have
+merged the bodies its arms select, so the final step is small.
+
+Reuse: C1361's accessors and ratchet, C383's single window record, C1366's
+startup slot, C1367's open entry point, C1376's reload transaction.
+
+Origin: the epic review, 2026-11-19; refined 2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6c4-612c-76b0-b7ad-15de07a0a7f0
@@ -66,11 +102,76 @@ Origin: the epic review, 2026-11-19.
 Gate: the =Buffer= enum is deleted; the ratchet count at zero; tests;
 first-frame and C618 numbers hold.
 
-* TODO Retire the enum
+Allowed paths: =src/tui/navigation.rs=, =src/tui/navigation/=, the files the
+ratchet lists with non-zero E or V ceilings,
+=src/import_guard/view_branches.rs=, their tests and the navigation and drawing
+context docs.
+
+Out of scope: Merging open, reload or window-storage bodies (their own cards); a
+=Box<dyn ...>= with downcasts to the two concrete views; any renamed
+two-variant type.
+
+Done when:
+- [ ] At start: the E, V, S, Q, B, A, N and T totals in the ratchet are
+  recorded, with each remaining site classified as a merged-body remnant
+  (removable here) or a live duplicate (belongs to another card).
+- [ ] The =Buffer= enum is deleted, and the ratchet's E and V ceilings are
+  zero in every file (the number C1351's gate holds); no downcast to
+  =DocumentBuffer= or =SourceView= replaces an arm.
+- [ ] The prepared-text facade is renamed once, to its end-state name, in
+  the commit that makes it the text of every buffer, after C1363's slice
+  that moves the Org attachment out and C1377's identity prepared text for
+  source files; no alias of the old name remains.
+- [ ] No net production growth; tests; first-frame counts of the C1369
+  fixtures and C618's source numbers within their nulls.
+
+Stop and record if: Anyone proposes renaming the prepared-text facade
+(=OutlineDocument=) before this card: no interim rename (window plan
+=decision-uniform-buffer-type=). More than a handful of arms still select
+different bodies when the card starts: park it with the list and the card that
+owns each body. Also stop if deletion needs downcasting or a two-variant
+replacement type.
+
+Decision (Tavis's direction, 2026-11-21, window plan
+=decision-uniform-buffer-type=): no interim rename of the prepared-text facade;
+this card names it once, as the text of every buffer (C1405 cancelled).
+
+* TODO Inventory remaining arms
 :PROPERTIES:
 :ID: org:01a1f6c4-612c-76b0-b7ad-15ddda2180cf
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
 
-Replace the view type, delete the enum.
+Classify every counted site; park with the list if live duplicates remain.
 
+* TODO Retire the enum
+:PROPERTIES:
+:ID: org:01a201c2-37d9-7430-8427-59931d3b44fe
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Replace the remnant arms with shared-trait calls, delete the enum, set E and V
+ceilings to zero.
+
+* TODO Name the buffer text once
+:PROPERTIES:
+:ID: org:01a201c2-37d9-7430-8427-5992d9e64e6b
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+When the facade has become the text of every buffer, rename it to its end-state
+name in one commit, with guards and context docs; the cancelled C1405 named this
+rename.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b2-b863-730d-9479-ad3fb5c035bc
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-37d9-7430-8427-59918208dd1e
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

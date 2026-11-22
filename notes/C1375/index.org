@@ -9,7 +9,7 @@
 :SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
 :ID: org:01a1f72c-c39f-7373-8eb5-61f414c15daf
 :ADDED: [2026-11-19 Thu 21:17]
-:DEPENDS_ON: C172 C1360
+:DEPENDS_ON: C172 C1360 C1374 C1395
 :GROUPS: C1351
 :END:
 :LOGBOOK:
@@ -19,6 +19,12 @@
 - GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- DEPENDS_ON C172 C1360 → C172 C1360 C1374 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C172 C1360 C1374 → C172 C1360 C1374 C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1375 — One contents-search lifecycle
 #+date: 2026-11-19
@@ -55,18 +61,42 @@ clusters remain in document search modules and the source facade.
 Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
 vetted by the supervisor on 2026-11-19.
 
+Global: contents incremental search (=C-s=, =C-r=) in document and source
+windows. Today both wrap the shared =SearchSession= (=src/tui/search_ui.rs:342=)
+in their own record, =Search= (=src/tui.rs:299=, with heading-search mode,
+origin mark, fold undo, matches) and =SourceSearch=
+(=src/tui/source_view.rs:285=, with origin mark and a =FoldLayout= holding
+=FoldUndo<SourceFoldKey>=). Each view then repeats the same lifecycle:
+=search_input_command= picks a tab action and keymap owner and calls
+=interpret_search_command= (=document_view/search.rs:351-397=,
+=source_view.rs:5358-5417=); a switch over =SearchKeyAction= applies it
+(=document_view/search.rs:399-488=, =source_view.rs:5419= on); the Edit,
+EditCommand, Complete, Step, Page, Direction and Endpoint arms have the same
+shape, while Accept and Cancel differ. Accept with no match appears to
+differ: the source view restores its starting layout
+(=queue_search_restore=), the document only undoes its fold reveals. The
+supervisor's call (2026-11-21): accepting a search with no match restores
+the starting screen in both views. Check every other claimed divergence in
+the code before planning, as C1374's card listed divergences that were not
+real. Why it matters: stale-query,
+cancellation and fold-restore fixes have to be made twice. Target: one
+lifecycle owner over the shared session; views answer small questions
+(searchable rows and boundary proof, install the accepted point, the fold
+and layout checkpoint to restore). Heading search in documents and the
+symbol picker in source views are different screens and stay separate.
+Reuse =SearchSession=, =SearchWork= (=src/tui/search_worker.rs=),
+=FoldUndo= (=src/tui/fold_state.rs:190=) and the C172 query cache. C1374's
+branch rewrites the source view's search stepping region
+(=source_view.rs= around 5271-5300 and 5585-5770) and C1395's branch edits
+=document_view/search.rs=; this card starts after both land. C808 owns the
+remaining query-cache and prompt-writer migrations. Origin: C1362
+inventory, 2026-11-19.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f72c-c39f-7373-8eb5-61f22f81328b
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
-
-Allowed paths: =src/tui/search_ui.rs= and submodules,
-=src/tui/search_worker.rs=, =src/tui/document_view/search.rs=,
-=document_view/search_worker.rs=, =source_view/search_work.rs= and the two
-facades' search-state/lifecycle sections, existing tests and navigation,
-render and source-view context docs. Follow C1360 and C172; agree with C808
-on query cache, prompt and painting ownership before editing those clients.
 
 Gate: one lifecycle controller replaces the second query/selection and
 cancellation policy, removing redundant wrapper fields. Cover fresh-session
@@ -76,22 +106,65 @@ Retain all good cases on shared fixtures. Hold warm-selection allocation
 ceilings and the fast search-selection instruction guard; terminal checks
 at 100 and 54 columns. Record deleted policy and net lines.
 
-Out of scope: a new matcher, query compiler, prompt writer or open route;
-C808 keeps its migration scope unless the supervisor transfers it.
+Allowed paths: =src/tui/search_ui.rs= and submodules,
+=src/tui/search_worker.rs=, =src/tui/document_view/search.rs=,
+=src/tui/document_view/search_worker.rs=, =src/tui/source_view/search_work.rs=,
+the search sections of =src/tui.rs= and =src/tui/source_view.rs=, their tests,
+=src/import_guard/view_branches.rs=, and the navigation and source-view context
+docs.
 
-* TODO One contents-search lifecycle
+Out of scope: Heading search and the symbol picker, tree search (C1373, done),
+the query cache and prompt writer (C808), reload's search restoration (C1376),
+any new matcher, and behaviour changes to accept or cancel without a decision.
+
+Done when:
+- [ ] The plan lists each duplicated lifecycle body with its two locations
+  and an estimated net production delta, and each real divergence.
+- [ ] Each implementation slice deletes one of the two bodies, has net
+  production delta zero or less, and holds the warm-selection allocation
+  ceilings and the fast search-selection instruction guard with its A/A
+  null.
+- [ ] Fresh-session selection, coalesced edits, stale query rejection,
+  asynchronous cancel, peer folds and exact endpoints are covered for both
+  views on real Org and Rust files; terminal checks at 100 and 54 columns.
+
+Stop and record if: A slice only moves two different arms behind a trait;
+merging Accept or Cancel changes visible behaviour; the merge needs a second
+query cache or synchronous preparation on input; or C1374's landed dispatcher
+already took the search key path.
+
+Decision (supervisor's call, 2026-11-21): accepting a search with no match
+restores the starting screen in both views.
+
+* TODO Plan after C1374 and C1395 land
 :PROPERTIES:
 :ID: org:01a1f72c-c39f-7373-8eb5-61f11bb18104
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
 
-Read the landed C172 and C1360 contracts, then record the boundary with
-C808 before extraction. Map both lifecycle wrappers onto the shared search
-session and runner. Extend the existing search fixtures for cancellation,
-stale publication and peer folds; move lifecycle transitions into one owner
-while keeping row preparation and boundary proof with the producers.
+Map both lifecycles onto the shared session, list duplicated bodies with
+estimated deltas, verify each claimed divergence in code, and file the slices.
 
-Accepted query/options own compiled facts; stale worker publications cannot
-replace them. Stop and record if the merge requires duplicated caches,
-synchronous query preparation on input, or changes beyond the agreed C808
-boundary.
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-5795-7039-8640-cb758b3c2818
+:ADDED: [2026-11-21 Sat 22:18]
+:END:
+Groomed 2026-11-21 against main =c2031ff88=. Both prerequisites are DONE
+(C172 landed the compiled query cache; C1360 the one fold set, so both
+search records now hold the same generic =FoldUndo=). The card is large and
+high risk; it needs a measured plan before code, and it collides with two
+in-flight branches.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3817-7612-a4fb-5ccd3f9744ce
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Run task 1 as the plan. If it finds at least two net-negative slices, file
+them as members (likely: one search-key application path; one accept and
+cancel transaction once divergences are decided; one start and refresh
+publication path) and close this card into them. If it finds none, park
+this card with the measured numbers.

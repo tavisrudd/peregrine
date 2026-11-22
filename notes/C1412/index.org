@@ -1,0 +1,95 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1412
+:LANE:     peregrine
+:TODO_STATE: TODO
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:ID: org:01a201be-2723-779f-9967-bb6a08344c8d
+:ADDED: [2026-11-21 Sat 22:32]
+:GROUPS: C1351
+:DEPENDS_ON: C1395
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:END:
+#+title: C1412 — Projection and SourceFace move to neutral modules
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201be-2723-779f-9967-bb695a4c3a2d
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Where: global, the neutral document modules that C1392 to C1394 split out
+of the Org facade (=src/document/prepared_text.rs=, =actions.rs= and their
+siblings).
+
+Today: two edges still leave those modules for Org or mode code.
+=src/document/prepared_text.rs:8= imports =crate::mode::SourceFace= (a byte
+range with a face and optional background, declared at =src/mode.rs:401=
+beside the Org capability traits), and =src/document/actions.rs:2= imports
+=Projection= from the Org facade (=src/document.rs:59=: projected text,
+literals, origins, source spans, appearance, actions and anchors). Both
+types are Org-free. The third edge, =Diagnostics=, belongs to C1404.
+
+Why it matters: these are entries on C1357's debt list for the generic set;
+C1358 cannot move the neutral modules into =pere-buffer= while they name the
+facade or the mode module.
+
+Target: =Projection= and =SourceFace= are declared in neutral modules under
+=src/document/= with no re-export from the old site, and every importer
+names the new site.
+
+Reuse: the =neutral_problems= allowlist in
+=src/import_guard/generic_edges.rs= and C1364's pattern for moving a
+declaration with its impls.
+
+Origin: the C1351 grooming, 2026-11-21 (C1357 and C1358 refinements).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201be-2723-779f-9967-bb6882cd5eb7
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Allowed paths: =src/document.rs=, =src/document/=, =src/mode.rs= (the
+=SourceFace= declaration only), import lines in the files that name either
+type and their tests, =src/import_guard/generic_edges.rs=, and the
+=docs/context/render.org= module map. Start after C1395 lands; it edits the
+same guard and =src/mode.rs=.
+
+Out of scope: any change to the types' fields or behaviour; the facade's
+name; the =Diagnostics= move (C1404).
+
+Done when:
+- [ ] =src/document/prepared_text.rs= and =src/document/actions.rs= import
+  nothing from =src/document.rs= or =src/mode.rs=, and the guard's
+  allowlist for the neutral modules loses both entries.
+- [ ] No re-export of either type remains at its old site; a planted
+  =use crate::mode::SourceFace;= in a neutral module fails the guard.
+- [ ] Net production lines at or below zero; fmt and clippy with and without
+  =--features ext=; the document and render tests pass unchanged.
+
+Stop and record if: either type needs a field or method that names Org code
+to move, or a caller needs more than an import change.
+
+* TODO Move Projection and SourceFace to neutral modules
+:PROPERTIES:
+:ID: org:01a201be-2722-778a-b839-e678717588f7
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Move each declaration with its impls into a neutral module under
+=src/document/=, repoint every importer directly, delete the two allowlist
+entries and add the planted case.

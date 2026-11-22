@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1413
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:ID: org:01a201be-277a-74c4-bf90-d6b4dc78283b
+:ADDED: [2026-11-21 Sat 22:32]
+:GROUPS: C1351
+:DEPENDS_ON: C1374 C1387 C1395
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON (none) → C1374 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1374 → C1374 C1387 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1374 C1387 → C1374 C1387 C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:END:
+#+title: C1413 — Display runs to pere-render and glyph geometry to pere-text
+#+date: 2026-11-21
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a201be-277a-74c4-bf90-d6b3c02b0d0d
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Where: global, the display-run model and glyph geometry that every view
+draws with.
+
+Today: display runs (=src/provenance.rs=) and glyph geometry
+(=src/glyph_width.rs=) left the Org renderer as Org-free root modules of the
+library (C1354, C1391). C1352 placed them in the leaf crates =pere-render=
+and =pere-text=, and its probe showed that moving them without inline
+annotations regresses both the fast and the retained release tiers
+(=notes/C1352/report--inlining.org=).
+
+Why it matters: they are the lowest layer of the one buffer model and sit on
+the per-frame and per-row paths; leaving them in the library keeps
+=pere-buffer= (C1358) from depending on them without a cycle.
+
+Target: =provenance= in =pere-render= and glyph geometry in =pere-text=,
+named by explicit imports, with C1352's =#[inline]= list applied and no
+measurable regression.
+
+Reuse: C1352's call inventory and inline policy, the release-tier recipe in
+=docs/context/measurement.org= (=scripts/retain-bin.sh --tests=,
+=scripts/bench_ab.py=, =source_scroll_harness=) and the existing layer rows
+in =src/import_guard/layers.rs=.
+
+Origin: split from C1358 by the C1351 grooming, 2026-11-21.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a201be-277a-74c4-bf90-d6b2e9ba8205
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Allowed paths: =src/provenance.rs=, =src/glyph_width.rs=,
+=crates/pere-render/=, =crates/pere-text/=, import lines in the files that
+name them and their tests, =src/lib.rs=, =src/import_guard/=, manifests,
+=Cargo.lock=, and the routes and module maps of the affected context docs.
+Run it in the first quiet window after C1374, C1387 and C1395 have all
+landed, with no =src/tui/= card in flight.
+
+Out of scope: any change to run or width semantics; inline annotations
+beyond C1352's list; the =pere-buffer= move (C1358).
+
+Done when:
+- [ ] Both modules live in their leaf crates; the library keeps no
+  re-export, and the layer guard rejects a planted upward edge.
+- [ ] The release-tier comparison with its A/A null shows no regression on
+  the draw path and =source_scroll_harness=; output parity holds.
+- [ ] fmt, clippy with and without =--features ext=, and the full workspace
+  tests.
+
+Stop and record if: the comparison regresses beyond the null after C1352's
+annotations, or the move needs a type from the library.
+
+* TODO Move display runs and glyph geometry to the leaf crates
+:PROPERTIES:
+:ID: org:01a201be-277a-74c4-bf90-d6b1e12d4324
+:ADDED: [2026-11-21 Sat 22:32]
+:END:
+
+Move =provenance= to =pere-render= and glyph geometry to =pere-text= with
+C1352's =#[inline]= list, repoint every importer, run the release-tier
+comparison with its A/A null and record the result here.

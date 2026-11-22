@@ -10,7 +10,7 @@
 :ID: org:01a1e8e2-4be8-7793-84ae-32013572ae3a
 :ADDED: [2026-11-17 Tue 02:41]
 :GROUPS: C1351
-:DEPENDS_ON: C1358
+:DEPENDS_ON: C1358 C1395 C1414
 :END:
 :LOGBOOK:
 - Card state TODO → WAITING [2026-11-17 Tue 02:42]
@@ -38,6 +38,12 @@
   Note: Narrowed into epic C1351 (Tavis, 2026-11-19)
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1358 → C1358 C1395 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1358 C1395 → C1358 C1395 C1414 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1308 — pere-org crate: the Org layer moves out of the library
 #+date: 2026-11-17
@@ -73,40 +79,143 @@ feature, fixture catalog); the dependency survey under the plan below.
 
 Origin: C1251's plan, 2026-11-17; narrowed into the epic on 2026-11-19.
 
+Where: global, the Org and Markdown layer inside the library: =src/render=,
+=src/document=, =src/org_scan.rs=, =src/query=, =src/latex.rs=,
+=src/org_node.rs=, =src/target_selection.rs=, the Org query runtime and
+survey support, and the Org package statics
+(=OUTLINE_MODE=, =ORG_MODE= and =MARKDOWN_MODE=, =src/mode.rs:832-866=).
+=src/key_column.rs= is not Org: the viewer names it, so it goes to the
+generic set with pere-buffer.
+
+Today (main =c2031ff88=): the Org modules name no viewer module; their
+production files have no =crate::tui=, =cli=, =directory=, =xref= or
+=headless= edge. They still reach up into =src/mode.rs= for the Org
+capability declarations and lookups: =PreparedBlocks=, =Document=,
+=Elements=, =RowFace=, =SourceFace= and =KeywordFaces=
+(=src/mode.rs:177-426=), the mode runtime (=src/mode/runtime.rs=, named by
+=src/document.rs=, =src/document/prepared_text.rs= and
+=src/query/provider.rs=), =mode_for= (=src/document.rs=,
+=src/render/recipe_queries.rs=) and =ORG_MODE=
+(=src/render/recipe_queries.rs=). Those declarations share the file with the
+viewer's half (=Special=, =Generator=, =HostedHelp=) and with the
+viewer-owned generated modes whose parent is =ORG_MODE=
+(=src/mode.rs:901-1108=). So the move is not mechanical yet: the crate needs
+the Org half of =src/mode.rs= separated first. The card body's claim that
+earlier members removed every upward edge holds for the viewer, not for the
+mode module.
+
+Why it matters: Org becomes a separate layer (window plan
+=decision-architecture-first=), and its renderer tests and corpus run with
+=cargo test -p pere-org= without compiling the viewer.
+
+Target: =crates/pere-org= on =pere-buffer=, =pere-syntax= and =pere-core=,
+carrying the Org capability traits it fills; the viewer still depends on it
+until C1363 moves the neutral answers (C1395's outline records) down to
+=pere-buffer=. The move lands with root re-exports, which the last task
+replaces with explicit imports.
+
+Reuse: the =pere-modes= and =pere-lang= crate pattern (layer row, manifest
+check with a planted case, =flake.nix= source list, test-support feature,
+fixture catalog through =crates/pere-bin/src/application_packages.rs=);
+C1357's Org module set, which the manifest rule replaces; C1352's crate-move
+gate in =notes/C1352/report--inlining.org= (the renderer entry stays coarse,
+called once per region, and =RenderOutput= rows are read as concrete data);
+the dependency survey in =notes/C1308/report--dependency-survey.org=.
+
+Origin: C1251's plan, 2026-11-17; narrowed into the epic 2026-11-19;
+refined against main 2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1e8e2-4be8-7793-84ae-31ff7a3fcc2b
 :ADDED: [2026-11-17 Tue 02:41]
 :END:
 
-Allowed paths: the new crate, the moved modules, manifests, lock files,
-=flake.nix=, guards, fixtures and the docs that route moved files. C1357's
-module rule for the Org set is deleted in favour of the manifest rule. Gate: golden loader and bindings tables
-unchanged; =cargo test -p pere-org= runs the renderer tests without compiling
-the viewer; workspace tests; the release-tier comparison C1352 names, within
-its A/A null. The move commit stays mechanical.
+Allowed paths: =crates/pere-org/= (new), the moved modules, the root and crate
+manifests, =Cargo.lock=, the =flake.nix= source list, =src/lib.rs=,
+=src/import_guard/=, =crates/pere-bin/src/application_packages.rs= and the
+fixture catalogs, the test-support wiring, the =AGENTS.md= code layout, the
+=#+routes:= lines and module maps of the affected context docs
+(=docs/context/render.org= first), and this card.
 
-* TODO Move the Org layer into pere-org
+Out of scope: The inversion (C1363); moving =org_node= or the viewer-owned
+generated modes; the facade rename (named once in C1368); any behaviour change;
+=#[inline]= beyond the crossings C1352 names; viewport-first slices (C1348); Org
+or Markdown feature work.
+
+Done when:
+- [ ] =cargo test -p pere-org= builds and runs the renderer and document
+  tests with no viewer crate in its =cargo tree= (the number: zero).
+- [ ] The manifest rule replaces C1357's Org module rule: =pere-org= names no
+  viewer crate, a planted case fails, and the library's Org module set in
+  =src/import_guard/= is deleted.
+- [ ] The move commit is mechanical: loader and bindings goldens unchanged;
+  the production diff is file moves, visibility and re-exports only, with
+  its net lines recorded.
+- [ ] C1352's crate-move gate holds: the fast instruction guard and retained
+  release print, relayout at 100 and 54 columns and source-scroll
+  comparisons, each within its interleaved A/A null, with equal output and
+  movement hashes.
+- [ ] Zero root re-exports of moved Org items remain in =src/lib.rs=; every
+  importer names =pere_org= at module top.
+- [ ] Workspace tests, fmt, deny, and clippy with and without
+  =--features ext=.
+
+Stop and record if: An Org module still names a library item after the pre-move
+cut; a test needs the viewer (decide in the catalog task, do not widen
+visibility); a hot crossing fails the release comparison beyond its null (record
+the call and propose its placement; no blanket inline); the move needs a
+production change beyond paths and visibility; or C1395 or C1414 has not landed
+(both edit =src/document.rs=, =src/render.rs= and =src/mode.rs=).
+
+* TODO Check the pre-move state
 :PROPERTIES:
 :ID: org:01a1e8e2-4be8-7793-84ae-31fe43aace22
 :ADDED: [2026-11-17 Tue 02:41]
 :END:
 
-Create the crate, move the modules, add the guards, run the benchmarks.
+On main, rerun the Org-module edge scan (=crate::mode=, =crate::tui= and the
+generic modules) and count the renderer tests that use the application catalog
+(today only =src/org_scan/id_lookup/tests.rs= and
+=src/query/provider/tests.rs=); decide between a =pere-lang= dev-dependency row
+and leaving those tests in the library. Stop on any remaining upward edge.
 
-The superseded first plan, with its module inventory and the cuts it
-found, is in [[file:report--dependency-survey.org][the dependency survey]].
+* TODO Create pere-org and move
+:PROPERTIES:
+:ID: org:01a201c2-3707-7486-ac3b-38a8167d408c
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
 
-* TODO Count the renderer tests on the application catalog
+Add the crate and layer row, move the modules with root re-exports, replace
+C1357's Org module rule with the manifest rule and its planted case, update
+=flake.nix= and the routes.
+
+* TODO Crate-move comparison
+:PROPERTIES:
+:ID: org:01a201c2-3707-7486-ac3b-38a79ec1c6ef
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Run C1352's gate on both tiers with the A/A null and record the result on this
+card.
+
+* CANCELLED Count the renderer tests on the application catalog
 :PROPERTIES:
 :ID: org:01a1f6c6-0e12-7086-be4b-1702426741ba
 :ADDED: [2026-11-19 Thu 19:25]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-21 Sat 22:37] \\
+  Superseded by the 2026-11-21 refinement tasks
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+:END:
 
 Count the renderer tests that use the application fixture catalog
-(=test_fixtures::CATALOG= in =src/document/tests.rs=, =src/query/provider/tests.rs=
-and others) before the move, and decide whether =pere-org= dev-depends on
-=pere-lang= (a layer row) or those tests stay in the library.
+(=test_fixtures::CATALOG= in =src/document/tests.rs=,
+=src/query/provider/tests.rs= and others) before the move, and decide whether
+=pere-org= dev-depends on =pere-lang= (a layer row) or those tests stay in the
+library.
 
 * TODO Explicit imports for pere-org
 :PROPERTIES:
@@ -116,3 +225,25 @@ and others) before the move, and decide whether =pere-org= dev-depends on
 
 Replace the root re-exports with imports at the top of each module and remove
 them, in a quiet window.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b2-b742-7602-93e2-5d25b1e6fbd2
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3707-7486-ac3b-38a6ddaeebac
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
+
+Recommended split: Filed as C1414, the pre-move cut ahead of this card, "Org capability
+declarations leave the mode module": move the Org half of =src/mode.rs= (the
+declarations above, the Org mode statics, the Org runtime) into an Org-owned
+library module and replace the Org modules' =mode_for= calls with the
+=pere-core= catalog lookup. Its number is the count of Org-module edges into
+=crate::mode=, guarded by C1357's rule at zero. It is a library-internal cut
+with behaviour unchanged; this card keeps the mechanical move, the test
+catalog decision and the explicit imports.

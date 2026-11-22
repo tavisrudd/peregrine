@@ -9,7 +9,7 @@
 :SESSION_ID: 01a1f720-7256-75e3-91a2-c6d134326837
 :ID: org:01a1f72c-c3ea-7545-ba2d-5d4c5b279610
 :ADDED: [2026-11-19 Thu 21:17]
-:DEPENDS_ON: C1360 C1367 C1375
+:DEPENDS_ON: C1360 C1411
 :GROUPS: C1351
 :END:
 :LOGBOOK:
@@ -19,6 +19,15 @@
 - GROUPS (none) → C1351 [2026-11-19 Thu 21:20]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1f720-7256-75e3-91a2-c6d134326837
+- DEPENDS_ON C1360 C1367 C1375 → C1360 C1375 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1360 C1375 → C1360 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1360 → C1360 C1411 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1376 — One reload restoration transaction
 #+date: 2026-11-19
@@ -55,17 +64,36 @@ Evidence: =src/tui/document_view/reload.rs= versus
 Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
 vetted by the supervisor on 2026-11-19.
 
+Global: restoring each window's point, viewport, companion tree, searches
+and folds after an explicit reload, a geometry rebuild or a returning
+window, in document and source views. Today each view has its own reload
+state and transaction: =State= with =capture=, =still_current= and
+=restore_with_map= in =src/tui/document_view/reload.rs= (=:51=, =:120=,
+=:242=) and in =src/tui/source_view/reload.rs= (=:139=, =:177=, =:263=);
+navigation dispatches between them through the =WindowReloadState= and
+=Mapping= enums (=src/tui/navigation/reload.rs:78-104=). Layout capture and
+comparison are already generic in =src/tui/state_transfer.rs=
+(=Layout<P>=, =Viewport<P>=, =Companion<P>=, =BufferLayout<F, P>=), and
+both =still_current= bodies compare the same fields: fold generation, size,
+point, viewport, marks, scope, companion state, search and tree search
+(=source_view/reload.rs:177-240= against =document_view/reload.rs:120-226=).
+They differ mainly because the source view's saved position is
+=SourceMark= (=line=, =column=) and the document's is =Mark=
+(=source_line=, =source_column=), converted by =source_mark= and
+=document_mark= (=source_view/reload.rs:603-627=). Documents also check
+link preview, window settings, drawer policy and geometry viewport, which
+are document facts. Why it matters: stale-viewport and early-publication
+fixes are made twice. Target: one capture, applicability and restoration
+order in =state_transfer.rs=; views supply structural keys, their own
+extra applicability facts and row reconstruction. Reuse the generic
+=Layout= types, =TreeSearchCapture=, =LineMap= and =mapped_folds=. Origin:
+C1362 inventory, 2026-11-19.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f72c-c3ea-7545-ba2d-5d4a6e459eb2
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
-
-Allowed paths: =src/tui/state_transfer.rs=, both view reload modules,
-=src/tui/document_view/search_transfer.rs=, native-state restoration routing
-in =src/tui/navigation/reload.rs=, their tests and navigation/source/render
-context docs. Follow C1375, C1360 and C1367. Opening the replacement stays
-with C1367's shared entry point.
 
 Gate: delete the second restoration transaction and capture/applicability
 protocol. One shared sequence transfers buffer state and restores each
@@ -75,24 +103,60 @@ outline facts without reparsing and keep maps worker-owned. Hold reload and
 resize fast instruction guards; check reload/resize at 100 and 54 columns.
 Record net lines removed and the obsolete native variants deleted.
 
-Out of scope: another open worker, source parser, position representation or
-provider lease protocol.
+Allowed paths: =src/tui/state_transfer.rs=, both view reload modules,
+=src/tui/document_view/search_transfer.rs=, the restoration routing in
+=src/tui/navigation/reload.rs=, their tests,
+=src/import_guard/view_branches.rs=, and the navigation and source-view
+context docs.
 
-* TODO One reload restoration transaction
+Out of scope: Opening the replacement (C1367), the search lifecycle itself
+(C1375), the position representation (C1377), provider leases and new workers.
+
+Done when:
+- [ ] One =still_current= comparison over the shared layout serves both
+  views; each view adds only its own extra facts.
+- [ ] One restoration order in =state_transfer.rs=; the =WindowReloadState=
+  and =Mapping= enums are gone or reduced to the structural map, lowering
+  E in =navigation/reload.rs= (ceiling 13 today).
+- [ ] Net production delta zero or less per commit; reload and resize fast
+  instruction guards hold with an A/A null.
+- [ ] Inserted, deleted and ambiguous lines, independent wheel viewport,
+  peer windows, pending searches and cancelled return are covered for both
+  views; reload and resize checked in a terminal at 100 and 54 columns.
+
+Stop and record if: The shared order would publish folds or marks before
+acceptance, consume a provider early, or need a per-view copy; or a slice only
+moves the two transactions behind a trait without deleting a body.
+
+* TODO Shared applicability
 :PROPERTIES:
 :ID: org:01a1f72c-c3ea-7545-ba2d-5d49825ae3bf
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
 
-Start from the three landed prerequisites and map each restoration step to
-state_transfer or a producer fact. Extend existing reload fixtures for peer
-windows, independently scrolled viewport and cancelled borrowed preparation.
-Extract one applicability/capture and restoration order, retaining raw line
-and structural key mapping on the existing workers.
+Move the common =still_current= comparison onto =Layout= in =state_transfer.rs=;
+views add their own facts.
 
-Preparation cannot publish folds, replace peer marks or consume a provider
-before accepted placement. Stop and record if the transaction cannot keep
-those existing authorities without changes outside the allowed paths.
+* TODO Shared restoration order
+:PROPERTIES:
+:ID: org:01a201c2-3830-7432-971e-10f9452a7611
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+One capture and restore sequence with producer maps; delete the second
+transaction and the dispatch enums.
+
+* TODO Search restoration
+:PROPERTIES:
+:ID: org:01a201c2-3830-7432-971e-10f8e8c120ca
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Conditional: only once C1375's plan lands its merged lifecycle, fold the two
+native search captures (=document_view/search_transfer.rs:13=,
+=source_view/reload.rs:24=) into the shared order. If C1375 parks, this card
+closes without this task and records it on C1375; the card does not depend on
+C1375 as a whole.
 
 * COMMENT grooming
 :PROPERTIES:
@@ -111,3 +175,10 @@ capture, still_current and prepare operations through the existing
 restoration transaction, with producer-specific structural facts. Preserve
 the worker permit, admission guards and deferred publication of shared
 folds and marks. This is not another provider lease or opening protocol.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-3830-7432-971e-10f742c6bc1b
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

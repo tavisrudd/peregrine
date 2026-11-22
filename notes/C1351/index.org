@@ -124,3 +124,128 @@ sequence entry keeps the members' position.
 
 Keep each member's prerequisites and the sequence current when a member
 closes, splits or is cancelled. Record the group's result here.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b3-62e2-7064-91cc-e87c447eca4f
+:ADDED: [2026-11-21 Sat 22:21]
+:END:
+Groomed 2026-11-21 against main =c2031ff88=, with C1374, C1387 and C1395 in
+flight. Each open member carries its own refinement or disposition under its
+grooming heading.
+
+** Plan changes 2026-11-21
+:PROPERTIES:
+:ID: org:01a201b3-62e2-7064-91cc-e87bd988273f
+:ADDED: [2026-11-21 Sat 22:21]
+:END:
+Direction (Tavis, 2026-11-21, window plan =decision-uniform-buffer-type=):
+the refactor ends in one buffer type for document and source buffers, and
+source files get an identity prepared text so one exact position type serves
+every buffer (=decision-source-prepared-text=). The startup slot and the open
+entry point now run before the crate moves (supervisor's call, 2026-11-21),
+which changes the Scope's "come last" for those two cards; enum retirement
+stays last.
+
+Order of the remaining members. File overlap with the in-flight cards decides
+the first gates: C1374 rewrites =src/tui.rs= and =src/tui/source_view.rs=;
+C1395 edits =src/mode.rs=, =src/render.rs=,
+=src/import_guard/generic_edges.rs=, =document_view/*= and =navigation.rs=;
+C1387 edits link activation, =buffer.rs=, the root and
+=src/tui/source_view.rs=.
+
+1. Now: C1404 (diagnostics type to a neutral module). It touches import
+   lines in =src/tui/source_view.rs= and one line in =generic_edges.rs=, a
+   small rebase against the in-flight cards.
+2. After C1395: C1406 and C1408 in parallel (disjoint files), C1364 and
+   C1412, then C1357 (C1357 and C1364 edit the exception block at
+   =src/import_guard/generic_edges.rs:101-108=, so C1357 follows C1364).
+3. After C1374 and C1387: C1388, C1411 (one saved mark type), C1366, then
+   C1367 one route family per slice.
+4. After C1374 and C1395: C1375 as a plan card; then C1376 once C1411 lands
+   (its search-restore task only if C1375's plan lands). C1376 lands before
+   C1367's reload slice.
+5. Crate chain, in named quiet windows (no =src/tui/= slice mid-flight):
+   - C1413 (leaf moves) in the first gap after C1374, C1387 and C1395 have
+     all landed;
+   - C1358 at the next slice boundary of the step 3 and 4 chain once
+     C1357's debt list is empty; that chain pauses for it rather than the
+     crate moves waiting behind the whole chain;
+   - C1414 (Org declarations), then C1308, at the following slice
+     boundaries.
+6. After C1308: C1348's slices (slices 3 and 4 filed as members), whose
+   design gate extends C618's approximate-then-exact rows into one mechanism
+   for every buffer; and the C1363 inversion plan after C1308 and C1395, its
+   slices carrying their own prerequisites.
+7. C1377's identity prepared text plan after C1364 and C1411.
+8. Last: C383's storage plan, then C1368, which deletes the enum only when
+   its arms are leftovers of bodies already merged and names the
+   prepared-text facade once, as the text of every buffer.
+9. When a worker is idle: C1372's single bounded retry (cancel if it is not
+   net-negative).
+
+Dependency changes (run on 2026-11-21):
+
+#+begin_src sh
+c deps 1357 add 1406             # keeps its existing C1364 edge
+c deps 1357 add 1412
+c deps 1364 add 1395
+c deps 1358 add 1364; c deps 1358 add 1404
+c deps 1358 add 1413; c deps 1358 add 1412
+c deps 1408 remove 1404
+c deps 1388 add 1374
+c deps 1375 add 1374; c deps 1375 add 1395
+c deps 1376 remove 1367          # restoration is not the open path
+c deps 1376 remove 1375          # only its task 4 waits, conditionally
+c deps 1376 add 1411; c deps 1377 add 1411
+c deps 383 add 1388
+c deps 1308 add 1395; c deps 1308 add 1414
+c deps 1348 add 1395
+c deps 1366 add 1374             # its allowed paths include src/tui.rs
+c deps 1366 remove 1308
+c deps 1367 remove 1348; c deps 1367 add 1366
+c deps 1363 remove 1348; c deps 1363 remove 1368; c deps 1363 add 1395
+c deps 1368 add 1376; c deps 1368 add 1377
+c deps 384 remove 1367; c deps 384 add 1348
+c deps 601 remove 1308
+c deps 1411 add 1374; c deps 1411 add 1387
+c deps 1412 add 1395
+c deps 1413 add 1374; c deps 1413 add 1387; c deps 1413 add 1395
+c deps 1414 add 1357
+#+end_src
+
+Membership, parking and cancellation:
+- Joined C1351: C1406, C1408 and the new C1411 to C1414.
+- Left C1351 and parked: C601 (Tavis); its live rules sit in C1348's gate.
+- Cancelled: C1405 (no interim rename of the facade; C1368 names it once).
+- Parked: C383 (deleting the selected-window fields now only renames the
+  ratchet's direct reads; it becomes a storage plan after C1374, C1387 and
+  C1388) and C384 (re-measure after C1348's slice 3).
+- Stay parked: C1389 (the highlighter follows the engines when they move
+  below the viewer with the buffer layer), C1372 (one bounded retry), C1378
+  (waits on C59 and C974).
+- Split: C1358 into C1413 and itself; C1377 into C1411 and itself; C1308
+  into C1414 and itself; C1348 files slices 3 and 4 as members.
+
+New cards (filed 2026-11-21):
+- C1411, one saved mark type for document and source windows.
+- C1412, Projection and SourceFace move to neutral modules.
+- C1413, display runs to pere-render and glyph geometry to pere-text.
+- C1414, Org capability declarations leave the mode module.
+
+End-state graph: unchanged, with one transition: the Org capability traits
+ride into pere-org at C1308 and move down to pere-buffer only at the
+inversion. =key_column= belongs to the generic set by layering.
+
+Decisions taken 2026-11-21:
+- C1366 and C1367 before the crate moves; the C1363 plan after C1308 and
+  C1395 (supervisor's call).
+- Accept with no match restores the starting screen in both views (C1375,
+  supervisor's call).
+- Source files get an identity prepared text (C1377, Tavis).
+- C1348's slice 3 stays after C1308, and its first frame extends C618's
+  mechanism to every buffer (Tavis).
+- C1389 stays parked behind the engines' move (supervisor's call).
+- C601 leaves the epic and stays parked (Tavis).
+- No standalone facade rename; C1405 cancelled (Tavis's framing,
+  supervisor's call on cancelling).

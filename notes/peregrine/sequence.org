@@ -80,18 +80,33 @@ revisited later. Members run in their dependency order (=c 1351 members=);
 C1308 and C1348 are members; C1348's first two slices run early as C1369.
 C1309 (pere-directory) is parked outside the epic behind C1363 (Tavis,
 2026-11-19). The group stays NEXT so its members
-nest under it; the first wave carries priority A.
+nest under it; the first wave carries priority A. Since 2026-11-21 the epic
+ends in one buffer type (window plan =decision-uniform-buffer-type=), and the
+startup slot and open entry point run before the crate moves (supervisor's
+call); the order below is the plan on C1351's grooming.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1387 and C1361).
-- [[file:../C1404/index.org][C1404]] — Diagnostics type leaves mode runtime (after C1394; small mechanical move).
-- [[file:../C1405/index.org][C1405]] — Rename the generic document facade (after C1395, C1326 and C1385; quiet window).
+- [[file:../C1404/index.org][C1404]] — Diagnostics type leaves mode runtime (now; small mechanical move).
 - [[file:../C1406/index.org][C1406]] — Neutral-module guard sees child modules (after C1395).
-- [[file:../C1408/index.org][C1408]] — One block-ranges capability on Document (after C1395 and C1404).
+- [[file:../C1408/index.org][C1408]] — One block-ranges capability on Document (after C1395).
+- [[file:../C1364/index.org][C1364]] — Position types stop naming the prepared document (after C1395).
+- [[file:../C1412/index.org][C1412]] — Projection and SourceFace move to neutral modules (after C1395).
+- [[file:../C1357/index.org][C1357]] — Layer guard for the generic set (after C1364, C1406 and C1412).
+- [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1374 and C1387).
+- [[file:../C1411/index.org][C1411]] — One saved mark type for document and source windows (after C1374 and C1387).
 - [[file:../C1410/index.org][C1410]] — One echo-clearing spelling in the source view (after C1374).
-- [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (after C1360 and C172; coordinate C808).
-- [[file:../C1376/index.org][C1376]] — One reload restoration transaction (after C1375, C1360 and C1367).
-- [[file:../C1377/index.org][C1377]] — One exact buffer position and mark representation (after C1364, C1371 and C1369).
+- [[file:../C1366/index.org][C1366]] — One startup slot for every view (after C1374).
+- [[file:../C1367/index.org][C1367]] — One open entry point for every route (after C1366; one route family per slice).
+- [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (plan; after C1374 and C1395).
+- [[file:../C1376/index.org][C1376]] — One reload restoration transaction (after C1411; before C1367's reload slice).
+- [[file:../C1413/index.org][C1413]] — Display runs to pere-render and glyph geometry to pere-text (first quiet window after C1374, C1387 and C1395).
+- [[file:../C1358/index.org][C1358]] — pere-buffer crate (slice boundary once C1357's debt list is empty).
+- [[file:../C1414/index.org][C1414]] — Org capability declarations leave the mode module (after C1357).
+- [[file:../C1308/index.org][C1308]] — pere-org crate (after C1358 and C1414; quiet window).
+- [[file:../C1348/index.org][C1348]] — Viewport-first preparation for every mode (after C1308; slices 3 and 4).
+- [[file:../C1363/index.org][C1363]] — Inversion plan: the viewer stops naming pere-org (after C1308 and C1395).
+- [[file:../C1377/index.org][C1377]] — One exact position type: identity prepared text for source files (plan; after C1364 and C1411).
+- [[file:../C1368/index.org][C1368]] — Retire the document and source view enum; name the buffer text once (last).
 - [[file:../C1378/index.org][C1378]] — One body-row compositor (parked; after C1348, C59 and C974).
 
 The user promoted the extension host slices (2026-11-09), in this order after

@@ -97,17 +97,35 @@ Evidence: =src/tui/document_view/position.rs:440-489= versus
 Origin: [[id:org:01a1f726-4780-7366-bf37-8b3b5095eda4][C1362 inventory]],
 vetted by the supervisor on 2026-11-19.
 
+Global: extension commands run from document and source windows. The two
+=CommandEffects::command_input= implementations
+(=src/tui/document_view/position.rs:443-491= and
+=src/tui/source_view.rs:9531-9583=) each check the text and node bounds,
+then return a worker closure that checks the permit, reserves node storage,
+loops over the outline checking the permit per entry, fills the same
+=Snapshot= envelope (=src/ext/command.rs:30=) and ends in
+=Snapshot::with_text=. Only the node mapping differs: documents map byte
+offsets plus the source byte base and subtree ends; source views map line
+numbers through retained line starts. The refusal order also differs
+(documents check point before bounds, source checks bounds, readiness, then
+point). Why it matters: a cancellation or bound fix must be made twice. It
+is a cold path (once per extension command, on a worker, behind the =ext=
+feature), so it only pays if it deletes lines. Target: one function in
+=src/ext/command.rs=, for example taking the ticket, outline generation,
+byte, affinity flag and prefix, a node count, an iterator of =Node= and the
+text bytes, owning permit checks, reservation, the envelope and
+=with_text=; each view keeps its bounds checks and its mapping closure. No
+trait, no adapter type, no admission seam, no change to refusal order.
+Reuse the pinned field-by-field parity test from
+=archive/C1372-snapshot-builder= (=5e6ab9241=, in =src/ext/command/tests.rs=
+and =src/tui/source_view/tests.rs=). Origin: C1362 inventory, 2026-11-19;
+stopped 2026-11-20 at +63 production lines.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f72c-c2b6-773f-90ea-8dd4d739c6e5
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
-
-Allowed paths: =src/ext/command.rs= and its submodules, the CommandEffects
-input contract in =src/tui/buffer.rs=, the two command_input implementations
-in =src/tui/document_view/position.rs= and =src/tui/source_view.rs=, their
-tests and the extensions context doc. Follow C1360; exclude fold assignment
-and mode capability lookup.
 
 Gate: two snapshot-envelope builders become one; producer adapters retain
 only text/range/readiness facts. Cover text/node bounds, reservation refusal,
@@ -117,32 +135,32 @@ captured, retain worker ownership, and add no ordinary-key context build.
 Record net lines removed and run covering tests. An extraction confined to
 cold worker construction needs no benchmark; measure any changed hot path.
 
-Out of scope: another effects reducer, a replacement command registry, or
-changes to extension command semantics.
+Allowed paths: =src/ext/command.rs= and its tests, the two =command_input=
+bodies in =src/tui/document_view/position.rs= and =src/tui/source_view.rs=,
+their tests, and =docs/context/extensions.org=.
 
-* TODO One extension snapshot builder
+Out of scope: A shared outline trait, refusal-order changes, the effects
+reducer, fold assignment, mode capability lookup and the command registry.
+
+Done when:
+- [ ] The two worker-closure bodies call one function in
+  =src/ext/command.rs=; net production lines are negative.
+- [ ] The cherry-picked parity test passes unchanged before and after, on
+  real Org and Rust files; existing bound, reservation, cancellation and
+  readiness tests pass.
+- [ ] Clippy passes with and without =--features ext=.
+
+Stop and record if: The function needs a trait or a new type to be shared, or
+the commit is not net-negative; then recommend cancelling the card.
+
+* TODO Parity baseline
 :PROPERTIES:
 :ID: org:01a1f72c-c2b6-773f-90ea-8dd3b8ec0aad
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
-:LOGBOOK:
-- State "DONE"       from "TODO" [2026-11-20 Fri 01:03] \\
-  Agent: gpt-6.1-terra-high
-  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
-- State "TODO"       from "DONE" [2026-11-20 Fri 01:05] \\
-  Agent: gpt-6.1-terra-high
-  Session-ID: 01a1f7e6-7e71-79f0-ab7b-6d7b5298fc52
-:END:
 
-Read C1360's landed source outline byte mapping before extracting the
-builder. Extend the existing extension fixture for both producers, including
-limit and cancellation behavior. Centralize reservation, bounds, worker
-checks, envelope fields and text capture, leaving byte-range production
-with the mode's outline adapter.
-
-Stop and record if adapters would retain full copied text or duplicate
-outline traversal solely to call the new builder. Keep the shared effects
-application unchanged and record the two builders replaced.
+Cherry-pick the parity test from the archived branch onto main and run it
+unchanged.
 
 ** Plan
 :PROPERTIES:
@@ -265,3 +283,31 @@ rule, and the existing duplication is confined to the cold, off-by-default
 extension path. The branch is retained as a WIP for archival, not landing.
 
 The archived branch retains =5e6ab9241= and WIP =3639608dc=.
+
+* TODO Shared snapshot function
+:PROPERTIES:
+:ID: org:01a201c2-37fa-759d-b604-bcc3939d46b2
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Extract the closure tail into one function taking a node iterator; keep each
+view's bounds, readiness and mapping.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-5765-702b-ac0e-3a66aac9da07
+:ADDED: [2026-11-21 Sat 22:18]
+:END:
+Groomed 2026-11-21 against main =c2031ff88=. The card stays parked. The
+first attempt grew production code because it introduced a trait, an
+admission seam and per-view adapter types. A narrower shape exists: the
+duplicate is only the worker closure's tail, so a plain function can hold
+it without any trait. Recommendation: one bounded retry with the shape
+below when a worker is idle; if it is not net-negative, cancel the card.
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-37fa-759d-b604-bcc2dbf0bfbc
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

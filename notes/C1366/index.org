@@ -10,7 +10,7 @@
 :ID: org:01a1f6c4-60a8-75cc-9d94-4051210d3374
 :ADDED: [2026-11-19 Thu 19:23]
 :GROUPS: C1351
-:DEPENDS_ON: C1308
+:DEPENDS_ON: C1374
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:25]
@@ -19,6 +19,12 @@
 - DEPENDS_ON (none) → C1308 [2026-11-19 Thu 19:25]
   Agent: opus-5.5-medium
   Session-ID: 1e942629-22b8-4821-aa50-7716e67b34c9
+- DEPENDS_ON C1308 → C1308 C1374 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1308 C1374 → C1374 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1366 — One startup slot for every view
 #+date: 2026-11-19
@@ -52,16 +58,87 @@ slot.
 Origin: C1348's plan slice 2; filed as its own card by the epic review,
 2026-11-19.
 
+Where: global, interactive startup of a file: the CLI's two launch routes in
+=src/cli.rs=, the two viewer entry functions in =src/tui/bootstrap.rs= and
+the pending startup slot in =src/tui/navigation.rs=.
+
+Today (main =c2031ff88=, unchanged since filing): a source file goes through
+=tui::run_source= (=src/cli.rs:1157=, =src/tui/bootstrap.rs:673=), which
+sets up the terminal while =pending_initial_source= (typed
+=Option<WorkerJob<SourceView>>= at =src/tui/navigation.rs:992= and
+=src/tui/bootstrap.rs:825=) prepares. A document starts the "Initial
+document" worker job (=src/cli.rs:1294=) and blocks in =wait_result=
+(=src/cli.rs:1319=) before =tui::run= (=src/cli.rs:1381=,
+=src/tui/bootstrap.rs:337=) creates the terminal. The slot's readers are the
+frame hold (=src/tui/frame_state.rs:1330=), input admission
+(=src/tui/input_orchestration.rs:429=), interaction readiness
+(=src/tui/interaction_readiness.rs:77=), readiness adoption
+(=src/tui/navigation/readiness.rs:36-47=) and the loop in =src/tui.rs=
+(lines 5539, 6231 and 6523). The non-interactive print route shares the
+document job and needs no terminal.
+
+Why it matters: two startup paths, one per view kind, are a duplicate of the
+accidental view split (C1351), and the document path delays terminal setup
+by its whole preparation, which C1369's baseline attributes to the first
+frame.
+
+Target: one pending startup slot holding the selected buffer's preparation
+job whatever its mode, one interactive entry function, the terminal set up
+while any file prepares; the print route keeps its synchronous wait.
+
+Reuse: the source startup route and its slot readers; the existing
+=Buffer= value as the slot's payload (C1368 later retires the enum, so the
+slot must not add another two-variant type); C1369's fixtures and
+=scripts/startup_interaction_check.py=.
+
+Origin: C1348's plan slice 2, filed by the epic review 2026-11-19; C1369
+assigned it the generated-open measurement; refined 2026-11-21.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f6c4-60a8-75cc-9d94-404fd8435f02
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
 
-Allowed paths: the startup code in =src/cli.rs=, =src/tui/bootstrap.rs=,
-the slot in navigation and its readiness checks. Gate: one startup path; the
-startup numbers of C1348's slice 0 fixtures at 100 and 54 columns hold or
-improve; C618's source numbers hold; checked in a real terminal.
+Allowed paths: =src/cli.rs= (interactive launch only), =src/tui/bootstrap.rs=,
+the slot and its readers in =src/tui/navigation.rs=,
+=src/tui/navigation/readiness.rs=, =src/tui/frame_state.rs=,
+=src/tui/input_orchestration.rs=, =src/tui/interaction_readiness.rs= and
+=src/tui.rs=, =src/tui/async_open.rs= for the initial-source functions, their
+tests, the ratchet in =src/import_guard/view_branches.rs=, and the drawing and
+background context docs.
+
+Out of scope: The open entry point for other routes (C1367); viewport-first
+preparation (C1348); the print route; retiring the =Buffer= enum (C1368); any
+startup message or readiness policy change.
+
+Done when:
+- [ ] One interactive entry function: =run_source= and =run= merge, and the
+  document route no longer waits before terminal setup (zero
+  =wait_result= calls on the interactive path in =src/cli.rs=).
+- [ ] The slot is one field of one type for every mode; the slot's reader
+  sites do not grow, and no new =SourceView=-typed option appears (the T
+  metric in =src/import_guard/view_branches.rs= holds).
+- [ ] No net production growth, recorded per commit.
+- [ ] C1369's first-frame instruction counts for the Org and README pairs
+  at 100 and 54 columns hold or improve within the interleaved null, and the
+  first-frame parity observer passes; C618's source numbers within their
+  null.
+- [ ] Typeahead during document preparation is replayed in order (a
+  regression test); a document preparation failure tears the terminal down
+  and prints the same diagnostic with the same exit status, as the source
+  route already does (=poll_initial_source=,
+  =src/tui/navigation/readiness.rs:34-43=).
+- [ ] Checked in a real terminal at 100 and 54 columns for an Org file,
+  README and a Rust file.
+
+Stop and record if: The merge needs a new two-variant slot type or a per-mode
+branch; first-frame counts regress beyond the null; or the generated-open
+measurement has no startup route (record that it belongs to C1367's generated
+route).
+
+Decision (supervisor's call, 2026-11-21): this card runs before the crate moves,
+after C1374.
 
 * TODO Type the startup slot on the buffer
 :PROPERTIES:
@@ -69,5 +146,37 @@ improve; C618's source numbers hold; checked in a real terminal.
 :ADDED: [2026-11-19 Thu 19:23]
 :END:
 
-Merge the two startup paths onto one slot.
+Make the slot hold the buffer preparation job for both kinds and adapt its
+readers, with the document still prepared before the terminal; behaviour
+identical.
 
+* TODO One interactive entry
+:PROPERTIES:
+:ID: org:01a201c2-37a5-72a6-8f95-00cf8ace9dc2
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+Route the document launch through the slot and merge =run= into =run_source=;
+keep the print route's wait.
+
+* TODO Measure and check
+:PROPERTIES:
+:ID: org:01a201c2-37a5-72a6-8f95-00ce1c8672d4
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+
+C1369 counts with the null, parity, real terminal, failure-path test; record net
+lines.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b2-b7d3-74fa-b120-f536d9fab56b
+:ADDED: [2026-11-21 Sat 22:20]
+:END:
+
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-37a5-72a6-8f95-00cdbb9aa919
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.

@@ -11,11 +11,15 @@
 :ID: org:01a201a5-0937-7609-b4d8-acb70f6366fe
 :ADDED: [2026-11-21 Sat 22:05]
 :DEPENDS_ON: C1395
+:GROUPS: C1351
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:06]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
+  Agent: opus-5.5-medium
+  Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 :END:
 #+title: C1406 — Neutral-module guard sees child modules
 #+date: 2026-11-21
@@ -45,29 +49,71 @@ table.
 Origin: Fable review of the 2026-11-21 landings, finding 1 (P2, verified by
 running a probe test).
 
+Where: global, the developer import guard for the neutral document modules
+in =src/import_guard/generic_edges.rs=. Today =neutral_problems= reports
+only inline modules (a =mod_item= with a body) and collects edges only from
+paths that start with =crate::=, =super::= or =self::=. A file-backed child
+(=mod helper;=) or a =#[path]= module declared in a neutral file is not
+scanned, so =mod helper; use helper::OrgThing;= in
+=src/document/literals.rs= passes. Why it matters: the neutral modules are
+the generic buffer layer's seed, and the guard is the only thing that keeps
+Org code out of them until the =pere-buffer= crate exists; a guard that can
+be stepped around gives false confidence. Target: every production
+=mod_item= in a scanned neutral file, with or without a body, is reported
+unless it is gated by =#[cfg(test)]= or allowlisted; the three planted forms
+fail. Test-gated children such as =#[cfg(test)] mod whole_host_tests;= in
+=src/document/origins.rs= stay allowed: =production_part= strips only
+=mod tests=, so the rule must read the attribute itself. Reuse
+=neutral_problems= and the planted table in
+=rejects_original_edges_and_indirect_import_forms=; C1395 adds a declaration
+walker (=org_surface_problems=) in the same file, and its tree walk is the
+pattern to reuse. Origin: Fable review of the 2026-11-21 landings, finding 1.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a201a5-0937-7609-b4d8-acb5dc81175f
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
 
-Allowed paths: =src/import_guard/generic_edges.rs= and its tests.
-Start after C1395 lands; C1395 is rebuilding the viewer boundary surface
-check in the same file, so reuse its surface-check helpers instead of a
-second scanner.
-
-Done when: each planted form (file-backed child module, =#[path]= module,
-re-export through a child module) fails the guard test; the current tree
-passes; fmt, clippy and the import-guard tests pass.
-
 Stop and record if the fix needs a second source scanner beside C1395's.
 
-* TODO Neutral-module guard sees child modules
+Allowed paths: =src/import_guard/generic_edges.rs= and its tests.
+
+Out of scope: The generic-set closure rule (C1357); the viewer surface guard
+(C1395); production code.
+
+Done when:
+- [ ] Three planted inputs fail: a file-backed =mod helper;= with a use
+  through it, a =#[path = "org.rs"] mod org;=, and a =pub(crate) use= of an
+  item through a child module.
+- [ ] A test-gated child module in a neutral file still passes, and the
+  current tree passes.
+- [ ] The guard has one tree walk per file, not a second scanner; fmt,
+  clippy, the import-guard tests.
+
+Stop and record if:
+- The fix needs a second source scanner beside the one C1395 lands.
+- A production neutral file already declares a child module; list it
+  instead of allowlisting it silently.
+
+* TODO Child modules are reported
 :PROPERTIES:
 :ID: org:01a201a5-0937-7609-b4d8-acb45d50c7b8
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
 
-Report every production module item (with or without a body) in the
-scanned neutral files unless allowlisted, and add the three planted inputs
-from the review to the rejection test.
+Extend the existing node walk in =neutral_problems= to report every =mod_item=
+not gated by =#[cfg(test)]=, and add the three planted inputs and the test-gated
+passing case.
+
+* COMMENT grooming
+:PROPERTIES:
+:ID: org:01a201b1-f1d5-73fd-a60a-09c2c65cee96
+:ADDED: [2026-11-21 Sat 22:19]
+:END:
+** Codex-ready refinement
+:PROPERTIES:
+:ID: org:01a201c2-38a2-71c0-8f7a-d34110aa2b0d
+:ADDED: [2026-11-21 Sat 22:37]
+:END:
+Vetted by the supervisor and merged into the card body.
