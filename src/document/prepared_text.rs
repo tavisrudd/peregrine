@@ -1,12 +1,12 @@
 //! Canonical generic prepared text and its mode-produced facts.
 use crate::document::actions::PreparedActions;
+use crate::document::diagnostics::Diagnostics;
 use crate::document::generated_records::Region;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::Literals;
 use crate::document::origins::Origins;
 use crate::folds::StartupVisibility;
 use crate::mode::SourceFace;
-use crate::mode::runtime::Diagnostics;
 use crate::resource::SharedText;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, DefaultHasher};

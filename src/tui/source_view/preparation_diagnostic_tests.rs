@@ -10,8 +10,7 @@ fn literal_preparation_diagnostics_belong_to_shared_source_interpretation() {
     };
     let resource =
         crate::resource::ResourceData::new(b"fn example() {}\n".to_vec(), link.revision.clone());
-    let diagnostics: crate::mode::runtime::Diagnostics =
-        vec!["Literal preparation warning".into()].into();
+    let diagnostics: Diagnostics = vec!["Literal preparation warning".into()].into();
     let view = SourceView::from_prepared_resource(
         &link,
         &pere_lang::modes::RUST_MODE,

@@ -262,7 +262,8 @@ poll worker cancellation. Existing title-markup conversion, reference parsing an
 block lookahead retain their cancellation and cold-cost limits. Remaining raw
 jump and renderer consumers have not yet been converted to canonical facts.
 
-Initial preparation and mode Content share immutable =Diagnostics= facts. A
+The document diagnostics module owns the immutable =Diagnostics= facts shared
+by initial preparation and mode Content. A
 canonical =PreparedText= retains them across whole/section projections, while
 source interpretations retain the same fact for literal preparation. Empty
 facts allocate no message owner. Claiming a previously reported fact is a

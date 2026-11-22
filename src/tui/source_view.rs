@@ -1,5 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
+use crate::document::diagnostics::Diagnostics;
 use crate::file_link::{bare_url_len, org_link_close};
 use crate::glyph_width::{glyph_len, visible_width};
 use crate::mode::ModeCapabilities as _;
@@ -2825,7 +2826,7 @@ impl SourceView {
         size: (usize, usize),
         resource: Arc<crate::resource::ResourceData>,
         runtime: crate::mode::runtime::Runtime,
-        diagnostics: crate::mode::runtime::Diagnostics,
+        diagnostics: Diagnostics,
     ) -> io::Result<Self> {
         if resource.revision != link.revision {
             return Err(io::Error::other(
@@ -9476,10 +9477,7 @@ impl super::keymap::registry::Registry {
 /// A source view's interpretation authority: one already prepared by its
 /// caller, or a new one under the session catalog.
 enum SourceRuntime<'a> {
-    Prepared(
-        crate::mode::runtime::Runtime,
-        crate::mode::runtime::Diagnostics,
-    ),
+    Prepared(crate::mode::runtime::Runtime, Diagnostics),
     Create(&'a Arc<pere_core::mode::Catalog>),
 }
 

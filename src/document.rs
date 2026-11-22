@@ -8,6 +8,7 @@
 
 pub(crate) mod actions;
 mod capabilities;
+pub(crate) mod diagnostics;
 pub(crate) mod generated;
 pub(crate) mod generated_records;
 pub(crate) mod index;
@@ -17,6 +18,7 @@ pub(crate) mod origins;
 mod prepared_text;
 pub(crate) mod structure;
 
+use crate::document::diagnostics::Diagnostics;
 use crate::document::generated::GeneratedContent;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::{LiteralKind, LiteralSpan, LiteralView, Literals};
@@ -996,7 +998,7 @@ impl OutlineDocument {
         text: crate::resource::SharedText,
         literals: Literals,
         origins: origins::Origins,
-        diagnostics: crate::mode::runtime::Diagnostics,
+        diagnostics: Diagnostics,
         annotations: PreparedAnnotations,
     ) -> Self {
         let PreparedAnnotations {

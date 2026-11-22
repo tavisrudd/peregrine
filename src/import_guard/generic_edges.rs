@@ -54,7 +54,7 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
                     "document::origins::Origins",
                     "folds::StartupVisibility",
                     "mode::SourceFace",
-                    "mode::runtime::Diagnostics",
+                    "document::diagnostics::Diagnostics",
                     "resource::SharedText",
                 ],
             );
@@ -79,7 +79,8 @@ fn boundary_problems(path: &str, source: &str) -> Vec<String> {
                 &["document::Projection", "worker::WorkerPermit"],
             );
         }
-        "src/document/literals.rs"
+        "src/document/diagnostics.rs"
+        | "src/document/literals.rs"
         | "src/document/generated_records.rs"
         | "src/document/index.rs" => {
             return neutral_problems(path, source, &[]);
@@ -423,6 +424,7 @@ fn viewer_and_neutral_interface_cannot_reach_org_facts() {
 fn removed_generic_edges_stay_removed() {
     for path in [
         "src/document/actions.rs",
+        "src/document/diagnostics.rs",
         "src/document/prepared_text.rs",
         "src/document/origins.rs",
         "src/folds.rs",
@@ -451,6 +453,10 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "use crate::document::structure::SourceFacts;",
         ),
         ("src/document/prepared_text.rs", "use crate::render::Drawn;"),
+        (
+            "src/document/prepared_text.rs",
+            concat!("use crate::mode::runtime::", "Diagnostics;"),
+        ),
         (
             "src/document/prepared_text.rs",
             "use crate::mode::runtime::Runtime;",
