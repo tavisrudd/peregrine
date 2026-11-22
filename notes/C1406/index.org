@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1406
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: B
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings, finding 1
@@ -13,6 +13,9 @@
 :DEPENDS_ON: C1395
 :GROUPS: C1351
 :END:
+:CLOCK:
+CLOCK: [2026-11-22 Sun 00:55]--[2026-11-22 Sun 01:04] => 0:09
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1395 [2026-11-21 Sat 22:06]
   Agent: opus-5.5-medium
@@ -21,6 +24,16 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-22 Sun 00:54]
+  Agent: opus-5.5-medium
+  Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Clock-in [2026-11-22 Sun 00:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20240-497a-7170-bb93-380c5d5cd2e3
+- Clock-out [2026-11-22 Sun 01:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20240-497a-7170-bb93-380c5d5cd2e3
+- Card state STARTED → DONE [2026-11-22 Sun 01:05]
+  Note: Landed 7ed96fa71; supervisor diff check (guard-only)
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :END:
@@ -86,12 +99,12 @@ Out of scope: The generic-set closure rule (C1357); the viewer surface guard
 (C1395); production code.
 
 Done when:
-- [ ] Three planted inputs fail: a file-backed =mod helper;= with a use
+- [X] Three planted inputs fail: a file-backed =mod helper;= with a use
   through it, a =#[path = "org.rs"] mod org;=, and a =pub(crate) use= of an
   item through a child module.
-- [ ] A test-gated child module in a neutral file still passes, and the
+- [X] A test-gated child module in a neutral file still passes, and the
   current tree passes.
-- [ ] The guard has one tree walk per file, not a second scanner; fmt,
+- [X] The guard has one tree walk per file, not a second scanner; fmt,
   clippy, the import-guard tests.
 
 Stop and record if:
@@ -99,15 +112,26 @@ Stop and record if:
 - A production neutral file already declares a child module; list it
   instead of allowlisting it silently.
 
-* TODO Child modules are reported
+* DONE Child modules are reported
 :PROPERTIES:
 :ID: org:01a201a5-0937-7609-b4d8-acb45d50c7b8
 :ADDED: [2026-11-21 Sat 22:05]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-22 Sun 01:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20240-497a-7170-bb93-380c5d5cd2e3
 :END:
 
 Extend the existing node walk in =neutral_problems= to report every =mod_item=
 not gated by =#[cfg(test)]=, and add the three planted inputs and the test-gated
 passing case.
+
+The existing neutral walk reports production child declarations, including
+file-backed and path-attributed modules. Direct test-gated children remain
+allowed. The current tree and planted cases pass; fmt, both clippy feature
+configurations, import-guard tests and the full workspace ledger pass.
+Commit: =7ed96fa71=.
 
 * COMMENT grooming
 :PROPERTIES:

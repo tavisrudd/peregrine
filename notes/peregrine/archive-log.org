@@ -1203,6 +1203,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-22 Sun 00:23] [[file:../C1395/index.org][C1395]] — Landed 46243e59b..95fffcd8d; codex-3 reviews plus supervisor diff check of fix round 3
 - [2026-11-22 Sun 00:39] [[file:../C1387/index.org][C1387]] — Landed d2464054f c95b05f33; codex-3 review plus re-review; kind-free origin follow-up is C1416
 - [2026-11-22 Sun 00:51] [[file:../C1404/index.org][C1404]] — Landed 739971b00; supervisor diff check (pure move)
+- [2026-11-22 Sun 01:05] [[file:../C1406/index.org][C1406]] — Landed 7ed96fa71; supervisor diff check (guard-only)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
