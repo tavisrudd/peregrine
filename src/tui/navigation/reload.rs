@@ -113,7 +113,7 @@ impl CapturedWindow {
         mapping: Mapping<'_>,
         permit: &WorkerPermit,
     ) -> Result<PreparedWindow, String> {
-        let mut view = match (primary, self.state, mapping) {
+        let view = match (primary, self.state, mapping) {
             (
                 Opened::Document(primary),
                 WindowReloadState::Document(state),
@@ -122,6 +122,8 @@ impl CapturedWindow {
                 let primary = primary.buffer.payload();
                 let mut app = primary.app.attached_view(self.width, self.height, None);
                 state.restore_with_map(&mut app, map, permit, false)?;
+                app.frame_id = self.reference.frame;
+                app.window_id = self.reference.window;
                 Buffer::Document(Box::new(DocumentBuffer::new(
                     app,
                     primary.app.buffer.prepared_document().clone(),
@@ -136,20 +138,12 @@ impl CapturedWindow {
                 view.prepare_worker_view();
                 state.restore_with_map(&mut view, map, permit, false)?;
                 view.wait_for_first_viewport(permit)?;
+                view.frame_id = self.reference.frame;
+                view.window_id = self.reference.window;
                 Buffer::Source(Box::new(view))
             }
             _ => return Err("Reload peer has a different interpretation".to_owned()),
         };
-        match &mut view {
-            Buffer::Document(document) => {
-                document.app.frame_id = self.reference.frame;
-                document.app.window_id = self.reference.window;
-            }
-            Buffer::Source(source) => {
-                source.frame_id = self.reference.frame;
-                source.window_id = self.reference.window;
-            }
-        }
         permit.check()?;
         Ok(PreparedWindow {
             reference: self.reference,

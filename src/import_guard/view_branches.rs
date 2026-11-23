@@ -41,7 +41,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/motion.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
     ("src/tui/navigation.rs", [45, 11, 32, 15, 27, 0, 0, 0]),
     ("src/tui/navigation/readiness.rs", [0, 0, 1, 1, 1, 0, 0, 0]),
-    ("src/tui/navigation/reload.rs", [13, 0, 6, 6, 6, 0, 0, 0]),
+    ("src/tui/navigation/reload.rs", [11, 0, 6, 6, 6, 0, 0, 0]),
     ("src/tui/navigation/windows.rs", [21, 0, 5, 2, 3, 0, 0, 0]),
     ("src/tui/overlay.rs", [0, 0, 3, 1, 1, 4, 3, 0]),
     ("src/tui/pick_invocation.rs", [0, 0, 0, 0, 0, 7, 0, 0]),
