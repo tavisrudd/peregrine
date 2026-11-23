@@ -1661,6 +1661,19 @@ and colour follow the source-view wrap sigil under card C895).
 - <<decision-source-prepared-text>> User decision, 2026-11-21: source files
   get an identity prepared text so one exact position type serves every
   buffer ([[file:../notes/C1377/index.org][C1377]]).
+- <<decision-minor-mode-presentations>> User decision, 2026-11-23: minor modes
+  carry typed capabilities (=MinorMode::capabilities=) and an optional
+  window-scoped presentation slot backed by a shared =RowProducer= interface
+  with one packed wire format; offering reuses =MajorMode::minor_modes= and
+  =BufferModeDefaults::offered= extended to source buffers; natural-width rows
+  clip at whole glyphs; everything stays on the spike branch until measured.
+  The graph spike (=mmdflux= for Mermaid, =rs-rich-diagram 0.0.4= for DOT)
+  measures both the native helper (=pere-graph=) and the Wasm AOT helper
+  (=pere-ext-host=) so we keep the main binary small and fast to start while
+  allowing extensions, quantify avoidable versus unavoidable Wasm costs, and
+  establish patterns for native versus Wasm components
+  ([[file:../notes/C1415/index.org][C1415]],
+  [[file:../notes/C1281/index.org][C1281]]).
 
 
 ** Compiled startup image

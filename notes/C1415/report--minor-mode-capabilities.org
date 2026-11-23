@@ -40,8 +40,12 @@ against the code before it was adopted.
 - The general mechanism is its own slice series, separate from the graph
   slices. Every slice holds a number, a startup gate and a binary-size gate.
   Everything stays on the spike branch (Tavis, 2026-11-21).
-- Nothing about sizes or extension startup in this plan is measured yet; the
-  Wasm feasibility and size figures are codex-5's, still pending on C1281.
+- The Wasm feasibility, installed size and helper latency baseline are now
+  measured on C1281 ([[file:../C1281/report--graph-backends.org][graph backends report]],
+  committed at =102fdddc0=), and the 200-site displayed-vs-visited inventory
+  is complete in [[file:report--surface-audit.org][the surface audit]]. Tavis
+  approved the pattern and decisions on 2026-11-23, directing the spike to
+  measure both the native helper and the Wasm AOT helper.
 
 * Problem and what exists today
 :PROPERTIES:
@@ -311,10 +315,12 @@ surface-to-source position map in this cut and no handoff special case.
 
 Today the displayed provider differs from the window's visit only while a
 modal picker previews. A surface makes it the normal state under ordinary
-keys and across focus changes. Each reader below must be classified before
-the slot lands, and the classification decides how the slot answers it:
-follows the surface, follows the origin (the slot lends its retained origin
-or its witness), or ends the slot first.
+keys and across focus changes. The full 200-site inventory is recorded in
+[[file:report--surface-audit.org][the surface audit]] (67 origin, 126 surface,
+7 ends-the-surface). Each reader below must be classified before the slot
+lands, and the classification decides how the slot answers it: follows the
+surface, follows the origin (the slot lends its retained origin or its
+witness), or ends the slot first.
 
 | Reader (main =0b3cfab87=)                                                                          | Today with a surface shown                                                                                                                                              | Proposed class                                                                        |
 |----------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------|
@@ -520,13 +526,46 @@ is identical.
 - A =rows= WIT interface and its bounded decoder, beside =outline.wit= and
   =command.wit=.
 - WASI: the linker is empty, so a component that imports clocks or random (a
-  standard hash map seed does) fails at link time. Either the guest is built
-  without those imports or the host offers a deterministic stub; codex-5's
-  mmdflux check will show which.
+  standard hash map seed does) fails at link time. C1281's Wasm probe proved
+  that both =mmdflux= (4.154 MiB stripped component) and =rs-rich-diagram
+  0.0.4= (518,991 bytes stripped component) build and validate for
+  =wasm32-unknown-unknown= with zero WASI or host imports, so no WASI stubs
+  are needed for either graph backend.
 - A helper host binary (=pere-ext-host=) and its packaging; C1107's compile
   helper is related but compiles rather than runs.
 - With =ext= off, which the size constraint keeps, the in-process guest path
   does not exist; the helper is the only route.
+
+** Measured size and latency baseline (from C1281)
+:PROPERTIES:
+:ID: org:01a209e7-f28d-72b4-af77-44a87b9b5f0d
+:ADDED: [2026-11-23 Mon 12:35]
+:END:
+From [[file:../C1281/report--graph-backends.org][C1281's Wasm feasibility probe]]
+(release profile, =strip -S -p=, main =0b3cfab8711d=; rough shared-host wall
+times on core 19 across three interleaved rounds):
+
+| Variant                      | ELF MiB | Main-binary effect                       |
+|------------------------------+---------+------------------------------------------|
+| Main default                 |  53.694 | Unmodified default                       |
+| Main =--features ext=        |  73.324 | Unmodified, Cranelift (+36.56%)          |
+| Main AOT runtime-only        |  56.196 | Scratch AOT-only prototype (+4.66%)      |
+| Main AOT Pulley              |  56.359 | Scratch interpreter prototype (+4.96%)   |
+| Separate native =pere-graph= |   5.719 | Main default unchanged                   |
+| Separate native-AOT host     |   2.686 | Main unchanged (+15.368 MiB assets)      |
+| Separate Pulley host         |   2.888 | Main unchanged (+13.144 MiB assets)      |
+
+Assets for the =mmdflux= component are 4.154 MiB stripped Wasm plus 11.214 MiB
+native AOT artifact (or 8.990 MiB Pulley artifact). Round-trip helper latency
+and peak helper RSS on the Mermaid fixtures (100 columns, 1 process/request
+vs persistent R2-10):
+
+| Helper   | Fixture    | 1/req total ms | Persistent R2-10 ms | Peak RSS MiB |
+|----------+------------+----------------+---------------------+--------------|
+| Native   | Small flow |           5.74 |                0.49 |         5.09 |
+| Wasm AOT | Small flow |          16.64 |                1.06 |        26.52 |
+| Native   | 200 nodes  |         444.64 |              406.65 |        92.88 |
+| Wasm AOT | 200 nodes  |        1004.11 |              921.51 |       109.43 |
 
 ** What this implies for C1114
 :PROPERTIES:
@@ -623,8 +662,8 @@ Gates on every slice besides the usual checks:
   (=readelf -r=, since C1114 traced startup cost to relocations and new static
   records with pointers add some that an instruction null can hide), and a
   =cargo tree -e normal= plus symbol check that no graph or Wasm crate is in
-  the default build. No such script exists today. The byte bounds below are
-  proposals for Tavis to adjust once codex-5's variant figures are in.
+  the default build. No such script exists today. The byte bounds below were
+  accepted by Tavis on 2026-11-23 alongside the C1281 baseline figures.
 - Performance tier: slices that change existing input, drawing or reload
   paths run =scripts/bench_fast.py=; purely additive ones do not, per AGENTS.md.
 
@@ -704,12 +743,15 @@ Gates on every slice besides the usual checks:
 :ADDED: [2026-11-21 Sat 23:04]
 :END:
 
-1. Graph producer crate and helper binary, outside the viewer. Paths: a new
-   crate and binary, =flake.nix= packaging; no viewer paths. Number: fixtures
-   for flow, sequence, state and DOT at 54 and 100 columns; cold helper
-   toggle-to-surface latency on a 200-node graph recorded, with a target of
-   250 ms; helper binary size recorded. Backend and dependency choice goes to
-   Tavis with C1281's comparison and codex-5's figures.
+1. Graph producer crate and helpers, outside the viewer. Paths: a new crate
+   and native helper binary (=pere-graph=) plus the Wasm AOT helper
+   (=pere-ext-host=) and component build, =flake.nix= packaging; no viewer
+   paths. Backends: =mmdflux= (Mermaid) and =rs-rich-diagram 0.0.4= (DOT,
+   age-eligible, MIT, zero WASI imports). Number: fixtures for flow, sequence,
+   state and DOT at 54 and 100 columns; record both native and Wasm helper
+   toggle-to-surface latencies (cold and repeat, compared against C1281's
+   baseline: ~5.7 ms / 445 ms native, ~16.6 ms / 1004 ms Wasm AOT) and binary
+   plus asset sizes.
 2. Graph modes and capability. Paths: =src/mode.rs= descriptors and
    =src/mode/packages.rs= rules (or a mode crate), the =GraphRendering= key,
    =GRAPH_VIEW=, the help area. Overlaps C1395 on =src/mode.rs=; rebase after
@@ -729,34 +771,33 @@ C1387 owns =link_activation.rs=; untouched, and its link-origin fact is
 consumed for editor handoff. C1395 owns =document.rs=, =mode.rs=, =render.rs=
 and the document view; slice 6 (if needed) and graph slice 2 rebase after it.
 
-* Open questions for Tavis
+* Decisions (Tavis, 2026-11-23)
 :PROPERTIES:
 :ID: org:01a201db-3a4a-7650-85ca-85daf4cd0d28
 :ADDED: [2026-11-21 Sat 23:04]
 :END:
 
-1. Window or buffer scope for a presenting mode. Window scope lets a source
-   and its graph sit side by side in two windows of one buffer; buffer scope
-   is closer to Emacs's =doc-view= but turns the graph on in every window.
-   Recommendation: window scope, ended when the window leaves the buffer.
-2. A native helper binary shipped with the viewer, run as an external tool
-   like =git= (not an extension). Recommendation: yes; it needs no change to
-   =decision-extensions=.
-3. Wasm components running out of process (a =pere-ext-host= binary), in
-   general, not only for graphs. This amends =decision-extensions=, which says
-   extensions never run out of process. Recommendation: decide separately, and
-   only if the graph choice below needs it.
-4. Native helper or Wasm component in a helper, for the graph producer.
-   Pending codex-5's numbers. What decides it: whether mmdflux builds and runs
-   under the host's Wasm target without WASI imports; the per-request latency
-   of the Wasm helper (engine start plus artifact deserialization) against a
-   native helper spawn on the 200-node fixture; and the two helpers' sizes.
-   If the Wasm route fails the first test, the native helper is the answer.
-5. Declarations before the startup image exists. Recommendation: static
-   records for the graph modes and minor mode, which cost nothing at startup;
-   configuration declarations only once a second extension needs them.
-6. Width overflow. Recommendation: clip natural-width rows at whole glyphs,
-   with search still seeing hidden columns; horizontal panning as its own card.
-7. The 2-second request deadline and the byte bounds per slice.
-   Recommendation: accept them as proposals and revise once codex-5's figures
-   and the first helper latency are measured.
+Tavis approved the plan and its recommendations on 2026-11-23 (recorded in the
+window plan as =decision-minor-mode-presentations=):
+
+1. Window scope for a presenting mode, ended when the window leaves the
+   buffer. (Agreed.)
+2. Native helper binary (=pere-graph=) shipped with the viewer as an external
+   tool, needing no change to =decision-extensions=. (Agreed.)
+3. Out-of-process Wasm helper (=pere-ext-host=): built and measured alongside
+   the native helper on the spike branch; amending =decision-extensions= stays
+   a separate decision once the spike numbers are in.
+4. Measure both the native helper and the Wasm AOT helper in the spike. The
+   Wasm measurements serve three goals: keeping the main binary small and fast
+   to start while allowing extensions, quantifying avoidable versus
+   unavoidable costs of Wasm extensions, and working out the patterns for when
+   to build functionality natively versus as Wasm.
+5. Static records for the graph modes and minor mode until the startup image
+   exists; configuration declarations only once a second extension needs them.
+   (Agreed.)
+6. Width overflow: clip natural-width rows at whole glyphs, with search still
+   seeing hidden columns; horizontal panning as its own card. (Agreed.)
+7. 2-second request deadline and the per-slice byte bounds above, with Graph
+   slice 1 comparing both helper latencies against C1281's measured baseline.
+   Backends agreed for the spike: =mmdflux= for Mermaid and =rs-rich-diagram
+   0.0.4= for DOT.

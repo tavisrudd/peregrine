@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1415
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-21 (C1281 review: plan the general pattern first, designed by Claude)
@@ -15,6 +15,9 @@
 - Card state TODO → STARTED [2026-11-21 Sat 22:49]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
+- Card state STARTED → DONE [2026-11-23 Mon 12:35]
+  Note: Design approved by Tavis (decision-minor-mode-presentations); surface audit and C1281 Wasm/size figures folded in
+  User: tavis
 :END:
 #+title: C1415 — Minor modes carry capabilities and window presentations
 #+date: 2026-11-21
@@ -62,11 +65,33 @@ slot, shows how each existing and planned minor mode fits or why it does not,
 states hot-path facts and costs, and lists ordered implementation slices with
 gates; Fable's review is answered; Tavis approves.
 
-* TODO Minor modes carry capabilities and window presentations
+* DONE Minor modes carry capabilities and window presentations
 :PROPERTIES:
 :ID: org:01a201cc-de23-72b7-8197-967b84d2968b
 :ADDED: [2026-11-21 Sat 22:48]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 12:35] \\
+  User: tavis
+:END:
 
 Write the general minor-mode capability and window presentation plan in
 =report--minor-mode-capabilities.org=, have it reviewed, and bring it to Tavis.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a209e7-f2a1-7748-9e3f-785ac160cc2e
+:ADDED: [2026-11-23 Mon 12:35]
+:END:
+Complete and approved by Tavis on 2026-11-23 (window plan
+=decision-minor-mode-presentations=):
+- Plan: [[file:report--minor-mode-capabilities.org][minor-mode capabilities and window presentations]]
+  (revised after Fable's review and updated with C1281's Wasm/size figures).
+- Displayed-vs-visited inventory: [[file:report--surface-audit.org][surface audit]]
+  (200 logical sites: 67 origin, 126 surface, 7 ends-the-surface).
+- Decisions: window scope, shared =RowProducer= + packed wire format,
+  existing =BufferModeDefaults::offered= extended to source buffers, clip
+  natural-width rows at whole glyphs, static records until the startup image
+  exists, 2-second deadline, and measuring both the native helper
+  (=pere-graph=) and the Wasm AOT helper (=pere-ext-host=) on the spike
+  branch with =mmdflux= and =rs-rich-diagram 0.0.4=.
