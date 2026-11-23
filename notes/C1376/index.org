@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1376
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
 :CREATED_BY: gpt-6.1-sol-medium
@@ -28,6 +28,8 @@
 - DEPENDS_ON C1360 → C1360 C1411 [2026-11-21 Sat 22:35]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- Card state TODO → STARTED [2026-11-23 Mon 14:55]
+  User: tavis
 :END:
 #+title: C1376 — One reload restoration transaction
 #+date: 2026-11-19
