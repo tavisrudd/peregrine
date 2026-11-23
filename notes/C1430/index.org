@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1430
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-23 (C1421 follow-up)
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a20aa1-e5ba-7302-a0c4-3e672d6dc7ae
+:ADDED: [2026-11-23 Mon 15:58]
+:END:
+#+title: C1430 — Add missing script-runner shebangs to pere-lang
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20aa1-e5ba-7302-a0c4-3e6651cd3498
+:ADDED: [2026-11-23 Mon 15:58]
+:END:
+
+Mode loading and shebang interpreter detection in
+[[file-rev:91f78395e:crates/pere-lang/src/lib.rs][crates/pere-lang/src/lib.rs]]
+(and =crates/pere-modes= if applicable). Follow-up to C1421.
+
+Today: =pere-lang= maps =uv=, =node=/=nodejs=, =nu=, =emacs=, and POSIX shells
+in its interpreter table, but common modern script runners invoked via
+=#!/usr/bin/env -S ...= or direct shebangs (such as =deno=, =bun=, =tsx=,
+=ts-node=, =runghc=, =runhaskell=) fall back to =fundamental-mode= when files
+have no extension.
+
+Why it matters: extensionless scripts using these runners get syntax
+highlighting and tree-sitter outlines automatically when their interpreter
+name is registered.
+
+Target: add missing interpreter mappings for existing major modes in
+=crates/pere-lang/src/lib.rs= (for example =deno=, =bun=, =tsx=, =ts-node=,
+=runghc=, =runhaskell=, plus any other runner whose mode already exists in
+=pere-lang= or =pere-modes=), update =loader_golden.txt= and tests.
+
+Reuse: existing =Interpreter::exact= rules in =crates/pere-lang/src/lib.rs=
+and C1421's regression test pattern.
+
+Origin: Tavis, 2026-11-23 (C1421 follow-up).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20aa1-e5ba-7302-a0c4-3e65620c7f93
+:ADDED: [2026-11-23 Mon 15:58]
+:END:
+
+Allowed paths: =crates/pere-lang/src/lib.rs=, =crates/pere-modes/src/lib.rs=
+(if any interpreter belongs to a base mode), mode-loader tests and
+=loader_golden.txt=.
+
+Done when:
+- [ ] Extensionless scripts with the added shebang interpreters resolve to
+  their expected major modes (including =#!/usr/bin/env -S ...= forms).
+- [ ] =loader_golden.txt= updated; fmt, clippy, and =scripts/test-ledger=
+  pass.
+
+* TODO Add missing script-runner shebang interpreters for existing modes
+:PROPERTIES:
+:ID: org:01a20aa1-e5b9-77bb-8d41-450c0a7d41c7
+:ADDED: [2026-11-23 Mon 15:58]
+:END:
+
+Audit existing major modes in =pere-lang= and =pere-modes= for missing
+shebang script runners (=deno=, =bun=, =tsx=, =ts-node=, =runghc=,
+=runhaskell=, etc.), add =Interpreter::exact= entries, add regression tests,
+and update =loader_golden.txt=.
