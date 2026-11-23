@@ -1,5 +1,6 @@
 use super::*;
 use crate::position::Affinity;
+use crate::tui::App;
 use crate::tui::async_open::WorkerJob;
 use crate::tui::source_view::tests::search_for;
 use crate::tui::tests::support::{file_link, view_from_resource, view_from_text};
@@ -30,8 +31,9 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
             &resource,
             old.find("ORIGIN").unwrap(),
             Affinity::After,
-        );
-        mark.column = 11;
+        )
+        .map(SnapshotPosition::Literal);
+        mark.source_column = 11;
         previous.restore_mark(mark);
         search_for(&mut previous, "needle");
         previous.wait_for_search_work();
@@ -49,8 +51,8 @@ fn restored_source_isearch_line_faces_follow_mapped_interior_origin() {
             let mut restored =
                 view_from_text(&link, &pere_syntax::prog::FUNDAMENTAL_MODE, text, width, 30);
             state.restore(&mut restored, &permit).unwrap();
-            assert_eq!(restored.search().unwrap().origin.line, origin);
-            assert!(restored.search().unwrap().origin.column > 1);
+            assert_eq!(restored.search().unwrap().origin.source_line, origin);
+            assert!(restored.search().unwrap().origin.source_column > 1);
             let mut canvas = Canvas::new(width, 30);
             restored.draw(&mut canvas).unwrap();
             let rect = restored.frame_layout().panel.candidates;
@@ -71,12 +73,12 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     let resource = crate::resource::ResourceData::new(old.as_bytes().to_vec(), None);
     let mut previous = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &resource);
     let byte = old.find("target").unwrap();
-    let saved = SourceMark {
-        exact: crate::position::LiteralPosition::new(&resource, byte, Affinity::After),
-        line: 2,
-        column: 10,
-        screen_offset: 1,
-    };
+    let saved = Mark::source(
+        crate::position::LiteralPosition::new(&resource, byte, Affinity::After),
+        2,
+        10,
+        1,
+    );
     previous.restore_mark(saved.clone());
     let state = State::capture(&mut previous);
     let target = crate::resource::ResourceData::new(new.as_bytes().to_vec(), None);
@@ -84,12 +86,25 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
     let permit = WorkerPermit::for_test();
     let map = Map::new(&state, &view, old, new, &permit).unwrap();
     let mapped = map.mark(saved.clone(), &permit).unwrap();
-    let position = mapped.exact.unwrap();
+    let position = mapped.exact.as_ref().unwrap().literal().unwrap();
     assert!(position.belongs_to(&target));
     assert_eq!(
         (position.byte(), position.affinity()),
         (new.find("target").unwrap(), Affinity::After)
     );
+    let prepared = App::new("* Heading\nbody\n", Path::new("prepared.org"), 54, 30);
+    let mut non_literal = saved.clone();
+    non_literal.exact = prepared
+        .source_point()
+        .cloned()
+        .map(SnapshotPosition::Prepared);
+    assert!(non_literal.exact.is_some());
+    let mapped = map.mark(non_literal, &permit).unwrap();
+    assert!(
+        mapped.exact.is_none(),
+        "prepared proof cannot become literal"
+    );
+    assert_eq!((mapped.source_line, mapped.source_column), (3, 10));
     let ambiguous = "unique 界 target\nunique 界 target\n";
     let target = crate::resource::ResourceData::new(ambiguous.as_bytes().to_vec(), None);
     let view = view_from_resource(&link, &pere_lang::modes::RUST_MODE, 54, 30, &target);
@@ -100,12 +115,7 @@ fn c307_literal_reload_rebases_only_unique_raw_snapshot_positions() {
 
 #[test]
 fn compact_source_and_symbol_captures_skip_result_vectors_and_share_undo() {
-    let origin = SourceMark {
-        exact: None,
-        line: 4,
-        column: 2,
-        screen_offset: 1,
-    };
+    let origin = Mark::source(None, 4, 2, 1);
     let before = (0..100_000)
         .map(|byte| SourceFoldKey { byte, depth: 0 })
         .collect::<Folds<_>>();
@@ -197,12 +207,7 @@ fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
         for kind in 0..3 {
             let mut old = build(&text);
             ready_outline(&mut old, permit)?;
-            old.restore_external_mark(SourceMark {
-                exact: None,
-                line: 20,
-                column: 5,
-                screen_offset: 4,
-            });
+            old.restore_external_mark(Mark::source(None, 20, 5, 4));
             let returning = old.mark();
             let returning_exact = old.source_point();
             let returning_top = old.top_mark().unwrap();
@@ -272,10 +277,13 @@ fn content_search_transfer_preserves_source_text_symbol_and_tree_returns() {
                 assert_eq!((new.tree.cursor, new.tree.top), (9, 4));
             } else {
                 assert_eq!(
-                    (new.mark().line, new.mark().column),
-                    (returning.line + 1, returning.column)
+                    (new.mark().source_line, new.mark().source_column),
+                    (returning.source_line + 1, returning.source_column)
                 );
-                assert_eq!(new.top_mark().unwrap().line, returning_top.line + 1);
+                assert_eq!(
+                    new.top_mark().unwrap().source_line,
+                    returning_top.source_line + 1
+                );
                 if kind == 0 {
                     let original = returning_exact.as_ref().unwrap();
                     let restored = new.source_point().unwrap();
@@ -308,12 +316,7 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
                 old.poll();
                 thread::sleep(Duration::from_millis(1));
             }
-            old.restore_external_mark(SourceMark {
-                exact: None,
-                line: 5,
-                column: 8,
-                screen_offset: 4,
-            });
+            old.restore_external_mark(Mark::source(None, 5, 8, 4));
             old.set_tree_only(true);
             let selected = old
                 .outline
@@ -331,8 +334,8 @@ fn reload_source_keeps_surviving_line_zoom_and_independent_tree_selection() {
             let new_text = format!("// inserted\n{original}");
             let mut new = view_from_text(&link, &pere_lang::modes::RUST_MODE, new_text, width, 30);
             state.restore(&mut new, permit)?;
-            assert_eq!(new.mark().line, point.line + 1);
-            assert_eq!(new.mark().column, point.column);
+            assert_eq!(new.mark().source_line, point.source_line + 1);
+            assert_eq!(new.mark().source_column, point.source_column);
             assert_eq!(new.mark().screen_offset, point.screen_offset);
             assert!(new.tree.shown && new.tree_only());
             let selected = new.tree_projection.node(new.tree.cursor).unwrap();

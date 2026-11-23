@@ -341,8 +341,8 @@ fn shared_kill_source_history_uses_the_same_visit_publication() {
     assert_eq!(nav.key(), (path, None));
     let shown = nav.source_view.as_ref().unwrap();
     assert_eq!(
-        (shown.mark().line, shown.mark().column),
-        (expected.line, expected.column)
+        (shown.mark().source_line, shown.mark().source_column),
+        (expected.source_line, expected.source_column)
     );
 }
 

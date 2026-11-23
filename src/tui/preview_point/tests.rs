@@ -314,7 +314,7 @@ fn loaded_org_picker_click_after_wheel_retains_exact_point() {
         clicked.is_some(),
         "loaded file preview must resolve clicked heading"
     );
-    assert_eq!(clicked.unwrap().source_mark().line, 9);
+    assert_eq!(clicked.unwrap().source_mark().source_line, 9);
     let auxiliary_request = super::super::preview::Request {
         width: 59,
         height: 27,
@@ -360,5 +360,5 @@ fn loaded_org_picker_click_after_wheel_retains_exact_point() {
         clicked.is_some(),
         "placed auxiliary file preview must resolve clicked heading"
     );
-    assert_eq!(clicked.unwrap().source_mark().line, 9);
+    assert_eq!(clicked.unwrap().source_mark().source_line, 9);
 }

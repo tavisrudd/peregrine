@@ -2,7 +2,7 @@
 
 use crate::mode::ModeCapabilities as _;
 use crate::tui::tests::support as appearance;
-use crate::tui::{App, Canvas};
+use crate::tui::{App, Canvas, Mark};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use std::path::Path;
 
@@ -328,7 +328,7 @@ fn shared_mark_ring_keeps_source_and_outline_marks() {
     assert!(nav.source_view.is_none(), "shown only once highlighted");
     picker.preview.settle(&mut nav);
     let view = nav.source_view.as_ref().unwrap();
-    assert!(view.mark().line == 2 && view.first_viewport_ready());
+    assert!(view.mark().source_line == 2 && view.first_viewport_ready());
     // A query with no match drops the preview of the last selection.
     picker.query = "no-such-mark".to_owned();
     picker.refresh();
@@ -542,12 +542,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
     ring.push(crate::tui::FileMark::source(
         &path,
         None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 6,
-            column: 0,
-            screen_offset: 0,
-        },
+        Mark::source(None, 6, 0, 0),
     ));
     let app = App::new("* Here\n", Path::new("here.org"), 100, 30);
     let nav = test_nav(app, &ring, Path::new("here.org"));
@@ -680,12 +675,7 @@ fn mark_labels_for_other_files_load_off_the_ui_thread() {
     ring.push(crate::tui::FileMark::source(
         &path,
         None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 2,
-            column: 1,
-            screen_offset: 0,
-        },
+        Mark::source(None, 2, 1, 0),
     ));
     let app = App::new("* Here\n", Path::new("here.org"), 80, 24);
     let mut picker = crate::tui::mark_picker::MarkPicker::new(

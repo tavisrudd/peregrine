@@ -149,13 +149,6 @@ pub(crate) fn exact_verdict(
     position_verdict(left, right, SnapshotPosition::same_snapshot)
 }
 
-pub(crate) fn literal_verdict(
-    left: Option<&LiteralPosition>,
-    right: Option<&LiteralPosition>,
-) -> Option<bool> {
-    position_verdict(left, right, |left, right| left.belongs_to(right.resource()))
-}
-
 fn position_verdict<T: PartialEq>(
     left: Option<&T>,
     right: Option<&T>,

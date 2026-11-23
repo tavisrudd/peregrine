@@ -1966,12 +1966,7 @@ fn cancelled_source_resume_retains_identity_bytes_and_window_before_and_after_re
             let (release, held) = mpsc::channel();
             let job = resume_source_with(
                 receipt.clone(),
-                ResumeTarget::Mark(SourceMark {
-                    exact: None,
-                    line: 40,
-                    column: 2,
-                    screen_offset: 3,
-                }),
+                ResumeTarget::Mark(Mark::source(None, 40, 2, 3)),
                 move |_, permit| {
                     entered.send(()).unwrap();
                     held.recv().unwrap();
@@ -2273,12 +2268,7 @@ fn cancelled_source_resume_keeps_managed_peer_folds_unpublished() {
     let (release, held) = mpsc::channel();
     let job = resume_source_with(
         receipt.clone(),
-        ResumeTarget::Mark(SourceMark {
-            exact: None,
-            line: 40,
-            column: 1,
-            screen_offset: 2,
-        }),
+        ResumeTarget::Mark(Mark::source(None, 40, 1, 2)),
         move |_, _| {
             entered.send(()).unwrap();
             held.recv().unwrap();
@@ -2478,7 +2468,7 @@ fn source_receipt_capacity_falls_back_to_a_fresh_open_without_an_error() {
     let visit = nav.visit(saved, Return::History, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.rust);
-    assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
+    assert_eq!(nav.source_view.as_ref().unwrap().mark().source_line, 40);
     assert!(nav.source_view.as_ref().unwrap().resume_origin.is_none());
     drop(guards);
     nav.poll_source_returns();
@@ -2509,12 +2499,7 @@ fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
     let files = Files::new("deleted-source");
     let mut nav = navigation_at(&files.a);
     let mut source = open_source(&files.rust);
-    source.restore_external_mark(crate::tui::SourceMark {
-        exact: None,
-        line: 40,
-        column: 1,
-        screen_offset: 3,
-    });
+    source.restore_external_mark(Mark::source(None, 40, 1, 3));
     nav.switch_buffer(
         (files.rust.clone(), None),
         Buffer::Source(Box::new(source)),
@@ -2533,7 +2518,7 @@ fn a_deleted_source_buffer_restarts_its_worker_from_retained_bytes() {
     };
     nav.finish_visit(pending.route, view);
     let restored = nav.source_view.as_mut().unwrap();
-    assert_eq!(restored.mark().line, 40);
+    assert_eq!(restored.mark().source_line, 40);
     assert!(
         restored
             .buffer
@@ -2919,8 +2904,16 @@ fn fundamental_toggle_retains_document_state_and_buffer_identity() {
     let literal = nav.location().source_mark();
     let expected = mark.source_mark();
     assert_eq!(
-        (literal.line, literal.column, literal.screen_offset),
-        (expected.line, expected.column, expected.screen_offset)
+        (
+            literal.source_line,
+            literal.source_column,
+            literal.screen_offset
+        ),
+        (
+            expected.source_line,
+            expected.source_column,
+            expected.screen_offset
+        )
     );
     assert!(
         literal.exact.is_some(),
@@ -2992,12 +2985,7 @@ fn fundamental_toggle_restores_rust_and_releases_both_providers_on_kill() {
     );
     use super::super::window::CompanionView;
     let view = nav.source_view.as_mut().unwrap();
-    view.restore_external_mark(crate::tui::SourceMark {
-        exact: None,
-        line: 2,
-        column: 4,
-        screen_offset: 1,
-    });
+    view.restore_external_mark(Mark::source(None, 2, 4, 1));
     view.set_tree_focus(true);
     view.companion_mut().unwrap().shown = true;
     let mark = nav.location();
@@ -4262,7 +4250,7 @@ fn a_source_line_past_the_end_is_outside_the_file() {
     let link = file_link_target(&files.rust, &past).unwrap();
     let error = nav.follow_source_link(link, WIDTH, HEIGHT).err().unwrap();
     assert_eq!(error.to_string(), "line 99999 is outside the file");
-    assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 1);
+    assert_eq!(nav.source_view.as_ref().unwrap().mark().source_line, 1);
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     let link = file_link_target(&files.a, &past).unwrap();
@@ -4316,7 +4304,7 @@ fn xref_results_follow_without_a_synthetic_terminal_event() {
         .is_none()
     );
     let view = nav.source_view.as_ref().unwrap();
-    assert_eq!(view.mark().line, 83);
+    assert_eq!(view.mark().source_line, 83);
     // Point lands on the result's column.
     assert_eq!(view.xref_context().column, Some(4));
     // A result in an Org file opens it as a document.
@@ -4364,7 +4352,7 @@ fn shifted_arrows_are_not_plain_arrows_in_the_source_view() {
         KeyCode::Char('G'),
         KeyModifiers::SHIFT,
     )));
-    assert_eq!(view.mark().line, 83);
+    assert_eq!(view.mark().source_line, 83);
 }
 
 #[test]
@@ -4433,7 +4421,7 @@ fn a_buried_source_view_is_shown_only_once_its_rows_are_highlighted() {
     nav.finish_source_open(wait_for_open(&job));
     assert_eq!(nav.current_path, files.rust);
     let view = nav.source_view.as_mut().unwrap();
-    assert_eq!(view.mark().line, 83);
+    assert_eq!(view.mark().source_line, 83);
     assert!(view.link_flash_deadline().is_some(), "the landing pulses");
     assert!(first_frame_is_highlighted(view));
 
@@ -4458,12 +4446,7 @@ fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
     let files = Files::new("buffers-buried-source");
     let mut nav = navigation_at(&files.a);
     let mut view = open_source(&files.rust);
-    view.restore_external_mark(crate::tui::SourceMark {
-        exact: None,
-        line: 40,
-        column: 1,
-        screen_offset: 3,
-    });
+    view.restore_external_mark(Mark::source(None, 40, 1, 3));
     let rust = (files.rust.clone(), None);
     nav.switch_buffer(rust.clone(), Buffer::Source(Box::new(view)), Leave::FORWARD);
     nav.follow_now(&link_to(&files.b, None)).unwrap();
@@ -4478,7 +4461,7 @@ fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
     assert_eq!(nav.app.buffer.path(), files.b);
     picker.preview.settle(&mut nav);
     let view = nav.source_view.as_mut().unwrap();
-    assert_eq!(view.mark().line, 40, "shown as it was left");
+    assert_eq!(view.mark().source_line, 40, "shown as it was left");
     assert!(first_frame_is_highlighted(view));
     // Its line is highlighted: `x b` previews a location.
     let mut frame = crate::tui::canvas::Canvas::new(WIDTH, HEIGHT);
@@ -4494,7 +4477,7 @@ fn the_buffer_list_shows_a_buried_source_view_once_its_rows_are_highlighted() {
     let Some(Buffer::Source(view)) = nav.buffers.take(&rust).map(|p| p.split().1) else {
         panic!("the previewed buffer goes back to the list");
     };
-    assert_eq!(view.mark().line, 40);
+    assert_eq!(view.mark().source_line, 40);
 }
 
 #[test]
@@ -4655,16 +4638,7 @@ fn a_query_with_no_match_shows_the_windows_own_buffer() {
 fn a_source_file_without_a_buried_view_opens_off_the_ui_thread() {
     let files = Files::new("source-open");
     let mut nav = navigation_at(&files.a);
-    let saved = FileMark::source(
-        &files.rust,
-        None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 40,
-            column: 1,
-            screen_offset: 3,
-        },
-    );
+    let saved = FileMark::source(&files.rust, None, Mark::source(None, 40, 1, 3));
     let Visit::Pending(pending) = nav.visit(saved, Return::MarkRing, WIDTH, HEIGHT) else {
         panic!("a source mark must open off the UI thread");
     };
@@ -4672,7 +4646,7 @@ fn a_source_file_without_a_buried_view_opens_off_the_ui_thread() {
     let view = wait_for_source(&pending.job);
     nav.finish_visit(pending.route, view);
     assert_eq!(nav.current_path, files.rust);
-    assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
+    assert_eq!(nav.source_view.as_ref().unwrap().mark().source_line, 40);
     assert!(nav.buffers.contains(&(files.a.clone(), None)));
 }
 
@@ -4758,12 +4732,7 @@ fn cancelling_the_mark_picker_restores_the_origin_window() {
     nav.global_marks.push(FileMark::source(
         &files.rust,
         None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 40,
-            column: 1,
-            screen_offset: 4,
-        },
+        Mark::source(None, 40, 1, 4),
     ));
     let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
     let mut picker = open_mark_picker(
@@ -4833,12 +4802,7 @@ fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
     nav.global_marks.push(FileMark::source(
         &files.rust,
         None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 40,
-            column: 1,
-            screen_offset: 4,
-        },
+        Mark::source(None, 40, 1, 4),
     ));
     let beta = heading_mark(&mut nav, "Beta");
     nav.app.buffer.marks().push(beta);
@@ -4918,12 +4882,7 @@ fn g_m_without_marks_in_the_buffer_says_so() {
     nav.global_marks.push(FileMark::source(
         &files.rust,
         None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 40,
-            column: 1,
-            screen_offset: 4,
-        },
+        Mark::source(None, 40, 1, 4),
     ));
     let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
     let Err(message) = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer) else {
@@ -4993,10 +4952,9 @@ fn same_buffer_mark_preview_retains_companion_and_cancel_restores_position() {
 fn xref_previews_highlight_the_listed_locations_with_the_isearch_faces() {
     use crate::faces;
     use crate::tui::{
-        FileMark,
+        FileMark, Mark,
         canvas::Canvas,
         preview::{Landing, Preview, PreviewLocations, PreviewSearch, Target},
-        source_view::SourceMark,
     };
     let files = Files::new("xref-preview-highlights");
     let other = files.root.join("other.rs");
@@ -5010,12 +4968,7 @@ fn xref_previews_highlight_the_listed_locations_with_the_isearch_faces() {
         landing: Landing::Mark(FileMark::source(
             &key.0,
             None,
-            SourceMark {
-                exact: None,
-                line,
-                column: 5,
-                screen_offset: 0,
-            },
+            Mark::source(None, line, 5, 0),
         )),
         text: None,
         preparation: None,
@@ -5091,7 +5044,7 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
     // `G` leaves a mark at line 1, `g` one at the last line.
     let view = nav.source_view.as_mut().unwrap();
     view.handle(press(KeyCode::Char('G'), KeyModifiers::NONE));
-    let last = view.mark().line;
+    let last = view.mark().source_line;
     view.handle(press(KeyCode::Char('g'), KeyModifiers::NONE));
     assert_eq!(view.own_marks().len(), 2);
     let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
@@ -5105,7 +5058,7 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
         assert!(rows[1].contains("fn second"), "newest first: {rows:?}");
         assert!(rows[2].contains("fn first"), "{rows:?}");
         picker.preview.settle(&mut nav);
-        assert_eq!(nav.source_view.as_ref().unwrap().mark().line, last);
+        assert_eq!(nav.source_view.as_ref().unwrap().mark().source_line, last);
         // Esc and C-g put the view back as it was, marks and all.
         assert!(matches!(
             Box::new(picker).handle(
@@ -5117,7 +5070,7 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
             MarkPickerAction::Closed
         ));
         let view = nav.source_view.as_ref().unwrap();
-        assert_eq!(view.mark().line, 1);
+        assert_eq!(view.mark().source_line, 1);
         assert_eq!(view.own_marks().len(), 2);
         assert!(!view.previewing());
     }
@@ -5133,7 +5086,7 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
     };
     finish_pending_visit(&mut nav, visit);
     let view = nav.source_view.as_ref().unwrap();
-    assert_eq!(view.mark().line, last);
+    assert_eq!(view.mark().source_line, last);
     assert!(
         view.own_marks().is_empty(),
         "the global ring holds them now"
@@ -5308,12 +5261,7 @@ fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
     nav.global_marks.push(FileMark::source(
         &files.rust,
         None,
-        crate::tui::SourceMark {
-            exact: None,
-            line: 40,
-            column: 1,
-            screen_offset: 4,
-        },
+        Mark::source(None, 40, 1, 4),
     ));
     let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
     let mut picker = open_mark_picker(
@@ -5335,7 +5283,7 @@ fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
         .source_view
         .as_ref()
         .expect("a source mark previews as source");
-    assert_eq!(view.mark().line, 40);
+    assert_eq!(view.mark().source_line, 40);
     assert!(view.first_viewport_ready());
 
     let enter = Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -5350,7 +5298,7 @@ fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
     };
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.rust);
-    assert_eq!(nav.source_view.as_ref().unwrap().mark().line, 40);
+    assert_eq!(nav.source_view.as_ref().unwrap().mark().source_line, 40);
     assert!(nav.app.source.is_empty());
     assert!(nav.buffers.contains(&(files.a.clone(), None)));
 }
@@ -6091,12 +6039,7 @@ fn checked_out_source_resize_publishes_fold_edits_only_after_ui_return() {
             .unwrap_or_else(|_| panic!("UI provider"));
         let job = super::super::async_open::prepare_resized_visit(
             provider,
-            crate::tui::SourceMark {
-                exact: None,
-                line: 40,
-                column: 1,
-                screen_offset: 2,
-            },
+            Mark::source(None, 40, 1, 2),
             54,
             12,
             true,
@@ -6924,7 +6867,7 @@ fn resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing() {
         );
         assert_eq!(view.link_flash_deadline().is_some(), pulse);
         if pulse {
-            assert_eq!(view.mark().line, 83);
+            assert_eq!(view.mark().source_line, 83);
         }
     }
 }

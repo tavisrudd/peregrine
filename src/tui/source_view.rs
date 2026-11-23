@@ -5,7 +5,7 @@ use crate::file_link::{bare_url_len, org_link_close};
 use crate::glyph_width::{glyph_len, visible_width};
 use crate::mode::ModeCapabilities as _;
 use crate::mode::runtime::Runtime;
-use crate::position::{Affinity, LiteralPosition};
+use crate::position::{Affinity, LiteralPosition, SnapshotPosition};
 use crate::provenance;
 use crate::resource::ResourceData;
 
@@ -58,7 +58,7 @@ use super::window::{
 };
 use super::{
     CurrentLine, CurrentLineHighlight, CurrentLineOptions, FileLink, FileMark, LineContext,
-    LinkHit, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
+    LinkHit, Mark, Orderless, SEARCH_PROMPT_STYLE, first_visible_match, search_line_in_bytes,
 };
 use crate::faces::{self, FaceId, SyntaxColours};
 use crate::folds::Folds;
@@ -263,7 +263,7 @@ impl VisibleLines {
 /// Folds and zoom saved when a preview starts, restored when it is cancelled.
 #[derive(Clone, PartialEq, Eq)]
 struct FoldLayout {
-    top: SourceMark,
+    top: Mark,
     undo: FoldUndo<SourceFoldKey>,
     zoom: Option<usize>,
 }
@@ -274,23 +274,15 @@ struct SymbolPicker {
     input_cursor: usize,
     matches: Vec<usize>,
     selected: usize,
-    origin: SourceMark,
+    origin: Mark,
     layout: FoldLayout,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct SourceMark {
-    pub(super) exact: Option<LiteralPosition>,
-    pub(super) line: usize,
-    pub(super) column: usize,
-    pub(super) screen_offset: usize,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 struct SourceSearch {
     session: super::search_ui::SearchSession,
     matches: Vec<usize>,
-    origin: SourceMark,
+    origin: Mark,
     layout: FoldLayout,
     anchor_line: usize,
 }
@@ -333,15 +325,11 @@ impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
         &self.text
     }
 
-    fn proved_row_start(&self) -> Option<crate::position::SnapshotPosition> {
+    fn proved_row_start(&self) -> Option<SnapshotPosition> {
         self.proved_boundary(0, Affinity::Before)
     }
 
-    fn proved_boundary(
-        &self,
-        byte: usize,
-        affinity: Affinity,
-    ) -> Option<crate::position::SnapshotPosition> {
+    fn proved_boundary(&self, byte: usize, affinity: Affinity) -> Option<SnapshotPosition> {
         let source = if self.identity && self.text.is_char_boundary(byte) {
             byte
         } else {
@@ -352,7 +340,7 @@ impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
             self.source_start.checked_add(source)?,
             affinity,
         )?;
-        Some(crate::position::SnapshotPosition::Literal(position))
+        Some(SnapshotPosition::Literal(position))
     }
 }
 
@@ -455,10 +443,7 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
     fn anchors_for_occurrence(
         &mut self,
         occurrence: super::search_ui::SearchOccurrence,
-    ) -> Option<(
-        crate::position::SnapshotPosition,
-        crate::position::SnapshotPosition,
-    )> {
+    ) -> Option<(SnapshotPosition, SnapshotPosition)> {
         if self.proof_line.is_some_and(|line| line != occurrence.row) {
             return None;
         }
@@ -2051,7 +2036,7 @@ pub(super) struct SourceView {
     point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
-    link_landing: Option<SourceMark>,
+    link_landing: Option<Mark>,
     link_flash: Option<super::LinkPulse>,
     /// Reused text of the linked row being drawn, so a warm frame allocates nothing for it.
     link_text: String,
@@ -2591,11 +2576,11 @@ impl SourceView {
         })
     }
 
-    pub(super) fn mark_snapshot(&self) -> Vec<SourceMark> {
+    pub(super) fn mark_snapshot(&self) -> Vec<Mark> {
         self.buffer.marks.snapshot()
     }
 
-    pub(super) fn take_marks(&mut self) -> Vec<SourceMark> {
+    pub(super) fn take_marks(&mut self) -> Vec<Mark> {
         self.buffer.marks.take()
     }
 
@@ -3372,12 +3357,12 @@ impl SourceView {
         )
     }
 
-    pub(super) fn mark(&self) -> SourceMark {
+    pub(super) fn mark(&self) -> Mark {
         self.current_mark()
     }
 
     pub(super) fn has_mark_at_point(&self) -> bool {
-        self.buffer.marks.any(|mark| mark.line == self.point)
+        self.buffer.marks.any(|mark| mark.source_line == self.point)
     }
 
     pub(in crate::tui) fn position_witness(
@@ -3582,7 +3567,7 @@ impl SourceView {
         true
     }
 
-    pub(super) fn restore_external_mark(&mut self, mark: SourceMark) {
+    pub(super) fn restore_external_mark(&mut self, mark: Mark) {
         self.restore_mark(mark);
     }
 
@@ -3647,46 +3632,54 @@ impl SourceView {
                 .map_or_default(|(_, part)| part)
     }
 
-    fn top_mark(&self) -> Option<SourceMark> {
+    fn top_mark(&self) -> Option<Mark> {
         let line = self.visible.line_at(self.top)?;
-        Some(SourceMark {
-            exact: None,
+        Some(Mark::source(
+            None,
             line,
-            column: self
-                .literal_columns
+            self.literal_columns
                 .get(line.saturating_sub(1))
                 .and_then(|columns| columns.get(self.visible.part_at(self.top)))
                 .copied()
                 .unwrap_or(1),
-            screen_offset: 0,
-        })
+            0,
+        ))
     }
 
     /// Resolve a logical source column through the already prepared wrap map.
     /// No text parsing or projection work belongs in layout adoption.
-    fn row_for_source_mark(&self, mark: SourceMark) -> Option<usize> {
-        let first = self.visible.row_of(mark.line)?;
+    fn row_for_source_mark(&self, mark: Mark) -> Option<usize> {
+        let first = self.visible.row_of(mark.source_line)?;
         if !self.projection_wrapped {
             return Some(first);
         }
         if let Some(position) = mark
             .exact
             .as_ref()
+            .and_then(SnapshotPosition::literal)
             .filter(|position| position.belongs_to(&self.buffer.resource))
         {
-            let start = *self.buffer.line_starts.get(mark.line.checked_sub(1)?)?;
-            if let Some(part) = self.literal_lines.get(mark.line - 1).and_then(|literal| {
-                literal.row_for_raw_byte(position.byte().checked_sub(start)?, position.affinity())
-            }) {
+            let start = *self
+                .buffer
+                .line_starts
+                .get(mark.source_line.checked_sub(1)?)?;
+            if let Some(part) = self
+                .literal_lines
+                .get(mark.source_line - 1)
+                .and_then(|literal| {
+                    literal
+                        .row_for_raw_byte(position.byte().checked_sub(start)?, position.affinity())
+                })
+            {
                 return Some(first + part);
             }
         }
         let part = self
             .literal_columns
-            .get(mark.line.saturating_sub(1))
+            .get(mark.source_line.saturating_sub(1))
             .map_or_default(|columns| {
                 columns
-                    .partition_point(|column| *column <= mark.column)
+                    .partition_point(|column| *column <= mark.source_column)
                     .saturating_sub(1)
             });
         Some(first + part)
@@ -4638,16 +4631,16 @@ impl SourceView {
         }
     }
 
-    fn current_mark(&self) -> SourceMark {
-        SourceMark {
-            exact: self.source_point(),
-            line: self.point,
-            column: self.editor_column(),
-            screen_offset: self.visible_row().saturating_sub(self.top),
-        }
+    fn current_mark(&self) -> Mark {
+        Mark::source(
+            self.source_point(),
+            self.point,
+            self.editor_column(),
+            self.visible_row().saturating_sub(self.top),
+        )
     }
 
-    fn push_mark(&mut self, mark: SourceMark) {
+    fn push_mark(&mut self, mark: Mark) {
         self.buffer.marks.insert(mark);
     }
 
@@ -4695,7 +4688,7 @@ impl SourceView {
     }
 
     /// Undo a cancelled preview: the folds and zoom it opened, then point.
-    fn restore_origin(&mut self, mut layout: FoldLayout, mark: SourceMark) {
+    fn restore_origin(&mut self, mut layout: FoldLayout, mark: Mark) {
         self.refresh_buffer_state();
         let before = self.folded.clone();
         layout.undo.undo(&mut self.folded, 0);
@@ -4710,19 +4703,20 @@ impl SourceView {
             .min(self.max_top());
     }
 
-    fn restore_mark(&mut self, mark: SourceMark) {
+    fn restore_mark(&mut self, mark: Mark) {
         self.cursor_visibility.explicit_motion();
         self.visual_point = None;
-        self.point = mark.line.clamp(1, self.buffer.total.max(1));
+        self.point = mark.source_line.clamp(1, self.buffer.total.max(1));
         if let Some(position) = mark
             .exact
             .as_ref()
+            .and_then(SnapshotPosition::literal)
             .filter(|position| position.belongs_to(&self.buffer.resource))
         {
-            self.point_column = Some((self.point, mark.column));
+            self.point_column = Some((self.point, mark.source_column));
             self.point_position = Some(position.clone());
         } else {
-            self.set_source_column(self.point, mark.column);
+            self.set_source_column(self.point, mark.source_column);
         }
         self.sync_point_part();
         self.reveal_line(self.point);
@@ -4743,7 +4737,7 @@ impl SourceView {
         }
         let mark = self.current_mark();
         self.apply_move(edge);
-        if (self.point, self.editor_column()) != (mark.line, mark.column) {
+        if (self.point, self.editor_column()) != (mark.source_line, mark.source_column) {
             self.push_mark(mark);
         }
     }
@@ -5140,13 +5134,23 @@ impl SourceView {
                             .search_mut()
                             .map(|search| std::mem::take(&mut search.layout.undo));
                         drop(Retired::new(old_undo));
-                        self.point = restore.mark.line.clamp(1, self.buffer.total.max(1));
-                        self.point_column = Some((self.point, restore.mark.column));
-                        self.point_position = restore.mark.exact.clone();
+                        self.point = restore.mark.source_line.clamp(1, self.buffer.total.max(1));
+                        self.point_column = Some((self.point, restore.mark.source_column));
+                        self.point_position = restore
+                            .mark
+                            .exact
+                            .as_ref()
+                            .and_then(SnapshotPosition::literal)
+                            .cloned();
                         self.visual_point = None;
                         self.point_part = None;
                         self.cursor_visibility.explicit_motion();
-                        if let Some(position) = restore.mark.exact {
+                        if let Some(position) = restore
+                            .mark
+                            .exact
+                            .as_ref()
+                            .and_then(SnapshotPosition::literal)
+                        {
                             self.install_source_anchor(super::cell_map::Hit {
                                 byte: position.byte(),
                                 affinity: position.affinity(),
@@ -5175,7 +5179,7 @@ impl SourceView {
                         self.search_mut().unwrap().session.selected_anchors = publication.anchors;
                     }
                     if let Some(selected) = publication.selected
-                        && let Some(crate::position::SnapshotPosition::Literal(position)) = self
+                        && let Some(SnapshotPosition::Literal(position)) = self
                             .search()
                             .and_then(|search| search.session.selected_endpoint())
                             .cloned()
@@ -5249,7 +5253,7 @@ impl SourceView {
                 } else {
                     &anchors.1
                 };
-                if let crate::position::SnapshotPosition::Literal(position) = endpoint {
+                if let SnapshotPosition::Literal(position) = endpoint {
                     let hit = super::cell_map::Hit {
                         byte: position.byte(),
                         affinity: position.affinity(),
@@ -5280,15 +5284,12 @@ impl SourceView {
                 String::new(),
                 0,
                 if reverse { -1 } else { 1 },
-                origin
-                    .exact
-                    .clone()
-                    .map(crate::position::SnapshotPosition::Literal),
+                origin.exact.clone(),
             ),
             matches: Vec::new(),
             origin: origin.clone(),
             layout: self.fold_layout(),
-            anchor_line: origin.line,
+            anchor_line: origin.source_line,
         }));
         if self.visible_row() >= self.top + self.viewport() {
             self.top = self
@@ -5431,11 +5432,9 @@ impl SourceView {
             A::Cancel => {
                 let mut search = self.take_search().unwrap();
                 let origin = match search.session.finish(false) {
-                    SearchFinish::Cancelled(Some(crate::position::SnapshotPosition::Literal(
-                        position,
-                    ))) => {
+                    SearchFinish::Cancelled(Some(SnapshotPosition::Literal(position))) => {
                         let mut origin = search.origin.clone();
-                        origin.exact = Some(position);
+                        origin.exact = Some(SnapshotPosition::Literal(position));
                         origin
                     }
                     _ => search.origin.clone(),
@@ -5448,9 +5447,9 @@ impl SourceView {
                 let has_matches = !search.occurrences.occurrences.is_empty();
                 let boundary = search.session.selected_boundary();
                 let accepted = match search.session.finish(true) {
-                    SearchFinish::Accepted(Some(crate::position::SnapshotPosition::Literal(
-                        position,
-                    ))) => Some(position),
+                    SearchFinish::Accepted(Some(SnapshotPosition::Literal(position))) => {
+                        Some(position)
+                    }
                     _ => None,
                 };
                 if let (Some(boundary), Some(position)) = (boundary, accepted) {
@@ -5461,8 +5460,8 @@ impl SourceView {
                     });
                 }
                 let current = self.current_mark();
-                let point_changed = current.line != search.origin.line
-                    || current.column != search.origin.column
+                let point_changed = current.source_line != search.origin.source_line
+                    || current.source_column != search.origin.source_column
                     || current.exact != search.origin.exact;
                 if has_matches && point_changed {
                     self.push_mark(search.origin.clone());
@@ -5513,7 +5512,7 @@ impl SourceView {
                     if picker.matches.is_empty() {
                         self.restore_origin(picker.layout, picker.origin);
                     } else {
-                        if self.point != picker.origin.line {
+                        if self.point != picker.origin.source_line {
                             self.push_mark(picker.origin);
                         }
                         self.go_to(self.point);
@@ -5746,8 +5745,8 @@ impl SourceView {
         if self.buffer.marks.last().is_some_and(|mark| {
             self.link_landing
                 .clone()
-                .is_some_and(|landing| landing.line == mark.line)
-                && mark.line == self.point
+                .is_some_and(|landing| landing.source_line == mark.source_line)
+                && mark.source_line == self.point
         }) {
             self.buffer.marks.pop();
             self.link_landing = None;
@@ -5756,7 +5755,7 @@ impl SourceView {
             if self
                 .link_landing
                 .clone()
-                .is_some_and(|landing| landing.line == mark.line)
+                .is_some_and(|landing| landing.source_line == mark.source_line)
             {
                 self.link_landing = None;
             }
@@ -7912,7 +7911,7 @@ impl SourceView {
                 let indicator = line_indicator(
                     line,
                     self.buffer.total,
-                    search.line_on_wrapped_side(line, Some(search.origin.line)),
+                    search.line_on_wrapped_side(line, Some(search.origin.source_line)),
                 );
                 let projected = self
                     .search_projection_cache
@@ -9120,23 +9119,23 @@ impl super::window::CompanionView for SourceView {
         self.visible.row_of(line)
     }
     fn contents_mark(&self) -> Option<super::Mark> {
-        Some(self.current_mark().into())
+        Some(self.current_mark())
     }
     fn origin_row(&mut self, origin: super::Mark) -> Option<usize> {
         self.reveal_line(origin.source_line);
         self.visible.row_of(origin.source_line)
     }
     fn push_origin(&mut self, origin: super::Mark) {
-        self.push_mark(SourceMark {
-            exact: origin
+        self.push_mark(Mark::source(
+            origin
                 .exact
                 .as_ref()
-                .and_then(crate::position::SnapshotPosition::literal)
+                .and_then(SnapshotPosition::literal)
                 .cloned(),
-            line: origin.source_line,
-            column: origin.source_column,
-            screen_offset: origin.screen_offset,
-        });
+            origin.source_line,
+            origin.source_column,
+            origin.screen_offset,
+        ));
     }
 }
 
@@ -9240,12 +9239,7 @@ impl buffer::LandOnMark for SourceView {
 
 impl buffer::BufferMarks for SourceView {
     fn own_marks(&self) -> Vec<super::Mark> {
-        self.buffer
-            .marks
-            .snapshot()
-            .into_iter()
-            .map(|mark| mark.into())
-            .collect()
+        self.buffer.marks.snapshot()
     }
 
     fn clear_marks(&mut self) {
@@ -9597,19 +9591,18 @@ impl buffer::CommandEffects for SourceView {
         }))
     }
     fn command_mark(&self) -> Option<super::Mark> {
-        Some(self.current_mark().into())
+        Some(self.current_mark())
     }
     fn command_push_mark(&mut self, mark: super::Mark) {
-        let saved = SourceMark {
-            exact: mark
-                .exact
+        let saved = Mark::source(
+            mark.exact
                 .as_ref()
-                .and_then(crate::position::SnapshotPosition::literal)
+                .and_then(SnapshotPosition::literal)
                 .cloned(),
-            line: mark.source_line,
-            column: mark.source_column,
-            screen_offset: mark.screen_offset,
-        };
+            mark.source_line,
+            mark.source_column,
+            mark.screen_offset,
+        );
         self.push_mark(saved);
     }
     fn command_move(&mut self, byte: usize, after: bool) {
@@ -9624,12 +9617,12 @@ impl buffer::CommandEffects for SourceView {
         let Some((line, column)) = self.buffer.resource.line_column(byte) else {
             return;
         };
-        self.restore_external_mark(SourceMark {
-            exact: Some(exact),
+        self.restore_external_mark(Mark::source(
+            Some(exact),
             line,
             column,
-            screen_offset: self.visible_row().saturating_sub(self.top),
-        });
+            self.visible_row().saturating_sub(self.top),
+        ));
     }
     fn command_folds(&mut self, assignments: &[pere_core::command_effect::FoldAssignment]) {
         self.absolute_folds(

@@ -14,7 +14,7 @@ use super::modeline::buffer_label;
 use super::selection::{Captured, SelectionSession};
 use crate::mode::ModeCapabilities as _;
 use crate::position::Affinity;
-use crate::position::LiteralPosition;
+use crate::position::{LiteralPosition, SnapshotPosition};
 use crate::selection::Candidate;
 use pere_core::mode::MajorMode;
 use std::path::{Path, PathBuf};
@@ -235,7 +235,12 @@ impl Selectable for App {
                 LiteralPosition::new(resource, start, Affinity::Before)
             })
         } else {
-            location.source_mark().exact
+            location
+                .source_mark()
+                .exact
+                .as_ref()
+                .and_then(SnapshotPosition::literal)
+                .cloned()
         }
         .ok_or("Point has no exact position in an unchanged file")?;
         let own = self.source_origin(self.cursor).is_some_and(|origin| {

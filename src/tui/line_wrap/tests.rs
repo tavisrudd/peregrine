@@ -80,7 +80,7 @@ fn commands_share_the_buffer_override_and_preserve_it_through_reload() {
             .line_wrap
             .shares_storage(&peer.buffer.line_wrap)
     );
-    assert_eq!(restored.mark().column, mark.column);
+    assert_eq!(restored.mark().source_column, mark.source_column);
     dispatch(&mut nav, Command::LineWrapReset);
     assert_eq!(peer.buffer.line_wrap.local(), None);
     assert!(!peer.buffer.line_wrap.effective());

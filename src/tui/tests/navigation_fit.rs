@@ -387,7 +387,7 @@ fn warmed_source_horizontal_and_vertical_event_loop_does_not_allocate() {
                 &[KeyCode::Right, KeyCode::Left, KeyCode::Down, KeyCode::Up],
                 |nav| {
                     let mark = nav.source_view.as_ref().expect("source owner").mark();
-                    (mark.line, mark.column)
+                    (mark.source_line, mark.source_column)
                 },
             );
         },

@@ -37,7 +37,7 @@ use super::{
     search_ui::{QueryEdit, QueryInsertion, SearchSelection, edit_search_query, insert_query},
     window::{AuxiliaryAllocation, FrameLayout, ResponsivePolicy, WindowRef},
 };
-use crate::position::SourceHint;
+use crate::position::{SnapshotPosition, SourceHint};
 use crate::{
     document::{OutlineDocument, prepared_text::Projection},
     worker::{WorkerJob, WorkerPermit},
@@ -3653,10 +3653,16 @@ impl EntryWindow {
             return Ok(true);
         };
         let source = mark.source_mark();
-        let Some((candidate, line_column)) = source.exact.as_ref().and_then(|position| {
-            let line_column = position.resource().line_column(position.byte());
-            Candidate::from_literal(&mark.path, position).map(|candidate| (candidate, line_column))
-        }) else {
+        let Some((candidate, line_column)) = source
+            .exact
+            .as_ref()
+            .and_then(SnapshotPosition::literal)
+            .and_then(|position| {
+                let line_column = position.resource().line_column(position.byte());
+                Candidate::from_literal(&mark.path, position)
+                    .map(|candidate| (candidate, line_column))
+            })
+        else {
             self.pick_notice(
                 "This preview position has no exact physical source location".to_owned(),
             );

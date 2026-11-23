@@ -31,7 +31,7 @@ use super::buffer_store::{
 use super::file_link_bytes;
 use super::keymap::Command;
 use super::{
-    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceMark, SourceView, ViewMode,
+    App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceView, ViewMode,
     async_open::{
         OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob, WorkerPermit,
         resume_buried_source,
@@ -1559,12 +1559,7 @@ impl Navigation {
             self.window_buffers.push_oldest(FileMark::source(
                 path,
                 None,
-                SourceMark {
-                    exact: None,
-                    line: 1,
-                    column: 1,
-                    screen_offset: 0,
-                },
+                Mark::source(None, 1, 1, 0),
             ))
         }
     }

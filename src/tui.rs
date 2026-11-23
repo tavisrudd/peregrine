@@ -18,7 +18,7 @@ use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::DuplicateId;
 use crate::org_scan::list_item_indent;
 use crate::paths::display_home_path;
-use crate::position::Affinity;
+use crate::position::{Affinity, LiteralPosition, SnapshotPosition, exact_verdict};
 use crate::render::{
     CodeHighlightCache, HeadingRow, RenderOutput, document_title, heading_style, visible_source,
 };
@@ -268,7 +268,7 @@ use search_ui::{
     first_visible_match, fixed_panel_rows, initial_selection as initial_search_selection,
     line_indicator, match_patch, selection_counter, wheel_direction,
 };
-use source_view::{SourceMark, SourceView};
+use source_view::SourceView;
 #[cfg(test)]
 use visibility_dispatch::run_org_cycle;
 use visibility_dispatch::{run_visibility_command, run_waiting_command, settle_fold_return};
@@ -348,7 +348,7 @@ const STAGED_FOLD_BYTES: usize = 64 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Mark {
     /// Canonical byte and affinity; legacy row hints are only fallback data.
-    exact: Option<crate::position::SnapshotPosition>,
+    exact: Option<SnapshotPosition>,
     heading_offset: Option<usize>,
     line_in_heading: usize,
     source_line: usize,
@@ -358,15 +358,30 @@ struct Mark {
 }
 
 impl Mark {
+    fn source(
+        exact: Option<LiteralPosition>,
+        line: usize,
+        column: usize,
+        screen_offset: usize,
+    ) -> Self {
+        Self {
+            exact: exact.map(SnapshotPosition::Literal),
+            heading_offset: None,
+            line_in_heading: 0,
+            source_line: line,
+            source_column: column,
+            visual_row: 0,
+            screen_offset,
+        }
+    }
+
     /// Whether both marks name one saved location. Exact byte and affinity
     /// decide when both belong to one snapshot. Otherwise the proof is absent
     /// and physical line and column decide; only a pair with no position at
     /// all also compares the displayed row, the sole distinction such marks
     /// keep between wrapped rows of one line.
     fn same_location(&self, other: &Self) -> bool {
-        if let Some(verdict) =
-            crate::position::exact_verdict(self.exact.as_ref(), other.exact.as_ref())
-        {
+        if let Some(verdict) = exact_verdict(self.exact.as_ref(), other.exact.as_ref()) {
             return verdict;
         }
         self.source_line == other.source_line
@@ -374,20 +389,6 @@ impl Mark {
             && (self.exact.is_some()
                 || other.exact.is_some()
                 || self.visual_row == other.visual_row)
-    }
-}
-
-impl From<SourceMark> for Mark {
-    fn from(mark: SourceMark) -> Self {
-        Self {
-            exact: mark.exact.map(crate::position::SnapshotPosition::Literal),
-            heading_offset: None,
-            line_in_heading: 0,
-            source_line: mark.line,
-            source_column: mark.column,
-            visual_row: 0,
-            screen_offset: mark.screen_offset,
-        }
     }
 }
 
@@ -2524,15 +2525,10 @@ fn initial_source_mark(path: &Path, source: ResolvedSource) -> FileMark {
     let mut mark = FileMark::source(
         path,
         None,
-        SourceMark {
-            exact: Some(source.exact),
-            line: source.line,
-            column: source.column,
-            screen_offset: 0,
-        },
+        Mark::source(Some(source.exact), source.line, source.column, 0),
     );
     if let Some(prepared) = source.prepared {
-        mark.mark.exact = Some(crate::position::SnapshotPosition::Prepared(prepared));
+        mark.mark.exact = Some(SnapshotPosition::Prepared(prepared));
     }
     mark
 }

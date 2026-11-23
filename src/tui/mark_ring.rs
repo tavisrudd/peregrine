@@ -1,9 +1,7 @@
 //! Buffer-local mark storage and session-wide file history.
 //! Storage and navigation adapters retain their existing owners.
-use super::{App, Mark, SourceMark, SourceView};
-use crate::position::Affinity;
-use crate::position::Origin;
-use crate::position::literal_verdict;
+use super::{App, Mark, SourceView};
+use crate::position::{Affinity, LiteralPosition, Origin, SnapshotPosition};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -18,13 +16,6 @@ pub(super) trait SameLocation {
 impl SameLocation for Mark {
     fn same_location(&self, other: &Self) -> bool {
         Mark::same_location(self, other)
-    }
-}
-
-impl SameLocation for SourceMark {
-    fn same_location(&self, other: &Self) -> bool {
-        literal_verdict(self.exact.as_ref(), other.exact.as_ref())
-            .unwrap_or(self.line == other.line && self.column == other.column)
     }
 }
 
@@ -170,12 +161,12 @@ impl SameLocation for FileMark {
 }
 
 impl FileMark {
-    pub(super) fn source(path: &Path, revision: Option<&str>, mark: SourceMark) -> Self {
+    pub(super) fn source(path: &Path, revision: Option<&str>, mark: Mark) -> Self {
         Self {
             target: ReturnTarget::Resource,
             path: path.to_owned(),
             revision: revision.map(str::to_owned),
-            mark: mark.into(),
+            mark,
         }
     }
 
@@ -184,40 +175,30 @@ impl FileMark {
     /// only through its origin: byte-aligned source correspondence gives an exact
     /// byte, an anchored or unmapped byte gives its physical line and column
     /// alone, and a position with no origin keeps its saved coordinates.
-    pub(super) fn source_mark(&self) -> SourceMark {
+    pub(super) fn source_mark(&self) -> Mark {
         if let Some(position) = self
             .mark
             .exact
             .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(SnapshotPosition::prepared)
             && let Some(origin) = position.origin()
         {
             let (line, column) = origin.line_column();
             let exact = position.copied_origin().and_then(|copied| {
-                crate::position::LiteralPosition::new(
-                    &copied.source.resource,
-                    copied.offset,
-                    position.affinity(),
-                )
+                LiteralPosition::new(&copied.source.resource, copied.offset, position.affinity())
             });
-            return SourceMark {
-                exact,
-                line,
-                column,
-                screen_offset: self.mark.screen_offset,
-            };
+            return Mark::source(exact, line, column, self.mark.screen_offset);
         }
-        SourceMark {
-            exact: self
-                .mark
+        Mark::source(
+            self.mark
                 .exact
                 .as_ref()
-                .and_then(crate::position::SnapshotPosition::literal)
+                .and_then(SnapshotPosition::literal)
                 .cloned(),
-            line: self.mark.source_line,
-            column: self.mark.source_column,
-            screen_offset: self.mark.screen_offset,
-        }
+            self.mark.source_line,
+            self.mark.source_column,
+            self.mark.screen_offset,
+        )
     }
 }
 
@@ -264,7 +245,7 @@ pub(super) fn remember_file(
 }
 
 /// The start of buffer `line` as an exact prepared position.
-fn line_start(app: &App, line: usize) -> Option<crate::position::SnapshotPosition> {
+fn line_start(app: &App, line: usize) -> Option<SnapshotPosition> {
     let document = app.buffer.prepared_document();
     let start = *document
         .facts()
@@ -272,7 +253,7 @@ fn line_start(app: &App, line: usize) -> Option<crate::position::SnapshotPositio
         .get(line.checked_sub(1)?)?;
     document
         .position(start, Affinity::Before)
-        .map(crate::position::SnapshotPosition::Prepared)
+        .map(SnapshotPosition::Prepared)
 }
 
 pub(super) fn file_location(
@@ -335,18 +316,14 @@ pub(super) fn file_location(
         mark.exact = mark
             .exact
             .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(SnapshotPosition::prepared)
             .and_then(|position| {
                 let copied = position.copied_origin()?;
                 if !Arc::ptr_eq(&copied.source.resource, &origin.source.resource) {
                     return None;
                 }
-                crate::position::LiteralPosition::new(
-                    &copied.source.resource,
-                    copied.offset,
-                    position.affinity(),
-                )
-                .map(crate::position::SnapshotPosition::Literal)
+                LiteralPosition::new(&copied.source.resource, copied.offset, position.affinity())
+                    .map(SnapshotPosition::Literal)
             });
         if origin.source.path != path {
             mark.heading_offset = None;
@@ -425,9 +402,8 @@ impl GlobalMarkRing {
         &mut self,
         path: &Path,
         revision: Option<&str>,
-        current: SourceMark,
+        current: Mark,
     ) {
-        let current = Mark::from(current);
         if self.earlier_files.last().is_some_and(|last| {
             last.path == path
                 && last.revision.as_deref() == revision

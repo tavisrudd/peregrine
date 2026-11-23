@@ -31,7 +31,7 @@ use crate::retirement::Retired;
 
 use super::navigation::{IntoOwnedBuffer, OwnedBuffer};
 use super::{
-    FileMark,
+    FileMark, Mark,
     async_open::{Latest, LatestWorker},
     buffer::{PickerRows, STYLE_HOLD_LIMIT},
     file_picker::PickerOrigin,
@@ -129,12 +129,7 @@ impl SourceHint {
         Ok(FileMark::source(
             path,
             None,
-            super::SourceMark {
-                exact: Some(exact),
-                line,
-                column,
-                screen_offset: 0,
-            },
+            Mark::source(Some(exact), line, column, 0),
         ))
     }
 }
@@ -633,7 +628,7 @@ fn prepare_search_in(
                 Landing::Source(hint) => resource.line_column(hint.byte),
                 Landing::Mark(mark) => {
                     let mark = mark.source_mark();
-                    Some((mark.line, mark.column))
+                    Some((mark.source_line, mark.source_column))
                 }
                 Landing::Start | Landing::End => None,
             };

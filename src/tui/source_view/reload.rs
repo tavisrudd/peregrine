@@ -1,6 +1,6 @@
 //! Source-state restoration for an explicit disk refresh.
 use super::*;
-use crate::position::{LineMap, unique_matches};
+use crate::position::{LineMap, SnapshotPosition, unique_matches};
 use crate::retirement::Retired;
 use crate::tui::line_wrap::Settings as LineWrapSettings;
 use crate::tui::state_transfer::{BufferLayout, Layout, TreeSearchCapture, mapped_folds};
@@ -20,41 +20,41 @@ pub(in crate::tui) struct State {
     /// outline was ready without failure. A view's resource, mode and outline
     /// never change after construction, so they belong to `resource`.
     outline: Option<PreparedOutline>,
-    buffer: Arc<BufferLayout<Folds<SourceFoldKey>, SourceMark>>,
-    layout: Layout<SourceMark>,
+    buffer: Arc<BufferLayout<Folds<SourceFoldKey>, Mark>>,
+    layout: Layout<Mark>,
 }
 #[derive(Clone)]
 struct SearchCapture {
     native: SourceSearch,
-    selected_start: Option<SourceMark>,
-    selected_end: Option<SourceMark>,
+    selected_start: Option<Mark>,
+    selected_end: Option<Mark>,
     occurrence_state: (usize, usize, usize),
     match_count: usize,
 }
 
-fn selected_anchor_marks(search: &SourceSearch) -> (Option<SourceMark>, Option<SourceMark>) {
+fn selected_anchor_marks(search: &SourceSearch) -> (Option<Mark>, Option<Mark>) {
     let Some(occurrence) = search.occurrences.selected() else {
         return (None, None);
     };
     let Some((start, end)) = &search.selected_anchors else {
         return (None, None);
     };
-    let mark = |position: &crate::position::SnapshotPosition| match position {
-        crate::position::SnapshotPosition::Literal(exact) => Some(SourceMark {
-            exact: Some(exact.clone()),
-            line: occurrence.row,
-            column: 1,
-            screen_offset: search.origin.screen_offset,
-        }),
-        crate::position::SnapshotPosition::Prepared(_) => None,
+    let mark = |position: &SnapshotPosition| match position {
+        SnapshotPosition::Literal(exact) => Some(Mark::source(
+            Some(exact.clone()),
+            occurrence.row,
+            1,
+            search.origin.screen_offset,
+        )),
+        SnapshotPosition::Prepared(_) => None,
     };
     (mark(start), mark(end))
 }
 impl SearchCapture {
     fn new(
         search: &SourceSearch,
-        selected_start: Option<SourceMark>,
-        selected_end: Option<SourceMark>,
+        selected_start: Option<Mark>,
+        selected_end: Option<Mark>,
     ) -> Self {
         Self {
             native: SourceSearch {
@@ -62,11 +62,7 @@ impl SearchCapture {
                     search.query.clone(),
                     search.input_cursor,
                     search.direction,
-                    search
-                        .origin
-                        .exact
-                        .clone()
-                        .map(crate::position::SnapshotPosition::Literal),
+                    search.origin.exact.clone(),
                 ),
                 matches: Vec::new(),
                 origin: search.origin.clone(),
@@ -82,8 +78,8 @@ impl SearchCapture {
     fn still_current(
         &self,
         current: &SourceSearch,
-        selected_start: Option<SourceMark>,
-        selected_end: Option<SourceMark>,
+        selected_start: Option<Mark>,
+        selected_end: Option<Mark>,
     ) -> bool {
         let old = &self.native;
         old.query == current.query
@@ -141,7 +137,7 @@ impl State {
     }
     fn capture_with(
         view: &mut SourceView,
-        shared: Option<Arc<BufferLayout<Folds<SourceFoldKey>, SourceMark>>>,
+        shared: Option<Arc<BufferLayout<Folds<SourceFoldKey>, Mark>>>,
     ) -> Self {
         view.refresh_buffer_state();
         let buffer = shared.unwrap_or_else(|| {
@@ -186,16 +182,16 @@ impl State {
                 self.layout.point == view.mark()
             } else {
                 self.layout.point.exact == view.mark().exact
-                    && self.layout.point.line == view.mark().line
-                    && self.layout.point.column == view.mark().column
+                    && self.layout.point.source_line == view.mark().source_line
+                    && self.layout.point.source_column == view.mark().source_column
             })
             && self
                 .layout
                 .viewport
                 .matches(&capture_layout(view).viewport, |left, right| {
                     left.exact == right.exact
-                        && left.line == right.line
-                        && left.column == right.column
+                        && left.source_line == right.source_line
+                        && left.source_column == right.source_column
                 })
             && view.marks.matches(&self.buffer.marks)
             && self.layout.scope == view.zoom
@@ -212,7 +208,7 @@ impl State {
                         geometry.then_some(view.tree.cursor.saturating_sub(view.tree.top)),
                     )
                 })
-            && self.layout.companion.origin == view.tree.origin.clone().map(source_mark)
+            && self.layout.companion.origin == view.tree.origin.clone()
             && self
                 .search
                 .as_ref()
@@ -279,8 +275,12 @@ impl State {
         let mut mark = layout.point.clone();
         if let Some(index) = layout.scope {
             let scope = &view.outline[index];
-            mark.line = mark.line.clamp(scope.line, scope.end_line.max(scope.line));
-            mark.column = map.lines.column(mark.line, mark.column, permit)?;
+            mark.source_line = mark
+                .source_line
+                .clamp(scope.line, scope.end_line.max(scope.line));
+            mark.source_column = map
+                .lines
+                .column(mark.source_line, mark.source_column, permit)?;
         }
         if buffer_state {
             view.folded = mapped_folds(&self.buffer.folds, |key| map.fold(key), permit)?;
@@ -288,7 +288,7 @@ impl State {
         view.zoom = layout.scope;
         view.tree.shown = layout.companion.shown;
         view.set_tree_only(layout.companion.focused);
-        view.point = mark.line;
+        view.point = mark.source_line;
         view.rebuild_visibility(mark.screen_offset);
         view.restore_external_mark(mark);
         let (cursor, top) = layout.rows(|mark| view.row_for_source_mark(mark), view.visible_row());
@@ -310,7 +310,7 @@ impl State {
             view.tree.top = entry.saturating_sub(screen);
             view.tree.previewed = Some(entry);
         }
-        view.tree.origin = layout.companion.origin.map(document_mark);
+        view.tree.origin = layout.companion.origin;
         view.tree.accepting = layout.companion.accepting;
         view.tree.hide_after_accept = layout.companion.hide_after_accept;
         self.restore_search(view, map, permit)?;
@@ -334,11 +334,7 @@ impl State {
             let old = &capture.native;
             let mut search = old.clone();
             search.origin = map.mark(old.origin.clone(), permit)?;
-            search.session.origin = search
-                .origin
-                .exact
-                .clone()
-                .map(crate::position::SnapshotPosition::Literal);
+            search.session.origin = search.origin.exact.clone();
             search.layout = restore_layout(&old.layout)?;
             search.anchor_line = map.lines.point(old.anchor_line);
             let selected_start = capture
@@ -359,8 +355,8 @@ impl State {
                     proof_line: selected_start
                         .as_ref()
                         .zip(selected_end.as_ref())
-                        .filter(|(start, end)| start.line == end.line)
-                        .map(|(start, _)| start.line),
+                        .filter(|(start, end)| start.source_line == end.source_line)
+                        .map(|(start, _)| start.source_line),
                 };
                 search.session.rebuild_from(
                     &mut corpus,
@@ -370,16 +366,7 @@ impl State {
                 )?;
                 search.matches = search.session.candidate_rows().to_vec();
                 if let (Some(start), Some(end)) = (selected_start, selected_end) {
-                    let pair = start
-                        .exact
-                        .clone()
-                        .zip(end.exact.clone())
-                        .map(|(start, end)| {
-                            (
-                                crate::position::SnapshotPosition::Literal(start),
-                                crate::position::SnapshotPosition::Literal(end),
-                            )
-                        });
+                    let pair = start.exact.clone().zip(end.exact.clone());
                     if let Some(pair) = pair {
                         search.session.restore_unique_occurrence(
                             &mut corpus,
@@ -579,54 +566,35 @@ impl<'a> Map<'a> {
             .filter_map(|(old, _)| self.nodes.node(old))
             .filter_map(|new| self.new_outline.get(new).map(fold_key))
     }
-    fn mark(&self, mut mark: SourceMark, permit: &WorkerPermit) -> Result<SourceMark, String> {
+    fn mark(&self, mut mark: Mark, permit: &WorkerPermit) -> Result<Mark, String> {
         permit.check()?;
-        mark.exact = mark.exact.take().and_then(|position| {
-            if position.belongs_to(&self.target) {
-                return Some(position);
-            }
-            if !position.belongs_to(&self.source) {
-                return None;
-            }
-            let old_line = self.lines.old_line(position.byte());
-            let new_line = self.lines.mapped_line(old_line)?;
-            let old_start = *self.source.line_starts.get(old_line.checked_sub(1)?)?;
-            let new_start = self.lines.offset(new_line)?;
-            let byte = new_start.checked_add(position.byte().checked_sub(old_start)?)?;
-            crate::position::LiteralPosition::new(&self.target, byte, position.affinity())
-        });
-        mark.line = self.lines.point(mark.line);
-        mark.column = self.lines.column(mark.line, mark.column, permit)?;
+        mark.exact = mark
+            .exact
+            .take()
+            .and_then(|position| {
+                let position = position.literal()?.clone();
+                if position.belongs_to(&self.target) {
+                    return Some(position);
+                }
+                if !position.belongs_to(&self.source) {
+                    return None;
+                }
+                let old_line = self.lines.old_line(position.byte());
+                let new_line = self.lines.mapped_line(old_line)?;
+                let old_start = *self.source.line_starts.get(old_line.checked_sub(1)?)?;
+                let new_start = self.lines.offset(new_line)?;
+                let byte = new_start.checked_add(position.byte().checked_sub(old_start)?)?;
+                LiteralPosition::new(&self.target, byte, position.affinity())
+            })
+            .map(SnapshotPosition::Literal);
+        mark.source_line = self.lines.point(mark.source_line);
+        mark.source_column = self
+            .lines
+            .column(mark.source_line, mark.source_column, permit)?;
         Ok(mark)
     }
 }
-fn source_mark(mark: crate::tui::Mark) -> SourceMark {
-    SourceMark {
-        exact: mark
-            .exact
-            .as_ref()
-            .and_then(crate::position::SnapshotPosition::literal)
-            .cloned(),
-        line: mark.source_line,
-        column: mark.source_column,
-        screen_offset: mark.screen_offset,
-    }
-}
-fn document_mark(mark: SourceMark) -> crate::tui::Mark {
-    crate::tui::Mark {
-        exact: mark
-            .exact
-            .clone()
-            .map(crate::position::SnapshotPosition::Literal),
-        heading_offset: None,
-        line_in_heading: 0,
-        source_line: mark.line,
-        source_column: mark.column,
-        visual_row: 0,
-        screen_offset: mark.screen_offset,
-    }
-}
-pub(super) fn capture_layout(view: &SourceView) -> Layout<SourceMark> {
+pub(super) fn capture_layout(view: &SourceView) -> Layout<Mark> {
     use super::super::state_transfer::{Companion, Viewport};
     let point = view.mark();
     let viewport = view
@@ -645,7 +613,7 @@ pub(super) fn capture_layout(view: &SourceView) -> Layout<SourceMark> {
                 .tree_projection
                 .node(view.tree.cursor)
                 .map(|node| (node, view.tree.cursor.saturating_sub(view.tree.top))),
-            origin: view.tree.origin.clone().map(source_mark),
+            origin: view.tree.origin.clone(),
             accepting: view.tree.accepting,
             hide_after_accept: view.tree.hide_after_accept,
         },

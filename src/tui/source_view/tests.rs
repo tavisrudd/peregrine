@@ -406,7 +406,7 @@ fn cursor_install_defers_unindexed_sanitized_scalar_columns() {
     assert_eq!(view.point_column, None);
     assert_eq!(view.source_point().unwrap().byte(), byte);
     assert_eq!(view.editor_column(), 5_002);
-    assert_eq!(view.current_mark().column, 5_002);
+    assert_eq!(view.current_mark().source_column, 5_002);
 }
 
 #[test]
@@ -3320,12 +3320,7 @@ fn managed_source_peer_preserves_facade_after_provider_eviction() {
         .unwrap();
     view.zoom = Some(beta);
     view.rebuild_visibility(0);
-    view.restore_external_mark(SourceMark {
-        exact: None,
-        line: 5,
-        column: 9,
-        screen_offset: 1,
-    });
+    view.restore_external_mark(Mark::source(None, 5, 9, 1));
     view.tree.shown = true;
     view.tree.cursor = view.tree_projection.entry(beta);
     view.start_search(false);
@@ -3431,12 +3426,7 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
         .unwrap();
     view.zoom = Some(beta);
     view.rebuild_visibility(0);
-    view.restore_external_mark(SourceMark {
-        exact: None,
-        line: 5,
-        column: 9,
-        screen_offset: 1,
-    });
+    view.restore_external_mark(Mark::source(None, 5, 9, 1));
     view.tree.shown = true;
     view.tree.cursor = view.tree_projection.entry(beta);
     view.start_search(false);
@@ -3514,8 +3504,8 @@ fn managed_source_peer_retains_its_mode_view_and_rebases_reload_window_state() {
     let Buffer::Source(view) = &mut peer.view else {
         panic!("reloaded source peer");
     };
-    assert_eq!(view.mark().line, reload_point.line + 3);
-    assert_eq!(view.mark().column, reload_point.column);
+    assert_eq!(view.mark().source_line, reload_point.source_line + 3);
+    assert_eq!(view.mark().source_column, reload_point.source_column);
     let beta = view
         .outline
         .iter()
@@ -4731,12 +4721,7 @@ fn r_is_left_to_the_loop_and_the_view_lists_its_own_marks() {
     assert!(view.own_marks().is_empty());
     assert_eq!(view.input_mode(), None);
     view.go_to(40);
-    view.push_mark(SourceMark {
-        exact: None,
-        line: 5,
-        column: 1,
-        screen_offset: 0,
-    });
+    view.push_mark(Mark::source(None, 5, 1, 0));
     // A plain `r` reaching the view opens nothing in it; the loop opens
     // the one mark picker for `r` and `g m`.
     view.handle(Event::Key(KeyEvent::new(
@@ -4772,18 +4757,8 @@ fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
         "the first rows highlighted",
         SourceView::first_viewport_ready,
     );
-    view.push_mark(SourceMark {
-        exact: None,
-        line: 1,
-        column: 1,
-        screen_offset: 0,
-    });
-    view.push_mark(SourceMark {
-        exact: None,
-        line: 39_000,
-        column: 1,
-        screen_offset: 3,
-    });
+    view.push_mark(Mark::source(None, 1, 1, 0));
+    view.push_mark(Mark::source(None, 39_000, 1, 3));
     // `g m` previews the file on screen through the one preview
     // pipeline, which moves point in place in a view it loaded.
     buffer::PickerPanel::set_picker(
@@ -4801,12 +4776,7 @@ fn g_m_previews_a_far_mark_with_the_current_line_once_it_is_coloured() {
     );
     // The picker moved to the far mark in place; the frame is held until
     // its rows are coloured, never drawn plain.
-    view.restore_external_mark(SourceMark {
-        exact: None,
-        line: 39_000,
-        column: 1,
-        screen_offset: 3,
-    });
+    view.restore_external_mark(Mark::source(None, 39_000, 1, 3));
     let mut since = None;
     let now = Instant::now();
     assert!(hold_for_styling(&mut view, &mut since, now));
@@ -4934,13 +4904,14 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
     let (mut view, path) = open_ready("source-mark-policy", "rs", source, None);
     view.go_to(90);
     let original = view.current_mark();
-    let position = original.exact.as_ref().unwrap();
+    let position = original.exact.as_ref().unwrap().literal().unwrap();
     let mut opposite = original.clone();
     let affinity = match position.affinity() {
         Affinity::Before => Affinity::After,
         Affinity::After => Affinity::Before,
     };
-    opposite.exact = LiteralPosition::new(position.resource(), position.byte(), affinity);
+    opposite.exact = LiteralPosition::new(position.resource(), position.byte(), affinity)
+        .map(SnapshotPosition::Literal);
     assert_ne!(opposite.exact, original.exact);
     view.push_mark(original.clone());
     view.push_mark(opposite);
@@ -4955,7 +4926,8 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
         position.resource(),
         position.byte() + 1,
         position.affinity(),
-    );
+    )
+    .map(SnapshotPosition::Literal);
     assert!(next_byte.exact.is_some());
     view.push_mark(original.clone());
     view.push_mark(next_byte);
@@ -4973,7 +4945,7 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
         "different snapshots fall back to line and column"
     );
     let mut other_column = other_mark;
-    other_column.column += 1;
+    other_column.source_column += 1;
     view.push_mark(other_column);
     assert_eq!(view.buffer.marks.len(), 2);
     view.buffer.marks.pop();
@@ -4998,7 +4970,7 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
         view.push_mark(view.current_mark());
     }
     assert_eq!(view.buffer.marks.len(), 64);
-    assert_eq!(view.buffer.marks.snapshot().first().unwrap().line, 2);
+    assert_eq!(view.buffer.marks.snapshot().first().unwrap().source_line, 2);
     let retained = view.buffer.marks.snapshot();
     let (_, allocations) = count_allocations(|| {
         for mark in retained.iter().cycle().take(128) {
@@ -6168,16 +6140,7 @@ fn source_mark_landing_places_it_by_the_jump_rule() {
     let (mut view, path) = open_ready("jump-mark", "rs", &source, None);
     for (prefix, fits) in [("fn short", true), ("fn long", false)] {
         let line = line_starting(&source, prefix);
-        let mark = FileMark::source(
-            &path,
-            None,
-            SourceMark {
-                exact: None,
-                line,
-                column: 1,
-                screen_offset: 0,
-            },
-        );
+        let mark = FileMark::source(&path, None, Mark::source(None, line, 1, 0));
         assert!(view.land_on_mark(&mark));
         assert_placed(&view, line, fits);
     }
@@ -6532,7 +6495,10 @@ fn source_marks_support_back() {
     view.handle(key(KeyCode::Char('G')));
     view.wait_for_search_work();
     assert_eq!(
-        view.marks.iter().map(|mark| mark.line).collect::<Vec<_>>(),
+        view.marks
+            .iter()
+            .map(|mark| mark.source_line)
+            .collect::<Vec<_>>(),
         vec![10, 1]
     );
     // Back pops the view's own marks, newest first.
@@ -6614,7 +6580,7 @@ fn imenu_accept_and_mouse_selection_push_source_marks() {
     )));
     view.wait_for_search_work();
     assert_eq!(view.point, 2);
-    assert_eq!(view.marks.last().unwrap().line, 1);
+    assert_eq!(view.marks.last().unwrap().source_line, 1);
     let layout = view.frame_layout();
     let mouse_row = layout.rects.body.y + (2usize.saturating_sub(layout.content_top(view.top)));
     view.handle(Event::Mouse(crossterm::event::MouseEvent {
@@ -6625,7 +6591,7 @@ fn imenu_accept_and_mouse_selection_push_source_marks() {
     }));
     view.wait_for_search_work();
     assert_eq!(view.point, 3);
-    assert_eq!(view.marks.last().unwrap().line, 2);
+    assert_eq!(view.marks.last().unwrap().source_line, 2);
     std::fs::remove_file(path).unwrap();
 }
 
@@ -6706,7 +6672,7 @@ fn source_tree_shows_symbols_and_enter_jumps_with_a_mark() {
     view.wait_for_search_work();
     assert!(!view.tree_only());
     assert_eq!(view.point, 3);
-    assert_eq!(view.marks.last().unwrap().line, 2);
+    assert_eq!(view.marks.last().unwrap().source_line, 2);
     view.handle(key(KeyCode::Char('t')));
     view.wait_for_search_work();
     view.handle(key(KeyCode::Esc));
@@ -6788,7 +6754,7 @@ fn source_isearch_accepts_and_cancels_with_marks() {
     view.handle(key(KeyCode::Enter, KeyModifiers::NONE));
     view.wait_for_search_work();
     assert!(view.search().is_none());
-    assert_eq!(view.marks.last().unwrap().line, 10);
+    assert_eq!(view.marks.last().unwrap().source_line, 10);
     view.handle(key(KeyCode::Char('r'), KeyModifiers::CONTROL));
     view.wait_for_search_work();
     for ch in "item_30".chars() {
@@ -6823,8 +6789,9 @@ fn source_isearch_line_faces_keep_origin_through_repeat_wrap_resize_and_directio
                 &view.resource,
                 text.find("ORIGIN").unwrap(),
                 Affinity::After,
-            );
-            mark.column = 11;
+            )
+            .map(SnapshotPosition::Literal);
+            mark.source_column = 11;
             view.restore_mark(mark);
             assert_eq!(
                 view.source_point().unwrap().byte(),
@@ -7503,7 +7470,16 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
             // line boundaries and ordinary glyphs keep native authority.
             for byte in [0, 2, 3, 4, 5, 6, 7, 10] {
                 super::super::motion::CursorWindow::put_character_point(&mut view, byte);
-                assert_eq!(view.current_mark().exact.as_ref().unwrap().byte(), byte);
+                assert_eq!(
+                    view.current_mark()
+                        .exact
+                        .as_ref()
+                        .unwrap()
+                        .literal()
+                        .unwrap()
+                        .byte(),
+                    byte
+                );
                 paint(&mut view, &mut canvas, &mut presenter);
                 if byte == 4 || byte == 6 {
                     assert!(
@@ -7515,12 +7491,18 @@ fn c307_source_newline_motion_keeps_blank_cursor_proved() {
             view.put_character_point(2);
             view.move_character(true);
             view.move_character(true);
-            assert_eq!(view.current_mark().exact.unwrap().byte(), 4);
+            assert_eq!(
+                view.current_mark().exact.unwrap().literal().unwrap().byte(),
+                4
+            );
             paint(&mut view, &mut canvas, &mut presenter);
             assert!(canvas.cursor().is_some());
             view.move_character(false);
             view.move_character(false);
-            assert_eq!(view.current_mark().exact.unwrap().byte(), 2);
+            assert_eq!(
+                view.current_mark().exact.unwrap().literal().unwrap().byte(),
+                2
+            );
             for _ in 0..3 {
                 paint(&mut view, &mut canvas, &mut presenter);
             }
@@ -7544,7 +7526,7 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
         (
             view.point,
             view.editor_column(),
-            view.current_mark().exact.unwrap().byte()
+            view.current_mark().exact.unwrap().literal().unwrap().byte()
         ),
         (1, 2, "λ".len())
     );
@@ -7553,7 +7535,7 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
         (
             view.point,
             view.editor_column(),
-            view.current_mark().exact.unwrap().byte()
+            view.current_mark().exact.unwrap().literal().unwrap().byte()
         ),
         (2, 1, "λ\n".len())
     );
@@ -7565,7 +7547,7 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
     view.move_character(false);
     view.restore_mark(saved.clone());
     assert_eq!(view.current_mark().exact, saved.exact);
-    let document: super::super::Mark = saved.clone().into();
+    let document = saved.clone();
     super::super::window::CompanionView::push_origin(&mut view, document);
     assert_eq!(view.buffer.marks.last().unwrap().exact, saved.exact);
 }
@@ -7690,7 +7672,7 @@ fn boundary_palette_commands_use_source_marks_with_rebound_keys() {
                 test_support::palette_key(&mut palette, KeyCode::Esc, &mut app, &mut view, layout),
                 Action::Cancel
             );
-            assert_eq!(view.as_ref().unwrap().point, origin.line);
+            assert_eq!(view.as_ref().unwrap().point, origin.source_line);
             assert!(view.as_ref().unwrap().marks.is_empty());
             let mut palette = CommandPalette::for_context(&map, &context, &[]);
             test_support::type_query(&mut palette, name, &mut app, &mut view, layout);
@@ -7708,10 +7690,10 @@ fn boundary_palette_commands_use_source_marks_with_rebound_keys() {
             let source = view.as_mut().unwrap();
             assert!(source.named_input_command(command));
             assert_eq!(source.point, expected);
-            assert_eq!(source.marks.last().unwrap().line, origin.line);
+            assert_eq!(source.marks.last().unwrap().source_line, origin.source_line);
             assert!(source.named_input_command(Command::PopMark));
-            assert_eq!(source.point, origin.line);
-            assert_eq!(source.editor_column(), origin.column);
+            assert_eq!(source.point, origin.source_line);
+            assert_eq!(source.editor_column(), origin.source_column);
             // Begin the second command at the opposite boundary.
             source.named_input_command(command);
             source.marks.clear();
@@ -7855,11 +7837,11 @@ fn source_edges_and_recentre_follow_the_document_rules() {
     view.wait_for_search_work();
     assert_eq!((view.point, view.top), (200, view.max_top()));
     assert_eq!(view.max_top(), super::super::eof_max_top(0, 200, rows));
-    assert_eq!(view.marks.last().unwrap().line, 1, "G leaves a mark");
+    assert_eq!(view.marks.last().unwrap().source_line, 1, "G leaves a mark");
     view.handle(key(KeyCode::Char('g')));
     view.wait_for_search_work();
     assert_eq!((view.point, view.top), (1, 0));
-    assert_eq!(view.marks.last().unwrap().line, 200);
+    assert_eq!(view.marks.last().unwrap().source_line, 200);
     // `C-l` cycles middle, top, bottom; any other key restarts it.
     view.resize(80, 24);
     let rows = view.viewport();
@@ -9536,7 +9518,7 @@ fn layout_transfer_keeps_wrapped_top_independent_of_point_and_observes_movement(
     let super::super::state_transfer::Viewport::Source(anchor, _) = top.viewport else {
         panic!("missing wrapped top anchor");
     };
-    assert!(anchor.column > 1);
+    assert!(anchor.source_column > 1);
     let cache = view.cache.len();
     view.resize(20, 12);
     assert_eq!(view.top, view.row_for_source_mark(anchor).unwrap());
@@ -10354,7 +10336,7 @@ fn buried_wrapped_link_marks_restore_the_source_column() {
     view.suspend_highlighting();
     view.restore_external_mark(mark.clone());
     assert_eq!(view.visible_row(), part);
-    assert_eq!(view.editor_column(), mark.column);
+    assert_eq!(view.editor_column(), mark.source_column);
     std::fs::remove_file(path).unwrap();
 }
 

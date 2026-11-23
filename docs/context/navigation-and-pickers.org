@@ -877,8 +877,9 @@ window owners.
   Picker preview candidates receive the same defaults before publication.
   Auxiliary entry and link previews carry the explicit session snapshot through
   their host, including attached windows and replacement document projections.
-  Source marks carry a one-based character column through =SourceMark= and
-  =Mark::source_column=, independently of a document's saved visual row.
+  Source and document windows use =Mark=. Source marks retain literal exact
+  proof when available and a one-based character column in =Mark::source_column=;
+  their heading offset is absent, and heading line and visual row are zero.
 - =src/import_guard/view_branches.rs= (test-only): the view-branch ratchet.
   It counts explicit Buffer variants, Self variants inside Buffer, source-view
   field selection, direct navigation fields outside their owner, and optional

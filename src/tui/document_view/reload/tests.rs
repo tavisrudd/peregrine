@@ -192,23 +192,20 @@ fn a_mode_change_converts_positions_through_their_origins() {
         mark: prepared,
     };
     let literal = saved.source_mark();
-    assert_eq!((literal.line, literal.column), (1, 3));
-    let exact = literal.exact.clone().expect("copied bytes prove the byte");
+    assert_eq!((literal.source_line, literal.source_column), (1, 3));
+    let exact = literal
+        .exact
+        .as_ref()
+        .unwrap()
+        .literal()
+        .expect("copied bytes prove the byte");
     assert!(exact.belongs_to(&member.resource));
     assert_eq!(exact.byte(), "λ ".len());
     // And back: the literal byte finds its prepared byte in another
     // preparation of the same member, whatever its prepared lines.
     let target = transformed("* New\npreamble\nλ selected\n", &member);
-    let back = rebase_saved_mark(
-        Mark::from(crate::tui::SourceMark {
-            exact: Some(exact),
-            ..literal.clone()
-        }),
-        Path::new("member.org"),
-        &target,
-        &permit,
-    )
-    .unwrap();
+    let back =
+        rebase_saved_mark(literal.clone(), Path::new("member.org"), &target, &permit).unwrap();
     assert_eq!(back.source_line, 3);
     assert_eq!(
         back.exact.unwrap().prepared().unwrap().byte(),
@@ -220,8 +217,8 @@ fn a_mode_change_converts_positions_through_their_origins() {
         exact: None,
         heading_offset: None,
         line_in_heading: 0,
-        source_line: literal.line,
-        source_column: literal.column,
+        source_line: literal.source_line,
+        source_column: literal.source_column,
         visual_row: 0,
         screen_offset: 0,
     };

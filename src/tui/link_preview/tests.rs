@@ -818,7 +818,13 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
     );
     assert_eq!(nav.current_path, path);
     assert_eq!(
-        nav.location().source_mark().exact.unwrap().byte(),
+        nav.location()
+            .source_mark()
+            .exact
+            .unwrap()
+            .literal()
+            .unwrap()
+            .byte(),
         linked().source.find("Alpha body").unwrap() + 6
     );
     nav.app.discard_current_mark();
@@ -925,7 +931,13 @@ fn companion_click_transfers_another_file_with_its_proved_column() {
     );
     assert_eq!(nav.current_path, target);
     assert_eq!(
-        nav.location().source_mark().exact.unwrap().byte(),
+        nav.location()
+            .source_mark()
+            .exact
+            .unwrap()
+            .literal()
+            .unwrap()
+            .byte(),
         destination.find("TARGET BODY").unwrap() + 7
     );
     let visit = nav.bury_buffer(100, 30).unwrap();
@@ -1032,7 +1044,13 @@ fn scrolled_companion_click_lands_on_the_wrapped_org_row() {
     );
     assert_eq!(nav.current_path, target);
     assert_eq!(
-        nav.location().source_mark().exact.unwrap().byte(),
+        nav.location()
+            .source_mark()
+            .exact
+            .unwrap()
+            .literal()
+            .unwrap()
+            .byte(),
         destination.find(marker).unwrap() + 8
     );
     assert!(

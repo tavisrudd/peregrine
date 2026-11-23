@@ -121,12 +121,7 @@ fn prepared_mjs_mark_is_styled_at_its_restored_viewport() {
             column: None,
         },
         crate::mode::mode_for(&path),
-        SourceMark {
-            exact: None,
-            line: 250,
-            column: 1,
-            screen_offset: 4,
-        },
+        Mark::source(None, 250, 1, 4),
         80,
         24,
         Some(6),
@@ -140,7 +135,7 @@ fn prepared_mjs_mark_is_styled_at_its_restored_viewport() {
         assert!(Instant::now() < deadline, "mjs mark preview did not finish");
         thread::sleep(Duration::from_millis(1));
     };
-    assert_eq!(view.mark().line, 250);
+    assert_eq!(view.mark().source_line, 250);
     assert!(view.first_viewport_ready());
     assert!(view.first_viewport_has_syntax_color());
     std::fs::remove_file(path).unwrap();
@@ -169,12 +164,7 @@ fn prepared_source_uses_exact_captured_bytes_after_deletion() {
     let job = prepared_source(
         link,
         crate::mode::mode_for(&path),
-        SourceMark {
-            exact: None,
-            line: 1,
-            column: 1,
-            screen_offset: 0,
-        },
+        Mark::source(None, 1, 1, 0),
         80,
         24,
         None,

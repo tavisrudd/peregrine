@@ -5,7 +5,7 @@
 
 use super::async_open::WorkerJob;
 use super::{
-    FileMark, SEARCH_PROMPT_STYLE, SourceMark, SourceView,
+    FileMark, Mark, SEARCH_PROMPT_STYLE, SourceView,
     canvas::Canvas,
     first_visible_match, fixed_panel_rows,
     navigation::{BufferKey, Navigation},
@@ -479,12 +479,7 @@ impl XrefPicker {
         } else {
             (result.path.clone(), None)
         };
-        let mark = SourceMark {
-            exact: None,
-            line: result.line,
-            column: result.column.unwrap_or(1),
-            screen_offset: 0,
-        };
+        let mark = Mark::source(None, result.line, result.column.unwrap_or(1), 0);
         Some(Target {
             landing: Landing::Mark(FileMark::source(&key.0, key.1.as_deref(), mark)),
             key,

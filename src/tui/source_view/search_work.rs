@@ -7,7 +7,7 @@ use crate::tui::search_worker::{Query, SearchCorpus, SearchSource};
 #[derive(Clone)]
 pub(super) struct Restore {
     pub layout: FoldLayout,
-    pub mark: SourceMark,
+    pub mark: Mark,
 }
 
 pub(super) struct Capture {
@@ -294,7 +294,7 @@ impl SearchSource for Capture {
     ) -> Result<Publication, String> {
         let selected = session.occurrences.selected();
         let reveal = if let Some(restore) = &self.restore {
-            self.reveal(restore.mark.line, permit)?
+            self.reveal(restore.mark.source_line, permit)?
         } else {
             selected
                 .map(|selected| self.reveal(selected.row, permit))
@@ -369,7 +369,7 @@ impl SourceView {
         drop(Retired::new(old));
         true
     }
-    pub(super) fn queue_search_restore(&mut self, layout: FoldLayout, mark: SourceMark) {
+    pub(super) fn queue_search_restore(&mut self, layout: FoldLayout, mark: Mark) {
         self.search_generation = self.search_generation.wrapping_add(1);
         let mut capture = self.search_capture();
         capture.restore = Some(Restore { layout, mark });

@@ -220,7 +220,7 @@ fn line_mark_after_an_include_hands_the_file_line() {
     let saved = file_location(&app, None, &path, None);
     assert_eq!(saved.path, path);
     assert_eq!(
-        saved.source_mark().line,
+        saved.source_mark().source_line,
         7,
         "the handoff names the file line"
     );

@@ -1,6 +1,6 @@
 //! Keep fallible source loading and external preview tools off the UI thread.
 
-use super::{FileLink, SourceMark, SourceView, display_home_path, navigation::Opened};
+use super::{FileLink, Mark, SourceView, display_home_path, navigation::Opened};
 use crate::document::OrgCapabilities as _;
 use crate::retirement::Retired;
 pub(crate) use crate::worker::{
@@ -299,9 +299,9 @@ impl Drop for SourceJob {
 
 pub(super) enum ResumeTarget {
     Keep,
-    Mark(SourceMark),
+    Mark(Mark),
     FileLink(FileLink),
-    Resize(SourceMark, usize, usize),
+    Resize(Mark, usize, usize),
 }
 
 /// Whether a captured resource still represents this path. A missing file can
@@ -467,7 +467,7 @@ impl super::keymap::registry::Registry {
         self: &Arc<Self>,
         link: FileLink,
         mode: &'static MajorMode,
-        mark: SourceMark,
+        mark: Mark,
         width: usize,
         height: usize,
         picker_rows: Option<usize>,
@@ -586,7 +586,7 @@ pub(super) fn resume_source_with(
                         .ok_or("Source outline unavailable")?
                         .map_err(|error| error.to_string())?
                 } else {
-                    view.mark().line
+                    view.mark().source_line
                 };
                 view.aim_at_link(line, link.search.as_deref(), link.column);
             }
@@ -704,7 +704,7 @@ fn prepare_initial_source_with_input(
 
 pub(super) fn prepare_existing_source(
     view: SourceView,
-    mark: SourceMark,
+    mark: Mark,
     width: usize,
     height: usize,
     picker_rows: Option<usize>,
@@ -718,7 +718,7 @@ pub(super) fn prepare_existing_source(
 /// [`Opened`] like every other job of the navigation.
 pub(super) fn prepare_resized_visit(
     mut view: super::buffer_store::Provider<Box<SourceView>>,
-    mark: SourceMark,
+    mark: Mark,
     width: usize,
     height: usize,
     pulse: bool,
@@ -738,7 +738,7 @@ pub(super) fn prepare_resized_visit(
 /// Resize through the native adapter while retaining the fresh result's guards.
 pub(super) fn prepare_resized_fresh(
     mut prepared: FreshSource,
-    mark: SourceMark,
+    mark: Mark,
     width: usize,
     height: usize,
 ) -> WorkerJob<Opened> {
@@ -773,7 +773,7 @@ pub(super) fn prepare_resized_reload(
 
 fn resized_source(
     mut view: SourceView,
-    mark: SourceMark,
+    mark: Mark,
     width: usize,
     height: usize,
     picker_rows: Option<usize>,
@@ -793,7 +793,7 @@ mod tests;
 pub(super) fn prepared_source(
     link: FileLink,
     mode: &'static MajorMode,
-    mark: SourceMark,
+    mark: Mark,
     width: usize,
     height: usize,
     picker_rows: Option<usize>,

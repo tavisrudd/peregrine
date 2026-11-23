@@ -867,12 +867,7 @@ fn ordinary_keyboard_acceptance_restores_original_mark_landing() {
     selected.landing = Landing::Mark(FileMark::source(
         &selected.key.0,
         None,
-        super::super::SourceMark {
-            exact: None,
-            line: 8,
-            column: 1,
-            screen_offset: 0,
-        },
+        Mark::source(None, 8, 1, 0),
     ));
     preview.select(selected.clone(), &mut nav);
     preview.settle(&mut nav);
@@ -2212,12 +2207,7 @@ fn ordinary_same_buffer_cache_identity_keeps_different_mark_landings() {
     second.landing = Landing::Mark(FileMark::source(
         &first.key.0,
         None,
-        super::super::SourceMark {
-            exact: None,
-            line: 2,
-            column: 1,
-            screen_offset: 0,
-        },
+        Mark::source(None, 2, 1, 0),
     ));
     assert!(first.same_buffer(&second));
     assert!(!first.same(&second));
@@ -2236,8 +2226,16 @@ fn source_hint_validates_generation_and_utf8_before_making_a_mark() {
     };
     let mark = hint.resolve(&path, &resource).unwrap();
     let source = mark.source_mark();
-    assert_eq!((source.line, source.column), (2, 2));
-    assert!(source.exact.as_ref().unwrap().belongs_to(&resource));
+    assert_eq!((source.source_line, source.source_column), (2, 2));
+    assert!(
+        source
+            .exact
+            .as_ref()
+            .unwrap()
+            .literal()
+            .unwrap()
+            .belongs_to(&resource)
+    );
     let invalid = SourceHint {
         byte: 7,
         ..hint.clone()
@@ -2350,10 +2348,13 @@ fn cached_occurrences_reuse_resource_and_preparation_then_land_exactly() {
         let mark = shown.buffer.view().preview_location(&later.key);
         let point = mark.source_mark();
         assert_eq!(
-            (point.line, point.column),
+            (point.source_line, point.source_column),
             resource.line_column(byte).unwrap()
         );
-        assert_eq!(point.exact.as_ref().unwrap().byte(), byte);
+        assert_eq!(
+            point.exact.as_ref().unwrap().literal().unwrap().byte(),
+            byte
+        );
     }
 }
 
@@ -2399,10 +2400,13 @@ fn shown_window_occurrences_reuse_snapshot_and_keep_exact_selection() {
         let mark = nav.window_mut().preview_location(&later.key);
         let point = mark.source_mark();
         assert_eq!(
-            (point.line, point.column),
+            (point.source_line, point.source_column),
             resource.line_column(byte).unwrap()
         );
-        assert_eq!(point.exact.as_ref().unwrap().byte(), byte);
+        assert_eq!(
+            point.exact.as_ref().unwrap().literal().unwrap().byte(),
+            byte
+        );
     }
 }
 
@@ -2492,7 +2496,16 @@ fn retained_invalid_occurrence_fails_and_changed_stamp_reloads() {
     ));
     assert!(preview.ready_for(&later));
     let mark = shown.buffer.view().preview_location(&later.key);
-    assert_eq!(mark.source_mark().exact.as_ref().unwrap().byte(), byte);
+    assert_eq!(
+        mark.source_mark()
+            .exact
+            .as_ref()
+            .unwrap()
+            .literal()
+            .unwrap()
+            .byte(),
+        byte
+    );
     // A stamped target cannot fall back to an unrelated snapshot's coordinates.
     std::fs::write(&path, "* Changed again\nthird body\n").unwrap();
     let stale = crate::loading::read_file_snapshot(&path, &permit).unwrap();

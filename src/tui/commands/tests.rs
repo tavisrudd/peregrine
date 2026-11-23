@@ -441,7 +441,7 @@ fn editor_handoff_names_the_selected_view_location() {
     let view = source.navigation.source_view.as_ref().unwrap();
     let expected = format!(
         "+{}:{}\n{}\n",
-        view.mark().line,
+        view.mark().source_line,
         view.editor_column(),
         path.display()
     );
@@ -1085,8 +1085,15 @@ fn paragraph_commands_move_point_in_documents_and_source() {
     // A source file: blank lines separate; the buffer's ends stop point.
     let mut source = rust_session(&fixture, 100);
     let mut locals = Locals::new(&source);
-    let line =
-        |runtime: &SessionRuntime| runtime.navigation.source_view.as_ref().unwrap().mark().line;
+    let line = |runtime: &SessionRuntime| {
+        runtime
+            .navigation
+            .source_view
+            .as_ref()
+            .unwrap()
+            .mark()
+            .source_line
+    };
     assert_eq!(line(&source), 1);
     for target in [4, 8, 12] {
         turn(locals.run(&mut source, Command::ForwardParagraph, named()));
