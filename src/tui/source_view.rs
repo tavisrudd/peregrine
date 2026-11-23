@@ -4894,10 +4894,6 @@ impl SourceView {
         }
     }
 
-    pub(super) fn clear_echo_message(&mut self) {
-        self.echo_message = None;
-    }
-
     pub(super) fn echo_message(&self) -> Option<&str> {
         self.echo().map(|(text, _)| text)
     }

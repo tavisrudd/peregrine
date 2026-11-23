@@ -36,7 +36,7 @@ use super::{
         OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob, WorkerPermit,
         resume_buried_source,
     },
-    buffer::{PickerPanel, PreviewView, SelectedView},
+    buffer::{EchoOwner, PickerPanel, PreviewView, SelectedView},
     display_home_path, file_location,
     mark_picker::spawn_full_mark_view_with_runtime,
     message_log::EchoKind,
@@ -2397,7 +2397,7 @@ impl Navigation {
         // screen being left, so it must not greet the next visit.
         let buffer = if let Some(mut view) = self.source_view.take() {
             view.set_external_picker_rows(None);
-            view.clear_echo_message();
+            view.set_echo(None);
             Buffer::Source(Box::new(view))
         } else {
             app.picker_rows = None;
