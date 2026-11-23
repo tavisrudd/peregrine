@@ -1,0 +1,75 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1421
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-23
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a20a0e-1f86-75f0-b88a-fb6d5824a625
+:ADDED: [2026-11-23 Mon 13:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-23 Mon 13:17]
+  User: tavis
+:END:
+#+title: C1421 — Detect uv run --script shebangs as python-mode
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20a0e-1f86-75f0-b88a-fb6c7be39980
+:ADDED: [2026-11-23 Mon 13:17]
+:END:
+
+Global, shebang mode detection in
+[[file-rev:9095f440d:crates/pere-lang/src/lib.rs][pere-lang]] and
+[[file-rev:9095f440d:crates/pere-core/src/mode/detection.rs][pere-core detection]].
+
+Today: a script starting with =#!/usr/bin/env -S uv run --script= (PEP 723
+inline-metadata Python script) extracts =uv= as the shebang executable in
+=shebang()=, but =uv= is not registered in =pere-lang='s =interpreters= list,
+so extensionless scripts fall back to =fundamental-mode=.
+
+Why it matters: =uv run --script= is a common Python script shebang; opening
+such scripts without syntax highlighting or Python outline misses the language.
+
+Target: =uv= is registered as an exact interpreter for =PYTHON_MODE= in
+=crates/pere-lang/src/lib.rs=, so =#!/usr/bin/env -S uv run --script= (and
+direct =#!/usr/bin/uv run --script= / =--split-string= variants) select
+=python-mode=.
+
+Reuse: =Interpreter::exact= in =crates/pere-lang/src/lib.rs= and existing
+shebang parsing in =crates/pere-core/src/mode/detection.rs=.
+
+Origin: Tavis, 2026-11-23.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20a0e-1f86-75f0-b88a-fb6bb5598c2b
+:ADDED: [2026-11-23 Mon 13:17]
+:END:
+
+Fast-lane additive change. Allowed paths: =crates/pere-lang/src/lib.rs=,
+=src/mode/tests/detection.rs=, =src/mode/tests/loader_golden.rs= (and its
+golden fixture if updated), and =README.md= / =docs/context/source-view.org=
+only if they list interpreters.
+
+Done when:
+- [ ] =#!/usr/bin/env -S uv run --script= (plus =--split-string= and direct
+  =uv= shebangs) selects =python-mode= in a regression test that fails on main.
+- [ ] =cargo fmt --check=, clippy (with and without =--features ext=), mode
+  detection/golden tests, and =scripts/test-ledger= pass on the rebased tip.
+
+* TODO Register uv interpreter for python-mode
+:PROPERTIES:
+:ID: org:01a20a0e-1f86-75f0-b88a-fb6a5d0984a7
+:ADDED: [2026-11-23 Mon 13:17]
+:END:
+
+Add =Interpreter::exact("uv", &PYTHON_MODE)= in
+=crates/pere-lang/src/lib.rs=, add regression coverage in
+=src/mode/tests/detection.rs= (and update loader golden if applicable), and
+run the fast-lane checks.
