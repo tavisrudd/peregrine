@@ -557,6 +557,9 @@ with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a director
 A single click selects a tree row; a double click accepts it like `RET`
 (`core/directory-search-select-or-accept-row`).
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
+When multiple positive terms match, selection prefers entries whose terms match
+without overlapping (breaking ties by leaf match, then tree order) while keeping
+all matching entries listed.
 Directory paths include their final `/`: `src/` matches the directory itself
 as well as paths below it, including in `pere pick`. Nested paths such as
 `pkg/src/` work the same way. Anchors and exclusions use that spelling, so
@@ -1812,7 +1815,7 @@ fall through to the next rule. Generated buffers keep their provider mode.
 Detection decodes at most 4 KiB at each end of the snapshot; it does not scan
 the middle to validate UTF-8 again. Local-variable
 blocks require matching comment prefixes/suffixes and an `End:` line. Shebangs
-recognize Python (including numbered interpreters), POSIX/Bash-family shells,
+recognize Python (including numbered interpreters and `uv`), POSIX/Bash-family shells,
 Node and Nushell, directly or through `/usr/bin/env`, including `-S`, environment
 assignments and common env options. Magic recognizes `%YAML` directives; a leading
 `---` selects YAML only for otherwise ambiguous fundamental, text or config files,
