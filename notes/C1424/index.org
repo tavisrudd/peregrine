@@ -46,8 +46,10 @@ the intended child is an ordered match.
 Target: in directory-mode selection precedence, when an earlier positive term
 ends with =/= (a directory segment) and later positive terms follow, favor
 candidates whose positive terms match in left-to-right non-overlapping order
-(so =sway/ config= selects =dot_config/sway/config= over =dot_config/sway/=),
-while keeping all orderless matches visible in the tree. When no earlier
+(so =sway/ config= selects =dot_config/sway/config= over =dot_config/sway/=).
+Unlike [[file:../C1423/index.org][C1423]]'s explicit =>= operator, this
+heuristic only affects which match is picked/highlighted as the top selection
+and never filters or changes the orderless result set. When no earlier
 positive term ends with =/=, selection precedence stays unchanged (zero extra
 cost). Reuse C1423's ordered-chain evaluator and C1422's
 =PrecedenceScratch= / =preferred_matches= pipeline.
