@@ -58,3 +58,8 @@ Done when:
 Run =cargo update -p url= (checking the four-week release-age policy if
 applicable), verify =cargo deny check advisories bans sources=, and run the
 workspace gate.
+
+Checked 2026-11-23: =cargo update -p url --dry-run= reports =Locking 0 packages
+to highest compatible versions as of 28 days ago=. =url 2.5.9= is still inside
+the 28-day =registry.global-min-publish-age= cooldown in =~/.cargo/config.toml=;
+re-check once eligible or override if explicitly approved.

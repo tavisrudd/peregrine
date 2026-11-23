@@ -92,6 +92,11 @@ branch rewrites the source view's search stepping region
 remaining query-cache and prompt-writer migrations. Origin: C1362
 inventory, 2026-11-19.
 
+Note from C1376 (2026-11-23): reload search-state restoration differs between
+document (=restore_search=) and source (=queue_search_restore=) because each
+view still owns its own search lifecycle; unify reload search restoration here
+once the shared search lifecycle lands.
+
 * Scope and gate
 :PROPERTIES:
 :ID: org:01a1f72c-c39f-7373-8eb5-61f22f81328b

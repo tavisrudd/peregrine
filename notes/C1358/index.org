@@ -73,7 +73,8 @@ buffer modules are root library modules: resources and loading
 =src/frontend/=), =src/producer.rs=, =src/input_safety.rs=, =src/folds.rs=
 and the neutral document modules C1392 to C1394 split out
 (=src/document/prepared_text.rs=, =origins.rs=, =literals.rs=,
-=generated_records.rs=, =index.rs=, =actions.rs=). Display runs and glyph
+=generated_records.rs=, =index.rs=, =actions.rs=, plus =src/document/diagnostics.rs=
+and =src/search_pattern/= added to the =GENERIC= set in C1357). Display runs and glyph
 geometry already left the Org renderer as Org-free root modules
 (=src/provenance.rs=, =src/glyph_width.rs=; C1354, C1391), and C1352
 decided they belong in =pere-render= and =pere-text=, not here. The
