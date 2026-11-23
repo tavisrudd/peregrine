@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1424
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23 (C1422 follow-up)
 :CREATED_BY: human:tavis
@@ -11,8 +11,30 @@
 :ADDED: [2026-11-23 Mon 15:08]
 :DEPENDS_ON: C1423
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 15:35]--[2026-11-23 Mon 15:37] => 0:02
+CLOCK: [2026-11-23 Mon 15:37]--[2026-11-23 Mon 16:02] => 0:25
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1423 [2026-11-23 Mon 15:08]
+  User: tavis
+- Card state TODO → STARTED [2026-11-23 Mon 15:34]
+  Note: Started on codex-2 after C1423
+  User: tavis
+- Clock-in [2026-11-23 Mon 15:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a20a8c-6cd2-7f90-b68d-c954e1f5f7c8
+- Clock-out [2026-11-23 Mon 15:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a20a8c-6cd2-7f90-b68d-c954e1f5f7c8
+- Clock-in [2026-11-23 Mon 15:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a20a8c-6cd2-7f90-b68d-c954e1f5f7c8
+- Clock-out [2026-11-23 Mon 16:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a20a8c-6cd2-7f90-b68d-c954e1f5f7c8
+- Card state STARTED → DONE [2026-11-23 Mon 16:05]
+  Note: 76bca2868: favor ordered directory selection after trailing-slash positive terms
   User: tavis
 :END:
 #+title: C1424 — Favor ordered matches in directory selection when an earlier term ends with /
@@ -68,23 +90,152 @@ Start after C1423 lands. Allowed paths: =src/search_pattern.rs=,
 =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] =sway/ config= in a tree with =dot_config/sway/= and
+- [X] =sway/ config= in a tree with =dot_config/sway/= and
   =dot_config/sway/config= selects =dot_config/sway/config= while keeping
   =dot_config/sway/= listed; refining from =sway/= -> =sway/ config= upgrades
   selection, and manual cursor moves still survive resize.
-- [ ] Queries without a non-final trailing-slash term pay zero extra work;
+- [X] Queries without a non-final trailing-slash term pay zero extra work;
   zero per-entry heap allocation added to =match_entries=.
-- [ ] Regression tests fail on main before the fix and pass after; fmt,
+- [X] Regression tests fail on main before the fix and pass after; fmt,
   clippy (with and without =--features ext=), fast guard, and
   =scripts/test-ledger= pass.
 
-* TODO Favor ordered matches when an earlier directory term ends with /
+* DONE Favor ordered matches when an earlier directory term ends with /
 :PROPERTIES:
 :ID: org:01a20a73-ee25-723a-854d-2c21290b2d28
 :ADDED: [2026-11-23 Mon 15:08]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 16:01] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a20a8c-6cd2-7f90-b68d-c954e1f5f7c8
 :END:
 
 After C1423 lands, extend =Orderless= precedence with an ordered-match
 tie-breaker when an earlier positive term ends with =/=, wire it into
 directory-mode ranking, add regression and allocation tests, and document it
 in =docs/guide/navigation.md=.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20a8e-32c8-7558-8c38-63dc8b59e6c3
+:ADDED: [2026-11-23 Mon 15:37]
+:END:
+
+Compilation and grammar:
+- Detect the trigger once in =Orderless::from_query= from the parsed AST,
+  without changing the parser. Walk AND groups in source order, expanding
+  explicit =Ordered= operands in place. Each OR group is one operand, not
+  several terms. A group is positive when a compiled alternative satisfies
+  =Component::is_positive=; skip standalone negation, annotation, ignored
+  affixes and invalid terms. Do not unwrap =Not= or =Annotation=.
+- A slash-bearing alternative is a =Bare= term whose unescaped payload ends
+  in =/=, or a =Literal=, =Boundary=, =Prefix=, =Suffix=, =FullLine=,
+  =Fuzzy= or =Initialism= term whose decoded payload ends in =/=. Explicit
+  regex delimiters never trigger this rule. Enable preference only when
+  such an alternative belongs to a non-final positive operand. Thus
+  =sway/ !foo= and =config sway/= do not enable it; =sway/ !foo config=
+  does. Any positive slash alternative in an OR group can enable it.
+- Only enabled queries retain a boxed sequence of operand references
+  (ordinary-component index or explicit-chain/operand indexes). Build this
+  sequence during compilation in original AST order; borrow the existing
+  compiled predicates rather than compiling duplicate regexes. OR retains
+  its existing alternatives; =find_from= consumes positive text alternatives
+  only, including in mixed positive/negative or annotation OR groups.
+- Generalize =eval_chain= to accept an iterator of borrowed components.
+  Existing explicit chains keep their evaluation; the preference sequence
+  reuses exactly that evaluator and =find_from=. Evaluate the entire positive
+  sequence, including terms before the slash term, with non-overlapping
+  spans. Keep existing explicit-chain validation and errors unchanged.
+
+Precedence and selection:
+- Extend =MatchPrecedence= with =ordered_match: bool= after
+  =disjoint_terms=. Directory rank is lexicographically descending
+  =(disjoint_terms, ordered_match, leaf_matched)=, followed by ascending BFS
+  tree order for ties. Disabled queries use a constant false ordered field.
+- For =sway/ config=, both parent and child have disjoint count two and a
+  leaf match; only =dot_config/sway/config= has ordered_match=true.
+  For =conf sway/ config=, the child wins first on disjoint count three;
+  its full chain also succeeds. =sway/ !foo config= orders only the two
+  positive groups while exclusion still controls eligibility.
+  =sway/ foo|config= orders the slash group before one OR operand.
+- Continue publishing all orderless survivors and the existing paint spans
+  unchanged. Only =best_survivors= / =preferred_matches= change; no filtering,
+  result reordering, or replacement of lexical highlight ranges. Preserve
+  the existing query-edit upgrade and same-query manual-selection retention.
+
+Cost and validation:
+- Dispatch once before the directory entry loop to const-generic enabled
+  and ordinary scoring specializations. The ordinary specialization keeps
+  the existing disjoint scorer and rank comparisons, with no chain traversal,
+  ordered-field comparison, new scratch use or per-entry trigger branch.
+  Single-positive queries retain their current bypass. The enabled scorer
+  adds one allocation-free chain walk over borrowed predicates; retain
+  =PrecedenceScratch= for disjoint matching. Estimated added work is one
+  ordered search per positive operand per matching slash-query candidate;
+  ordinary queries perform none of those searches.
+- First add failing regressions in the existing search-pattern and directory
+  query test fixtures. Cover the tied parent/child, unchanged survivors and
+  paints, query refinement and candidate reuse, explicit selected-parent
+  retention on same-query resize, reversed order, duplicate/overlapping
+  spans, literal/escaped slash, OR including mixed wrappers, standalone
+  exclusions/annotations, regex delimiters and explicit ordered operands.
+- Extend the existing constant-allocation fixture across small and large
+  candidate sets with slash queries; warm scoring must allocate zero and
+  matching allocations must remain independent of entry count. Prove
+  disabled queries retain no preference sequence and invoke no extra chain
+  evaluation. Preserve existing ordinary-query allocation regressions.
+- Run fmt, focused tests, clippy with and without =--features ext=, the docs
+  check and final =scripts/test-ledger=. Leave =Cargo.lock= untouched; its
+  advisory is the separately tracked C1420 baseline.
+- Run the required =scripts/bench_fast.py= guard against the committed base,
+  with the built-in interleaved A/A null and supervisor-assigned CPU. Record
+  its ordinary-query limits; do not claim it measures slash-query latency.
+- In private tmux =pere-codex-2= at 100 and 54 columns, use isolated config,
+  state and opener stubs. Inspect screen text and opened screenshots for
+  =sway/= refinement, child selection with the parent still listed, manual
+  movement back to the parent, resize retention, and ordinary-query behavior.
+  Stop the private server and its viewers after checking.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a20a97-d207-70fd-9b53-8d670ba07d39
+:ADDED: [2026-11-23 Mon 15:47]
+:END:
+
+Directory selection now ranks by disjoint positive terms, ordered match,
+leaf match and BFS order. A non-final slash operand enables the shared
+ordered evaluator over borrowed compiled operands; ordinary queries retain
+no chain. As approved by the supervisor, the implementation uses the simple
+optional chain rather than a const-generic directory loop.
+
+The new matcher and directory selection regressions failed on the committed
+base before the fix. They now pass, including exclusions, OR alternatives,
+explicit ordered operands, unchanged orderless survivors and paint spans,
+and refinement from =sway/= to =sway/ config=. Warm precedence evaluation
+allocates nothing; directory query allocations remain constant across the
+existing small and large candidate fixtures.
+
+Private-tmux checks and opened screenshots at 100 and 54 columns show the
+child =dot_config/sway/config= selected with =dot_config/sway/= still
+listed. Query refinement upgrades the selection; manual movement back to
+the parent survives resizing in both directions. Ordinary queries keep
+their previous selection. The private server and viewer are stopped.
+
+Commit: =76bca2868=. Fmt, focused tests, clippy with and without =ext=,
+the card check and the final workspace ledger pass. The lockfile is
+unchanged; the url advisory remains the C1420 baseline.
+
+The fast instruction guard compares =d3039dad139f= with the application
+source in =76bca2868= (measured as =38983ce335d8= before a card-only rebase).
+It uses CPU 17, Rust 1.100.0 and profile =bench-fast=. All six Org, Rust
+and statistics motion cases at 170 by 48 and 54 by 30 pass the corrected
+one-percent equivalence gate. A/A-corrected instruction ratios range from 0.999893 to
+1.000506; the largest individual A/A deviation is 0.254 percent. This guards
+shared UI motion; it does not measure directory-query throughput or
+slash-query latency. Reproduction needs only the committed revisions:
+
+#+begin_src sh
+nix develop .#bench --command choom -n 1000 -- python3 \
+  scripts/bench_fast.py d3039dad139f 76bca2868 --cpu 17 --label c1424
+#+end_src
