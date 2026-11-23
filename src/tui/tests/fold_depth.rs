@@ -328,18 +328,19 @@ fn fold_depth_in_a_narrowed_subtree_counts_from_its_top_heading() {
 
 #[test]
 fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
-    let (_, source) = crate::test_fixtures::fixture!("README.md");
+    let (_, source) = crate::test_fixtures::fixture!("docs/guide/navigation.md");
     let source = std::str::from_utf8(source).unwrap();
-    // The live README: find its Install section instead of fixing line numbers.
-    let install = source
+    // Large live Markdown guide (> STAGED_FOLD_BYTES): find its first section
+    // instead of fixing line numbers.
+    let section = source
         .lines()
-        .position(|line| line == "## Install")
+        .position(|line| line == "## Displaying file contents")
         .unwrap()
         + 1;
     for width in [100, 54] {
-        let mut app = App::new(source, Path::new("README.md"), width, 30);
+        let mut app = App::new(source, Path::new("docs/guide/navigation.md"), width, 30);
         app.apply_initial_target(&crate::navigation_target::InitialTarget::Jump(
-            crate::navigation_target::JumpTarget::Line(install + 4),
+            crate::navigation_target::JumpTarget::Line(section + 4),
         ))
         .unwrap();
         app.zoom_content().unwrap();
@@ -362,7 +363,7 @@ fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
         let (show, staged, anchor) = app
             .staged_fold_change(folded.clone(), FoldLanding::Heading)
             .unwrap();
-        assert_eq!(anchor, Some(install));
+        assert_eq!(anchor, Some(section));
         // A preview may decline an anchor above the viewport; put its
         // top at the narrowing root to exercise the accepted preview.
         app.top = app.content_range().0;
@@ -373,14 +374,14 @@ fn depth_fold_landing_stays_inside_the_narrowing_after_drawer_reflow() {
             .map(|row| pere_text::strip_ansi(row))
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(!text.contains("● Use"), "{text}");
+        assert!(!text.contains("● Org and Markdown rendering"), "{text}");
         app.apply_folds(folded, FoldLanding::Heading);
         assert_eq!(app.narrowed_to, Some(root));
         let (start, end) = app.content_range();
         assert!((start..end).contains(&app.cursor), "width {width}");
         let text = plain_rows(&app)[start..end].join("\n");
-        assert!(text.contains("Install"), "{text}");
-        assert!(!text.contains("● Use"), "{text}");
+        assert!(text.contains("Displaying file contents"), "{text}");
+        assert!(!text.contains("● Org and Markdown rendering"), "{text}");
     }
 }
 
