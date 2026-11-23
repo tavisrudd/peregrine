@@ -73,6 +73,8 @@ content "notes.txt" "#!/usr/bin/env -S tcl -x\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env -S tclsh -x\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env -S tcsh -x\n" -> bash-mode
 content "notes.txt" "#!/usr/bin/env -S unknown -x\n" -> text-mode
+content "notes.txt" "#!/usr/bin/env -S uv -x\n" -> python-mode
+content "notes.txt" "#!/usr/bin/env -S uvx -x\n" -> text-mode
 content "notes.txt" "#!/usr/bin/env -S wish -x\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env -S wishx -x\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env -S wksh -x\n" -> bash-mode
@@ -141,6 +143,8 @@ content "notes.txt" "#!/usr/bin/env tcl\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env tclsh\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env tcsh\n" -> bash-mode
 content "notes.txt" "#!/usr/bin/env unknown\n" -> text-mode
+content "notes.txt" "#!/usr/bin/env uv\n" -> python-mode
+content "notes.txt" "#!/usr/bin/env uvx\n" -> text-mode
 content "notes.txt" "#!/usr/bin/env wish\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env wishx\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/env wksh\n" -> bash-mode
@@ -197,6 +201,8 @@ content "notes.txt" "#!/usr/bin/tcl\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/tclsh\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/tcsh\n" -> bash-mode
 content "notes.txt" "#!/usr/bin/unknown\n" -> text-mode
+content "notes.txt" "#!/usr/bin/uv\n" -> python-mode
+content "notes.txt" "#!/usr/bin/uvx\n" -> text-mode
 content "notes.txt" "#!/usr/bin/wish\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/wishx\n" -> tcl-mode
 content "notes.txt" "#!/usr/bin/wksh\n" -> bash-mode
@@ -277,6 +283,8 @@ content "script" "#!/usr/bin/env -S tcl -x\n" -> tcl-mode
 content "script" "#!/usr/bin/env -S tclsh -x\n" -> tcl-mode
 content "script" "#!/usr/bin/env -S tcsh -x\n" -> bash-mode
 content "script" "#!/usr/bin/env -S unknown -x\n" -> fundamental-mode
+content "script" "#!/usr/bin/env -S uv -x\n" -> python-mode
+content "script" "#!/usr/bin/env -S uvx -x\n" -> fundamental-mode
 content "script" "#!/usr/bin/env -S wish -x\n" -> tcl-mode
 content "script" "#!/usr/bin/env -S wishx -x\n" -> tcl-mode
 content "script" "#!/usr/bin/env -S wksh -x\n" -> bash-mode
@@ -345,6 +353,8 @@ content "script" "#!/usr/bin/env tcl\n" -> tcl-mode
 content "script" "#!/usr/bin/env tclsh\n" -> tcl-mode
 content "script" "#!/usr/bin/env tcsh\n" -> bash-mode
 content "script" "#!/usr/bin/env unknown\n" -> fundamental-mode
+content "script" "#!/usr/bin/env uv\n" -> python-mode
+content "script" "#!/usr/bin/env uvx\n" -> fundamental-mode
 content "script" "#!/usr/bin/env wish\n" -> tcl-mode
 content "script" "#!/usr/bin/env wishx\n" -> tcl-mode
 content "script" "#!/usr/bin/env wksh\n" -> bash-mode
@@ -401,6 +411,8 @@ content "script" "#!/usr/bin/tcl\n" -> tcl-mode
 content "script" "#!/usr/bin/tclsh\n" -> tcl-mode
 content "script" "#!/usr/bin/tcsh\n" -> bash-mode
 content "script" "#!/usr/bin/unknown\n" -> fundamental-mode
+content "script" "#!/usr/bin/uv\n" -> python-mode
+content "script" "#!/usr/bin/uvx\n" -> fundamental-mode
 content "script" "#!/usr/bin/wish\n" -> tcl-mode
 content "script" "#!/usr/bin/wishx\n" -> tcl-mode
 content "script" "#!/usr/bin/wksh\n" -> bash-mode

@@ -307,3 +307,32 @@ fn language_interpreters_and_xml_declarations_select_their_modes() {
         &pere_modes::modes::CONF_MODE
     );
 }
+
+#[test]
+fn uv_shebangs_select_python_mode_exactly() {
+    for (text, expected) in [
+        (
+            "#!/usr/bin/env -S uv run --script\n",
+            &pere_lang::modes::PYTHON_MODE,
+        ),
+        (
+            "#!/usr/bin/env -S uv run --quiet --script\n",
+            &pere_lang::modes::PYTHON_MODE,
+        ),
+        (
+            "#!/usr/bin/env --split-string=\"uv run --script\"\n",
+            &pere_lang::modes::PYTHON_MODE,
+        ),
+        (
+            "#!/usr/bin/uv run --script\n",
+            &pere_lang::modes::PYTHON_MODE,
+        ),
+        ("#!/usr/bin/env uvx\n", &super::super::FUNDAMENTAL_MODE),
+    ] {
+        assert_eq!(
+            mode_for_content(Path::new("script"), text),
+            expected,
+            "{text}"
+        );
+    }
+}

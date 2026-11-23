@@ -22,6 +22,7 @@ const INTERPRETERS: &[&str] = &[
     "python3",
     "python3.12",
     "python2-7",
+    "uv",
     "ruby",
     "ruby3.2",
     "jruby",
@@ -85,6 +86,7 @@ const INTERPRETERS: &[&str] = &[
     "emacs",
     "nu",
     "pythonx",
+    "uvx",
     "unknown",
 ];
 

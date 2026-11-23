@@ -238,6 +238,7 @@ pub static LANG: ModePackage = ModePackage {
             versioned: true,
             mode: &PYTHON_MODE,
         },
+        Interpreter::exact("uv", &PYTHON_MODE),
         Interpreter::exact("sh", &BASH_MODE),
         Interpreter::exact("sh5", &BASH_MODE),
         Interpreter::exact("bash", &BASH_MODE),

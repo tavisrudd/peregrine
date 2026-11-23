@@ -3064,7 +3064,7 @@ fall through to the next rule. Generated buffers keep their provider mode.
 Detection decodes at most 4 KiB at each end of the snapshot; it does not scan
 the middle to validate UTF-8 again. Local-variable
 blocks require matching comment prefixes/suffixes and an `End:` line. Shebangs
-recognize Python (including numbered interpreters), POSIX/Bash-family shells,
+recognize Python (including numbered interpreters and `uv`), POSIX/Bash-family shells,
 Node and Nushell, directly or through `/usr/bin/env`, including `-S`, environment
 assignments and common env options. Magic recognizes `%YAML` directives; a leading
 `---` selects YAML only for otherwise ambiguous fundamental, text or config files,
