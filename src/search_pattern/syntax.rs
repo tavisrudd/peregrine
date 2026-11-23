@@ -1,4 +1,6 @@
 //! Parsed lexical predicates shared by candidate matching and content backends.
+
+use std::mem::take;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct QueryOptions {
     pub word_prefixes: bool,
@@ -34,6 +36,7 @@ pub(crate) enum Term {
     Not(Box<Term>),
     Annotation(Box<Term>),
     Ignore,
+    Ordered(Vec<Vec<Term>>),
     Invalid(String),
 }
 
@@ -140,28 +143,74 @@ impl Query {
     pub fn parse(query: &str) -> Self {
         let tokens = token_spans(query);
         let mut groups: Vec<Vec<Term>> = Vec::new();
+        let mut links = query.contains('>').then(Vec::new);
         let mut alternative = false;
+        let mut ordered = false;
         for (start, end) in tokens {
             let token = &query[start..end];
+            let operator = token == ">"
+                && start > 0
+                && end < query.len()
+                && query[..start]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_whitespace)
+                && query[end..].chars().next().is_some_and(char::is_whitespace);
             if token == "|" {
                 alternative = true;
+            } else if operator {
+                if groups.is_empty() || ordered || alternative {
+                    groups.push(vec![Term::Invalid(
+                        "Ordered operator needs a positive operand".into(),
+                    )]);
+                    if let Some(links) = &mut links {
+                        links.push(false);
+                    }
+                } else {
+                    ordered = true;
+                }
             } else {
                 let term = parse_term(token.to_owned());
-                if alternative && !groups.is_empty() {
+                if alternative && !groups.is_empty() && !ordered {
                     groups.last_mut().unwrap().push(term);
                 } else {
                     groups.push(vec![term]);
+                    if let Some(links) = &mut links {
+                        links.push(ordered);
+                    }
                 }
                 alternative = false;
+                ordered = false;
             }
         }
-        Self { groups }
+        let Some(links) = links else {
+            return Self { groups };
+        };
+        let mut output = Vec::new();
+        let mut chain: Vec<Vec<Term>> = Vec::new();
+        for (group, linked) in groups.into_iter().zip(links) {
+            if linked {
+                if chain.is_empty() {
+                    chain.push(output.pop().unwrap());
+                }
+                chain.push(group);
+            } else {
+                if !chain.is_empty() {
+                    output.push(vec![Term::Ordered(take(&mut chain))]);
+                }
+                output.push(group);
+            }
+        }
+        if !chain.is_empty() {
+            output.push(vec![Term::Ordered(chain)]);
+        }
+        Self { groups: output }
     }
 }
 
 fn provable_term(term: &Term) -> bool {
     match term {
-        Term::Invalid(_) | Term::Regex { .. } => false,
+        Term::Invalid(_) | Term::Regex { .. } | Term::Ordered(_) => false,
         Term::Not(inner) | Term::Annotation(inner) => provable_term(inner),
         _ => true,
     }

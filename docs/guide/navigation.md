@@ -447,6 +447,17 @@ separates conditions that must all match, in any order. `foo bar | baz` means
 spaces. A leading or trailing `|` is ignored while typing. There is no grouping
 operator; parentheses in bare terms are literal text.
 
+A `>` with whitespace on both sides orders its neighboring conditions:
+`foo > bar > baz` requires non-overlapping matches from left to right.
+Other space-separated conditions stay orderless, so `foo bar > baz` also
+requires `foo` anywhere. `|` binds more tightly than `>`: `foo | bar > baz`
+orders either alternative before `baz`. Negation and annotation cannot be
+ordered operands. A trailing `>` followed by whitespace is ignored while
+typing; a leading or repeated whitespace-delimited operator reports an invalid
+query. Without whitespace on both sides, including at a query edge, `>` is literal; `\>`, `=>` and `/a>b/` also
+search for literal greater-than characters. Directory file and content
+queries on either side of `#` or `;` are ordered independently.
+
 Bare terms match as literal substrings **or simple regex**. Simple regex supports
 `.` (one non-newline character), `.*` (zero or more), `.?` (zero or one), and character
 classes such as `[abc]`, `[a-z]` and `[^abc]`. Other regex punctuation stays

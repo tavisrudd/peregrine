@@ -2,7 +2,9 @@ use super::{
     Orderless, QueryOptions,
     syntax::{ContentQuery, DirectoryQuery, Query},
 };
+use crate::alloc_count::count_allocations;
 use proptest::prelude::*;
+use regex::Regex;
 
 #[test]
 fn file_implication_alone_does_not_identify_directory_content_scope() {
@@ -128,7 +130,7 @@ fn prefilters_are_positive_mandatory_supersets() {
         let pattern = matcher
             .rg_prefilter()
             .unwrap_or_else(|| panic!("missing prefilter: {query}"));
-        let prefilter = regex::Regex::new(&pattern).unwrap();
+        let prefilter = Regex::new(&pattern).unwrap();
         assert!(prefilter.is_match(text), "{query} / {text} / {pattern}");
         assert!(
             prefilter.is_match(&format!("unrelated\n{text}\nelsewhere")),
@@ -180,7 +182,7 @@ fn first_positive_offsets_follow_actual_highlights_and_need_no_arena() {
     for query in ["foo", "/f(o)o/", "~fo", ",f"] {
         let matcher = Orderless::new(query);
         matcher.first_positive_byte(&text);
-        let (_, count) = crate::alloc_count::count_allocations(|| {
+        let (_, count) = count_allocations(|| {
             for _ in 0..10 {
                 std::hint::black_box(matcher.first_positive_byte(&text));
             }
@@ -206,9 +208,8 @@ fn bounded_extract_ranges_retain_original_context() {
     let matcher = Orderless::new("/f(o)o/");
     let start = large.chars().count() - 120;
     matcher.ranges_clipped_into(&large, start..start + 120, &mut out);
-    let (_, count) = crate::alloc_count::count_allocations(|| {
-        matcher.ranges_clipped_into(&large, start..start + 120, &mut out)
-    });
+    let (_, count) =
+        count_allocations(|| matcher.ranges_clipped_into(&large, start..start + 120, &mut out));
     assert_eq!(count, 0);
     assert!(out.len() <= 120);
 }
@@ -218,7 +219,7 @@ fn prefilter_patterns_never_contain_nul_command_arguments() {
     for (query, candidate) in [("[^ab]", "x"), ("/[^ab]/", "x"), ("=\0", "\0")] {
         let pattern = Orderless::new(query).rg_prefilter().unwrap();
         assert!(!pattern.contains('\0'));
-        assert!(regex::Regex::new(&pattern).unwrap().is_match(candidate));
+        assert!(Regex::new(&pattern).unwrap().is_match(candidate));
     }
 }
 
@@ -244,7 +245,7 @@ proptest! {
         prop_assert!(matcher.matches(candidate.as_str()));
         let pattern = matcher.rg_prefilter();
         prop_assert!(pattern.is_some());
-        let prefilter = regex::Regex::new(&pattern.unwrap()).unwrap();
+        let prefilter = Regex::new(&pattern.unwrap()).unwrap();
         prop_assert!(prefilter.is_match(&candidate));
         let file = format!("before\n{candidate}\nafter");
         prop_assert!(prefilter.is_match(&file));
@@ -309,10 +310,29 @@ proptest! {
         let matcher = Orderless::new(&format!("/{body}/i"));
         if let Some(pattern) = matcher.rg_prefilter() {
             prop_assert!(!pattern.contains('\0'));
-            let prefilter = regex::Regex::new(&pattern).unwrap();
+            let prefilter = Regex::new(&pattern).unwrap();
             let candidate = candidate.to_string();
             prop_assert!(!matcher.matches(candidate.as_str()) || prefilter.is_match(&candidate));
         }
     }
 
+}
+
+#[test]
+fn directory_ordered_queries_keep_file_and_content_halves_separate() {
+    for separator in ['#', ';'] {
+        let query = DirectoryQuery::parse(&format!("src > rs {separator} foo > bar"));
+        assert!(Orderless::from_query(&query.files, QueryOptions::PATH).matches("src/lib.rs"));
+        assert!(!Orderless::from_query(&query.files, QueryOptions::PATH).matches("rs/src"));
+        let ContentQuery::Active(content) = query.content else {
+            panic!("content query")
+        };
+        let matcher = Orderless::from_query(&content, QueryOptions::default());
+        assert!(matcher.matches("foo bar"));
+        assert!(!matcher.matches("bar foo"));
+        let pattern = matcher.rg_prefilter();
+        if let Some(pattern) = pattern {
+            assert!(Regex::new(&pattern).unwrap().is_match("foo bar"));
+        }
+    }
 }

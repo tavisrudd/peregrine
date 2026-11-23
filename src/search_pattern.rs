@@ -192,6 +192,7 @@ impl PrecedenceScratch {
 pub(crate) struct Orderless {
     components: Vec<Component>,
     positive_components: usize,
+    ordered: Vec<Vec<Component>>,
     errors: Vec<String>,
 }
 
@@ -1023,7 +1024,164 @@ impl Style {
     }
 }
 
+struct OrderedHit<'a> {
+    style: &'a Style,
+    span: Range<usize>,
+}
+
+impl Style {
+    fn find_from(&self, text: &str, cursor: usize) -> Option<Range<usize>> {
+        match self {
+            Self::Regex(regex) => {
+                // find_at selects the leftmost start, which can end later than
+                // a match at a subsequent start. Stop once no remaining start
+                // can improve the earliest end.
+                let mut at = cursor;
+                let mut best: Option<Range<usize>> = None;
+                while let Some(hit) = regex.regex.find_at(text, at) {
+                    let span = hit.start()..hit.end();
+                    if best
+                        .as_ref()
+                        .is_none_or(|old| (span.end, span.start) < (old.end, old.start))
+                    {
+                        best = Some(span);
+                    }
+                    if hit.start() == text.len()
+                        || best.as_ref().is_some_and(|best| hit.start() >= best.end)
+                    {
+                        break;
+                    }
+                    at = hit.start() + text[hit.start()..].chars().next().unwrap().len_utf8();
+                }
+                best
+            }
+            Self::Literal(literal) => {
+                if literal.needle.is_empty() {
+                    return None;
+                }
+                for (start, _) in text.char_indices().filter(|(at, _)| *at >= cursor) {
+                    if literal.anchored && start != 0 {
+                        break;
+                    }
+                    let mut chars = text[start..].char_indices();
+                    let mut end = start;
+                    let mut matched = true;
+                    for needle in &literal.needle {
+                        if let Some((offset, ch)) = chars.next()
+                            && needle.matches(ch)
+                        {
+                            end = start + offset + ch.len_utf8();
+                        } else {
+                            matched = false;
+                            break;
+                        }
+                    }
+                    if matched
+                        && (!literal.boundary
+                            || (!text[..start].chars().next_back().is_some_and(word_char)
+                                && !text[end..].chars().next().is_some_and(word_char)))
+                    {
+                        return Some(start..end);
+                    }
+                }
+                None
+            }
+            Self::Flex(needle) | Self::Initialism(needle) => {
+                let mut wanted = needle.iter();
+                let mut next = wanted.next()?;
+                let mut previous_word = text[..cursor]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric);
+                let mut start = None;
+                for (relative, ch) in text[cursor..].char_indices() {
+                    let word = ch.is_alphanumeric();
+                    let eligible = !matches!(self, Self::Initialism(_)) || (word && !previous_word);
+                    previous_word = word;
+                    if eligible && next.matches(ch) {
+                        let at = cursor + relative;
+                        start.get_or_insert(at);
+                        if let Some(n) = wanted.next() {
+                            next = n;
+                        } else {
+                            return Some(start?..at + ch.len_utf8());
+                        }
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    fn ordered_paints(
+        &self,
+        text: &str,
+        span: &Range<usize>,
+        visit: &mut impl FnMut(Range<usize>),
+    ) {
+        match self {
+            Self::Regex(regex) => {
+                let mut locations = regex.locations.borrow_mut();
+                if regex
+                    .regex
+                    .captures_read_at(&mut locations, text, span.start)
+                    .is_some()
+                {
+                    let has_group = (1..locations.len()).any(|i| locations.get(i).is_some());
+                    let first = usize::from(has_group);
+                    let end = if has_group { locations.len() } else { 1 };
+                    for index in first..end {
+                        if let Some((start, end)) = locations.get(index) {
+                            visit(start..end);
+                        }
+                    }
+                }
+            }
+            Self::Flex(needle) | Self::Initialism(needle) => {
+                let mut wanted = needle.iter();
+                let mut next = wanted.next();
+                let mut previous_word = text[..span.start]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric);
+                for (offset, ch) in text[span.clone()].char_indices() {
+                    let word = ch.is_alphanumeric();
+                    let eligible = !matches!(self, Self::Initialism(_)) || (word && !previous_word);
+                    previous_word = word;
+                    if eligible && next.is_some_and(|n| n.matches(ch)) {
+                        let start = span.start + offset;
+                        visit(start..start + ch.len_utf8());
+                        next = wanted.next();
+                        if next.is_none() {
+                            break;
+                        }
+                    }
+                }
+            }
+            Self::Literal(_) => visit(span.clone()),
+        }
+    }
+}
+
 impl Component {
+    fn find_from<'a>(&'a self, text: &str, cursor: usize) -> Option<OrderedHit<'a>> {
+        match self {
+            Self::Styles(styles) => styles
+                .iter()
+                .filter_map(|style| {
+                    style
+                        .find_from(text, cursor)
+                        .map(|span| OrderedHit { style, span })
+                })
+                .min_by_key(|hit| (hit.span.end, hit.span.start)),
+            Self::Or(alternatives) => alternatives
+                .iter()
+                .filter_map(|component| component.find_from(text, cursor))
+                .min_by_key(|hit| (hit.span.end, hit.span.start)),
+            _ => None,
+        }
+    }
+
     fn is_positive(&self) -> bool {
         match self {
             Self::Styles(_) => true,
@@ -1103,6 +1261,7 @@ impl Component {
             |text: &str| Self::Styles(vec![Style::literal(text, smart_fold(text), false)]);
         match term {
             Term::Ignore => Self::Ignore,
+            Term::Ordered(_) => unreachable!("ordered terms compile at query level"),
             Term::Invalid(error) => {
                 errors.push(error.clone());
                 Self::Invalid
@@ -1438,6 +1597,22 @@ fn ascii_equal(a: &[u8], b: &[u8], fold: Fold) -> bool {
 }
 
 impl Orderless {
+    fn eval_chain<'a>(
+        chain: &'a [Component],
+        text: &str,
+        mut visit: impl FnMut(OrderedHit<'a>),
+    ) -> bool {
+        let mut cursor = 0;
+        for component in chain {
+            let Some(hit) = component.find_from(text, cursor) else {
+                return false;
+            };
+            cursor = hit.span.end;
+            visit(hit);
+        }
+        true
+    }
+
     pub(crate) fn new(query: &str) -> Self {
         Self::with_options(query, QueryOptions::default())
     }
@@ -1454,11 +1629,39 @@ impl Orderless {
             }
         });
         let mut errors = Vec::new();
+        let mut ordered = Vec::new();
         let components: Vec<Component> = query
             .groups
             .iter()
-            .map(|group| {
-                if group.len() == 1 {
+            .filter_map(|group| {
+                if let [Term::Ordered(chain)] = group.as_slice() {
+                    let mut compiled = Vec::new();
+                    for alternatives in chain {
+                        if alternatives.iter().any(|term| {
+                            matches!(
+                                term,
+                                Term::Not(_)
+                                    | Term::Annotation(_)
+                                    | Term::Ignore
+                                    | Term::Invalid(_)
+                            )
+                        }) {
+                            errors.push("Ordered operands must be positive text predicates".into());
+                        }
+                        let mut terms = alternatives
+                            .iter()
+                            .map(|term| Component::compile(term, options, &mut errors))
+                            .collect::<Vec<_>>();
+                        compiled.push(if terms.len() == 1 {
+                            terms.pop().unwrap()
+                        } else {
+                            Component::Or(terms)
+                        });
+                    }
+                    ordered.push(compiled);
+                    return None;
+                }
+                Some(if group.len() == 1 {
                     Component::compile(&group[0], options, &mut errors)
                 } else {
                     Component::Or(
@@ -1467,16 +1670,18 @@ impl Orderless {
                             .map(|term| Component::compile(term, options, &mut errors))
                             .collect(),
                     )
-                }
+                })
             })
             .collect();
         let positive_components = components
             .iter()
             .filter(|component| component.is_positive())
-            .count();
+            .count()
+            + ordered.iter().map(Vec::len).sum::<usize>();
         Self {
             components,
             positive_components,
+            ordered,
             errors,
         }
     }
@@ -1517,6 +1722,19 @@ impl Orderless {
             } else {
                 free_terms += 1;
             }
+        }
+        for chain in &self.ordered {
+            Self::eval_chain(chain, text, |hit| {
+                let start = text[..hit.span.start].chars().count();
+                let end = text[..hit.span.end].chars().count();
+                if start < end {
+                    let at = scratch.spans.len();
+                    scratch.spans.push((start, end));
+                    scratch.groups.push((at, at + 1));
+                } else {
+                    free_terms += 1;
+                }
+            });
         }
         let group_count = scratch.groups.len();
         if group_count <= 1 {
@@ -1586,10 +1804,25 @@ impl Orderless {
         if !self.matches(text) {
             return None;
         }
-        self.components
+        let mut first = self
+            .components
             .iter()
             .filter_map(|component| component.first_positive_byte(text))
-            .min()
+            .min();
+        for chain in &self.ordered {
+            Self::eval_chain(chain, text, |hit| {
+                let mut painted = None;
+                hit.style.ordered_paints(text, &hit.span, &mut |span| {
+                    if span.start < span.end {
+                        painted =
+                            Some(painted.map_or(span.start, |old: usize| old.min(span.start)));
+                    }
+                });
+                let position = painted.unwrap_or(hit.span.start);
+                first = Some(first.map_or(position, |old| old.min(position)));
+            });
+        }
+        first
     }
 
     /// Stream positive full-match byte spans of a matching unit, including
@@ -1601,11 +1834,25 @@ impl Orderless {
         text: &str,
         mut visit: impl FnMut(Range<usize>) -> bool,
     ) -> bool {
-        !self.matches(text)
-            || !self
-                .components
-                .iter()
-                .any(|component| component.visit_positive_spans(text, false, &mut visit))
+        if !self.matches(text) {
+            return true;
+        }
+        if self
+            .components
+            .iter()
+            .any(|component| component.visit_positive_spans(text, false, &mut visit))
+        {
+            return false;
+        }
+        let mut stopped = false;
+        for chain in &self.ordered {
+            Self::eval_chain(chain, text, |hit| {
+                if !stopped {
+                    stopped = visit(hit.span);
+                }
+            });
+        }
+        !stopped
     }
 
     /// Stream highlighted byte spans with the same capture and disjoint-flex
@@ -1615,11 +1862,27 @@ impl Orderless {
         text: &str,
         mut visit: impl FnMut(Range<usize>) -> bool,
     ) -> bool {
-        !self.matches(text)
-            || !self
-                .components
-                .iter()
-                .any(|component| component.visit_positive_spans(text, true, &mut visit))
+        if !self.matches(text) {
+            return true;
+        }
+        if self
+            .components
+            .iter()
+            .any(|component| component.visit_positive_spans(text, true, &mut visit))
+        {
+            return false;
+        }
+        let mut stopped = false;
+        for chain in &self.ordered {
+            Self::eval_chain(chain, text, |hit| {
+                hit.style.ordered_paints(text, &hit.span, &mut |span| {
+                    if !stopped {
+                        stopped = visit(span);
+                    }
+                });
+            });
+        }
+        !stopped
     }
 
     /// Whether the candidate matches every component.
@@ -1636,6 +1899,10 @@ impl Orderless {
                 .components
                 .iter()
                 .all(|component| component.matches_facts(text, annotation))
+            && self
+                .ordered
+                .iter()
+                .all(|chain| Self::eval_chain(chain, text.text, |_| {}))
     }
 
     /// The character ranges of `text` to highlight: the matches of each
@@ -1671,6 +1938,37 @@ impl Orderless {
                     &scratch.boundaries,
                 )
             });
+        let matches = matches
+            && self
+                .ordered
+                .iter()
+                .all(|chain| Self::eval_chain(chain, text, |_| {}));
+        if matches {
+            for chain in &self.ordered {
+                Self::eval_chain(chain, text, |hit| {
+                    let start = scratch.boundaries.binary_search(&hit.span.start).unwrap();
+                    let end = scratch.boundaries.binary_search(&hit.span.end).unwrap();
+                    if start == end {
+                        return;
+                    }
+                    let paint_start = scratch.paint_chars.len();
+                    hit.style.ordered_paints(text, &hit.span, &mut |paint| {
+                        if paint.start < paint.end {
+                            scratch.paint_chars.push((
+                                scratch.boundaries.binary_search(&paint.start).unwrap(),
+                                scratch.boundaries.binary_search(&paint.end).unwrap(),
+                            ));
+                        }
+                    });
+                    scratch.seeds.push(OccurrenceSeed {
+                        start,
+                        end,
+                        paint_start,
+                        paint_end: scratch.paint_chars.len(),
+                    });
+                });
+            }
+        }
         if !matches {
             scratch.seeds.clear();
             scratch.paint_chars.clear();
@@ -1735,6 +2033,22 @@ impl Orderless {
         for component in &self.components {
             component.ranges_clipped(text, &window, &bytes, out);
         }
+        if !self.ordered.is_empty() && self.matches(text) {
+            for chain in &self.ordered {
+                Self::eval_chain(chain, text, |hit| {
+                    hit.style.ordered_paints(text, &hit.span, &mut |paint| {
+                        let start = paint.start.max(bytes.start);
+                        let end = paint.end.min(bytes.end);
+                        if start < end {
+                            out.push((
+                                text[bytes.start..start].chars().count(),
+                                text[bytes.start..end].chars().count(),
+                            ));
+                        }
+                    })
+                });
+            }
+        }
     }
 
     /// Reuse caller-owned character range storage for warm candidate drawing.
@@ -1743,6 +2057,20 @@ impl Orderless {
         let facts = TextFacts::new(text);
         for component in &self.components {
             component.ranges(&facts, out, true);
+        }
+        if !self.ordered.is_empty() && self.matches(text) {
+            for chain in &self.ordered {
+                Self::eval_chain(chain, text, |hit| {
+                    hit.style.ordered_paints(text, &hit.span, &mut |paint| {
+                        if paint.start < paint.end {
+                            out.push((
+                                text[..paint.start].chars().count(),
+                                text[..paint.end].chars().count(),
+                            ));
+                        }
+                    })
+                });
+            }
         }
         for range in out {
             range.0 += offset;

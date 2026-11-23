@@ -1,4 +1,5 @@
-use super::{Candidate, OccurrenceScratch, Orderless};
+use super::{Candidate, OccurrenceScratch, Orderless, PrecedenceScratch};
+use crate::alloc_count::count_allocations;
 
 #[test]
 fn positive_span_visitor_streams_utf8_multiline_and_zero_width_matches() {
@@ -43,7 +44,7 @@ fn positive_span_visitor_stops_without_allocating_a_dense_result_arena() {
     let text = "a".repeat(100_000);
     let query = Orderless::new("/a/ | 'z");
     query.visit_positive_spans(&text, |_| true);
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+    let (_, allocations) = count_allocations(|| {
         let mut hits = 0;
         assert!(!query.visit_positive_spans(&text, |_| {
             hits += 1;
@@ -471,4 +472,123 @@ fn match_precedence_prefers_disjoint_positive_terms_across_styles() {
             .disjoint_terms,
         2
     );
+}
+
+#[test]
+fn ordered_chains_match_and_paint_selected_occurrences() {
+    for (query, yes, no) in [
+        ("a > b", "ab", "ba"),
+        ("aa > aa", "aaaa", "aaa"),
+        ("x a > b", "abx", "bax"),
+        ("a | b > c", "bc", "cb"),
+        ("a > b | c", "ac", "ca"),
+        ("x > /a.*b|x/ > b", "x a x b", "x b"),
+        ("a > ,ff", "a find-file", "find-file a"),
+        ("a > ~fb", "a f--b", "f--b a"),
+        ("x > 'foo'", "x foo!", "x food"),
+    ] {
+        assert!(text(query, yes), "{query:?} / {yes:?}");
+        assert!(!text(query, no), "{query:?} / {no:?}");
+    }
+    for literal in [r"\>", "=>", "/a>b/", "a->b", "Vec<T>", "x>0"] {
+        assert!(text(
+            literal,
+            if literal == r"\>" || literal == "=>" {
+                ">"
+            } else if literal == "/a>b/" {
+                "a>b"
+            } else {
+                literal
+            }
+        ));
+    }
+    assert!(text("conf > ", "conf"));
+    assert!(Orderless::new(" > a").errors().len() == 1);
+    assert!(text("> a", "> a"));
+    assert!(text("a >", "a >"));
+    assert!(text("a > b !bad", "a b"));
+    assert!(!text("a > b !bad", "a b bad"));
+    assert!(Orderless::new("a > !b").errors().len() == 1);
+    assert!(Orderless::new("a > &b").errors().len() == 1);
+    assert!(!Orderless::new("a > > b").errors().is_empty());
+    let query = Orderless::new("é > /f(o)o/");
+    let candidate = "foo é foo foo";
+    assert_eq!(query.first_positive_byte(candidate), Some(4));
+    let mut spans = Vec::new();
+    query.visit_positive_spans(candidate, |span| {
+        spans.push(span);
+        false
+    });
+    assert_eq!(spans, [4..6, 7..10]);
+    spans.clear();
+    query.visit_positive_paints(candidate, |span| {
+        spans.push(span);
+        false
+    });
+    assert_eq!(spans, [4..6, 8..9]);
+    assert_eq!(query.ranges(candidate), [(4, 5), (7, 8)]);
+}
+
+#[test]
+fn ordered_matches_allocate_nothing_when_warm() {
+    let query = Orderless::new("alpha > beta");
+    assert!(query.matches("alpha beta"));
+    let (_, count) = count_allocations(|| {
+        for _ in 0..100 {
+            assert!(query.matches("alpha beta"));
+        }
+    });
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn ordered_spans_drive_occurrences_clips_and_precedence() {
+    let query = Orderless::new("a > b");
+    let text = "b a b b";
+    let mut scratch = OccurrenceScratch::default();
+    assert!(query.occurrences_into(text, &mut scratch));
+    assert_eq!(
+        scratch
+            .occurrences
+            .iter()
+            .map(|hit| (hit.start, hit.end))
+            .collect::<Vec<_>>(),
+        [(2, 3), (4, 5)]
+    );
+    let mut clipped = Vec::new();
+    query.ranges_clipped_into(text, 3..6, &mut clipped);
+    assert_eq!(clipped, [(1, 2)]);
+    let mut precedence = PrecedenceScratch::default();
+    assert_eq!(
+        query
+            .match_precedence_into(text, &mut precedence)
+            .disjoint_terms,
+        2
+    );
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..100 {
+            assert_eq!(
+                query
+                    .match_precedence_into(text, &mut precedence)
+                    .disjoint_terms,
+                2
+            );
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert!(!Orderless::new("x > /^foo/").matches("xfoo"));
+    assert!(!Orderless::new("x > /\\bfoo/").matches("xfoo"));
+    assert!(Orderless::new("a > aa").matches("aaa"));
+}
+
+#[test]
+fn ordinary_query_matching_stays_allocation_free() {
+    let query = Orderless::new("alpha beta");
+    assert!(query.matches("alpha beta"));
+    let (_, count) = count_allocations(|| {
+        for _ in 0..100 {
+            assert!(query.matches("alpha beta"));
+        }
+    });
+    assert_eq!(count, 0);
 }
