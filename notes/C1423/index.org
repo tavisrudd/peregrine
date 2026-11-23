@@ -36,13 +36,15 @@ Why it matters: explicit inline ordering gives users a fast, composable way
 to disambiguate paths, symbols and lines without leaving orderless syntax or
 remembering a modal toggle, and works identically across every search surface.
 
-Target: a standalone =>= token between terms in the lexical query grammar
-constrains the following term (or chain) to match strictly after the
-preceding term's match end (left-to-right, non-overlapping), while preserving
-normal orderless matching for space-separated terms without =>=. Escaping
-(=\>=) and explicit literal/regex terms keep literal =>= searchable;
-highlights reflect the chosen ordered spans; =rg_prefilter= remains a sound
-superset; existing queries without =>= pay zero extra hot-path cost.
+Target: a standalone whitespace-delimited =>= token (spaces required around
+=>=, so =a->b=, =Vec<T>= and =x>0= stay ordinary literal terms) between terms
+in the lexical query grammar constrains the following term (or chain) to
+match strictly after the preceding term's match end (left-to-right,
+non-overlapping), while preserving normal orderless matching for
+space-separated terms without =>=. Escaping (=\>=) and explicit literal/regex
+terms keep standalone literal =>= searchable; highlights reflect the chosen
+ordered spans; =rg_prefilter= remains a sound superset; existing queries
+without =>= pay zero extra hot-path cost.
 
 Reuse: =Query::parse= in =src/search_pattern/syntax.rs=, =Orderless= in
 =src/search_pattern.rs=, and existing highlight/prefilter/allocation tests.
