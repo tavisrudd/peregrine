@@ -2,13 +2,17 @@
 :PROPERTIES:
 :CARD_ID:  C1423
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
 :USER: tavis
 :ID: org:01a20a26-1b58-724c-ac99-9ff795fa671f
 :ADDED: [2026-11-23 Mon 13:43]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-23 Mon 14:34]
+  User: tavis
 :END:
 #+title: C1423 — Ordered sequence operator (>) in lexical search queries
 #+date: 2026-11-23
