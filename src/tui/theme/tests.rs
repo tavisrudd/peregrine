@@ -425,19 +425,19 @@ fn listing_entries_stand_apart_from_directories() {
 }
 
 #[test]
-fn the_readme_lists_every_face() {
+fn the_configuration_guide_lists_every_face() {
     activate_catalog_faces();
-    let (_, readme) = crate::test_fixtures::fixture!("README.md");
-    let readme = std::str::from_utf8(readme).unwrap();
+    let (_, guide) = crate::test_fixtures::fixture!("docs/guide/configuration.md");
+    let guide = std::str::from_utf8(guide).unwrap();
     for face in FaceId::all() {
         let (name, doc) = (face.name(), face.doc());
-        let row = readme
+        let row = guide
             .lines()
             .find(|line| line.starts_with(&format!("| `{name}` ")))
-            .unwrap_or_else(|| panic!("README has no row for face {name}"));
+            .unwrap_or_else(|| panic!("docs/guide/configuration.md has no row for face {name}"));
         assert!(
             row.contains(doc),
-            "README row for {name} should say {doc:?}: {row}"
+            "docs/guide/configuration.md row for {name} should say {doc:?}: {row}"
         );
     }
 }

@@ -106,6 +106,9 @@
               --add-flags "tmux-pick" \
               --prefix PATH : "$out/bin:${lib.makeBinPath [ pkgs.tmux ]}"
             install -Dm644 ${./README.md} "$out/share/doc/peregrine/README.md"
+            for file in cli.md navigation.md configuration.md diagnostics.md deploy.md; do
+              install -Dm644 "${./docs/guide}/$file" "$out/share/doc/peregrine/docs/guide/$file"
+            done
             for file in bash-completion.bash pick-common.bash bash-zoxide.bash bash-session.bash pick-files.py; do
               install -Dm644 "${./shell}/$file" "$out/share/peregrine/shell/$file"
             done

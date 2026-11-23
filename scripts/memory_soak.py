@@ -97,7 +97,7 @@ def put(path: Path, text: str) -> None:
 
 def prepare_fixture(root: Path) -> None:
     root.mkdir(parents=True, exist_ok=True)
-    for source, name in (("README.md", "doc.md"),
+    for source, name in (("docs/guide/navigation.md", "doc.md"),
                          ("notes/C1/report--code-review-2026-09-28.org", "big.org"),
                          ("src/tui/outline_tree.rs", "code.rs"), ("src/tui.rs", "large.rs")):
         put(root / name, (REPO / source).read_text())

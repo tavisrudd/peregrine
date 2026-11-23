@@ -937,13 +937,13 @@ pub(super) fn readme_target(exe_dir: Option<&Path>) -> Option<PathBuf> {
     Some(readme.canonicalize().unwrap_or(readme))
 }
 
-/// A link to the README's usage section, when the package installed it or
-/// the checkout the viewer was built from had it at startup.
+/// A link to the README, when the package installed it or the checkout the
+/// viewer was built from had it at startup.
 fn readme_link() -> Option<OrgInline> {
     let readme = super::bootstrap::startup_paths().readme.as_deref()?;
     Some(OrgInline::Link {
-        target: format!("file:{}::#use", readme.to_str()?),
-        label: "README, Use".to_owned(),
+        target: format!("file:{}", readme.to_str()?),
+        label: "README".to_owned(),
     })
 }
 
