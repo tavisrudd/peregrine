@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1388
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1361 branch-site inventory, 2026-11-20
@@ -12,6 +12,12 @@
 :ADDED: [2026-11-20 Fri 01:26]
 :GROUPS: C1351
 :DEPENDS_ON: C1360 C1361 C1387
+:END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 14:13]--[2026-11-23 Mon 14:14] => 0:01
+CLOCK: [2026-11-23 Mon 14:14]--[2026-11-23 Mon 14:27] => 0:13
+CLOCK: [2026-11-23 Mon 14:27]--[2026-11-23 Mon 14:48] => 0:21
+CLOCK: [2026-11-23 Mon 14:50]--[2026-11-23 Mon 14:52] => 0:02
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-20 Fri 01:27]
@@ -25,6 +31,33 @@
   Note: C1374 parked (archive/C1374-ordinary-dispatcher); dependency was file-overlap only
   User: tavis
 - Card state TODO → STARTED [2026-11-23 Mon 14:12]
+  User: tavis
+- Clock-in [2026-11-23 Mon 14:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-out [2026-11-23 Mon 14:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-in [2026-11-23 Mon 14:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-out [2026-11-23 Mon 14:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-in [2026-11-23 Mon 14:27]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-out [2026-11-23 Mon 14:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-in [2026-11-23 Mon 14:50]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Clock-out [2026-11-23 Mon 14:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
+- Card state STARTED → DONE [2026-11-23 Mon 14:53]
+  Note: be1fad89d (supervisor diff check; shared projection capture, -4 prod, visibility_dispatch ceilings tightened; 3 document-only tasks stopped cleanly)
   User: tavis
 :END:
 #+title: C1388 — Visibility, survey and fill-column capabilities
@@ -123,28 +156,85 @@ method without deleting a second body; the card would grow production code; a
 merged arm would change refusal wording, staging or fold-return behaviour; or
 C1374's landed dispatcher already removed the site.
 
-* TODO Rebase on C1374 and C1387
+* DONE Rebase on C1374 and C1387
 :PROPERTIES:
 :ID: org:01a1f810-2c53-7370-86a3-2fe495ffaddc
 :ADDED: [2026-11-20 Fri 01:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 14:53] \\
+  User: tavis
 :END:
 
 Start after both land; recount the three files' ceilings and drop tasks whose
 sites are gone.
 
-* TODO Shared projection capture
+** Plan
+:PROPERTIES:
+:ID: org:01a20a42-43a7-7314-a7e6-ecb9411f5ccc
+:ADDED: [2026-11-23 Mon 14:14]
+:END:
+The branch is at main with C1387 landed; C1374 is parked and its dependency
+was removed. The dispatcher sites remain. The current ceilings, in metric
+order E, V, S, Q, B, A, N, T, are:
+
+- Visibility: =[0, 0, 4, 4, 4, 23, 4, 0]=.
+- Survey: =[0, 0, 4, 4, 4, 15, 4, 0]=.
+- Fill column: =[0, 0, 1, 1, 1, 7, 1, 0]=.
+
+One commit will merge projection capture and the drawer/children command
+bodies, using the selected view and a default-none staged viewport capability.
+Expected visibility reductions are S/Q/B/N by 2 and A by 5, to
+=[0, 0, 2, 2, 2, 18, 2, 0]=; other ceilings stay fixed. Expected net
+production delta is at most zero; measure the whole change with
+=scripts/loc_split.py= before committing. Stop if the combined change grows
+production code or changes staging or refusal behavior. Explore entry-fold
+only if document-owned fold-return can be preserved without a source test
+and the change shrinks production; otherwise record the stop. Survey and fill
+column only refuse source views, so do not wrap their document-only arms or
+plan ceiling reductions for them without a demonstrably net-negative merge.
+
+Dispatch is per command, never per row; add no allocation or per-row dynamic
+dispatch. Preserve existing fold-return and staging authority. Run focused
+fold, cycle, drawer, survey and fill-column tests, named/key parity tests,
+fmt, workspace clippy including =--features ext=, and the full ledger gate.
+Run the fast instruction guard on core 17 for the changed dispatch path.
+Check Org and Rust in a private tmux server at 100 and 54 columns, exercise
+nearby commands and named/key invocation, capture and open each screenshot.
+Record actual ceiling and production-line deltas and performance limits.
+
+* DONE Shared projection capture
 :PROPERTIES:
 :ID: org:01a201c2-36b0-7390-a084-77d92c06a57b
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 14:28] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a41-514b-78f2-9324-bd7c06d9cb76
 :END:
 
 Let =capture_projection= accept =?Sized= and call it once on
 =nav.selected_view_mut()=; tighten S, Q, B, N, A.
 
-* TODO One drawer and children arm
+The shared call landed in =be1fad89d=, removing four production lines.
+The visibility ceiling is =[0, 0, 3, 3, 3, 22, 3, 0]=. Formatting,
+workspace clippy with and without =ext= passed before the final rebase.
+The full test ledger passed on the final rebased tree after the upstream
+fold-depth fixture was updated to use the navigation guide.
+The core 17 fast instruction guard passed with its A/A null before the
+rebase; it does not measure latency or cover the intervening main changes. The supervisor waived terminal screenshots for this
+behavior-preserving signature and branch collapse.
+
+* CANCELLED One drawer and children arm
 :PROPERTIES:
 :ID: org:01a201c2-36b0-7390-a084-77d811fbd7b9
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-23 Mon 14:53] \\
+  Stop rule: wrapping document-only viewport_command added +10 lines to remove 2
+  User: tavis
 :END:
 
 Give the selected view an optional staged viewport change (default none, the
@@ -152,20 +242,53 @@ document answers through =viewport_command=) so one body stages or runs the
 named command; extend to the entry-fold arm only if fold-return capture can stay
 document-owned without a source test. Tighten the ceilings.
 
-* TODO Survey facts, conditional
+** Stop result
+:PROPERTIES:
+:ID: org:01a20a4e-37d5-712e-b804-0b80e82adfcc
+:ADDED: [2026-11-23 Mon 14:27]
+:END:
+The projection merge is committed as =be1fad89d= and removes four
+production lines. Its visibility ceiling is =[0, 0, 3, 3, 3, 22, 3, 0]=;
+the planned A reduction was overestimated by one. Formatting, workspace
+clippy, visibility tests and the branch-ratchet tests passed.
+
+The discarded drawer and children conversion added ten production lines,
+for a card total of six added, measured against =e2ec9c1fa= with
+=scripts/loc_split.py=. The adapter moved document-only staging behind a
+capability and triggered the production-growth stop rule. Entry folds remain
+unchanged to preserve document-only fold-return. The supervisor waived the
+terminal screenshot check for the behavior-preserving projection refactor.
+
+* CANCELLED Survey facts, conditional
+The source arms only refuse; a capability would move document-only code
+without merging a second body, so the stop rule leaves them unchanged.
+
 :PROPERTIES:
 :ID: org:01a201c2-36b0-7390-a084-77d7c6a2aafd
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-23 Mon 14:53] \\
+  Stop rule: source arms only refuse; document-only
+  User: tavis
 :END:
 
 Try one borrowed survey-facts query replacing the four source checks and the
 =nav.app= reads in =Origin= and =support=; land it only if the commit is
 net-negative, otherwise record the measured delta and drop it.
 
-* TODO Fill column, conditional
+* CANCELLED Fill column, conditional
+The source arm only refuses; a capability would move document-only code
+without merging a second body, so the stop rule leaves it unchanged.
+
 :PROPERTIES:
 :ID: org:01a201c2-36b0-7390-a084-77d6a45355bb
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-23 Mon 14:53] \\
+  Stop rule: source arm only refuses; document-only
+  User: tavis
 :END:
 
 Same rule as survey; record the result.
