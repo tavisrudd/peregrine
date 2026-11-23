@@ -3,6 +3,7 @@ use crate::document::mode::ORG_MODE;
 use crate::document::prepared_text::Projection;
 use crate::document::prepared_text::SourceFace;
 use crate::position::Affinity;
+use crate::test_fixtures::activate_catalog_faces;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 
 use std::sync::{
@@ -89,7 +90,7 @@ fn preview_keeps_fundamental_text_inside_org_markers_as_ordinary_rows() {
 fn retained_render_keeps_captured_theme_across_aba() {
     use std::sync::mpsc;
 
-    faces::activate(&[]);
+    activate_catalog_faces();
     for (source, fallback) in [
         (
             "#+title: Distinct\n* TODO Heading\nA *bold* [[file:target.org][linked]] paragraph.\n",
@@ -112,12 +113,12 @@ fn retained_render_keeps_captured_theme_across_aba() {
         let (done_tx, done_rx) = mpsc::channel();
         let (restore_tx, restore_rx) = mpsc::channel();
         let worker = std::thread::spawn(move || {
-            faces::activate(&[]);
+            activate_catalog_faces();
             app.prepare_retained_render(54, 30, &crate::worker::WorkerPermit::for_test())
                 .unwrap();
             done_tx.send(()).unwrap();
             restore_rx.recv().unwrap();
-            faces::activate(&[]);
+            activate_catalog_faces();
             app
         });
         gate.wait_owner();
