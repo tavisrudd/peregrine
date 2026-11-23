@@ -173,7 +173,7 @@ fn mark_and_cursor_keep_wrapped_position_across_staged_render() {
     let prefix = format!("* Root\n{}\n", "word ".repeat(45));
     let source = format!("{prefix}* Later\n{}", "Later body.\n".repeat(30));
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &source,
         Path::new("x.org"),
     );
@@ -240,7 +240,7 @@ fn mark_pop_reveals_comment_hidden_after_mark_was_saved() {
     let source = "* First\nBody.\n* COMMENT Hidden\nSecret.\n* Last\n";
     let mut app = App::new_with_view(
         source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Path::new("x.org"),
         80,
         12,
@@ -322,8 +322,11 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
         "Later body. ".repeat(7000)
     );
     let path = Path::new("fold-return.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &source,
+        path,
+    );
     let mut app = App::new(&source, path, 25, 12);
     let wrapped: Vec<_> = app
         .view
@@ -449,8 +452,11 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
         "Later body. ".repeat(7000)
     );
     let path = Path::new("peer-fold-return.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &source,
+        path,
+    );
     let mut app = App::new(&source, path, 25, 12);
     let wrapped: Vec<_> = app
         .view

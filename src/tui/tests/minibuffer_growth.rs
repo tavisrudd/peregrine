@@ -37,7 +37,11 @@ fn minibuffer_wraps_long_input_grows_and_shrinks_back() {
     let text = "* First\nBody\n* Second\nMore\n";
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", text.as_bytes())]);
     let path = fixture.path().join("sample.org");
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, text, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        text,
+        &path,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let tick = Duration::from_millis(1);
@@ -129,7 +133,11 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
     let runtime = session(&fixture, width);
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &path,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     output.borrow_mut().size = (width as u16, 30);
     let query = format!("{}END", "z".repeat(57));

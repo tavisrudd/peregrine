@@ -1098,7 +1098,7 @@ use crate::tui::keymap::Command;
 /// terminal read: bytes through the UI decoder, then the document keymap.
 /// Kitty releases and bare modifier presses are dropped as the loop drops them.
 fn commands_for_reads(reads: &[&[u8]]) -> Vec<Command> {
-    use crate::mode::ORG_MODE;
+    use crate::document::mode::ORG_MODE;
     use crate::tui::keymap::{Keymap, Resolution};
     let at = Instant::now() - Duration::from_secs(1);
     let chunks = reads

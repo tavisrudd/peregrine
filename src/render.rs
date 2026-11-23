@@ -40,9 +40,9 @@ pub(crate) struct RowAction {
     pub(crate) hover: bool,
 }
 
+use crate::document::mode::{KeywordFaces, RowFace};
 use crate::faces::{self, FaceId};
 use crate::glyph_width::{GlyphAdvance, GlyphColumns, continues_glyph, glyph_len, visible_width};
-use crate::mode::{KeywordFaces, RowFace};
 
 use orgize::{
     ParseConfig, SyntaxKind,

@@ -865,19 +865,19 @@ fn joined_rows_draw_leading_directories_in_the_directory_face() {
             " a/b/c.org",
             "a/b/",
             "c.org",
-            crate::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi,
+            crate::document::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi,
         ),
         (
             " pair/x.org",
             "pair/",
             "x.org",
-            crate::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi,
+            crate::document::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi,
         ),
         (
             " pair/yo.md",
             "pair/",
             "yo.md",
-            crate::mode::org_faces::DIRECTORY_ENTRY_MARKDOWN.ansi,
+            crate::document::mode::org_faces::DIRECTORY_ENTRY_MARKDOWN.ansi,
         ),
     ] {
         let text = &row(suffix).text;
@@ -889,7 +889,8 @@ fn joined_rows_draw_leading_directories_in_the_directory_face() {
     // A row of its own keeps its single listing face.
     let text = &row(" z.org").text;
     assert!(
-        face_before(text, "z.org").starts_with(crate::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi)
+        face_before(text, "z.org")
+            .starts_with(crate::document::mode::org_faces::DIRECTORY_ENTRY_ORG.ansi)
     );
     assert!(!text.contains(directory), "{text:?}");
 }

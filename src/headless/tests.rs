@@ -5,7 +5,8 @@ use std::path::Path;
 #[test]
 fn section_tree_and_zoom_keep_local_rows_and_subtree_limits() {
     let text = "* Before\nBody.\n* Café\n:PROPERTIES:\n:ID: node\n:END:\nBody 🏳.\n** Child\nChild body.\n* After\nOther.\n";
-    let whole = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("n.org"));
+    let whole =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, Path::new("n.org"));
     let start = whole.find("* Café").unwrap();
     let end = whole.find("* After").unwrap();
     let section = whole.section(start..end);

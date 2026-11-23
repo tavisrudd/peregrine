@@ -80,8 +80,11 @@ fn file_link_custom_id_pulses_remote_headline() {
 fn stage_adoption_keeps_a_pulse_only_for_the_same_prepared_text() {
     let source = "* Target\nbody\n";
     let path = Path::new("pulse-stage.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     let mut app = App::from_document(&document, path, 80, 20);
     app.link_flash = Some(LinkPulse::new(1, "Target".to_owned()));
     let started = app.link_flash.as_ref().unwrap().started;
@@ -89,8 +92,11 @@ fn stage_adoption_keeps_a_pulse_only_for_the_same_prepared_text() {
     app.adopt_stage(App::from_document(&document, path, 54, 20));
     assert_eq!(app.link_flash.as_ref().unwrap().started, started);
 
-    let replacement =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let replacement = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     app.adopt_stage(App::from_document(&replacement, path, 54, 20));
     assert!(app.link_flash.is_none());
 }

@@ -666,7 +666,7 @@ fn every_mode_is_registered_once_with_a_unique_name() {
 }
 
 /// The package files: the mode packages (`src/mode/packages.rs`) and their
-/// descriptors (`src/mode.rs`); and in `pere-core`, the loader sources: the
+/// descriptors (`src/mode.rs` and `src/document/mode.rs`); and in `pere-core`, the loader sources: the
 /// mode interfaces with `MajorMode` (`mode.rs`, whose `Grammar` compares
 /// grammar names), the package type (`mode/package.rs`), the catalog
 /// (`mode/catalog.rs`), content detection (`mode/detection.rs`) and the rule
@@ -682,7 +682,8 @@ const PACKAGE_AND_CATALOG_SOURCES: &[&str] = &[
     "crates/pere-core/src/rules.rs",
     "src/mode.rs",
     "src/mode/packages.rs",
-    "src/mode/survey.rs",
+    "src/document/mode.rs",
+    "src/document/mode/survey.rs",
     "crates/pere-syntax/src/prog.rs",
 ];
 

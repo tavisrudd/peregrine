@@ -196,9 +196,12 @@ fn line_mark_after_an_include_hands_the_file_line() {
     let root = std::fs::canonicalize(fixture.path()).unwrap();
     let path = root.join("host.org");
     let resource = crate::resource::ResourceData::from_file(host.as_bytes().to_vec(), None, &path);
-    let document =
-        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
-            .unwrap();
+    let document = crate::document::OutlineDocument::from_resource(
+        &crate::document::mode::ORG_MODE,
+        resource,
+        &path,
+    )
+    .unwrap();
     let mut app = App::from_document(&document, &path, 100, 30);
     let byte = app.buffer.prepared_document().find("omega").unwrap();
     let position = app

@@ -277,7 +277,10 @@ fn an_alias_with_another_extension_reuses_the_open_mode() {
     nav.finish_source_open(wait_for_open(&job));
     assert_eq!(nav.selected_id, Some(canonical));
     assert_eq!(nav.key(), (text, None));
-    assert!(std::ptr::eq(nav.major_mode(), &crate::mode::ORG_MODE));
+    assert!(std::ptr::eq(
+        nav.major_mode(),
+        &crate::document::mode::ORG_MODE
+    ));
     assert!(nav.source_view.is_none());
     assert!(nav.app.folded.contains(&0));
     assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
@@ -319,7 +322,7 @@ fn a_revision_never_aliases_the_disk_file() {
                 key: ResourceKey(files.b.clone(), Some("HEAD".into())),
                 payload: (),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     let runtime = revision.lease.runtime();
@@ -864,7 +867,7 @@ fn an_explicit_mode_stays_the_buffers_interpretation_across_spellings() {
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     let explicit = nav.major_mode();
-    assert!(!std::ptr::eq(explicit, &crate::mode::ORG_MODE));
+    assert!(!std::ptr::eq(explicit, &crate::document::mode::ORG_MODE));
     nav.follow_now(&link_to(&files.a, None)).unwrap();
     let explicit_runtime = nav
         .buffers
@@ -888,7 +891,10 @@ fn an_explicit_mode_stays_the_buffers_interpretation_across_spellings() {
         Some(explicit_runtime),
         "interpretations stay separate"
     );
-    assert!(std::ptr::eq(nav.major_mode(), &crate::mode::ORG_MODE));
+    assert!(std::ptr::eq(
+        nav.major_mode(),
+        &crate::document::mode::ORG_MODE
+    ));
     assert_eq!(
         nav.store
             .live_buffers()
@@ -916,7 +922,7 @@ fn identity_index_follows_retargets_and_never_resurrects() {
                     key: ResourceKey(path.to_owned(), None),
                     payload: (),
                 },
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
             )
             .unwrap();
         let runtime = provider.lease.runtime();

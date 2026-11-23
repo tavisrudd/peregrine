@@ -49,7 +49,7 @@ fn c307_included_occurrences_keep_member_snapshot_and_do_not_leak_to_another_wra
             .is_none()
     );
     let document = crate::document::OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
@@ -401,7 +401,7 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
     let path = Path::new("origin-gap.org");
     let resource = crate::resource::ResourceData::new(b"* Host\nraw host\n".to_vec(), None);
     let text = "* Generated\n[[file:relative.org][Relative]]\n";
-    let content = crate::mode::runtime::Content {
+    let content = crate::document::mode::runtime::Content {
         resource,
         projection: crate::document::prepared_text::Projection {
             anchors: Default::default(),
@@ -415,10 +415,10 @@ fn explicit_origin_gaps_keep_buffer_history_but_reject_physical_resolution() {
         diagnostics: Default::default(),
     };
     let document = OutlineDocument::from_content(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &content,
         path,
-        &crate::mode::ORG_MODE.create_runtime(path, &crate::test_fixtures::catalog()),
+        &crate::document::mode::ORG_MODE.create_runtime(path, &crate::test_fixtures::catalog()),
     )
     .unwrap();
     let mut app = App::from_document(&document, path, 100, 30);

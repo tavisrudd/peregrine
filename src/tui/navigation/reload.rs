@@ -2,6 +2,7 @@
 use super::super::buffer_store::RuntimeId;
 use super::*;
 use crate::document::OrgCapabilities as _;
+use crate::document::mode::runtime;
 use crate::mode::ModeCapabilities as _;
 use crate::retirement::Retired;
 use std::{sync::Arc, time::Instant};
@@ -13,7 +14,7 @@ pub(in crate::tui) struct ReloadGuard {
     path: PathBuf,
     state: WindowReloadState,
     peers: Vec<CapturedWindow>,
-    update: Option<crate::mode::runtime::Update>,
+    update: Option<runtime::Update>,
 }
 
 impl ReloadGuard {
@@ -174,7 +175,7 @@ struct GeneratedProjection {
 #[allow(clippy::too_many_arguments)] // Both file and generated replacements share this transaction.
 fn prepare_document_replacement(
     contents: OutlineDocument,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
     path: &Path,
     key: BufferKey,
     width: usize,
@@ -241,7 +242,7 @@ pub(super) struct GeneratedRefreshWork {
     peers: Vec<CapturedWindow>,
     path: PathBuf,
     key: BufferKey,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
     width: usize,
     height: usize,
     projection: GeneratedProjection,
@@ -291,19 +292,19 @@ impl Navigation {
         self.selected_view()
     }
 
-    pub(super) fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
+    pub(super) fn mode_runtime(&self) -> &runtime::Runtime {
         self.mode_runtime_owner().mode_runtime()
     }
-    pub(in crate::tui) fn request_mode_update(&mut self) -> crate::mode::runtime::RequestUpdate {
+    pub(in crate::tui) fn request_mode_update(&mut self) -> runtime::RequestUpdate {
         let displayed = self
             .displayed_identity
             .as_ref()
             .and_then(ProviderIdentity::runtime);
         let Some(displayed) = displayed else {
-            return crate::mode::runtime::RequestUpdate::Inactive;
+            return runtime::RequestUpdate::Inactive;
         };
         if self.selected_id != Some(displayed.buffer) || !self.store.is_active(displayed) {
-            return crate::mode::runtime::RequestUpdate::Inactive;
+            return runtime::RequestUpdate::Inactive;
         }
         self.optional_dirty |= super::super::frame_state::MODE_UPDATE_DIRTY;
         self.mode_runtime().request_update()
@@ -360,7 +361,7 @@ impl Navigation {
     fn capture_replacement(
         &mut self,
         path: PathBuf,
-        update: Option<crate::mode::runtime::Update>,
+        update: Option<runtime::Update>,
         geometry: bool,
     ) -> Option<ReplacementCapture> {
         let runtime = self.displayed_identity.as_ref()?.runtime()?;
@@ -470,7 +471,7 @@ impl Navigation {
         &mut self,
         width: usize,
         height: usize,
-        update: Option<crate::mode::runtime::Update>,
+        update: Option<runtime::Update>,
     ) -> Option<Visit> {
         let resource = self.resource_snapshot()?.0;
         let path = if update.is_some() {

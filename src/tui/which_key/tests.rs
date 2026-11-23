@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode::ORG_MODE;
+use crate::document::mode::ORG_MODE;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 fn many_choices() -> Keymap {

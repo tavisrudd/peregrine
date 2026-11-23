@@ -152,7 +152,8 @@ fn accepting_exits_from_a_file_buffer_return_its_file() {
 /// gone, which counts as nothing selected rather than as dropped.
 #[test]
 fn buffers_without_an_unrevised_file_add_nothing() {
-    use crate::mode::{LOG_MODE, ORG_MODE};
+    use crate::document::mode::ORG_MODE;
+    use crate::mode::LOG_MODE;
     let fixture = Fixture::new("session-result-refusals");
     let path = fixture.path("a.org");
     let text = std::fs::read(&path).unwrap();

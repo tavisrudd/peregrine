@@ -1534,7 +1534,7 @@ fn line_element(line: OrgLine<'_>) -> pere_core::mode::Element {
 /// from a heading line (or the start of the buffer) to the next heading,
 /// by the scanner's rules: a heading line, a closed block's `#+begin_`
 /// line, a drawer's opening line, a plain list item's first line, or text.
-/// See [`crate::mode::Elements`].
+/// See [`crate::document::mode::Elements`].
 #[cfg(test)]
 pub(crate) fn element_at(section: &str, line: usize) -> pere_core::mode::Element {
     structure(section)

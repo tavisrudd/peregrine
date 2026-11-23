@@ -73,7 +73,7 @@ fn folding_a_heading_far_above_the_viewport_waits_for_the_full_render() {
     app.folded = folded.clone();
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         24,
@@ -176,7 +176,11 @@ fn pending_visit_and_typeahead_share_command_input_policy() {
 fn a_start_up_duplicate_id_shows_in_the_echo_area_and_the_message_log() {
     let path = Path::new("/srv/notes/a.org");
     let app = App::from_document(
-        &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
+        &crate::document::OutlineDocument::from_source(
+            &crate::document::mode::ORG_MODE,
+            "* One\n",
+            path,
+        ),
         path,
         80,
         24,

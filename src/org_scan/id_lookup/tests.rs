@@ -292,7 +292,7 @@ fn org_ids_count_only_where_the_session_catalog_selects_org_source() {
     };
     let builtin = crate::test_fixtures::CATALOG.clone();
     // A registered Org-derived suffix is searched and accepted.
-    let (derived, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
+    let (derived, _) = registered_catalog(DerivedMode::of(&crate::document::mode::ORG_MODE));
     assert!(
         find("registered-id", &derived)
             .unwrap()
@@ -358,7 +358,7 @@ fn org_id_discovery_matches_registered_file_names_literally() {
     let fixture = crate::test_fixtures::FixtureDir::new(&files);
     let (catalog, _) = registered_catalog(DerivedMode {
         rules: &RULES,
-        ..DerivedMode::of(&crate::mode::ORG_MODE)
+        ..DerivedMode::of(&crate::document::mode::ORG_MODE)
     });
     for (index, name) in NAMES.iter().enumerate() {
         let target = InitialTarget::Jump(JumpTarget::Id(format!("literal-{index}")));

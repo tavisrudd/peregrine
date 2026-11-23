@@ -55,7 +55,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
     };
     let path = Path::new("/outside-launch/notes.org");
     let startup = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* Invoker\nBody\n",
         path,
     );
@@ -64,7 +64,10 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
         project_root: None,
     });
     let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
-    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
+    for mode in [
+        &crate::document::mode::ORG_MODE,
+        &pere_lang::modes::RUST_MODE,
+    ] {
         for width in [100, 54] {
             let screen = ScreenSize { width, height: 30 };
             let mut messages = MessageLog::default();
@@ -176,7 +179,7 @@ fn generated_help_links_land_in_the_same_snapshot_for_enter_and_pointer() {
 #[test]
 fn generated_navigation_does_not_grant_relative_link_authority() {
     let document = crate::document::OutlineDocument::from_generated(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         GeneratedContent {
             projection: Projection::plain(std::borrow::Cow::Borrowed(
                 "* Here\n[[file:relative.org][relative]] [[id:absent][absent]]\n",
@@ -336,8 +339,8 @@ fn statistics_chart_draws_cached_colors_without_warm_allocations() {
 /// plain re-parse of its text.
 #[test]
 fn generated_buffer_over_the_query_threshold_keeps_its_styling() {
+    use crate::document::mode::runtime::RequestUpdate;
     use crate::document::prepared_text::SourceFace;
-    use crate::mode::runtime::RequestUpdate;
     let text = format!("* Heading\n{}", "generated row\n".repeat(6_000));
     assert!(text.len() > 64 * 1024);
     let mut projection = Projection::plain(std::borrow::Cow::Owned(text));

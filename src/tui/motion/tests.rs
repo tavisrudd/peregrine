@@ -37,7 +37,7 @@ fn source_line_motion_preserves_utf8_without_allocation() {
 use super::*;
 use crate::alloc_count::count_allocations;
 use crate::document::OutlineDocument;
-use crate::mode::ORG_MODE;
+use crate::document::mode::ORG_MODE;
 use crate::position::Affinity;
 use crate::test_fixtures::catalog;
 use crate::tui::App;
@@ -438,7 +438,8 @@ fn paragraph_scan_reads_only_the_lines_it_walks() {
 
 #[test]
 fn modes_answer_which_lines_separate_paragraphs() {
-    use crate::mode::{MARKDOWN_MODE, ModeCapabilities as _, ORG_MODE};
+    use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
+    use crate::mode::ModeCapabilities as _;
     use pere_lang::modes::RUST_MODE;
     use pere_syntax::prog::TEXT_MODE;
     for mode in [&ORG_MODE, &MARKDOWN_MODE] {
@@ -460,7 +461,8 @@ fn markdown_paragraph_motion_stops_at_headings_of_its_projection() {
     use std::path::Path;
     let path = Path::new("paragraphs.md");
     let source = "# One\ntext one\nmore\n\n## Two\ntext two\n";
-    let document = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, source, path);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::MARKDOWN_MODE, source, path);
     let mut app = App::from_document(&document, path, 100, 30);
     let line = |app: &App| app.editor_origin().unwrap().line_column().0;
     assert_eq!(line(&app), 1);

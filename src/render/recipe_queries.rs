@@ -5,16 +5,17 @@ mod tests {
 
     use super::super::*;
     use crate::document::OutlineDocument;
+    use crate::document::mode::ORG_MODE;
     use crate::document::prepared_text::PreparedPosition;
-    use crate::mode::ORG_MODE;
     use crate::position::Affinity;
+    use crate::test_fixtures::CATALOG;
     use std::path::Path;
 
     #[test]
     fn recipe_queries_retain_content_identity_below_an_unmapped_title() {
         let source = "* Heading\nBody.\n";
         let path = Path::new("recipe-query-title.org");
-        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
             theme: crate::faces::current(),
@@ -92,7 +93,7 @@ mod tests {
             for prefix in ["", "* Earlier\nOutside the rendered section.\n"] {
                 let complete = format!("{prefix}{source}");
                 let document =
-                    OutlineDocument::from_source(crate::mode::mode_for(path), &complete, path);
+                    OutlineDocument::from_source(CATALOG.mode_for(path), &complete, path);
                 let base = prefix.len();
                 for width in [100, 54, 18] {
                     for color in [false, true] {
@@ -267,8 +268,8 @@ mod tests {
     fn recipe_query_binding_rejects_stale_identity_and_layout() {
         let source = "* Heading\nBody.\n";
         let path = Path::new("recipe-query-generation.org");
-        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
-        let other = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
+        let other = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
             theme: crate::faces::current(),
@@ -344,7 +345,7 @@ mod tests {
     fn public_queries_reject_stale_generation_and_mutated_index() {
         let source = "* Heading\nBody.\n";
         let path = Path::new("query-stale.org");
-        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
         let folds = Folds::new();
         let input = RenderInput {
             theme: crate::faces::current(),
@@ -404,7 +405,7 @@ mod tests {
             ("query.org", "* Heading\nAlpha words.\n\nBeta words.\n"),
         ] {
             let path = Path::new(path);
-            let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+            let document = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
             for width in [100, 54, 18] {
                 for color in [false, true] {
                     let folds = Folds::new();
@@ -416,7 +417,7 @@ mod tests {
                         folded: &folds,
                         show_drawers: true,
                         highlight_source_blocks: false,
-                        layout: ParagraphLayout::for_mode(crate::mode::mode_for(path)),
+                        layout: ParagraphLayout::for_mode(CATALOG.mode_for(path)),
                         literals: LiteralView::NONE,
                         todo: None,
                         meta: None,
@@ -484,7 +485,7 @@ mod tests {
     fn missing_repeated_occurrence_changes_global_affinity_and_forces_fallback() {
         let source = "a\nb\nc\n";
         let path = Path::new("query-incomplete.org");
-        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
         let copied = |rendered, source| provenance::Run {
             kind: provenance::Kind::Copied,
             rendered,
@@ -584,7 +585,7 @@ mod tests {
     fn sparse_recipe_boundaries_use_complete_raw_row_geometry() {
         let source = "a\n";
         let path = Path::new("query-sparse.org");
-        let document = OutlineDocument::from_source(crate::mode::mode_for(path), source, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), source, path);
         let copy = provenance::Run {
             kind: provenance::Kind::Copied,
             rendered: 0..2,

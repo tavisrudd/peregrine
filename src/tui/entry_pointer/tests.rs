@@ -10,7 +10,7 @@ fn identities() -> [RuntimeId; 2] {
                 key: ResourceKey("first.org".into(), None),
                 payload: (),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     let second = store
@@ -19,7 +19,7 @@ fn identities() -> [RuntimeId; 2] {
                 key: ResourceKey("second.org".into(), None),
                 payload: (),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     [first.lease.runtime(), second.lease.runtime()]

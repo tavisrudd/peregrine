@@ -3,6 +3,7 @@
 
 use super::App;
 use super::viewport_preview::ViewportPreview;
+use crate::document::mode::runtime;
 use crate::render::{CodeHighlightCache, RenderOutput};
 use crate::tui::{buffer, entry_view::EntryWindow, window};
 use std::time::Duration;
@@ -451,7 +452,7 @@ impl buffer::StyledRows for App {
 }
 
 impl buffer::PreviewDemand for App {
-    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
+    fn preview_runtime(&self) -> &runtime::Runtime {
         self.buffer.runtime()
     }
 }

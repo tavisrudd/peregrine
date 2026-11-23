@@ -12,7 +12,7 @@ fn source_click_preserves_editor_intent_and_resets_pointer() {
         ("target.org", b"* Target\n"),
     ]);
     let path = fixture.path().join("origin.rs");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &path);
     let mut nav = Navigation::new(
         App::from_document(&document, &path, 80, 24),
         None,
@@ -499,7 +499,8 @@ fn included_member_alias_follow_resolves_off_ui() {
     std::os::unix::fs::symlink(root.join("member.org"), root.join("alias.org")).unwrap();
     let path = root.join("host.org");
     let resource = crate::resource::ResourceData::from_file(host.as_bytes().to_vec(), None, &path);
-    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let document =
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path).unwrap();
     let offset = document
         .find("alias")
         .unwrap_or_else(|| panic!("included link in {:?}", &*document));

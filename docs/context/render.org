@@ -1,5 +1,5 @@
 #+title: Renderer and documents
-#+routes: src/render.rs src/render/* src/provenance.rs src/glyph_width.rs src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/org_scan/* src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs crates/pere-text/src/* src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/mode/runtime.rs src/position.rs src/tui/document_view/search_transfer.rs src/query.rs src/query/* src/syntax_assets.rs src/syntax_assets/*
+#+routes: src/render.rs src/render/* src/provenance.rs src/glyph_width.rs src/document.rs src/resource.rs src/org_node.rs src/org_scan.rs src/org_scan/* src/folds.rs src/commit_outline.rs src/latex.rs src/input_safety.rs crates/pere-text/src/* src/tui/document_view/projection.rs src/tui/document_view/adoption.rs src/tui/document_view/search.rs src/document/* src/position.rs src/tui/document_view/search_transfer.rs src/query.rs src/query/* src/syntax_assets.rs src/syntax_assets/*
 
 This document covers how Org and Markdown text becomes rows: the renderer, the fused
 pass, documents and their projections, the Org scanner and fold state. Read it before
@@ -920,7 +920,7 @@ inputs count toward the query byte budget.
   =ListItemArena= supplies renderer/survey extent queries.
   =survey_facts= and =survey_keyword= find the checkbox items, their answer
   markers and heading cookies, and =#+pere_survey: t=, for =core/survey-mode=
-  in =src/mode/survey.rs= (see the navigation and pickers doc). =normalize_heading=
+  in =src/document/mode/survey.rs= (see the navigation and pickers doc). =normalize_heading=
   is a heading's text as links name it (statistics cookies and extra spaces
   removed), shared by =core/store-link= and =*Heading= link following.
 - =src/folds.rs=: =StartupVisibility= owns initial folds and drawer policy.
@@ -1297,6 +1297,9 @@ bases or absolute/home-relative links retain their existing target behavior.
   maps dropped, so Markdown =--print= instruction counts varied by several
   thousand per run. Markdown and Org documents without highlighted code
   blocks now repeat within a few instructions.
+
+Org and Markdown mode declarations, faces, survey mode and the preparation
+runtime live under =src/document/mode.rs= and =src/document/mode/=.
 
 * Invariants this area leans on
 :PROPERTIES:

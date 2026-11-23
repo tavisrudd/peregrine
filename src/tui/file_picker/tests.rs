@@ -387,7 +387,10 @@ fn page_keys_move_the_selection_a_page_and_the_preview_follows() {
         })
     };
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::FindFile]);
+    keymap.set_modes(
+        &crate::document::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::FindFile],
+    );
     let mut resolved_event = |key, command| {
         assert_eq!(keymap.feed(key), Resolution::Command(command));
         Event::Key(key)
@@ -1321,7 +1324,8 @@ fn switching_to_another_window_buffer_shares_folds_and_keeps_each_window_point()
     );
     assert!(nav.split_window(right, 40, 24));
     assert!(nav.select_parked(right));
-    let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &c);
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &text, &c);
     let app = App::from_document(&document, &c, 80, 24);
     assert!(nav.switch_buffer(
         (c.clone(), None),

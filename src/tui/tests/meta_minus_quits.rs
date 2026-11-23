@@ -86,8 +86,8 @@ fn startup_queues_other_keys() {
 fn meta_minus_quits_from_every_view_state() {
     use KeyMode::*;
     let (org, markdown, rust, log) = (
-        &crate::mode::ORG_MODE,
-        &crate::mode::MARKDOWN_MODE,
+        &crate::document::mode::ORG_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
         &pere_lang::modes::RUST_MODE,
         &crate::mode::LOG_MODE,
     );

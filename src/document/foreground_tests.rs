@@ -39,7 +39,9 @@ fn foreground_admission_rejects_invalid_and_unsanitized_coordinates() {
     ] {
         let mut projection = Projection::generated("éx".into(), Vec::new());
         projection.appearance = spans;
-        assert!(OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).is_err());
+        assert!(
+            OutlineDocument::from_projection(&crate::document::mode::ORG_MODE, projection).is_err()
+        );
     }
     let mut unsafe_text = Projection::generated("a\x1b[31mb".into(), Vec::new());
     unsafe_text.appearance.push(SourceFace {
@@ -48,7 +50,9 @@ fn foreground_admission_rejects_invalid_and_unsanitized_coordinates() {
         end: 1,
         face: faces::LINK,
     });
-    assert!(OutlineDocument::from_projection(&crate::mode::ORG_MODE, unsafe_text).is_err());
+    assert!(
+        OutlineDocument::from_projection(&crate::document::mode::ORG_MODE, unsafe_text).is_err()
+    );
 }
 
 #[test]
@@ -60,7 +64,8 @@ fn sections_share_canonical_appearance_with_the_prepared_revision() {
         end: 9,
         face: faces::LINK,
     });
-    let document = OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+    let document =
+        OutlineDocument::from_projection(&crate::document::mode::ORG_MODE, projection).unwrap();
     let section = document.section(7..document.len());
     assert_eq!(&*section, "éx\n");
     assert!(section.revision() == document.revision());

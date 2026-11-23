@@ -127,7 +127,7 @@ fn mark_picker_omits_shared_filename_and_shortens_mixed_filenames() {
         &saved,
         source,
         &crate::tui::source_line_offsets(source),
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     );
     let (location, line, context) = crate::tui::mark_picker::mark_picker_row_label(
         &crate::test_fixtures::CATALOG,
@@ -259,7 +259,7 @@ fn mark_picker_title_label_uses_org_metadata_and_keeps_its_source_line() {
         &saved,
         source,
         &crate::tui::source_line_offsets(source),
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     );
     assert_eq!(label.line, "Project overview");
     assert_eq!(saved.mark.source_line, 1);
@@ -270,8 +270,11 @@ fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
     let path = std::env::temp_dir().join(format!("pere-mark-{}.md", std::process::id()));
     let raw = "# Parent\n## Child\nBody under child\n";
     std::fs::write(&path, raw).unwrap();
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, raw, &path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::MARKDOWN_MODE,
+        raw,
+        &path,
+    );
     let app = App::from_document(&document, &path, 80, 24);
     app.buffer.marks().push(app.mark_for_line(2, 0, 1).unwrap());
     let nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
@@ -483,7 +486,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
                 folded: &crate::folds::Folds::new(),
                 show_drawers: true,
                 highlight_source_blocks: true,
-                layout: crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+                layout: crate::render::ParagraphLayout::for_mode(&crate::document::mode::ORG_MODE),
                 literals: whole.literals().view(0..whole.len()),
                 todo: None,
                 meta: None,
@@ -492,8 +495,11 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
             None,
             false,
         );
-        let source =
-            crate::tui::mark_picker::MarkSource::new(&crate::mode::ORG_MODE, text.to_owned(), None);
+        let source = crate::tui::mark_picker::MarkSource::new(
+            &crate::document::mode::ORG_MODE,
+            text.to_owned(),
+            None,
+        );
         for (line, marker) in [(5, "☐"), (6, "☑"), (7, "☐"), (8, "☑"), (9, "☐"), (10, "☑")]
         {
             let row = crate::tui::mark_picker::colored_mark_line(&source, line, width).unwrap();
@@ -511,7 +517,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
             assert!(plain.contains(marker), "{plain}");
         }
         let other = crate::tui::mark_picker::MarkSource::new(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             "* NEXT Not declared here\n".to_owned(),
             None,
         );

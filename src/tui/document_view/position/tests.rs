@@ -572,7 +572,7 @@ fn reload(nav: &mut Navigation, edited: &str, width: usize) -> App {
     let permit = crate::worker::WorkerPermit::for_test();
     let state = State::capture(&mut nav.app, false);
     let target = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         edited,
         Path::new(PATH),
     );

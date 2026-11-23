@@ -1,5 +1,6 @@
 //! Mode-prepared document state, distinct from the window's rendering and point.
 use crate::document::OutlineDocument;
+use crate::document::mode::runtime;
 use crate::retirement::Retired;
 use crate::tui::Mark;
 use pere_core::mode::MajorMode;
@@ -7,7 +8,7 @@ use std::{path::PathBuf, sync::Arc};
 
 #[derive(Clone)]
 pub(in crate::tui) struct DocumentInterpretation {
-    pub(super) runtime: crate::mode::runtime::Runtime,
+    pub(super) runtime: runtime::Runtime,
     pub(super) document: OutlineDocument,
     pub(super) resource: Arc<crate::resource::ResourceData>,
     /// The buffer's major mode, which prepared `source`.
@@ -106,7 +107,7 @@ impl DocumentInterpretation {
     }
 
     /// Borrow the installed mode runtime without changing its shared owner.
-    pub(in crate::tui) fn runtime(&self) -> &crate::mode::runtime::Runtime {
+    pub(in crate::tui) fn runtime(&self) -> &runtime::Runtime {
         &self.runtime
     }
 
@@ -116,10 +117,7 @@ impl DocumentInterpretation {
     }
 
     #[cfg(test)]
-    pub(in crate::tui) fn replace_runtime_for_test(
-        &mut self,
-        runtime: crate::mode::runtime::Runtime,
-    ) {
+    pub(in crate::tui) fn replace_runtime_for_test(&mut self, runtime: runtime::Runtime) {
         self.runtime = runtime;
     }
 
@@ -149,7 +147,7 @@ impl DocumentInterpretation {
 }
 
 impl crate::tui::buffer::ModeRuntimeOwner for DocumentInterpretation {
-    fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
+    fn mode_runtime(&self) -> &runtime::Runtime {
         self.runtime()
     }
 }

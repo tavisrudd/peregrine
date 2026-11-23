@@ -1,5 +1,6 @@
 use super::*;
-use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};
+use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
+use crate::mode::LOG_MODE;
 use pere_lang::modes::RUST_MODE;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 
@@ -290,7 +291,7 @@ fn d_toggles_drawers_in_org_mode_only() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     map.set_modes(&ORG_MODE, &[]);
     assert_eq!(map.feed(d), Resolution::Command(Command::ToggleDrawers));
-    map.set_modes(&crate::mode::MARKDOWN_MODE, &[]);
+    map.set_modes(&crate::document::mode::MARKDOWN_MODE, &[]);
     assert_eq!(map.feed(d), Resolution::Unbound);
     // The statistics mode binds no `d` itself, so it inherits Org's.
     map.set_modes(&crate::mode::INTERACTION_STATS_MODE, &[]);
@@ -410,7 +411,7 @@ fn interaction_dump_is_an_explicit_global_named_command() {
 #[test]
 fn document_link_pointer_command_obeys_scope_and_binding_removal() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&crate::mode::ORG_MODE, &[]);
+    map.set_modes(&crate::document::mode::ORG_MODE, &[]);
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 2,
@@ -453,7 +454,7 @@ fn document_link_pointer_command_obeys_scope_and_binding_removal() {
         Some(Command::OpenLinkOtherWindow)
     );
     map.bind_kbd_in(
-        Scope::Major(crate::mode::ORG_MODE.name),
+        Scope::Major(crate::document::mode::ORG_MODE.name),
         "<document-link> <down-mouse-1>",
         Command::Help,
     )
@@ -469,9 +470,9 @@ fn document_link_pointer_command_obeys_scope_and_binding_removal() {
         .unwrap();
     root.children
         .remove(&parse_chord("<document-link>").unwrap());
-    map.set_modes(&crate::mode::MARKDOWN_MODE, &[]);
+    map.set_modes(&crate::document::mode::MARKDOWN_MODE, &[]);
     assert_eq!(map.mouse_command(PointerArea::DocumentLink, click), None);
-    map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer]);
+    map.set_modes(&crate::document::mode::ORG_MODE, &[Mode::Minibuffer]);
     assert_eq!(map.mouse_command(PointerArea::DocumentLink, click), None);
 }
 
@@ -582,7 +583,7 @@ fn windows_share_bindings_but_not_prefixes() {
     let (left, right) = (WindowId::at(0), WindowId::at(1));
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let x = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE);
-    map.set_modes(&crate::mode::ORG_MODE, &[Mode::Tree]);
+    map.set_modes(&crate::document::mode::ORG_MODE, &[Mode::Tree]);
     assert_eq!(map.feed(x), Resolution::Prefix);
     map.select_window(left, right);
     assert!(
@@ -590,7 +591,7 @@ fn windows_share_bindings_but_not_prefixes() {
         "the entered window starts fresh"
     );
     assert!(map.state.active.is_empty());
-    map.set_modes(&crate::mode::ORG_MODE, &[]);
+    map.set_modes(&crate::document::mode::ORG_MODE, &[]);
     assert_eq!(map.feed(x), Resolution::Prefix);
     map.select_window(right, left);
     assert!(
@@ -601,7 +602,7 @@ fn windows_share_bindings_but_not_prefixes() {
     map.select_window(left, right);
     assert_eq!(
         map.state.active.first(),
-        Some(&Scope::Major(crate::mode::ORG_MODE.name))
+        Some(&Scope::Major(crate::document::mode::ORG_MODE.name))
     );
     map.forget_window(left);
     assert!(map.parked.is_empty());
@@ -816,7 +817,7 @@ fn directory_search_resolves_terminal_paste_through_self_insert() {
     );
     assert_eq!(map.feed_paste(), Resolution::Undefined);
 
-    map.set_modes(&crate::mode::ORG_MODE, &[]);
+    map.set_modes(&crate::document::mode::ORG_MODE, &[]);
     assert_eq!(map.feed_paste(), Resolution::Unbound);
 
     map.bind_kbd_in(Scope::Override, "<paste>", Command::Quit)
@@ -843,20 +844,26 @@ fn directory_search_resolves_terminal_paste_through_self_insert() {
 #[test]
 fn find_file_and_native_isearch_resolve_terminal_paste_through_self_insert() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::FindFile]);
+    map.set_modes(
+        &crate::document::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::FindFile],
+    );
     assert_eq!(
         map.feed_paste(),
         Resolution::Command(Command::InputSelfInsert)
     );
     map.set_modes(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::BufferSearch],
     );
     assert_eq!(
         map.feed_paste(),
         Resolution::Command(Command::InputSelfInsert)
     );
-    map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Isearch]);
+    map.set_modes(
+        &crate::document::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::Isearch],
+    );
     assert_eq!(
         map.feed_paste(),
         Resolution::Command(Command::InputSelfInsert)
@@ -1239,8 +1246,8 @@ fn default_file_navigation_and_modeline_use_the_named_directory_command() {
         modifiers: KeyModifiers::NONE,
     };
     for mode in [
-        &crate::mode::ORG_MODE,
-        &crate::mode::MARKDOWN_MODE,
+        &crate::document::mode::ORG_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
         &pere_lang::modes::RUST_MODE,
         &pere_syntax::prog::FUNDAMENTAL_MODE,
     ] {
@@ -2746,7 +2753,7 @@ fn standalone_picker_admission_keeps_the_entry_owner_and_named_outcomes() {
         Command::ShowLog,
         Command::Help,
         Command::PickerMode,
-        Command::SetMajorMode(&crate::mode::ORG_MODE),
+        Command::SetMajorMode(&crate::document::mode::ORG_MODE),
         Command::PreviousBuffer,
         Command::NextBuffer,
         Command::SplitWindowBelow,

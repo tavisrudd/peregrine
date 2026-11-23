@@ -90,8 +90,11 @@ fn outline_rows_share_renderer_literals_width_and_id_style() {
         end: literal_start + "*x*".len(),
         kind: LiteralKind::Text,
     }]);
-    let document =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("test.org"));
+    let document = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        Path::new("test.org"),
+    );
     let rows = outline_rows(
         &document,
         source,
@@ -143,8 +146,11 @@ fn outline_rows_leave_out_the_title_cut() {
     assert_eq!(heading.main.as_ref().unwrap().label, "*x*");
     let cut = heading.title_cut().unwrap();
     assert_eq!(&source[cut.clone()], " :: beta *y*");
-    let document =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("test.org"));
+    let document = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        Path::new("test.org"),
+    );
     let rows = outline_rows(
         &document,
         source,
@@ -433,9 +439,9 @@ fn mapped_fragment_sink_is_fresh_and_prepared_escape_is_hidden() {
 }
 
 use super::{ParagraphLayout, render, render_document, render_view, render_view_with_layout};
+use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::faces;
 use crate::folds::{Fold, Folds};
-use crate::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::paths::{display_home_path, display_path};
 use std::fs;
 use std::path::Path;
@@ -5392,8 +5398,11 @@ fn outline_rows_keep_link_cells_and_original_targets() {
     let source = "* Plain\n* Linked CUT [[file:target.org][Link]]\n";
     let second = source.find("* Linked").unwrap();
     let cut = source.find("CUT ").unwrap() - second;
-    let document =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("test.org"));
+    let document = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        Path::new("test.org"),
+    );
     let rows = outline_rows(
         &document,
         source,

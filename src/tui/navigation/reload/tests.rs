@@ -698,7 +698,8 @@ fn control_l_in_a_buffer_that_cannot_reload_recenters() {
     let file = File::new("press-unbacked.org", "* Disk text\n");
     let resource = crate::resource::ResourceData::new(b"* Generated text\n".to_vec(), None);
     let document =
-        OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &file.path).unwrap();
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &file.path)
+            .unwrap();
     let app = App::from_document(&document, &file.path, 100, 30);
     let mut nav = Navigation::new(app, None, false, file.path.clone());
     nav.app
@@ -788,7 +789,8 @@ fn unbacked_buffer_does_not_reload_a_file_at_its_display_path() {
     let file = File::new("generated.org", "* Disk text\n");
     let resource = crate::resource::ResourceData::new(b"* Generated text\n".to_vec(), None);
     let document =
-        OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &file.path).unwrap();
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &file.path)
+            .unwrap();
     let app = App::from_document(&document, &file.path, 100, 30);
     let mut nav = Navigation::new(app, None, false, file.path.clone());
     assert!(nav.reload(100, 30).is_none());
@@ -798,19 +800,19 @@ fn provider_nav(
     file: &File,
 ) -> (
     Navigation,
-    Arc<crate::mode::runtime::test_provider::Fixture>,
+    Arc<crate::document::mode::runtime::test_provider::Fixture>,
 ) {
     let resource =
         crate::resource::ResourceData::from_file(fs::read(&file.path).unwrap(), None, &file.path);
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::runtime::test_provider::DERIVED,
+        &crate::document::mode::runtime::test_provider::DERIVED,
         resource,
         &file.path,
         crate::document::Escapes::Dropped,
         &crate::test_fixtures::catalog(),
     )
     .unwrap();
-    let fixture = crate::mode::runtime::test_provider::fixture(&file.path);
+    let fixture = crate::document::mode::runtime::test_provider::fixture(&file.path);
     let nav = Navigation::new(
         App::from_prepared(&prepared, &file.path, 100, 30),
         None,
@@ -819,8 +821,8 @@ fn provider_nav(
     );
     (nav, fixture)
 }
-fn effect(nav: &Navigation, text: &str) -> crate::mode::runtime::Content {
-    crate::mode::runtime::Content {
+fn effect(nav: &Navigation, text: &str) -> crate::document::mode::runtime::Content {
+    crate::document::mode::runtime::Content {
         resource: nav.app.buffer.resource().clone(),
         projection: Projection {
             anchors: Default::default(),
@@ -1242,7 +1244,7 @@ fn provider_search_return_or_direction_change_retries_one_shot_content() {
 
 #[test]
 fn query_refresh_publication_retries_peer_edits_and_preserves_search_cancel() {
-    use crate::mode::runtime::RequestUpdate;
+    use crate::document::mode::runtime::RequestUpdate;
     use crate::tui::window::{FrameId, WindowId, WindowRef};
     let root = PathBuf::from(std::env::var_os("HOME").unwrap())
         .join(".cache/peregrine/scratch")
@@ -1333,7 +1335,7 @@ fn query_refresh_publication_retries_peer_edits_and_preserves_search_cancel() {
 }
 #[test]
 fn query_refresh_rejected_and_cancelled_disk_reload_keep_installed_host() {
-    use crate::mode::runtime::RequestUpdate;
+    use crate::document::mode::runtime::RequestUpdate;
     let root = PathBuf::from(std::env::var_os("HOME").unwrap())
         .join(".cache/peregrine/scratch")
         .join(format!("query-reload-retirement-{}", std::process::id()));
@@ -1482,7 +1484,7 @@ fn one_shot_content_retries_changed_peer_and_reports_error_once() {
 
 #[test]
 fn forced_update_rejects_preview_without_consuming_retained_owner_content() {
-    use crate::mode::runtime::RequestUpdate;
+    use crate::document::mode::runtime::RequestUpdate;
     use crate::tui::FilePicker;
     use crate::tui::window::{FrameId, WindowId, WindowRef};
     let file = File::new("provider-preview-ready.org", "* Alpha\nbody\n");
@@ -1678,7 +1680,7 @@ fn included_member_navigation_uses_immutable_snapshots_and_member_coordinates() 
         ],
     )
     .unwrap();
-    let content = crate::mode::runtime::Content {
+    let content = crate::document::mode::runtime::Content {
         resource: nav.app.buffer.resource().clone(),
         projection: Projection {
             anchors: Default::default(),
@@ -1773,7 +1775,7 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
     let resource =
         crate::resource::ResourceData::from_file(fs::read(&file.path).unwrap(), None, &file.path);
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::runtime::test_provider::MODE,
+        &crate::document::mode::runtime::test_provider::MODE,
         resource,
         &file.path,
         crate::document::Escapes::Dropped,
@@ -1781,9 +1783,9 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
     )
     .unwrap();
     let first = App::from_prepared(&prepared, &file.path, 100, 30);
-    let first_provider = crate::mode::runtime::test_provider::fixture(&file.path);
+    let first_provider = crate::document::mode::runtime::test_provider::fixture(&file.path);
     let second = App::from_document(&prepared.document, &file.path, 54, 12);
-    let second_provider = crate::mode::runtime::test_provider::fixture(&file.path);
+    let second_provider = crate::document::mode::runtime::test_provider::fixture(&file.path);
     assert!(Arc::ptr_eq(
         first_provider.input.get().unwrap(),
         prepared.document.resource()
@@ -1799,13 +1801,13 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
             .shares_prepared(second.buffer.prepared_document())
     );
     assert!(!first.buffer.runtime().same(second.buffer.runtime()));
-    let created = crate::mode::runtime::test_provider::created(&file.path);
+    let created = crate::document::mode::runtime::test_provider::created(&file.path);
     let attached = first.attached_view(54, 12, Some(0..first.source.len()));
     let prepared = crate::tui::preparation::spawn_view_update(&attached)
         .recv()
         .unwrap();
     assert_eq!(
-        crate::mode::runtime::test_provider::created(&file.path),
+        crate::document::mode::runtime::test_provider::created(&file.path),
         created
     );
     assert!(first.buffer.runtime().same(prepared.buffer.runtime()));
@@ -1824,7 +1826,7 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
                 key: key.clone(),
                 payload: first,
             },
-            &crate::mode::runtime::test_provider::MODE,
+            &crate::document::mode::runtime::test_provider::MODE,
         )
         .unwrap();
     store
@@ -1836,7 +1838,7 @@ fn independent_buffers_share_prepared_facts_but_have_distinct_feature_authoritie
                 key,
                 payload: second,
             },
-            &crate::mode::runtime::test_provider::MODE,
+            &crate::document::mode::runtime::test_provider::MODE,
         )
         .unwrap();
     assert_ne!(

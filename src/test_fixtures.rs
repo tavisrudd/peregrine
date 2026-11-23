@@ -761,7 +761,7 @@ pub(crate) fn included_document(
         resource: crate::resource::ResourceData::new(member_bytes.to_vec(), None),
     });
     crate::document::OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Projection {
             anchors: Default::default(),
             appearance: Vec::new(),

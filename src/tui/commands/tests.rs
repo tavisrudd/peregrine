@@ -31,7 +31,7 @@ impl Locals {
     fn new(runtime: &SessionRuntime) -> Self {
         let path = runtime.navigation.current_path.clone();
         let source = crate::document::OutlineDocument::from_source(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             &std::fs::read_to_string(&path).unwrap_or_default(),
             &path,
         );

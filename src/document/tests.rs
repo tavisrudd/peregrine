@@ -1,9 +1,9 @@
 use crate::document::generated::GeneratedContent;
 use crate::document::literals::{LiteralSpan, Literals};
 use crate::folds::Fold;
-use crate::mode::mode_for;
 use crate::org_scan::block_ranges;
 use crate::position::Snapshot;
+use crate::test_fixtures::CATALOG;
 use crate::worker::WorkerJob;
 use std::{path::Path, ptr, sync::mpsc, time::Duration};
 
@@ -12,7 +12,7 @@ fn outline_reads_only_published_structure() {
     let text = "* Parent\n** Child\n";
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
     let document = OutlineDocument::from_prepared(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource,
         crate::resource::SharedText::from(text.to_owned()),
         Literals::default(),
@@ -40,7 +40,7 @@ fn card_status_reads_only_published_structure() {
     let text = "* meta\n:PROPERTIES:\n:CARD_ID: C483\n:END:\n";
     let resource = crate::resource::ResourceData::new(text.as_bytes().to_vec(), None);
     let document = OutlineDocument::from_prepared(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource,
         crate::resource::SharedText::from(text.to_owned()),
         Literals::default(),
@@ -54,7 +54,7 @@ fn card_status_reads_only_published_structure() {
 #[test]
 fn prepared_blocks_follow_the_mode() {
     use crate::command_name::Name;
-    use crate::mode::Document;
+    use crate::document::mode::Document;
     use pere_core::mode::MajorMode;
     use std::{borrow::Cow, sync::Arc};
 
@@ -90,7 +90,11 @@ fn prepared_blocks_follow_the_mode() {
         ..MajorMode::BASE
     };
     let text = "#+begin_src rust\nbody\n#+end_src\n";
-    let org = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("test.org"));
+    let org = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        text,
+        Path::new("test.org"),
+    );
     assert!(!org.facts().source_blocks.is_empty());
     let plain = OutlineDocument::from_source(
         &pere_syntax::prog::FUNDAMENTAL_MODE,
@@ -158,15 +162,18 @@ fn prepared_blocks_follow_the_mode() {
     );
     // Real excerpts pinned to 757bbd91a: README.md and notes/C1037/index.org.
     let markdown = OutlineDocument::from_source(
-        &crate::mode::MARKDOWN_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
         "## Install\n\n```sh\nnix profile install .\n# or build the CLI without Nix\ncargo build --release\n```\n",
         Path::new("test.md"),
     );
     assert!(!markdown.facts().source_blocks.is_empty());
     assert_eq!(markdown.facts().source_blocks, block_ranges(&markdown));
     let card = "#+begin_src sh\npython3 -m unittest \\\n  scripts.bench_ab.RetainTargetTests.test_target_level_controls_flags_name_and_recipe\n#+end_src\n";
-    let org_card =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, card, Path::new("index.org"));
+    let org_card = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        card,
+        Path::new("index.org"),
+    );
     assert!(!org_card.facts().source_blocks.is_empty());
 }
 
@@ -186,7 +193,7 @@ fn startup_visibility_is_shared_and_sections_rebase_whole_file_folds() {
     assert!(open.startup_visibility().show_drawers);
     assert!(open.startup_visibility().folds.is_empty());
     let markdown = OutlineDocument::from_source(
-        mode_for(Path::new("test.md")),
+        CATALOG.mode_for(Path::new("test.md")),
         "#+STARTUP: overview\n# Heading\nbody\n",
         Path::new("test.md"),
     );
@@ -232,7 +239,7 @@ fn inherited_base_retains_declaring_source_context_across_included_origins() {
     )
     .unwrap();
     let document = OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         crate::document::prepared_text::Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
@@ -280,12 +287,13 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
     );
     let prepared = super::Prepared {
         document: OutlineDocument::from_prepared(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             resource,
             text,
             Literals::default(),
         ),
-        runtime: crate::mode::ORG_MODE.create_runtime(path, &crate::test_fixtures::catalog()),
+        runtime: crate::document::mode::ORG_MODE
+            .create_runtime(path, &crate::test_fixtures::catalog()),
     };
     assert!(prepared.document.published_structure().is_none());
     assert!(
@@ -300,7 +308,7 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
     );
     assert!(prepared.document.published_structure().is_none());
     let published = OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         crate::test_fixtures::protected_syntax_projection(),
     )
     .unwrap();
@@ -310,7 +318,10 @@ fn unprepared_link_context_never_scans_source_during_lookup() {
 #[test]
 fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
     let path = Path::new("relative/index.org");
-    for mode in [&crate::mode::ORG_MODE, &crate::mode::MARKDOWN_MODE] {
+    for mode in [
+        &crate::document::mode::ORG_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
+    ] {
         let document = OutlineDocument::from_source(mode, "* Node\n[[file:child.org]]\n", path);
         assert_eq!(
             document
@@ -320,7 +331,7 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
         );
     }
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: relative\n:END:\n[[file:child.org]]\n";
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, source, path);
     assert!(
         document
             .link_target_text(
@@ -331,7 +342,7 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
             .contains("captured absolute")
     );
     let absolute = source.replace(": relative", ": /absolute");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &absolute, path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &absolute, path);
     assert_eq!(
         document
             .link_target_text(
@@ -347,7 +358,7 @@ fn base_directory_selection_needs_no_current_directory_for_unaffected_links() {
 fn base_directory_generated_context_is_not_a_physical_origin() {
     let source = "* Node\n:PROPERTIES:\n:BASE-DIRECTORY: /authored\n:END:\n[[file:child.org]]\n";
     let document = OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         crate::document::prepared_text::Projection::plain(std::borrow::Cow::Borrowed(source)),
     )
     .unwrap();
@@ -363,7 +374,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
     assert!(document.resource().origin.is_none());
     let relative = source.replace("/authored", "relative");
     let document = OutlineDocument::from_projection_with_navigation(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         crate::document::prepared_text::Projection::plain(std::borrow::Cow::Borrowed(&relative)),
         Some(std::sync::Arc::new(crate::resource::NavigationContext {
             directory: "/launch".into(),
@@ -391,7 +402,8 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
             repository: Some("/physical".into()),
             link_repository: None,
         }));
-    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, path).unwrap();
+    let document =
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, path).unwrap();
     assert_eq!(
         document
             .link_target_text(
@@ -411,7 +423,7 @@ fn base_directory_generated_context_is_not_a_physical_origin() {
 fn base_directory_targets_inherit_and_preserve_identity() {
     let source = ":PROPERTIES:\n:BASE-DIRECTORY: ../base\n:END:\n* Parent\n:PROPERTIES:\n:BASE-DIRECTORY: first\n:END:\n[[file:item.org::*Target]]\n** Child\n:PROPERTIES:\n:BASE-DIRECTORY: ../second\n:END:\n[[file-rev:ABCdef12:item.org::line:17]]\n* Sibling\n[[file:item.org]]\n";
     let path = Path::new("/project/doc/index.org");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, source, path);
     let parent = source.find("file:item.org::*Target").unwrap();
     let child = source.find("file-rev:").unwrap();
     let sibling = source.rfind("file:item.org").unwrap();
@@ -461,7 +473,8 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
     for value in ["", "   "] {
         let source =
             format!("* Node\n:PROPERTIES:\n:BASE-DIRECTORY: {value}\n:END:\n[[file:target.org]]\n");
-        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let document =
+            OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &source, path);
         let offset = source.find("file:target.org").unwrap();
         assert!(
             document
@@ -477,7 +490,7 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
         );
     }
     let source = "* Example\n#+begin_example\n:PROPERTIES:\n:BASE-DIRECTORY: /wrong\n:END:\n#+end_example\n[[file:target.org]]\n";
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, source, path);
     assert_eq!(
         document
             .link_target_text(
@@ -488,7 +501,7 @@ fn base_directory_invalid_and_literal_values_do_not_grant_origins() {
         "file:target.org"
     );
     let markdown = OutlineDocument::from_source(
-        &crate::mode::MARKDOWN_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
         "# Node\n:PROPERTIES:\n:BASE-DIRECTORY: /wrong\n:END:\n",
         path,
     );
@@ -505,7 +518,7 @@ use super::{
     markdown_outline_source_with_path,
 };
 use crate::document::OrgCapabilities as _;
-use crate::mode::MARKDOWN_MODE;
+use crate::document::mode::MARKDOWN_MODE;
 use crate::render::StableHashMap;
 use pulldown_cmark::{Event, Parser};
 
@@ -595,7 +608,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
     let resource =
         crate::resource::ResourceData::from_file(b"# Heading\nBody\n".to_vec(), None, path);
     let printed = OutlineDocument::prepare_resource_with_structure(
-        mode_for(path),
+        CATALOG.mode_for(path),
         resource.clone(),
         path,
         Escapes::Dropped,
@@ -604,7 +617,7 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
     )
     .unwrap();
     let viewed = OutlineDocument::prepare_resource_with_structure(
-        mode_for(path),
+        CATALOG.mode_for(path),
         resource,
         path,
         Escapes::Dropped,
@@ -621,8 +634,11 @@ fn printed_preparation_defers_structure_but_keeps_projection_and_diagnostics() {
 #[test]
 fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing() {
     let source = "* One\n** Child\n* Two\n";
-    let document =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("facts.org"));
+    let document = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        Path::new("facts.org"),
+    );
     let second = source.find("* Two").unwrap();
     let section = document.section(second..source.len());
     let whole = section.whole();
@@ -642,8 +658,11 @@ fn canonical_structure_is_shared_by_sections_and_warm_lookup_allocates_nothing()
         }
     });
     assert_eq!(allocations, 0);
-    let changed =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("facts.org"));
+    let changed = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        Path::new("facts.org"),
+    );
     assert!(!ptr::eq(document.structure(), changed.structure()));
 }
 
@@ -679,7 +698,7 @@ fn c307_affinity_distinguishes_adjacent_member_boundaries() {
     )
     .unwrap();
     let document = OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
@@ -712,8 +731,11 @@ fn c307_affinity_distinguishes_adjacent_member_boundaries() {
 #[test]
 fn c307_prepared_positions_validate_boundaries_and_retain_section_identity() {
     use super::Affinity;
-    let first =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, "* A\nλ界\n", Path::new("pos.org"));
+    let first = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* A\nλ界\n",
+        Path::new("pos.org"),
+    );
     assert!(first.position(5, Affinity::Before).is_none());
     assert!(first.position(first.len() + 1, Affinity::Before).is_none());
     let point = first.position(4, Affinity::Before).unwrap();
@@ -723,8 +745,11 @@ fn c307_prepared_positions_validate_boundaries_and_retain_section_identity() {
         section.resolve_position(&point).unwrap().line_column(),
         (2, 1)
     );
-    let second =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, "* A\nλ界\n", Path::new("pos.org"));
+    let second = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* A\nλ界\n",
+        Path::new("pos.org"),
+    );
     assert!(second.resolve_position(&point).is_none());
     let forged = point.with_byte_for_test(5);
     assert!(first.resolve_position(&forged).is_none());
@@ -737,7 +762,7 @@ fn resource_borrowed_projection_and_owned_text_preserve_loaded_storage() {
     let resource = crate::resource::ResourceData::new(bytes, None);
     assert_eq!(resource.bytes.as_ptr(), original);
     let document = OutlineDocument::from_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         Path::new("note.org"),
     )
@@ -764,14 +789,17 @@ fn canonical_preparation_identity_survives_sections_but_not_repreparation() {
         None,
     );
     let first = OutlineDocument::from_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         Path::new("note.org"),
     )
     .unwrap();
-    let independent =
-        OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, Path::new("note.org"))
-            .unwrap();
+    let independent = OutlineDocument::from_resource(
+        &crate::document::mode::ORG_MODE,
+        resource,
+        Path::new("note.org"),
+    )
+    .unwrap();
     assert!(first.text_view().shares_backing(&independent.text_view()));
     assert!(!first.shares_prepared(&independent));
     let section = first.section(first.find("** Child").unwrap()..first.len());
@@ -1153,7 +1181,7 @@ fn markdown_titles_and_labels_share_projected_literal_coordinates() {
     let source = "Preamble λ\n\n# Use `$x$` and \\$z$\n\n[λ `$x$` \\*v* a\\|b](https://example.invalid/label)\n";
     for escapes in [Escapes::Dropped, Escapes::Typed] {
         let document = OutlineDocument::from_source_with(
-            &crate::mode::MARKDOWN_MODE,
+            &crate::document::mode::MARKDOWN_MODE,
             source,
             Path::new("n.md"),
             escapes,
@@ -1527,11 +1555,11 @@ fn markdown_backtick_commit_resolves_once_to_embedded_target() {
 fn section_elements_share_prepared_fold_indices_for_org_and_projected_markdown() {
     for (mode, source) in [
         (
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             "* Before\nbody\n* Tasks\n- item\n  text\n  - child\n",
         ),
         (
-            &crate::mode::MARKDOWN_MODE,
+            &crate::document::mode::MARKDOWN_MODE,
             "# Before\nbody\n# Tasks\n- item\n  text\n  - child\n",
         ),
     ] {
@@ -1619,7 +1647,7 @@ fn markdown_heading_proofs_preserve_title_columns() {
         "Installation\n------------\n\nRun the installer.\n",
         "## Café ##\n\nRun the installer.\n",
     ] {
-        let document = OutlineDocument::from_source(mode_for(path), raw, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), raw, path);
         let title = if raw.contains("Café") {
             "Café"
         } else {
@@ -1668,7 +1696,7 @@ fn markdown_heading_source_positions_reverse_to_their_prepared_bytes() {
         ("  Installation\n  ------------\n", 0, 0),
         ("  Installation\n  ============\n", 0, 0),
     ] {
-        let document = OutlineDocument::from_source(mode_for(path), raw, path);
+        let document = OutlineDocument::from_source(CATALOG.mode_for(path), raw, path);
         let snapshot = document.origins().resolve(0).unwrap().source;
         let origin = Origin {
             source: snapshot,

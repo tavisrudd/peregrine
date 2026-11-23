@@ -92,7 +92,7 @@ fn warmed_card_title_relayout_has_a_bounded_prefix_cost() {
     );
     for source in [plain, &plain.replace(":CARD_ID: C483\n", "")] {
         let document = crate::document::OutlineDocument::from_source(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             source,
             Path::new("x.org"),
         );
@@ -108,7 +108,7 @@ fn warmed_card_title_relayout_has_a_bounded_prefix_cost() {
 #[test]
 fn card_metadata_capability_is_shared_by_native_and_generated_org() {
     let source = "#+TITLE: Review\n* meta\n:PROPERTIES:\n:CARD_ID: C483\n:TODO_STATE: STARTED\n:END:\n* Body\n";
-    for mode in [&crate::mode::ORG_MODE, &crate::mode::HELP_MODE] {
+    for mode in [&crate::document::mode::ORG_MODE, &crate::mode::HELP_MODE] {
         let document = crate::document::OutlineDocument::from_projection(
             mode,
             Projection::plain(std::borrow::Cow::Borrowed(source)),
@@ -122,7 +122,7 @@ fn card_metadata_capability_is_shared_by_native_and_generated_org() {
         assert_eq!(section.is_card(), document.is_card());
     }
     let markdown = crate::document::OutlineDocument::from_projection(
-        &crate::mode::MARKDOWN_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
         Projection::plain(std::borrow::Cow::Borrowed(source)),
     )
     .unwrap();

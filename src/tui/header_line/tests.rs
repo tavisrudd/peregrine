@@ -81,7 +81,7 @@ impl HeaderOutline for LinkedOutline {
 }
 fn linked_outline() -> LinkedOutline {
     let doc = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* Heading\n",
         std::path::Path::new("links.org"),
     );
@@ -329,7 +329,7 @@ fn embedded_links_drop_when_point_leaves_and_reject_new_snapshots() {
         "file:b.org"
     );
     let other = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* Other\n",
         std::path::Path::new("links.org"),
     );
@@ -479,8 +479,8 @@ fn names_the_enclosing_entries_whose_rows_are_off_screen() {
 
 #[test]
 fn document_headers_omit_visible_org_and_markdown_parents() {
-    use crate::{
-        document::OutlineDocument,
+    use crate::document::{
+        OutlineDocument,
         mode::{MARKDOWN_MODE, ORG_MODE},
     };
     for (mode, source, filename) in [

@@ -317,8 +317,11 @@ fn visibility_commands_wait_for_the_stage_then_run() {
     source.push_str("* Second\nTail\n");
     assert!(source.len() > 64 * 1024);
     let path = Path::new("big.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &source,
+        path,
+    );
     let app = App::new(&source, path, 80, 24);
     let [big, second] = ["Big", "Second"].map(|t| outline_offset(&app, t));
     let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());

@@ -919,7 +919,8 @@ Tree-only views and viewport previews answer with their selected position.
   Navigation retains the global ring owner; buffer interpretations retain local rings.
 - =src/tui.rs=: event loop, document interaction adapters and orchestration.
   It retains the =App= import used by Navigation, Preview and sibling modules.
-  Static major-mode descriptors and loading belong to =src/mode.rs=.
+  Static major-mode descriptors live in =src/mode.rs= and
+  =src/document/mode.rs=; loading belongs to =src/mode.rs=.
   Mark-label worker completion refreshes the selected mark through the shared
   preview pipeline; Preview's target identity check keeps unchanged selections
   from restarting work.
@@ -1164,7 +1165,7 @@ Tree-only views and viewport previews answer with their selected position.
   the accelerating page ramp while the same half-page commands from =M-x= or
   another binding step once by name.
   Bind new keys here; a major mode's own keys are in its descriptor in
-  =src/mode.rs=, and the keymap searches the maps of the mode and its parents.
+  =src/mode.rs= or =src/document/mode.rs=, and the keymap searches the maps of the mode and its parents.
   A descriptor binds each key to a qualified command name as data
   (=mode::CommandRef=: the name and the numeric argument a key passes, as
   =f 3= passes 3 to =core/outline-show-levels=), never to =Command=; the
@@ -1253,7 +1254,7 @@ Tree-only views and viewport previews answer with their selected position.
   Minor modes and contexts remain
   [[file:../../notes/C1201/index.org][C1201]].
   The built-in global registrar, each major mode (its descriptor's =commands= in
-  =src/mode.rs=, beside =keys=: qualified names that the registry resolves
+  =src/mode.rs= or =src/document/mode.rs=, beside =keys=: qualified names that the registry resolves
   once into per-mode rows, read through =Registry::major_rows=) and each
   minor mode own a slice of commands. A minor mode is a =MinorMode= record
   (name, doc, keys, exclusivity); the viewer's built-in ones are records

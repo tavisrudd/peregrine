@@ -4,6 +4,7 @@
 use super::*;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::Literals;
+use crate::document::mode::runtime;
 use crate::document::prepared_text::Projection;
 use crate::faces;
 use crate::retirement::Retired;
@@ -290,7 +291,7 @@ impl App {
         path: &Path,
         width: usize,
         height: usize,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
     ) -> Self {
         Self::from_document_with_preview(source, path, width, height, runtime, None)
     }
@@ -300,7 +301,7 @@ impl App {
         path: &Path,
         width: usize,
         height: usize,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         picker: Option<super::buffer::PickerRows>,
     ) -> Self {
         let _stage = crate::event_trace::startup_stage("document view construction and styling");
@@ -456,7 +457,7 @@ impl App {
     #[cfg(test)]
     pub(super) fn with_literals(
         document: OutlineDocument,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         path: &Path,
         width: usize,
         height: usize,
@@ -478,7 +479,7 @@ impl App {
     #[allow(clippy::too_many_arguments)] // The preview option shares the existing construction inputs.
     fn with_literals_and_preview(
         document: OutlineDocument,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         path: &Path,
         width: usize,
         height: usize,
@@ -504,7 +505,7 @@ impl App {
     /// retains one.
     pub(super) fn with_retained_literals(
         document: OutlineDocument,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         path: &Path,
         (width, height): (usize, usize),
         (show_drawers, folded): (bool, Folds),
@@ -527,7 +528,7 @@ impl App {
     /// The unrendered window [`Self::with_retained_literals`] lays out.
     pub(super) fn retained_shell(
         document: OutlineDocument,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         path: &Path,
         (width, height): (usize, usize),
         (show_drawers, folded): (bool, Folds),
@@ -558,7 +559,7 @@ impl App {
     /// Worker preparation fills the final projection after calculating folds.
     pub(super) fn prepare_literal_shell(
         document: OutlineDocument,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         path: &Path,
         size: (usize, usize),
         show_drawers: bool,
@@ -579,7 +580,7 @@ impl App {
 
     fn literal_shell(
         document: OutlineDocument,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         path: &Path,
         width: usize,
         height: usize,

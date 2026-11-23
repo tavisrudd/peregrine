@@ -115,7 +115,7 @@ fn frame_report_keeps_major_mode_through_overlays_and_on_the_first_frame() {
 
     let mut session = session;
     session.frame.input.keymap.set_modes(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::Isearch]);
     assert_eq!(report_for(&session).context.view, "core/org-mode");
 
@@ -678,7 +678,7 @@ fn markdown_motion_session(fixture: &Fixture, width: usize) -> SessionRuntime {
             .map(|row| format!("Paragraph {row} with **emphasis**, `code` and ordinary words.\n\n"))
             .collect::<String>();
     fs::write(&path, &text).unwrap();
-    let document = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, &text, &path);
+    let document = OutlineDocument::from_source(&crate::document::mode::MARKDOWN_MODE, &text, &path);
     let app = App::from_document(&document, &path, width, 30);
     runtime.navigation.switch_buffer(
         (path, None),
@@ -689,7 +689,7 @@ fn markdown_motion_session(fixture: &Fixture, width: usize) -> SessionRuntime {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::MARKDOWN_MODE, &[]);
+        .set_modes(&crate::document::mode::MARKDOWN_MODE, &[]);
     runtime.lay_out_windows(ScreenSize { width, height: 30 });
     runtime
 }
@@ -1068,7 +1068,7 @@ fn entry_preview_pointer_restores_the_owner_and_preserves_consumption() {
 
         // Exercise the actual paste adapter while the entry owns the root.
         session.frame.input.keymap.set_modes(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             &[super::super::keymap::Mode::Minibuffer, super::super::keymap::Mode::EntrySearch]);
         let paste_id = trace::new_event_id();
         {
@@ -1388,7 +1388,7 @@ fn frames_that_change_more_than_point_paint_every_row() {
             // An overlay draws over the body: neither its frames nor the
             // first frame after it closes keep rows.
             session.frame.input.overlay =
-                Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE));
+                Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None, &crate::document::mode::ORG_MODE));
             assert!(!publish_checked(&mut session, &context).0);
             session.frame.input.overlay = Overlay::None;
             assert!(!publish_checked(&mut session, &context).0);
@@ -1816,7 +1816,7 @@ fn fold_narrow_and_changing_position_notice_invalidate_only_their_regions() {
     session.navigation.app.set_fold(None);
     settle_highlighting(&mut session);
     publish_checked(&mut session, "unfold invalidation");
-    let startup = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE,
+    let startup = crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE,
         &session.navigation.app.source, &fixture.path("a.org"));
     super::super::run_narrowing(&mut session.navigation, &startup, None,
         ViewCommand::NarrowToSubtree, session.frame.display.requested);
@@ -1877,7 +1877,7 @@ fn split_retention_invalidations_match_full_repaint() {
                     }
                     "cover/uncover" => {
                         session.frame.input.overlay = Overlay::FileInfo(
-                            file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE));
+                            file_info::FileInfo::open(fixture.path("a.org"), None, &crate::document::mode::ORG_MODE));
                         publish_checked(&mut session, "overlay covers a split");
                         session.frame.input.overlay = Overlay::None;
                     }
@@ -2035,7 +2035,7 @@ fn ineligible_terminal_scrolls_use_row_writes() {
                 settle_retention_layout(&mut session);
             }
             "cover" => session.frame.input.overlay = Overlay::FileInfo(
-                file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE)),
+                file_info::FileInfo::open(fixture.path("a.org"), None, &crate::document::mode::ORG_MODE)),
             "stale witness" => session.frame.display.canvas.positions.failed(),
             _ => unreachable!(),
         }
@@ -2483,7 +2483,7 @@ fn accepted_surface_tracks_entry_and_full_cover_providers() {
         let mut file_session = session(&fixture, width);
         let mut output = TestOutput::new();
         present(&mut file_session, &mut output).unwrap();
-        file_session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None, &crate::mode::ORG_MODE));
+        file_session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(fixture.path("a.org"), None, &crate::document::mode::ORG_MODE));
         assert!(super::Turn::Redraw.apply(&mut file_session.frame.display.redraw).is_none());
         assert!(!file_session.accepted_windows_ready());
         present(&mut file_session, &mut output).unwrap();
@@ -2518,7 +2518,7 @@ fn covered_selected_image_does_not_restore_input_authority() {
         let mut runtime = session(&fixture, width);
         publish_checked(&mut runtime, "uncovered selected image");
         runtime.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
-            &runtime.frame.input.keymap, &crate::mode::ORG_MODE,
+            &runtime.frame.input.keymap, &crate::document::mode::ORG_MODE,
         ));
         publish_checked(&mut runtime, "covered selected image");
         let layout = runtime.frame.display.presented;

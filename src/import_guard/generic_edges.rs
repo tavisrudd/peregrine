@@ -356,7 +356,7 @@ fn org_surface_problems(path: &str, source: &str) -> Vec<String> {
                 Some("SourceFacts"),
                 "card_metadata" | "link_base" | "headings_in_range" | "todo" | "headings" | "folds"
             ) | (
-                "src/mode.rs",
+                "src/document/mode.rs",
                 Some("Document"),
                 "card_metadata" | "link_base"
             ) | ("src/render.rs", Some("RenderInput"), "todo")

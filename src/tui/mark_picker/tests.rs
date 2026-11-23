@@ -31,7 +31,8 @@ fn accepting_an_empty_mark_picker_publishes_the_shared_notice() {
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
     let path = PathBuf::from("/nonexistent/pere-empty-mark-picker.org");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Origin\n", &path);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "* Origin\n", &path);
     let app = App::from_document(&document, &path, 80, 24);
     let mut nav = Navigation::new(app, None, false, path);
     let picker = Box::new(MarkPicker::new(&nav, &document, super::Ring::Global));
@@ -65,7 +66,7 @@ fn mark_at_line(line: usize) -> FileMark {
 
 fn preview_rows(text: &str, line: usize, height: usize) -> (App, Vec<String>) {
     let source = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         text,
         std::path::Path::new("/tmp/preview.org"),
     );
@@ -87,7 +88,7 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
                     * Second\nsecond body\n\n* Last\ntail\nMARKEOF\n";
     let line = |needle: &str| text.lines().position(|l| l.contains(needle)).unwrap() + 1;
     let source = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         text,
         std::path::Path::new("/tmp/preview.org"),
     );
@@ -294,7 +295,7 @@ fn title_labels_follow_the_retained_mode_not_the_path_suffix() {
     let offsets = source_line_offsets(source);
     let mut saved = mark_in("extensionless");
     saved.mark.source_line = 1;
-    let org = MarkSource::new(&crate::mode::ORG_MODE, source.to_owned(), None);
+    let org = MarkSource::new(&crate::document::mode::ORG_MODE, source.to_owned(), None);
     let org_label = super::mark_label_with_visibility(
         &saved,
         source,
@@ -434,7 +435,7 @@ fn external_labels_follow_loaded_modes_and_withhold_failed_reads() {
     let (_doc, _nav, mut picker) = external_mark_picker(
         &current,
         "* Current\n",
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         (80, 24),
         &marks,
         |_| {},
@@ -636,7 +637,7 @@ fn active_org_marks_use_retained_bytes_and_the_active_drawer_setting() {
     let raw = "* COMMENT private\nsecret\n** Child\nchild secret\n* Parent\n** meta\nnested metadata visible\n* meta\ntop-level metadata\n* Folded\nordinary fold body\n";
     fs::write(&path, raw).unwrap();
     let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, &path);
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, &path);
     let mut app = App::from_document(&document, &path, 100, 30);
     let folded_heading = raw.find("* Folded").unwrap();
     app.folded
@@ -727,7 +728,7 @@ fn failed_async_labels_stay_withheld_and_report_the_failure() {
     let (_current_doc, _nav, mut picker) = external_mark_picker(
         &current_path,
         current_text,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         (80, 24),
         &[(external_path.clone(), 4, 0, Some(0))],
         |_| {},
@@ -812,7 +813,8 @@ fn source_view_mark_picker_uses_the_retained_raw_resource() {
     let path = root.join("literal.org");
     let raw = "* COMMENT literal source\nsecret text\n";
     fs::write(&path, raw).unwrap();
-    let startup = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, &path);
+    let startup =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, &path);
     let app = App::from_document(&startup, &path, 80, 24);
     let mut nav = Navigation::new(app, None, false, path.clone());
     let link = FileLink {
@@ -1145,7 +1147,7 @@ fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
 
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::MarkSearch],
     );
     let mut press = |picker: Box<MarkPicker>, code| {
@@ -1213,7 +1215,7 @@ fn label_worker_stops_at_cancelled_boundaries() {
             if kind != "read" {
                 group.retained = Some(super::RetainedMarkSource {
                     mode: if kind == "files" {
-                        &crate::mode::ORG_MODE
+                        &crate::document::mode::ORG_MODE
                     } else {
                         &pere_lang::modes::RUST_MODE
                     },

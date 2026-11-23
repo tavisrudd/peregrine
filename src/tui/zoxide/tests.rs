@@ -230,8 +230,11 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
     let mut menu = menu(Snapshot::empty(PathBuf::from("/zoxide-idle")), &SOURCE);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide]);
-    let mut context = CommandContext::for_mode(&crate::mode::ORG_MODE);
+    keymap.set_modes(
+        &crate::document::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::Zoxide],
+    );
+    let mut context = CommandContext::for_mode(&crate::document::mode::ORG_MODE);
     context.window_input = false;
     context.hosted_entries = Some(menu.capabilities());
     context.minor.overlay = Some(Mode::Zoxide);
@@ -266,7 +269,7 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     assert_eq!(palette.selected_command(), Some(Command::EntryRefresh));
     let help = super::super::help::help_source_for(
         &keymap,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         context.hosted_entries,
         context.hosted_mode(),
         false,
@@ -283,7 +286,7 @@ fn hosted_input_passes_unsupported_commands_and_completes_once() {
     assert!(!Command::SearchHeadings.available(&context));
     let picker_help = super::super::help::help_source_for(
         &keymap,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         context.hosted_entries,
         context.hosted_mode(),
         true,
@@ -835,12 +838,15 @@ fn tab_selects_in_the_menu() {
     use super::super::keymap::{CommandContext, Keymap, Mode, Resolution};
     let menu = menu(Snapshot::empty(PathBuf::from("/zoxide-tab")), &SOURCE);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Zoxide]);
+    keymap.set_modes(
+        &crate::document::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::Zoxide],
+    );
     assert_eq!(
         keymap.feed(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)),
         Resolution::Command(Command::SelectionDwim)
     );
-    let mut context = CommandContext::for_mode(&crate::mode::ORG_MODE);
+    let mut context = CommandContext::for_mode(&crate::document::mode::ORG_MODE);
     context.window_input = false;
     context.hosted_entries = Some(menu.capabilities());
     assert!(Command::SelectionDwim.available(&context));

@@ -20,7 +20,7 @@ fn git_history_overflow_reaches_file_info_error() {
     let mut info = crate::tui::file_info::FileInfo::open(
         fixture.path().join("source.org"),
         None,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     );
     let until = std::time::Instant::now() + Duration::from_secs(5);
     while !info.poll() {
@@ -127,7 +127,7 @@ fn file_level_ids_follow_the_session_catalog_mode() {
         b":PROPERTIES:\n:ID: registered-id\n:END:\n* Heading\n",
     )]);
     let path = fixture.path().join("note.derived");
-    let (keymap, _, registered) = registered_mode_keymap_for(&crate::mode::ORG_MODE);
+    let (keymap, _, registered) = registered_mode_keymap_for(&crate::document::mode::ORG_MODE);
     // The overlay selects through the session catalog the worker then asks.
     let mode = keymap.registry().modes.mode_for(&path);
     assert_eq!(mode, registered);

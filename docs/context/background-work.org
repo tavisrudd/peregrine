@@ -1,5 +1,5 @@
 #+title: Background work
-#+routes: src/retained.rs src/retained/* src/retirement.rs src/tui/cpu_placement.rs src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs crates/pere-runtime/src/worker.rs crates/pere-runtime/src/worker/* src/mode/runtime.rs crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs crates/pere-runtime/src/wake/* src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/quit_wait.rs src/tui/quit_wait/* src/tui/search_worker.rs src/tui/input_listener.rs crates/pere-runtime/* src/runtime_tests.rs src/runtime_tests/*
+#+routes: src/retained.rs src/retained/* src/retirement.rs src/tui/cpu_placement.rs src/tui/hover_title.rs src/tui/navigation/readiness.rs src/tui/bootstrap.rs src/tui/bootstrap/* src/fix_org_links.rs src/tui/file_monitor.rs src/tui/async_open.rs src/tui/disk_log.rs src/tui/config.rs src/tui/preparation.rs src/tui/preparation/* src/tui/visibility_dispatch.rs src/tui/source_view/service.rs crates/pere-runtime/src/worker.rs crates/pere-runtime/src/worker/* src/document/mode/runtime.rs crates/pere-runtime/src/panic_report.rs crates/pere-runtime/src/wake.rs crates/pere-runtime/src/wake/* src/position.rs src/query/provider.rs src/query/provider/* src/query/dependencies.rs src/producer.rs src/tui/file_picker/release.rs src/tui/point_information.rs crates/pere-runtime/src/event_trace.rs src/tui/interaction_collector.rs src/tui/interaction_statistics.rs src/tui/interaction_dump.rs src/tui/quit_wait.rs src/tui/quit_wait/* src/tui/search_worker.rs src/tui/input_listener.rs crates/pere-runtime/* src/runtime_tests.rs src/runtime_tests/*
 
 This document covers background jobs, the threads and child processes they run, and the
 places where a frame waits for a result (document stages and code highlighting holds).
@@ -764,7 +764,7 @@ projection receiver or geometry worker -> provenance check -> compact window cap
   on preparation or rebuilds rows. Document visits and explicit major-mode
   preparation retain ordinary completions. Initial-source jobs and
   their geometry retries retain their separate startup polling policy.
-- =src/mode/runtime.rs=: buffer interpretations own optional mode providers.
+- =src/document/mode/runtime.rs=: buffer interpretations own optional mode providers.
   Preparation runs with an immutable resource and =WorkerPermit=. Provider
   initialization, polling and activation changes must return immediately;
   blocking dependency work belongs to the provider's cancellable jobs.

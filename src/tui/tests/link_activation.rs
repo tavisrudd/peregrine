@@ -14,7 +14,7 @@ use std::{path::Path, time::Duration};
 #[test]
 fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anchor() {
     use crate::document::OutlineDocument;
-    use crate::mode::ORG_MODE;
+    use crate::document::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
     let source = "* Heading\norigin\nAnchor <<goal>> here\n[[goal]]\n[[goal][described link]]\n";
@@ -55,7 +55,7 @@ fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anch
 #[test]
 fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
     use crate::document::OutlineDocument;
-    use crate::mode::ORG_MODE;
+    use crate::document::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
     let path = Path::new("backlinks.org");
@@ -87,7 +87,7 @@ fn older_prepared_backlink_position_cannot_move_a_replaced_document() {
 #[test]
 fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
     use crate::document::OutlineDocument;
-    use crate::mode::ORG_MODE;
+    use crate::document::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
 
     let source = "* Earlier\nearlier body\n* Target\n<<goal>>\n[[goal]]\n";
@@ -169,7 +169,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
             })
             .collect::<Vec<_>>();
         let document = crate::document::OutlineDocument::from_projection(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             Projection {
                 anchors: Default::default(),
                 appearance: Vec::new(),
@@ -263,7 +263,7 @@ fn link_activation_uses_each_members_target_bytes_across_rows_and_sections() {
         // A valid rendered target in a mapping gap remains unknown; it must
         // not borrow the first member's source merely because it shares a row.
         let gap = crate::document::OutlineDocument::from_projection(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             Projection {
                 anchors: Default::default(),
                 appearance: Vec::new(),
@@ -314,8 +314,11 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
     };
     let source = "* Origin\n[[* First][first link]] and [[* Second][second link]]\n* First\nFirst body\n* Second\nSecond body\n";
     let path = Path::new("enter.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     for width in [100, 54] {
         let screen = ScreenSize { width, height: 30 };
         let mut outcomes = Vec::new();
@@ -373,8 +376,11 @@ fn org_enter_without_a_link_leaves_folds_and_point_unchanged() {
     use crate::tui::{MessageLog, Navigation, Overlay, ScreenSize, run_org_enter};
     let source = "* Unlinked heading\nBody without links.\n* Other\nOther body\n";
     let path = Path::new("unlinked.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     for width in [100, 54] {
         let app = App::new(source, path, width, 30);
         let mut nav = Navigation::new(app, None, false, path.to_owned());
@@ -411,8 +417,11 @@ fn source_file_activation_records_one_opening_notice_in_the_shared_dispatcher() 
     let origin = root.join("origin.rs");
     std::fs::write(&origin, "fn main() {}\n").unwrap();
     std::fs::write(root.join("target.org"), "* Target\n").unwrap();
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Host\n", &origin);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* Host\n",
+        &origin,
+    );
     let mut nav = Navigation::new(
         App::from_document(&document, &origin, 80, 24),
         None,
@@ -506,7 +515,7 @@ fn resolved_opening_in_log_is_a_link_that_lands_and_following_stays_text() {
     };
 
     let source = std::fs::read_to_string(&origin).unwrap();
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, &origin);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &source, &origin);
     let mut nav = Navigation::new(
         App::from_document(&document, &origin, 80, 24),
         None,
@@ -548,8 +557,11 @@ fn document_and_source_web_links_share_the_confirmation_action() {
     let target = "https://example.invalid/path";
     let path = Path::new("web-link.org");
     let source = format!("* Host\n[[{target}][web link]]\n");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &source,
+        path,
+    );
 
     let mut document_nav = Navigation::new(
         App::from_document(&document, path, 80, 24),
@@ -632,8 +644,11 @@ fn empty_id_and_file_targets_fail_without_changing_either_origin() {
     };
     let path = Path::new("empty-target.org");
     let source = "* Host\nBody\n";
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     let screen = ScreenSize {
         width: 80,
         height: 24,
@@ -742,8 +757,11 @@ fn named_toggle_fold_remains_independent_of_org_enter() {
     use crate::tui::{Navigation, ScreenSize, ViewCommand, run_visibility_command};
     let source = "* Heading\nBody\n";
     let path = Path::new("fold.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     let app = App::new(source, path, 54, 30);
     let offset = app.outline[0].offset;
     let mut nav = Navigation::new(app, None, false, path.to_owned());

@@ -43,7 +43,8 @@ fn lexical_file_identity_shares_selector_parsing_without_filesystem_access() {
 #[test]
 fn prepared_selection_rebases_sections_and_rejects_replacement() {
     let text = "* Earlier\nBody.\n* Café\nText 🏳.\n** Child\nMore.\n* After\n";
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("n.org"));
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, Path::new("n.org"));
     let target = InitialTarget::Jump(JumpTarget::Heading("Café".into()));
     let selected = select_prepared_section(&document, &target).unwrap();
     let range = selected.local_range(&document).unwrap();
@@ -63,7 +64,7 @@ fn prepared_selection_rebases_sections_and_rejects_replacement() {
     assert_eq!(canonical.start, range.start + local.start);
     assert_eq!(&section[local], &document[canonical]);
     let replacement =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("n.org"));
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, Path::new("n.org"));
     assert!(selected.local_range(&replacement).is_none());
     assert!(
         selected
@@ -75,7 +76,8 @@ fn prepared_selection_rebases_sections_and_rejects_replacement() {
 #[test]
 fn prepared_id_retains_duplicate_errors_and_scoped_file_nodes() {
     let text = ":PROPERTIES:\n:ID: file-node\n:END:\n* Café\n:PROPERTIES:\n:ID: node\n:END:\nBody.\n* Other\n:PROPERTIES:\n:ID: node\n:END:\n";
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, Path::new("n.org"));
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, Path::new("n.org"));
     let (file, heading) = select_prepared_id(&document, "file-node", document.canonical_range())
         .unwrap()
         .unwrap();

@@ -56,7 +56,7 @@ fn render_projection(
         color,
         &Folds::new(),
         false,
-        crate::render::ParagraphLayout::for_mode(&crate::mode::ORG_MODE),
+        crate::render::ParagraphLayout::for_mode(&crate::document::mode::ORG_MODE),
         projection.literals.view(0..projection.len()),
     )
 }

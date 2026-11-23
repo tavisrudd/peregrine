@@ -33,6 +33,7 @@ use crate::document::OrgCapabilities as _;
 use crate::document::OutlineView;
 use crate::document::generated::GeneratedContent;
 use crate::document::literals::LiteralView;
+use crate::document::mode::runtime;
 use crate::glyph_width::visible_width;
 use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
@@ -648,7 +649,7 @@ pub(super) fn preview_mark_with_runtime(
     width: usize,
     height: usize,
     rows: usize,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
 ) -> App {
     let section = zoom_source_section(
         source,
@@ -798,7 +799,7 @@ pub(super) fn spawn_full_mark_view_with_runtime(
     path: PathBuf,
     width: usize,
     height: usize,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
 ) -> super::preparation::StageSlot {
     let (tx, rx) = crate::worker::ui_channel(crate::wake::WORKER_RESULTS);
     spawn_named("pere-mark-view", move || {

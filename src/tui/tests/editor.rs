@@ -194,9 +194,12 @@ fn included_editor_handoff_names_each_files_line_and_column() {
     let root = std::fs::canonicalize(fixture.path()).unwrap();
     let path = root.join("host.org");
     let resource = crate::resource::ResourceData::from_file(host.as_bytes().to_vec(), None, &path);
-    let document =
-        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
-            .unwrap();
+    let document = crate::document::OutlineDocument::from_resource(
+        &crate::document::mode::ORG_MODE,
+        resource,
+        &path,
+    )
+    .unwrap();
     assert!(document.contains("alpha"), "the member is included");
     let mut app = App::from_document(&document, &path, 100, 30);
     let member_path = root.join("member.org");

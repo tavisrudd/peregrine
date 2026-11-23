@@ -418,7 +418,7 @@ fn a_source_frame_is_held_after_a_jump_until_its_rows_are_coloured() {
     let info = Overlay::FileInfo(crate::tui::file_info::FileInfo::open(
         path.clone(),
         None,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     ));
     assert!(!crate::tui::frame_state::hold_window_frame(
         &mut nav, &info, &mut since, now

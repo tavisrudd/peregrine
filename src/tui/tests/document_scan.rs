@@ -103,8 +103,11 @@ fn zoomed_and_large_jump_sections_keep_the_files_todo_keywords() {
     source.push_str(
         "* FIXED Crash\nbody\n** NEXT child\n** OPEN seq\n** BUG typed\n*** CLOSED gone\n* WAIT later\n",
     );
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &source,
+        path,
+    );
     let full = App::from_document(&document, path, 80, 24);
     let full_lines = heading_lines(&full);
     let titles = ["Crash", "child", "seq", "typed", "gone"];
@@ -206,7 +209,7 @@ fn document_line_zoom_selects_the_containing_heading_or_names_the_line() {
     // The tree narrows to the same selection; a line before the first
     // heading prints the whole tree only without --zoom.
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         source,
         Path::new("x.org"),
     );
@@ -246,7 +249,7 @@ fn zoom_section_finds_anchor_and_ignores_heading_text_inside_blocks() {
         section
     );
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         source,
         Path::new("x.org"),
     );
@@ -267,7 +270,7 @@ fn targeted_first_view_preserves_source_position_and_fold_on_full_stage() {
     let target = InitialTarget::Jump(JumpTarget::Heading("Target".into()));
     let section = crate::target_selection::zoom_source_section(&source, &target).unwrap();
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &source,
         Path::new("x.org"),
     );

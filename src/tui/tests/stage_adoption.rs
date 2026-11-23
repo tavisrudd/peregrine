@@ -24,7 +24,8 @@ fn stage_adoption_rebases_the_search_origin() {
     use crate::target_selection::zoom_source_section;
     let raw = "* A\na text\n* B\n** B1\nb1 text\n** B2\nb2 text\n* C\n";
     let path = Path::new("s.org");
-    let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, path);
     let target = InitialTarget::Jump(JumpTarget::Heading("B".to_owned()));
     let section = zoom_source_section(&document, &target).unwrap();
     let start =
@@ -155,7 +156,7 @@ fn large_file_staged_fold_level_lands_point_where_the_final_view_does() {
     app.folded = folded.clone();
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         22,
@@ -276,7 +277,7 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     app.show_drawers = show_drawers;
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         22,
@@ -316,7 +317,7 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     // (`run_visibility_command`), then acts on the landed view.
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         22,
@@ -345,7 +346,7 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     app.folded = unfolded.clone();
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         22,
@@ -359,7 +360,7 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     app.folded = refolded.clone();
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         22,
@@ -383,7 +384,7 @@ fn large_file_drawer_and_fold_refresh_keep_the_viewport_anchor() {
     app.show_drawers = show_drawers;
     app.adopt_stage(App::new_with_view(
         &source,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         path,
         80,
         22,
@@ -438,7 +439,7 @@ fn eof_preview_rows_match_the_final_clamped_viewport() {
         app.show_drawers = true;
         app.adopt_stage(App::new_with_view(
             &source,
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             path,
             width,
             30,
@@ -477,7 +478,7 @@ fn preview_refuses_folded_item_context_outside_its_bounded_slice() {
         app.folded = folded.clone();
         app.adopt_stage(App::new_with_view(
             &source,
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             Path::new("partial-item.org"),
             width,
             30,

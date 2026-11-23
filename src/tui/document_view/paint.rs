@@ -1,6 +1,7 @@
 //! Existing document-window painting and search result drawing.
 
 use super::*;
+use crate::document::mode::RowFace;
 use crate::faces;
 use crate::tui::header_line::WithHeader;
 
@@ -466,11 +467,7 @@ impl App {
 
 /// Cached appearance is a base foreground/background layer. Search, pulse, selection
 /// and cursor effects are applied by the ordinary painter after this call.
-fn paint_row_faces(
-    canvas: &mut canvas::CanvasRegion<'_>,
-    row: usize,
-    faces: &[crate::mode::RowFace],
-) {
+fn paint_row_faces(canvas: &mut canvas::CanvasRegion<'_>, row: usize, faces: &[RowFace]) {
     for face in faces {
         canvas.patch_chars(
             row,

@@ -4,7 +4,7 @@
 mod tests {
 
     use super::super::*;
-    use crate::{mode::ORG_MODE, tui::async_open::WorkerJob};
+    use crate::{document::mode::ORG_MODE, tui::async_open::WorkerJob};
     use pere_syntax::prog::FUNDAMENTAL_MODE;
     use std::{sync::mpsc, time::Duration};
 

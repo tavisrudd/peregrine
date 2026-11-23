@@ -1,6 +1,7 @@
 use super::*;
+use crate::document::mode::org_faces::*;
 use crate::faces::*;
-use crate::mode::{directory_faces::*, org_faces::*};
+use crate::mode::directory_faces::*;
 use crate::test_fixtures::activate_catalog_faces;
 use pere_lang::lang_faces::*;
 use pere_modes::base_faces::*;

@@ -3,8 +3,11 @@ use super::*;
 #[test]
 fn canonical_projection_matches_reference_outline_and_section_offsets() {
     let source = "Preamble\n#+TODO: NEXT | FINISHED\n* NEXT [#A] λ parent :tag:\n:PROPERTIES:\n:ID: parent-id\n:END:\n** FINISHED child :: [[file:x::y][more]]\n* COMMENT hidden\n:PROPERTIES:\n:ID: secret-id\n:END:\n** secret child\n* Last\n";
-    let document =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, source, Path::new("projection.org"));
+    let document = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        Path::new("projection.org"),
+    );
     let comparable = |items: Vec<OutlineItem>| {
         items
             .into_iter()
@@ -52,7 +55,7 @@ fn canonical_projection_matches_reference_outline_and_section_offsets() {
 #[test]
 fn worker_projection_propagates_cancelled_permit() {
     let source = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* Heading\n",
         Path::new("cancel.org"),
     );

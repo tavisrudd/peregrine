@@ -1,5 +1,6 @@
 //! Immutable document search capture and worker-prepared fold projections.
 use super::*;
+use crate::document::mode::runtime;
 use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 use crate::tui::search_worker::{Query, SearchCorpus, SearchSource, SearchWork};
@@ -8,7 +9,7 @@ use crate::worker::{Latest, WorkerPermit};
 pub(in crate::tui) struct Source {
     generation: u64,
     document: OutlineDocument,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
     path: PathBuf,
     capture: search_transfer::Capture,
     folded: Folds,

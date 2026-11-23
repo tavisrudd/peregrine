@@ -79,7 +79,7 @@ fn back_and_completion_help_comes_from_bindings() {
         Command::IsearchCompleteWord,
     )
     .unwrap();
-    let text = help_source(&map, &crate::mode::ORG_MODE);
+    let text = help_source(&map, &crate::document::mode::ORG_MODE);
     assert!(text.contains("M-/"));
     assert!(text.contains("core/isearch-complete-word"));
     assert!(text.contains("M-c"));
@@ -357,7 +357,7 @@ fn help_reads_fallback_rebinding_and_removal_from_the_map() {
     };
     let mode = Mode::Record(&TEST);
     map.set_typing_command(mode, Some(Command::InputEnd));
-    let source = help_source(&map, &crate::mode::ORG_MODE);
+    let source = help_source(&map, &crate::document::mode::ORG_MODE);
     let row = source
         .text
         .lines()
@@ -367,14 +367,14 @@ fn help_reads_fallback_rebinding_and_removal_from_the_map() {
     assert!(row.contains("test/fallback-mode"));
     assert!(map.bindings(Scope::Minor(mode)).is_empty());
     map.set_typing_command(mode, None);
-    let source = help_source(&map, &crate::mode::ORG_MODE);
+    let source = help_source(&map, &crate::document::mode::ORG_MODE);
     assert!(!source.text.contains("Printable fallback"));
 }
 
 #[test]
 fn help_exposes_printable_fallback_without_fabricating_a_key() {
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    let source = help_source(&map, &crate::mode::ORG_MODE);
+    let source = help_source(&map, &crate::document::mode::ORG_MODE);
     let row = source
         .text
         .lines()
@@ -592,7 +592,7 @@ fn registered_help_groups_share_rows_bindings_and_section_links() {
     keymap.register_commands(&owner, &[unbound]).unwrap();
     keymap.bind_kbd("C-c h", Command::Help).unwrap();
     keymap.bind_kbd("C-c j", command).unwrap();
-    let help = help_source(&keymap, &crate::mode::ORG_MODE).text;
+    let help = help_source(&keymap, &crate::document::mode::ORG_MODE).text;
     let group_text = help
         .split("* Example commands\n")
         .nth(1)
@@ -623,14 +623,14 @@ fn help_keeps_shadowing_and_deduplicates_keys_across_maps() {
     keymap
         .bind_kbd_in(Scope::Minor(Mode::Minibuffer), "C-c y", Command::Help)
         .unwrap();
-    let bindings = effective_bindings(&keymap, &crate::mode::ORG_MODE);
+    let bindings = effective_bindings(&keymap, &crate::document::mode::ORG_MODE);
     let matching: Vec<_> = bindings
         .iter()
         .filter(|(keys, _, _)| keys == "C-c z")
         .collect();
     assert_eq!(matching.len(), 1);
     assert_eq!(matching[0].1, Command::Quit);
-    let help = help_source(&keymap, &crate::mode::ORG_MODE);
+    let help = help_source(&keymap, &crate::document::mode::ORG_MODE);
     let row = help
         .lines()
         .find(|line| line.contains("core/describe-bindings —"))
@@ -661,7 +661,10 @@ fn worker_help_preserves_plain_and_hosted_frozen_inputs() {
         directory: "/captured/startup".into(),
         project_root: None,
     });
-    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
+    for mode in [
+        &crate::document::mode::ORG_MODE,
+        &pere_lang::modes::RUST_MODE,
+    ] {
         for hosted in [false, true] {
             for picking in [false, true] {
                 let session = SessionData {
@@ -714,7 +717,7 @@ static HELPED: pere_core::mode::MinorMode = pere_core::mode::MinorMode {
 static HELPED_ORG: MajorMode = MajorMode {
     name: crate::command_name::Name::core("helped-org-mode"),
     label: "Helped Org",
-    parent: Some(&crate::mode::ORG_MODE),
+    parent: Some(&crate::document::mode::ORG_MODE),
     minor_modes: &[&HELPED],
     ..MajorMode::BASE
 };
@@ -737,7 +740,7 @@ fn every_minor_mode_with_help_has_its_area() {
     let org = help_source(&keymap, &HELPED_ORG).text.into_owned();
     for (title, intro) in [
         HELPED.help.unwrap(),
-        crate::mode::survey::SURVEY_MODE.help.unwrap(),
+        crate::document::mode::survey::SURVEY_MODE.help.unwrap(),
     ] {
         let area = org
             .split(&format!("\n* {title}\n"))

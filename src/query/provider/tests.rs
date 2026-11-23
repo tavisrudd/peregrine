@@ -32,9 +32,12 @@ impl Fixture {
     fn prepare(&self, text: &str) -> (OutlineDocument, Arc<ResourceData>) {
         let path = self.write("host.org", text);
         let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-        let document =
-            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource.clone(), &path)
-                .unwrap();
+        let document = OutlineDocument::from_resource(
+            &crate::document::mode::ORG_MODE,
+            resource.clone(),
+            &path,
+        )
+        .unwrap();
         (document, resource)
     }
 }
@@ -73,7 +76,7 @@ fn query_provider_prepares_tables_lists_empty_results_and_errors() {
 #[test]
 fn query_members_select_their_mode_through_the_session_catalog() {
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
-    let (registered, _) = registered_catalog(DerivedMode::of(&crate::mode::ORG_MODE));
+    let (registered, _) = registered_catalog(DerivedMode::of(&crate::document::mode::ORG_MODE));
     let builtin: Arc<pere_core::mode::Catalog> = crate::test_fixtures::catalog();
     let fixture = Fixture::new();
     let nested = "#+BEGIN: pere-query :scope \".\" :entries files :query \"(contains GROUPS $CARD_ID)\"\n#+END:\n";
@@ -87,7 +90,7 @@ fn query_members_select_their_mode_through_the_session_catalog() {
             let path = fixture.write("host.org", &text);
             let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
             let document = OutlineDocument::prepare_resource(
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
                 resource,
                 &path,
                 Escapes::Dropped,
@@ -190,7 +193,7 @@ fn query_provider_rejects_nonidentity_host_projection_before_slicing() {
     let job = crate::worker::WorkerJob::spawn("transformed host fixture", move |permit| {
         evaluate(
             permit,
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             &crate::test_fixtures::CATALOG,
             projection,
             host,
@@ -242,7 +245,8 @@ fn query_provider_uses_active_org_mode_for_an_extensionless_host() {
         .replace("(contains GROUPS $CARD_ID)", "(exists CARD_ID)");
     let path = fixture.write("explicit-mode", &text);
     let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let document =
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path).unwrap();
     assert!(document.contains("C14"), "{}", &*document);
     assert!(!document.contains("Query error"), "{}", &*document);
 }
@@ -254,7 +258,10 @@ fn query_canonicalization_errors_name_the_operation_and_attempted_path() {
     let resource = ResourceData::new(source.as_bytes().to_vec(), None);
     let attempted = fixture.0.join("missing-host.org");
 
-    let mut initial = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let mut initial = Queries::new(
+        &crate::document::mode::ORG_MODE,
+        runtime::Context::for_test(),
+    );
     initial.path = attempted.clone();
     initial.initialize(resource.clone());
     let effect = wait_effect(&initial);
@@ -263,7 +270,10 @@ fn query_canonicalization_errors_name_the_operation_and_attempted_path() {
         Ok(_) => panic!("initial adoption unexpectedly canonicalized a missing path"),
     };
 
-    let ordinary = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let ordinary = Queries::new(
+        &crate::document::mode::ORG_MODE,
+        runtime::Context::for_test(),
+    );
     let ticket = ordinary.context.request();
     let ordinary_error = match ordinary.prepare(
         &source,
@@ -291,7 +301,10 @@ fn query_provider_rejects_late_cache_admission_and_invalidates_removed_queries()
     let path = fixture.write("host.org", &text).canonicalize().unwrap();
     let old_resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
     let context = runtime::Context::for_test();
-    let queries = Arc::new(Queries::new(&crate::mode::ORG_MODE, context.clone()));
+    let queries = Arc::new(Queries::new(
+        &crate::document::mode::ORG_MODE,
+        context.clone(),
+    ));
     let old_ticket = context.request();
     let (ready, prepared) = std::sync::mpsc::channel();
     let (release, wait) = std::sync::mpsc::channel();
@@ -305,7 +318,7 @@ fn query_provider_rejects_late_cache_admission_and_invalidates_removed_queries()
         });
         let (_, index) = evaluate(
             permit,
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             &crate::test_fixtures::CATALOG,
             Projection::plain(Cow::Borrowed(source)),
             host.clone(),
@@ -371,7 +384,10 @@ fn query_provider_rejects_late_cache_admission_and_invalidates_removed_queries()
 fn query_provider_no_marker_preparation_and_idle_poll_allocate_nothing() {
     let path = Path::new("ordinary.org");
     let resource = ResourceData::new(b"* Ordinary\nbody\n".to_vec(), None);
-    let provider = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let provider = Queries::new(
+        &crate::document::mode::ORG_MODE,
+        runtime::Context::for_test(),
+    );
     let text = resource.text().unwrap();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..1024 {
@@ -395,7 +411,10 @@ fn query_provider_no_marker_preparation_and_idle_poll_allocate_nothing() {
 fn prepared_queries(fixture: &Fixture, text: &str) -> (Queries, Arc<ResourceData>) {
     let path = fixture.write("host.org", text);
     let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-    let provider = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let provider = Queries::new(
+        &crate::document::mode::ORG_MODE,
+        runtime::Context::for_test(),
+    );
     let ticket = provider.context.request();
     provider
         .prepare(
@@ -449,7 +468,10 @@ fn query_completion_publishes_before_waking_for_both_jobs() {
     let text = host("table");
     let path = fixture.write("host.org", &text).canonicalize().unwrap();
     let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
-    let mut provider = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let mut provider = Queries::new(
+        &crate::document::mode::ORG_MODE,
+        runtime::Context::for_test(),
+    );
     provider.path = path;
     provider.notify = record_query_completion_notification;
     provider.initialize(resource);
@@ -569,7 +591,7 @@ fn query_refresh_parks_unpolled_cache_and_preserves_contended_suspend_intent() {
     let path = fixture.write("host.org", &host("table"));
     let resource = ResourceData::from_file(std::fs::read(&path).unwrap(), None, &path);
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         &path,
         Escapes::Dropped,
@@ -662,14 +684,15 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
     let path = fixture.write("host.org", &text);
     let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         &path,
         Escapes::Dropped,
         &crate::test_fixtures::catalog(),
     )
     .unwrap();
-    let indirect = crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
+    let indirect =
+        crate::document::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     indirect.initialize(prepared.document.resource());
     assert!(!indirect.same(&prepared.runtime));
     fixture.write("member.org", &member("C22", "C14", "Indirect member"));
@@ -702,7 +725,7 @@ fn query_refresh_independent_runtime_adopts_host_and_disables_literal_only_input
     let path = fixture.write("literal.org", &literal);
     let resource = ResourceData::from_file(literal.as_bytes().to_vec(), None, &path);
     let literal_runtime =
-        crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
+        crate::document::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     literal_runtime.initialize(&resource);
     let update = loop {
         if let Some(update) = literal_runtime.poll() {
@@ -737,7 +760,7 @@ fn query_refresh_initial_dependency_error_has_a_retained_host_retry() {
     let path = fixture.write("host.org", &text);
     let resource = ResourceData::from_file(text.as_bytes().to_vec(), None, &path);
     let mode_runtime =
-        crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
+        crate::document::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     mode_runtime.initialize(&resource);
     let failure = loop {
         if let Some(update) = mode_runtime.poll() {
@@ -830,7 +853,10 @@ fn producer_context_refresh_retains_packet_and_deleted_original() {
     let packet_path = fixture.0.join("virtual-C99.org");
     let mut packet = ResourceData::from_file(text.as_bytes().to_vec(), None, &packet_path);
     Arc::get_mut(&mut packet).unwrap().producer = Some(context.clone());
-    let provider = Queries::new(&crate::mode::ORG_MODE, runtime::Context::for_test());
+    let provider = Queries::new(
+        &crate::document::mode::ORG_MODE,
+        runtime::Context::for_test(),
+    );
     let initial = provider
         .prepare(
             &text,
@@ -941,9 +967,10 @@ fn failed_backend_host_fetch_preserves_installed_query_authority_and_ready_effec
         cwd: fixture.0.clone(),
         repository: None,
     }));
-    let runtime = crate::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
+    let runtime =
+        crate::document::mode::ORG_MODE.create_runtime(&path, &crate::test_fixtures::catalog());
     let initial = OutlineDocument::from_runtime(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         &path,
         runtime.clone(),

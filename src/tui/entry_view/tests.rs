@@ -668,7 +668,9 @@ fn spread_directory_rows_select_preview_open_and_step_as_their_files() {
     let directory = crate::mode::directory_faces::DIRECTORY_ENTRY_DIRECTORY
         .id()
         .get();
-    let org = crate::mode::org_faces::DIRECTORY_ENTRY_ORG.id().get();
+    let org = crate::document::mode::org_faces::DIRECTORY_ENTRY_ORG
+        .id()
+        .get();
     let shade = crate::faces::DIRECTORY_SEARCH_MATCH.get();
     let (fg, bg, attrs) = cell(&mut canvas, "pair/x.org", "pair");
     assert_eq!((fg, bg), (directory.fg, None));
@@ -3726,7 +3728,7 @@ fn launcher_accept_records_root_only_after_the_shared_accept_succeeds() {
     poll_opening(&mut nav, &opening);
     let path = fixture.join("chosen.org");
     let document = OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Projection::plain(Cow::Borrowed("* Chosen\n")),
     )
     .unwrap();
@@ -3836,7 +3838,8 @@ fn opening_owner_discards_overlay_and_stale_window_results() {
     let replacement = fixture.join("replacement.org");
     let text = "* Replacement\n";
     std::fs::write(&replacement, text).unwrap();
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, &replacement);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, &replacement);
     let buffer = Buffer::Document(Box::new(DocumentBuffer::new(
         App::from_document(&document, &replacement, size.width, size.height),
         document,
@@ -4641,7 +4644,8 @@ fn overlay_cancel_preserves_directory_and_failed_replacement_keeps_it_live() {
     assert!(nav.store.validate(runtime).is_ok());
 
     let next_key = (fixture.join("dead.org"), None);
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Dead\n", &next_key.0);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "* Dead\n", &next_key.0);
     let app = App::from_document(&document, &next_key.0, 120, 30);
     let prepared = nav.admit_provider(super::super::buffer_store::Provider::provisional(
         next_key.clone().into(),

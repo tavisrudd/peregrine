@@ -3,12 +3,13 @@
 //! windows retain their independent demand and width-dependent projections.
 use super::*;
 use crate::document::diagnostics::Diagnostics;
+use crate::document::mode::runtime;
 use crate::retirement::Retired;
 
 #[derive(Clone)]
 pub(in crate::tui) struct SourceInterpretation {
     pub(in crate::tui) diagnostics: Diagnostics,
-    pub(in crate::tui) runtime: crate::mode::runtime::Runtime,
+    pub(in crate::tui) runtime: runtime::Runtime,
     /// Buffer-local wrapping override, shared by every window interpretation.
     pub(in crate::tui) line_wrap: crate::tui::line_wrap::Settings,
     pub(super) service: Arc<super::service::SourceService>,
@@ -72,7 +73,7 @@ impl SourceInterpretation {
 }
 
 impl crate::tui::buffer::ModeRuntimeOwner for SourceInterpretation {
-    fn mode_runtime(&self) -> &crate::mode::runtime::Runtime {
+    fn mode_runtime(&self) -> &runtime::Runtime {
         &self.runtime
     }
 }

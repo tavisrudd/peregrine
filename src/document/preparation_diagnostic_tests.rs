@@ -2,10 +2,10 @@ use super::*;
 #[test]
 fn watched_content_keeps_provider_origin_requirements() {
     let path = Path::new("provider-update-origins.org");
-    let mode = &crate::mode::runtime::test_provider::DERIVED;
+    let mode = &crate::document::mode::runtime::test_provider::DERIVED;
     let runtime = mode.create_runtime(path, &crate::test_fixtures::catalog());
     let resource = crate::resource::ResourceData::new(b"* Host\n".to_vec(), None);
-    let mut content = crate::mode::runtime::Content {
+    let mut content = crate::document::mode::runtime::Content {
         resource,
         projection: Projection::plain("* Generated\n".into()),
         diagnostics: Default::default(),
@@ -35,7 +35,7 @@ fn watched_content_keeps_provider_origin_requirements() {
 #[test]
 fn canonical_content_diagnostics_survive_sections_and_report_once() {
     let resource = crate::resource::ResourceData::new(b"* One\nBody\n* Two\n".to_vec(), None);
-    let content = crate::mode::runtime::Content {
+    let content = crate::document::mode::runtime::Content {
         resource: resource.clone(),
         projection: Projection {
             anchors: Default::default(),
@@ -49,10 +49,10 @@ fn canonical_content_diagnostics_survive_sections_and_report_once() {
         diagnostics: vec!["Prepared content warning".into()].into(),
     };
     let document = OutlineDocument::from_content(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &content,
         Path::new("/immutable/diagnostics.org"),
-        &crate::mode::ORG_MODE.create_runtime(
+        &crate::document::mode::ORG_MODE.create_runtime(
             Path::new("/immutable/diagnostics.org"),
             &crate::test_fixtures::catalog(),
         ),

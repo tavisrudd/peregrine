@@ -6,6 +6,7 @@
 //! capability show their raw text in the source view, with a tree-sitter
 //! outline and bat highlighting.
 
+use crate::document::mode::runtime;
 pub(crate) mod actions;
 mod capabilities;
 pub(crate) mod diagnostics;
@@ -13,6 +14,7 @@ pub(crate) mod generated;
 pub(crate) mod generated_records;
 pub(crate) mod index;
 pub(crate) mod literals;
+pub(crate) mod mode;
 mod org_facts;
 pub(crate) mod origins;
 pub(crate) mod prepared_text;
@@ -22,15 +24,15 @@ use crate::document::diagnostics::Diagnostics;
 use crate::document::generated::GeneratedContent;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
+use crate::document::mode::{Document, OutlineHeading};
 use crate::document::org_facts::OrgPreparedFacts;
 use crate::document::prepared_text::{
     PreparedPosition, PreparedRevision, PreparedText, Projection, SourceFace,
 };
-#[cfg(test)]
-use crate::mode::mode_for;
-use crate::mode::{Document, OutlineHeading};
 use crate::org_scan::block_ranges;
 use crate::position::Origin;
+#[cfg(test)]
+use crate::test_fixtures::CATALOG;
 pub(crate) use capabilities::OrgCapabilities;
 
 use crate::folds::StartupVisibility;
@@ -85,7 +87,7 @@ struct PreparedAnnotations {
 /// Loading owns a mode runtime until the buffer interpretation adopts it.
 pub(crate) struct Prepared {
     pub(crate) document: OutlineDocument,
-    pub(crate) runtime: crate::mode::runtime::Runtime,
+    pub(crate) runtime: runtime::Runtime,
 }
 
 impl Deref for Prepared {
@@ -295,7 +297,7 @@ impl OutlineDocument {
         mode: &'static MajorMode,
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         escapes: Escapes,
     ) -> Result<Self, String> {
         Self::from_runtime_with_structure(mode, resource, path, runtime, escapes, true)
@@ -305,7 +307,7 @@ impl OutlineDocument {
         mode: &'static MajorMode,
         resource: Arc<crate::resource::ResourceData>,
         path: &Path,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         escapes: Escapes,
         structure: bool,
     ) -> Result<Self, String> {
@@ -316,7 +318,7 @@ impl OutlineDocument {
             escapes,
         )?;
         drop(projection_stage);
-        let crate::mode::runtime::PreparedProjection {
+        let runtime::PreparedProjection {
             projection,
             diagnostics,
         } = preparation;
@@ -736,7 +738,7 @@ impl OutlineDocument {
     /// their existing identity/line mapping contract. Check before sanitization,
     /// since an identity provider may still contain raw terminal controls.
     fn validate_projection_origin_requirement(
-        runtime: &crate::mode::runtime::Runtime,
+        runtime: &runtime::Runtime,
         projection: &Projection<'_>,
         resource: &crate::resource::ResourceData,
     ) -> Result<(), String> {
@@ -751,9 +753,9 @@ impl OutlineDocument {
 
     pub(crate) fn from_content(
         mode: &'static MajorMode,
-        content: &crate::mode::runtime::Content,
+        content: &runtime::Content,
         path: &Path,
-        runtime: &crate::mode::runtime::Runtime,
+        runtime: &runtime::Runtime,
     ) -> Result<Self, String> {
         Self::validate_projection_origin_requirement(
             runtime,
@@ -921,7 +923,7 @@ impl OutlineDocument {
     #[cfg(test)]
     pub(crate) fn org(text: &str) -> Self {
         let path = Path::new("test.org");
-        Self::from_source(mode_for(path), text, path)
+        Self::from_source(CATALOG.mode_for(path), text, path)
     }
 
     /// The major mode that prepared the text.

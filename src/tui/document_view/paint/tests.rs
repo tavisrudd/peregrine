@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn typed_cached_faces_follow_glyph_geometry_and_preserve_other_channels() {
     let mut canvas = Canvas::new(54, 3);
-    let spans = [crate::mode::RowFace {
+    let spans = [crate::document::mode::RowFace {
         background: None,
         start: 1,
         end: 4,
@@ -74,7 +74,7 @@ org-block = { bg = "#456789" }
 "##,
     );
     assert!(errors.is_empty(), "{errors:?}");
-    let spans = [crate::mode::RowFace {
+    let spans = [crate::document::mode::RowFace {
         start: 1,
         end: 3,
         face: faces::STATS_KEY,

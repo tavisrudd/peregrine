@@ -127,7 +127,10 @@ fn directory_modeline_hides_only_its_mode_caption_and_keeps_metadata() {
 #[test]
 fn ordinary_mode_names_and_minor_lighters_keep_default_presentation() {
     let mut cache = ModelineCache::default();
-    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
+    for mode in [
+        &crate::document::mode::ORG_MODE,
+        &pere_lang::modes::RUST_MODE,
+    ] {
         let plain = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, ""));
         assert!(plain.contains(mode.label), "{plain}");
     }
@@ -152,7 +155,7 @@ fn ordinary_mode_names_and_minor_lighters_keep_default_presentation() {
 
 #[test]
 fn formatted_modeline_keeps_glyph_and_name_fit_boundaries() {
-    let mode = &crate::mode::ORG_MODE;
+    let mode = &crate::document::mode::ORG_MODE;
     let glyph = mode.icon().glyph;
     let threshold = visible_width(glyph) + 6;
     for columns in [threshold - 1, threshold, threshold + 1] {
@@ -193,7 +196,10 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
             true
         }
     }
-    for mode in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
+    for mode in [
+        &crate::document::mode::ORG_MODE,
+        &pere_lang::modes::RUST_MODE,
+    ] {
         let buffer = Stale(mode);
         for columns in (0..=16).chain([31, 54, 69, 100]) {
             let output = modeline(&buffer, columns);
@@ -238,7 +244,7 @@ fn stale_marker_fits_shared_widths_and_is_not_a_filename_hit() {
 
 #[test]
 fn minor_mode_lighters_follow_the_mode_name_when_they_fit() {
-    let mode = &crate::mode::ORG_MODE;
+    let mode = &crate::document::mode::ORG_MODE;
     let mut cache = ModelineCache::default();
     let wide = pere_text::strip_ansi(cache.text("notes.org", mode, 100, false, "Survey 3/10"));
     assert!(wide.ends_with("(Org Survey 3/10) "), "{wide}");
@@ -258,7 +264,7 @@ fn resource_path_layout_hover_and_warm_paint() {
     };
     let wide = pere_text::strip_ansi(cache.text_with_options(
         "file.org",
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         100,
         options,
     ));
@@ -275,7 +281,7 @@ fn resource_path_layout_hover_and_warm_paint() {
     assert!(cache.hover_at(Some(start)));
     assert!(!cache.hover_at(Some(start)));
     let hovered = cache
-        .text_with_options("file.org", &crate::mode::ORG_MODE, 100, options)
+        .text_with_options("file.org", &crate::document::mode::ORG_MODE, 100, options)
         .to_owned();
     let mut canvas = crate::tui::canvas::Canvas::new(100, 1);
     canvas.text(0, 0, &hovered, 100);
@@ -319,19 +325,24 @@ fn resource_path_layout_hover_and_warm_paint() {
     );
 
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        cache.text_with_options("file.org", &crate::mode::ORG_MODE, 100, options);
+        cache.text_with_options("file.org", &crate::document::mode::ORG_MODE, 100, options);
     });
     assert_eq!(allocations, 0);
     assert!(cache.hover_at(None));
     let narrow = pere_text::strip_ansi(cache.text_with_options(
         "file.org",
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         54,
         options,
     ));
     assert!(!narrow.contains("/example/src"));
     assert!(narrow.contains("file.org"));
-    let narrow = cache.text_with_options("src/file.org", &crate::mode::ORG_MODE, 54, options);
+    let narrow = cache.text_with_options(
+        "src/file.org",
+        &crate::document::mode::ORG_MODE,
+        54,
+        options,
+    );
     let mut phone = crate::tui::canvas::Canvas::new(54, 1);
     phone.text(0, 0, narrow, 54);
     let directory = cache
@@ -359,7 +370,7 @@ fn path_targets_follow_the_bound_mouse_command() {
     let path = std::path::Path::new("/example/src/file.org");
     cache.text_with_options(
         "file.org",
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         100,
         ModelineOptions {
             resource_path: Some(path),
@@ -367,7 +378,7 @@ fn path_targets_follow_the_bound_mouse_command() {
         },
     );
     let mut map = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&crate::mode::ORG_MODE, &[]);
+    map.set_modes(&crate::document::mode::ORG_MODE, &[]);
     for target in &cache.segments.targets {
         let click = MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
@@ -377,7 +388,7 @@ fn path_targets_follow_the_bound_mouse_command() {
         };
         assert_eq!(
             map.mouse_command_for(
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
                 &[],
                 crate::tui::keymap::PointerArea::ModelineFilename,
                 click
@@ -394,7 +405,7 @@ fn path_targets_follow_the_bound_mouse_command() {
         };
         assert_eq!(
             map.mouse_command_for(
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
                 &[],
                 crate::tui::keymap::PointerArea::ModelineFilename,
                 motion
@@ -423,18 +434,18 @@ fn retained_resource_identity_invalidates_the_path_without_warm_allocations() {
     };
     let text = pere_text::strip_ansi(cache.text_with_options(
         "file.org",
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         100,
         options,
     ));
     assert!(text.contains("/first/file.org"));
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        cache.text_with_options("file.org", &crate::mode::ORG_MODE, 100, options);
+        cache.text_with_options("file.org", &crate::document::mode::ORG_MODE, 100, options);
     });
     assert_eq!(allocations, 0);
     let text = pere_text::strip_ansi(cache.text_with_options(
         "file.org",
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         100,
         ModelineOptions {
             resource: Some(&second),
@@ -461,7 +472,7 @@ fn historical_revision_is_visible_and_never_a_path_target() {
         };
         for width in [100, 54] {
             let rendered = cache
-                .text_with_options(label, &crate::mode::ORG_MODE, width, options)
+                .text_with_options(label, &crate::document::mode::ORG_MODE, width, options)
                 .to_owned();
             let plain = pere_text::strip_ansi(&rendered);
             let expected = if width == 100 {
@@ -482,7 +493,7 @@ fn historical_revision_is_visible_and_never_a_path_target() {
                 }
             }
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
-                cache.text_with_options(label, &crate::mode::ORG_MODE, width, options);
+                cache.text_with_options(label, &crate::document::mode::ORG_MODE, width, options);
             });
             assert_eq!(allocations, 0);
         }
@@ -501,12 +512,20 @@ fn full_path_budget_includes_revision_and_truncated_revision_has_no_target() {
         resource: Some(&resource),
         ..ModelineOptions::default()
     };
-    let plain =
-        pere_text::strip_ansi(cache.text_with_options(&label, &crate::mode::ORG_MODE, 65, options));
+    let plain = pere_text::strip_ansi(cache.text_with_options(
+        &label,
+        &crate::document::mode::ORG_MODE,
+        65,
+        options,
+    ));
     assert!(plain.contains(&label), "{plain}");
     assert!(!plain.contains("/example/a-long-directory/"), "{plain}");
-    let plain =
-        pere_text::strip_ansi(cache.text_with_options(&label, &crate::mode::ORG_MODE, 16, options));
+    let plain = pere_text::strip_ansi(cache.text_with_options(
+        &label,
+        &crate::document::mode::ORG_MODE,
+        16,
+        options,
+    ));
     assert!(plain.contains("file"), "{plain}");
     let filename = cache
         .segments

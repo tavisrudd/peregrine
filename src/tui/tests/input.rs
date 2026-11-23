@@ -39,7 +39,7 @@ fn release_and_modifier_events_are_dropped_before_dispatch() {
     // C-x, release everything, press Ctrl again, then C-f: the keymap sees
     // only the two chords and resolves the command.
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
+    keymap.set_modes(&crate::document::mode::ORG_MODE, &[]);
     let mut last = None;
     for event in [
         press(bare_ctrl, ctrl),
@@ -117,7 +117,8 @@ fn zoom_widening_keys_leave_an_open_search_alone() {
     use crate::tui::{navigation::Navigation, widen_partial_zoom_command, zoom_source_section};
     let path = Path::new("t.org");
     let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
-    let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, path);
     let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
     let section = zoom_source_section(&document, &target).unwrap();
     let start =
@@ -174,7 +175,8 @@ fn narrowing_toggle_widens_a_zoom_section() {
     use crate::tui::{ScreenSize, navigation::Navigation, run_narrowing, zoom_source_section};
     let path = Path::new("t.org");
     let raw = "* Top\ntop text\n** Sub A\nsub text\n* Other\nother text\n";
-    let document = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
+    let document =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, path);
     let target = InitialTarget::Jump(JumpTarget::Heading("Sub A".to_owned()));
     let screen = ScreenSize {
         width: 80,

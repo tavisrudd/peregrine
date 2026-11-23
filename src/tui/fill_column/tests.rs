@@ -159,7 +159,7 @@ fn another_window_of_the_buffer_follows_the_override() {
 #[test]
 fn both_commands_are_in_m_x_and_have_no_key() {
     use crate::command_name::NameDisplay;
-    use crate::mode::{MARKDOWN_MODE, ORG_MODE};
+    use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
     use crate::tui::{help::keys_of, keymap::Keymap};
     let map = Keymap::document_defaults(crate::test_fixtures::catalog());
     for (command, name) in [

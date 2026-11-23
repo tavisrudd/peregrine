@@ -50,8 +50,11 @@ fn failed_document_links_report_distinct_reasons_for_enter_and_click() {
     ];
     for (target, reason) in cases {
         let source = format!("* Origin\n[[{target}][broken target]]\n");
-        let document =
-            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+        let document = crate::document::OutlineDocument::from_source(
+            &crate::document::mode::ORG_MODE,
+            &source,
+            path,
+        );
         for enter in [true, false] {
             let mut app = App::new(&source, path, 80, 24);
             let hit = app.link_hits().into_iter().next().unwrap();
@@ -153,8 +156,11 @@ fn malformed_source_link_regex_reaches_the_open_error_for_enter_and_click() {
     std::fs::write(root.join("bad.rs"), "fn source_marker() {}\n").unwrap();
     let path = root.join("links.org");
     let source = "* Origin\n[[file:bad.rs::/[unclosed/][invalid regex]]\n";
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, &path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        &path,
+    );
     for enter in [true, false] {
         let mut app = App::new(source, &path, 80, 24);
         let hit = app.link_hits().into_iter().next().unwrap();
@@ -935,7 +941,7 @@ fn directory_file_links_use_shared_entry_opening_and_retained_back_history() {
         for link in &targets {
             let source = format!("* Origin\nRetained origin contents.\n[[{link}][directory]]\n");
             let document = crate::document::OutlineDocument::from_source(
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
                 &source,
                 &origin,
             );

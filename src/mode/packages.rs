@@ -5,21 +5,8 @@
 //! families.
 
 use super::*;
+use crate::document::mode::{org_faces, survey};
 use pere_core::mode::package::{ModePackage, Roles, Rules};
-
-pere_core::package_faces! {
-    /// The Org package's faces: its modes' icons in the mode line and their
-    /// entries in a directory-mode listing, which inherit the icons' faces.
-    pub(crate) org_faces;
-    /// The Org mode icon in the mode line.
-    MODELINE_ICON_ORG "mode-line-icon-org" = own(fg(197, 123, 219));
-    /// The Markdown mode icon in the mode line.
-    MODELINE_ICON_MARKDOWN "mode-line-icon-markdown" = own(fg(221, 221, 221));
-    /// Org files in a directory-mode listing.
-    DIRECTORY_ENTRY_ORG "directory-entry-org" = inherits(Index::MODELINE_ICON_ORG, SAME);
-    /// Markdown files in a directory-mode listing.
-    DIRECTORY_ENTRY_MARKDOWN "directory-entry-markdown" = inherits(Index::MODELINE_ICON_MARKDOWN, SAME);
-}
 
 pere_core::package_faces! {
     /// The directory package's faces.
@@ -55,8 +42,8 @@ pub static ORG: ModePackage = ModePackage {
         ("text/x-markdown", &MARKDOWN_MODE),
     ],
     faces: &org_faces::FACES,
-    minor_modes: &[&super::survey::SURVEY_MODE],
-    commands: &super::survey::COMMANDS,
+    minor_modes: &[&survey::SURVEY_MODE],
+    commands: &survey::COMMANDS,
     ..ModePackage::EMPTY
 };
 

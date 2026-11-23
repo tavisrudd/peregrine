@@ -1,10 +1,11 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use crate::document::OrgCapabilities as _;
 use crate::document::diagnostics::Diagnostics;
+use crate::document::mode::runtime;
+use crate::document::mode::runtime::Runtime;
 use crate::file_link::{bare_url_len, org_link_close};
 use crate::glyph_width::{glyph_len, visible_width};
 use crate::mode::ModeCapabilities as _;
-use crate::mode::runtime::Runtime;
 use crate::position::{Affinity, LiteralPosition, SnapshotPosition};
 use crate::provenance;
 use crate::resource::ResourceData;
@@ -2810,7 +2811,7 @@ impl SourceView {
         major_mode: &'static MajorMode,
         size: (usize, usize),
         resource: Arc<crate::resource::ResourceData>,
-        runtime: crate::mode::runtime::Runtime,
+        runtime: runtime::Runtime,
         diagnostics: Diagnostics,
     ) -> io::Result<Self> {
         if resource.revision != link.revision {
@@ -9244,7 +9245,7 @@ impl buffer::BufferMarks for SourceView {
 }
 
 impl buffer::PreviewDemand for SourceView {
-    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime {
+    fn preview_runtime(&self) -> &runtime::Runtime {
         &self.buffer.runtime
     }
 }
@@ -9467,7 +9468,7 @@ impl super::keymap::registry::Registry {
 /// A source view's interpretation authority: one already prepared by its
 /// caller, or a new one under the session catalog.
 enum SourceRuntime<'a> {
-    Prepared(crate::mode::runtime::Runtime, Diagnostics),
+    Prepared(runtime::Runtime, Diagnostics),
     Create(&'a Arc<pere_core::mode::Catalog>),
 }
 

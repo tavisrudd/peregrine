@@ -156,7 +156,7 @@ fn registration_publication_keeps_current_prefix_and_captured_load_catalog() {
     let left = WindowId::at(0);
     let right = WindowId::at(1);
     let keymap = &mut runtime.frame.input.keymap;
-    keymap.set_modes(&crate::mode::ORG_MODE, &[keymap::Mode::Tree]);
+    keymap.set_modes(&crate::document::mode::ORG_MODE, &[keymap::Mode::Tree]);
     keymap.select_window(left, right);
     keymap.set_modes(&pere_lang::modes::RUST_MODE, &[]);
     assert_eq!(
@@ -190,7 +190,7 @@ fn registration_publication_keeps_current_prefix_and_captured_load_catalog() {
     runtime.frame.input.keymap.select_window(right, left);
     assert_eq!(
         runtime.frame.input.keymap.active_major_mode(),
-        Some(crate::mode::ORG_MODE.name)
+        Some(crate::document::mode::ORG_MODE.name)
     );
     let permit = crate::worker::WorkerPermit::for_test();
     let old_loaded = navigation::load_preview(&permit, &request).unwrap();

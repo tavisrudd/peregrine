@@ -14,7 +14,6 @@ use crate::test_fixtures::{
     workspace_dependencies, workspace_manifests,
 };
 use regex::Regex;
-use std::collections::BTreeSet;
 
 /// The workspace packages, lowest layer first. A package's dependencies of
 /// every kind (normal, development, build, per target) on another workspace
@@ -123,16 +122,13 @@ fn an_edge_to_an_equal_or_higher_layer_fails() {
     }
 }
 
-// Org modules must not depend on the viewer lookup. C1308 will move the
-// capability keys and runtime out of mode; these are the only temporary
-// imports from mode in the new lookup module.
+// Org modules must not depend on the viewer mode module.
 const ORG_MODULES: &[&str] = &[
     "src/commit_outline.rs",
     "src/document.rs",
     "src/document/",
     "src/folds.rs",
     "src/latex.rs",
-    "src/mode/runtime.rs",
     "src/org_node.rs",
     "src/org_scan.rs",
     "src/org_scan/",
@@ -143,13 +139,6 @@ const ORG_MODULES: &[&str] = &[
     "src/render/",
     "src/resource.rs",
     "src/target_selection.rs",
-];
-const ORG_LOOKUP_MODE_DEBT: &[&str] = &[
-    "runtime::Preparation",
-    "runtime::Runtime",
-    "Document",
-    "Elements",
-    "KeywordFaces",
 ];
 
 fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
@@ -165,31 +154,9 @@ fn org_lookup_problems(path: &str, text: &str) -> Vec<String> {
     if Regex::new(r"\bModeCapabilities\b").unwrap().is_match(&code) {
         problems.push(format!("{path} names the viewer lookup"));
     }
-    let crate_edges = crate_edges(path, &code);
-    for edge in ["mode::*", "mode::ModeCapabilities"] {
-        if crate_edges.contains(edge) {
-            problems.push(format!("{path} names viewer lookup through {edge}"));
-        }
-    }
-    if path == "src/document/capabilities.rs" {
-        let edges: BTreeSet<_> = crate_edges
-            .into_iter()
-            .filter_map(|edge| {
-                if edge == "mode" {
-                    Some("self".to_owned())
-                } else {
-                    edge.strip_prefix("mode::").map(str::to_owned)
-                }
-            })
-            .collect();
-        let allowed: BTreeSet<_> = ORG_LOOKUP_MODE_DEBT
-            .iter()
-            .map(|item| (*item).to_owned())
-            .collect();
-        if edges != allowed {
-            problems.push(format!(
-                "{path} mode imports: {edges:?}; allowed: {allowed:?}"
-            ));
+    for edge in crate_edges(path, &code) {
+        if edge == "mode" || edge.starts_with("mode::") {
+            problems.push(format!("{path} names forbidden edge {edge}"));
         }
     }
     problems
@@ -227,6 +194,7 @@ fn org_guard_rejects_grouped_and_aliased_mode_imports() {
     let original = include_str!("../document/capabilities.rs");
     assert!(org_lookup_problems("src/document/capabilities.rs", original).is_empty());
     for extra in [
+        "use crate::mode::ORG_MODE;",
         "use crate::{mode::Special};",
         "use crate::{mode as viewer_mode};",
         "use crate::mode as viewer_mode;",

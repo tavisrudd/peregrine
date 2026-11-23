@@ -272,7 +272,7 @@ fn staged_companion_folds_adopt_the_new_projection() {
     );
     let path = Path::new("large-fold.org");
     let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, path);
     for width in [100, 54] {
         let app = App::from_document(&document, path, width, 30);
         let mut nav = Navigation::new(app, None, false, path.to_owned());
@@ -1023,8 +1023,11 @@ fn named_companion_accept_waits_for_viewport_adoption_and_relands_selection() {
                 "long body text\n".repeat(6000)
             );
             let path = Path::new("accept-stage.org");
-            let document =
-                crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+            let document = crate::document::OutlineDocument::from_source(
+                &crate::document::mode::ORG_MODE,
+                &text,
+                path,
+            );
             let mut app = App::from_document(&document, path, width, 30);
             window::focus_companion(&mut app, true, false);
             app.reflow(width, 30);
@@ -1077,8 +1080,11 @@ fn contents_hide_waits_for_staged_geometry_before_hiding() {
         "long body text\n".repeat(6000)
     );
     let path = Path::new("contents-hide-stage.org");
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &text,
+        path,
+    );
     let mut app = App::from_document(&document, path, 100, 30);
     window::focus_companion(&mut app, true, false);
     window::focus_companion(&mut app, false, false);
@@ -1674,7 +1680,7 @@ fn generated_tree_refresh_uses_ids_and_preamble_identity() {
 #[test]
 fn partial_link_rebuild_maps_hidden_tree_nodes_to_visible_ancestors() {
     use crate::document::OutlineDocument;
-    use crate::mode::ORG_MODE;
+    use crate::document::mode::ORG_MODE;
     use crate::tui::{Navigation, ScreenSize, link_activation::activate_prepared_position};
     let source =
         "#+STARTUP: overview\n* Earlier\nbody\n* Parent\n** Child\nbody\n*** Grandchild\nbody\n";

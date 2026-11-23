@@ -2,6 +2,7 @@
 //! Immutable resource/prepared facts are shared; native transfer is prepared on a worker.
 
 use super::*;
+use crate::document::mode::runtime;
 
 mod geometry;
 pub(super) use geometry::{StagePoll, StageSlot};
@@ -11,7 +12,7 @@ pub(super) use geometry::{StagePoll, StageSlot};
 /// drawers, and the buffer's render settings and retained renders.
 struct ShellInputs {
     document: OutlineDocument,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
     path: PathBuf,
     height: usize,
     show_drawers: bool,

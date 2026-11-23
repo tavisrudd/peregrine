@@ -1000,7 +1000,7 @@ fn centered_rows_keep_complete_proof_and_exact_visible_source_positions() {
     use crate::render::conversion::Conversion;
     let source = "#+begin_center\ntabs:\tend\nUnicode λ界 *bold words* [[https://hidden.example][linked words]] wrapping tail\n\n| First | Second |\n|-------+--------|\n| tableword | other |\n#+end_center\n";
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         source,
         Path::new("center.org"),
     );
@@ -1242,7 +1242,7 @@ fn resumed_list_paragraphs_keep_parity_and_warm_allocations() {
     let source = "* H\n- first\n short [[https://example.org][linked words]]\n- second\n\n  second paragraph one\n  second paragraph two\n- block\n  #+begin_example\n  inside\n  #+end_example\n  after block one\n  after block two\n- drawer\n  :NOTE:\n  inside\n  :END:\n  after drawer one\n  after drawer two\n- parent\n  - child\n\tchild continuation\n\t- nested\n\t  nested continuation\n  parent resume one\n  parent resume two\n";
     let folds = Folds::new();
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         source,
         Path::new("lists.org"),
     );
@@ -2860,7 +2860,7 @@ fn refused_text_falls_back_to_the_reference_and_says_why() {
 #[test]
 fn bounded_prepared_renderer_keeps_visible_styles_links_and_positions() {
     use crate::document::OutlineDocument;
-    use crate::mode::{MARKDOWN_MODE, ORG_MODE};
+    use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 
     let paragraph = "A λ paragraph with *bold* and [[file:x][linked words]] ".repeat(80);
     let table = format!("| {} | second |\n|---+---|\n", "wide λ cell ".repeat(100));
@@ -3040,7 +3040,7 @@ fn bounded_parent_list_work_does_not_follow_unshown_children() {
     for count in [16, 4096] {
         let source = format!("- parent\n{}", "  - child\n".repeat(count));
         let document = crate::document::OutlineDocument::from_source(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             &source,
             Path::new("list.org"),
         );
@@ -3065,7 +3065,7 @@ fn bounded_parent_list_work_does_not_follow_unshown_children() {
 fn published_item_facts_match_raw_list_render_for_sections_and_folds() {
     let source = "* Heading\n- parent\n  - child\n    child text\n  parent continuation\n- next\n  final text\n";
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         source,
         Path::new("list.org"),
     );
@@ -3133,7 +3133,7 @@ fn raw_list_continuation_work_does_not_scale_with_nesting_depth() {
 fn list_free_lines_skip_item_reducer_work() {
     let source = "ordinary prose\n  more prose\n\n".repeat(128);
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &source,
         Path::new("plain.org"),
     );

@@ -1,5 +1,5 @@
 use super::*;
-use crate::mode::ORG_MODE;
+use crate::document::mode::ORG_MODE;
 
 fn repeated_fixture(rows: usize) -> (String, Range<usize>) {
     let mut source = String::from(

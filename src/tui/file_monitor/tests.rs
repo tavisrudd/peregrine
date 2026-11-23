@@ -316,9 +316,12 @@ fn shared_file_is_watched_once_and_preview_owns_visible_freshness() {
         watch_paths(&[origin_resource.clone(), file.resource()]).as_slice(),
         std::slice::from_ref(&file.path)
     );
-    let origin =
-        OutlineDocument::from_resource(&crate::mode::ORG_MODE, origin_resource.clone(), &file.path)
-            .unwrap();
+    let origin = OutlineDocument::from_resource(
+        &crate::document::mode::ORG_MODE,
+        origin_resource.clone(),
+        &file.path,
+    )
+    .unwrap();
     let mut nav = Navigation::new(
         App::from_document(&origin, &file.path, 54, 30),
         None,
@@ -331,7 +334,7 @@ fn shared_file_is_watched_once_and_preview_owns_visible_freshness() {
     let preview_resource =
         ResourceData::from_file(std::fs::read(&preview_path).unwrap(), None, &preview_path);
     let preview = OutlineDocument::from_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         preview_resource.clone(),
         &preview_path,
     )

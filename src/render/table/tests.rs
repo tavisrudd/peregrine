@@ -1,7 +1,7 @@
 use super::*;
+use crate::document::mode::MARKDOWN_MODE;
 use crate::document::{Escapes, OutlineDocument};
 use crate::folds::Folds;
-use crate::mode::MARKDOWN_MODE;
 use crate::provenance::{self, Kind, Run};
 use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
 use crate::render::{LITERAL_CODE, LITERAL_ESCAPED, ParagraphLayout};

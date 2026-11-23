@@ -45,7 +45,7 @@ fn c307_exact_saved_marks_rebase_by_occurrence_or_refuse_ambiguity() {
             })
             .collect();
         OutlineDocument::from_projection(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             Projection {
                 anchors: Default::default(),
                 appearance: Vec::new(),
@@ -110,7 +110,7 @@ fn saved_marks_rebase_by_unique_line_or_clamp_without_guessing() {
     };
     // A unique insertion before the mark moves it by exactly that much.
     let inserted = format!("one\ntwo\n{old}");
-    let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, &inserted, path);
+    let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &inserted, path);
     let moved = rebase_saved_mark(unique.clone(), path, &target, &permit).unwrap();
     assert_eq!((moved.source_line, moved.source_column), (6, 4));
     assert_eq!(
@@ -121,15 +121,15 @@ fn saved_marks_rebase_by_unique_line_or_clamp_without_guessing() {
     // Repeated lines cannot anchor a changed file: the saved line is
     // clamped, with no byte, heading anchor or column kept.
     let changed = format!("{old}more\n");
-    let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, &changed, path);
+    let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &changed, path);
     let lost = rebase_saved_mark(blank_heading, path, &target, &permit).unwrap();
     assert!(lost.exact.is_none() && lost.heading_offset.is_none());
     assert_eq!((lost.source_line, lost.source_column), (3, 1));
-    let tiny = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* A\n", path);
+    let tiny = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "* A\n", path);
     let clamped = rebase_saved_mark(repeated.clone(), path, &tiny, &permit).unwrap();
     assert_eq!(clamped.source_line, 1);
     // An unchanged file keeps each byte even on repeated lines.
-    let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, old, path);
+    let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, old, path);
     let same = rebase_saved_mark(repeated.clone(), path, &target, &permit).unwrap();
     assert_eq!(
         same.exact.as_ref().unwrap().prepared().unwrap().byte(),
@@ -155,7 +155,7 @@ fn transformed(text: &str, member: &Arc<Snapshot>) -> OutlineDocument {
         })
         .collect();
     OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
@@ -259,7 +259,7 @@ fn restored_isearch_line_faces_follow_mapped_interior_origin() {
             (&old, 4, vec![(2, true), (4, false), (4, false), (6, false)]),
         ] {
             let state = State::capture(&mut previous, false);
-            let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, text, path);
+            let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, path);
             let mut restored = App::from_document(&target, path, width, 30);
             let map = Map::new(&state, &target, &[], &permit).unwrap();
             state
@@ -292,7 +292,7 @@ fn changed_content_retains_preview_intent_and_can_disable_it() {
         previous.toggle_link_preview();
         previous.poll_link_preview(false, std::time::Duration::ZERO);
         let state = State::capture(&mut previous, false);
-        let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, new, path);
+        let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, new, path);
         let mut refreshed = App::from_test_document(&target, path, width, 30);
         let map = Map::new(&state, &target, &[], &permit).unwrap();
         state
@@ -338,7 +338,7 @@ fn shared_refresh_keeps_peer_preview_modes_independent() {
     let state = State::capture(&mut primary, false);
     let peer_state = State::capture_window(&mut peer, false, &state);
     let target = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* Root\n[[file:new.org][Target]]\n",
         path,
     );
@@ -362,7 +362,7 @@ fn replaced_document_and_virtual_packet_release_tree_reservation_after_hide() {
     for name in ["outline-reload.org", "pere+cards://list"] {
         let path = Path::new(name);
         let old = OutlineDocument::from_source(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             "* First\nbody\n* Second\nbody\n",
             path,
         );
@@ -379,7 +379,7 @@ fn replaced_document_and_virtual_packet_release_tree_reservation_after_hide() {
         let state = State::capture(&mut primary, false);
         let peer_state = State::capture_window(&mut peer, false, &state);
         let target = OutlineDocument::from_source(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             "* Added\nnew body\n* First\nbody\n* Second\nbody\n",
             path,
         );
@@ -416,7 +416,7 @@ fn changed_content_keeps_the_viewport_inside_narrowing() {
         previous.select_heading(old.find("* Focus").unwrap());
         previous.zoom_content().unwrap();
         let state = State::capture(&mut previous, false);
-        let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, &new, path);
+        let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &new, path);
         let mut refreshed = App::from_document(&target, path, width, 30);
         let map = Map::new(&state, &target, &[], &permit).unwrap();
         state
@@ -447,7 +447,7 @@ fn changed_content_keeps_the_focused_heading_folded() {
         previous.reflow(width, 30);
         previous.set_point_row(previous.view.row_for_line(3).unwrap());
         let state = State::capture(&mut previous, false);
-        let target = OutlineDocument::from_source(&crate::mode::ORG_MODE, new, path);
+        let target = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, new, path);
         let mut refreshed = App::from_document(&target, path, width, 30);
         let map = Map::new(&state, &target, &[], &permit).unwrap();
         state
@@ -467,7 +467,7 @@ fn search_transfer_section_to_whole_keeps_canonical_undo_and_return() {
     let job = WorkerJob::spawn("Section search transfer", |permit| {
         let raw = "#+title: Whole\n* A\na body\n* B\n** B1\nb1 body\n** B2\nb2 body\n* C\nc body\n";
         let path = Path::new("section-transfer.org");
-        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, path);
+        let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, path);
         let start = raw.find("* B\n").unwrap();
         let end = raw.find("* C\n").unwrap();
         let mut partial = App::from_document(&document.section(start..end), path, 80, 24);

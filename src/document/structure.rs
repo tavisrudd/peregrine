@@ -3,7 +3,7 @@
 
 use crate::document::copy_text;
 use crate::document::literals::LiteralView;
-use crate::mode::OutlineHeading;
+use crate::document::mode::OutlineHeading;
 use crate::position::Origin;
 use crate::worker::WorkerPermit;
 use std::{

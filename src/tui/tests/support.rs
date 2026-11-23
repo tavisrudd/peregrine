@@ -137,7 +137,8 @@ pub(super) fn app() -> App {
 /// loop does: through the document window's [`crate::tui::Narrowing`].
 pub(super) fn narrowing_command(app: &mut App, command: ViewCommand) {
     let path = Path::new("x.org");
-    let startup = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "", path);
+    let startup =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", path);
     let shown = std::mem::replace(app, App::new("", path, 80, 24));
     let mut nav = crate::tui::navigation::Navigation::new(shown, None, false, path.to_owned());
     let screen = crate::tui::ScreenSize {

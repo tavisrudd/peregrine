@@ -137,7 +137,7 @@ fn a_stdin_buffer_resolves_relative_links_against_its_directory() {
         &permit
     ));
     let mut info =
-        crate::tui::file_info::FileInfo::open(path.clone(), None, &crate::mode::ORG_MODE);
+        crate::tui::file_info::FileInfo::open(path.clone(), None, &crate::document::mode::ORG_MODE);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while info.error().is_none() && std::time::Instant::now() < deadline {
         info.poll();
@@ -157,7 +157,11 @@ fn a_shown_git_failure_logs_gits_full_text_and_echoes_the_short_one() {
     let error = crate::git_resource::git_failure(stderr, Some("a/b.org"), "c18f656");
     let path = Path::new("/srv/notes/a.org");
     let app = App::from_document(
-        &crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* One\n", path),
+        &crate::document::OutlineDocument::from_source(
+            &crate::document::mode::ORG_MODE,
+            "* One\n",
+            path,
+        ),
         path,
         80,
         24,

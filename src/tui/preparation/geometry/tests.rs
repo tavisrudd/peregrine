@@ -194,7 +194,7 @@ fn c307_actual_resize_producer_retains_accepted_member_byte_and_fresh_hits() {
     let prefix = "* Host\n";
     let text = format!("{prefix}{member_text}");
     let document = OutlineDocument::from_projection(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         Projection {
             anchors: Default::default(),
             appearance: Vec::new(),
@@ -288,7 +288,7 @@ fn geometry_slot_retries_query_fold_and_resize_without_another_projection() {
 }
 
 fn replacement(app: &App) -> App {
-    let content = crate::mode::runtime::Content {
+    let content = crate::document::mode::runtime::Content {
         resource: app.buffer.resource().clone(),
         projection: crate::document::prepared_text::Projection {
             anchors: Default::default(),
@@ -302,7 +302,7 @@ fn replacement(app: &App) -> App {
         diagnostics: Default::default(),
     };
     let document = OutlineDocument::from_content(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &content,
         app.buffer.path(),
         app.buffer.runtime(),
@@ -343,7 +343,7 @@ fn geometry_slot_rejects_old_derived_provenance_at_dequeue_and_in_flight() {
 #[test]
 fn geometry_slot_rebuilds_disjoint_sections_from_canonical_facts() {
     let document = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* Alpha\nalpha body\n* Beta\nbeta body\n",
         Path::new("sections.org"),
     );
@@ -369,7 +369,7 @@ fn geometry_slot_rebuilds_disjoint_sections_from_canonical_facts() {
 #[test]
 fn geometry_slot_prefers_newer_loading_projection_and_preserves_startup_folds() {
     let document = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "#+STARTUP: overview\n* Alpha\nalpha body\n* Beta\nbeta body\n",
         Path::new("loading.org"),
     );

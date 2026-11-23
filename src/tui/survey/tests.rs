@@ -1,7 +1,7 @@
 use super::*;
-use crate::mode::survey::tests::SURVEY;
-pub(in crate::tui) use crate::mode::survey::tests::answered;
-use crate::mode::survey::{Answer, question_at, tally};
+use crate::document::mode::survey::tests::SURVEY;
+pub(in crate::tui) use crate::document::mode::survey::tests::answered;
+use crate::document::mode::survey::{Answer, question_at, tally};
 use crate::org_scan::survey_facts;
 use crate::tui::frame_state::{SessionRuntime, session_around};
 use crate::tui::quit_wait::{self, QuitWait};
@@ -12,7 +12,7 @@ pub(in crate::tui) const THREE: &str =
 
 /// Survey mode's handle.
 pub(in crate::tui) fn survey_mode() -> Mode {
-    Mode::of(&crate::mode::survey::SURVEY_MODE)
+    Mode::of(&crate::document::mode::survey::SURVEY_MODE)
 }
 
 /// A buffer's modes with survey mode on.
@@ -71,7 +71,8 @@ impl Fixture {
         std::fs::write(&path, source).unwrap();
         let resource = ResourceData::from_file(source.as_bytes().to_vec(), None, &path);
         let document =
-            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+            OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path)
+                .unwrap();
         let app = App::from_document(&document, &path, width, 30);
         let mut nav = Navigation::new(app, None, false, path.clone());
         land(&mut nav, survey_facts(source).questions[0].start);
@@ -189,7 +190,7 @@ pub(in crate::tui) fn block_first(
 ) -> std::sync::mpsc::Sender<()> {
     let (release, wait) = std::sync::mpsc::channel();
     let (entered, entering) = std::sync::mpsc::channel();
-    let edit = crate::mode::survey::edit(&survey_facts(THREE), 0, Some(&Answer::Yes));
+    let edit = crate::document::mode::survey::edit(&survey_facts(THREE), 0, Some(&Answer::Yes));
     save_with(
         nav,
         Some(survey_mode()),
@@ -656,7 +657,8 @@ fn guarded_worker_failures_preserve_bytes_and_only_remove_owned_temporaries() {
 
 #[test]
 fn command_support_uses_whole_host_proof_and_preserves_read_only_navigation() {
-    use crate::mode::{LOG_MODE, ORG_MODE};
+    use crate::document::mode::ORG_MODE;
+    use crate::mode::LOG_MODE;
     use crate::resource::{OriginDescriptor, SnapshotAuthority};
     struct Controller;
     impl SnapshotAuthority for Controller {
@@ -1046,7 +1048,7 @@ pub(in crate::tui) fn expire_pending_quit(runtime: &mut crate::tui::frame_state:
 #[ignore = "instruction measurement; run pinned by hand"]
 fn navigation_contract_cost() {
     use crate::directory::profile_harness::sample;
-    use crate::mode::survey::unanswered_from;
+    use crate::document::mode::survey::unanswered_from;
     const DISPATCHES: usize = 200;
     const ROUNDS: usize = 9;
     for questions in [5, 200] {
@@ -1057,7 +1059,8 @@ fn navigation_contract_cost() {
         let path = std::env::temp_dir().join(format!("pere-c1262-{questions}.org"));
         let resource = ResourceData::from_file(source.clone().into_bytes(), None, &path);
         let document =
-            OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+            OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path)
+                .unwrap();
         let app = App::from_document(&document, &path, 100, 30);
         let nav = Navigation::new(app, None, false, path.clone());
         let mut runtime = session_around(nav, std::env::temp_dir(), 100, 40);

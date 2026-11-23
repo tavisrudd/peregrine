@@ -32,9 +32,11 @@ fn plain_generated_headings_need_no_face_preparation_allocation() {
     let node = crate::org_node::OrgNode::new(None, "Plain generated heading");
     let projection =
         crate::org_node::write_document("", [node], 128, crate::org_node::Spacing::Blank);
-    let document =
-        crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
-            .unwrap();
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::document::mode::ORG_MODE,
+        projection,
+    )
+    .unwrap();
     let app = App::from_document(&document, Path::new("*generated*"), 54, 30);
     let mut label = String::new();
     app.entry_segment(0, &mut label, &Default::default());
@@ -73,7 +75,8 @@ org-block = { bg = "#778899" }
         face: faces::STATS_SUMMARY,
         background: Some(faces::ORG_BLOCK),
     });
-    let document = OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+    let document =
+        OutlineDocument::from_projection(&crate::document::mode::ORG_MODE, projection).unwrap();
     let base = text.find("**").unwrap();
     for width in [100, 54] {
         let mut app = App::from_document(
@@ -268,7 +271,7 @@ fn burst_frames_name_only_sections_containing_point(wheel: bool) {
             app.with_header(|header, app| header.refresh(app, now));
             app.header.note_pace(Some(now + Duration::from_secs(10)));
             let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-            keymap.set_modes(&crate::mode::ORG_MODE, &[]);
+            keymap.set_modes(&crate::document::mode::ORG_MODE, &[]);
             let mut saw_beta = false;
             for _ in 0..24 {
                 if wheel {

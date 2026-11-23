@@ -149,7 +149,11 @@ fn prepared_header_links_keep_global_offsets_and_keyword_prefix_in_sections() {
         "BODY\n".repeat(40)
     );
     let path = Path::new("/project/host.org");
-    let doc = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, path);
+    let doc = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &text,
+        path,
+    );
     let base = text.find('*').unwrap();
     for width in [100, 54] {
         let mut app = App::from_document(&doc.section(base..text.len()), path, width, 30);
@@ -212,7 +216,7 @@ fn header_target_offsets_resolve_copied_member_and_historical_origins() {
             resource,
         });
         let document = crate::document::OutlineDocument::from_projection(
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
             Projection {
                 anchors: Default::default(),
                 appearance: Vec::new(),
@@ -266,9 +270,11 @@ fn generated_header_links_keep_explicit_org_node_targets() {
         .push(crate::org_node::OrgBlock::Paragraph(vec!["BODY".into()]));
     let projection =
         crate::org_node::write_document("", [node], 256, crate::org_node::Spacing::Blank);
-    let document =
-        crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
-            .unwrap();
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::document::mode::ORG_MODE,
+        projection,
+    )
+    .unwrap();
     let app = App::from_document(&document, Path::new("*c list*"), 100, 30);
     let facts = app.outline[0].header_links.as_ref().unwrap();
     assert_eq!(
@@ -404,7 +410,7 @@ fn mark_picker_context_shows_link_labels() {
         &saved,
         source,
         &crate::tui::source_line_offsets(source),
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     );
     let (_, _, context) = crate::tui::mark_picker::mark_picker_row_label(
         &crate::test_fixtures::CATALOG,

@@ -1,9 +1,9 @@
 use super::*;
 use crate::document::literals::LiteralView;
 use crate::faces;
-use crate::mode::mode_for;
 use crate::provenance::{self, Kind, Run};
 use crate::render::tests::{assert_budget_prefix, joined_at, joined_with};
+use crate::test_fixtures::CATALOG;
 use crate::tui::highlight_excerpt;
 use crate::worker::WorkerPermit;
 use bat::assets::HighlightingAssets;
@@ -266,7 +266,7 @@ fn rendered_block_cache(
         folded: &folds,
         show_drawers: false,
         highlight_source_blocks: false,
-        layout: ParagraphLayout::for_mode(crate::mode::mode_for(std::path::Path::new("x.org"))),
+        layout: ParagraphLayout::for_mode(CATALOG.mode_for(std::path::Path::new("x.org"))),
         literals: LiteralView::NONE,
         todo: None,
         meta: None,
@@ -922,7 +922,7 @@ fn document_and_source_use_the_same_default_syntax_theme() {
         text,
         path,
         None,
-        mode_for(path),
+        CATALOG.mode_for(path),
         None,
         &WorkerPermit::for_test(),
     )

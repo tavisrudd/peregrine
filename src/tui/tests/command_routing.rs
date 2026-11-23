@@ -1,7 +1,7 @@
 //! Named visibility admission and partial-zoom command routing.
 
 use crate::document::OutlineDocument;
-use crate::mode::ORG_MODE;
+use crate::document::mode::ORG_MODE;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::tui::keymap::Command;
 use crate::tui::navigation::Navigation;

@@ -3,7 +3,8 @@ use super::*;
 #[test]
 fn staged_drawer_command_uses_its_name_with_a_key_or_palette_origin() {
     let path = Path::new("stage.org");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\nBody\n", path);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "* Heading\nBody\n", path);
     let app = App::from_document(&document, path, 100, 30);
     let mut nav = Navigation::new(app, None, false, path.to_owned());
     let screen = ScreenSize {
@@ -42,7 +43,7 @@ fn staged_drawer_command_uses_its_name_with_a_key_or_palette_origin() {
 fn large_named_drawer_and_child_fold_commands_stage_before_reflow() {
     let path = Path::new("large-stage.org");
     let source = format!("* Root\n** Child\n{}", "body line\n".repeat(8_000));
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &source, path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &source, path);
     let screen = ScreenSize {
         width: 80,
         height: 24,
@@ -153,7 +154,7 @@ fn named_entry_folds_do_not_replay_rebound_arrows() {
 fn staged_mark_pop_stays_a_mark_after_a_later_fold() {
     let path = Path::new("staged-mark.org");
     let document = OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* First\nBody\n* Second\nMore body\n",
         path,
     );

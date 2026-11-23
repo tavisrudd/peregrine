@@ -1,7 +1,7 @@
 use super::protocol::Control;
 use super::*;
+use crate::document::mode::ORG_MODE;
 use crate::loading::mode_for_resource_in;
-use crate::mode::ORG_MODE;
 use crate::position::Snapshot;
 use crate::test_fixtures::CATALOG;
 use std::io::BufRead;

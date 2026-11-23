@@ -226,7 +226,7 @@ fn local_snapshot_retains_explicit_org_interpretation_on_source_path() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("origin.rs", b"")]);
     let path = fixture.path().join("origin.rs");
     let raw = "* Origin\n[[*Destination]]\n* Destination\nOrg body\n";
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, raw, &path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, raw, &path);
     let (buffer, key) = load(target(document, &path, "*Destination")).unwrap();
     assert_eq!(key, (path, None));
     let Buffer::Document(preview) = buffer else {
@@ -234,7 +234,7 @@ fn local_snapshot_retains_explicit_org_interpretation_on_source_path() {
     };
     assert_eq!(
         preview.app.buffer.prepared_document().mode().name,
-        crate::mode::ORG_MODE.name
+        crate::document::mode::ORG_MODE.name
     );
     assert_eq!(
         preview.app.source_point().unwrap().byte(),

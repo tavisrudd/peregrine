@@ -946,7 +946,7 @@ fn source_preview_receives_session_defaults_before_first_publication() {
 
 #[test]
 fn suspended_source_preview_resumes_same_snapshot_and_syntax_without_rereading() {
-    use crate::mode::runtime::RequestUpdate;
+    use crate::document::mode::runtime::RequestUpdate;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let scratch = crate::test_fixtures::FixtureDir::new(&[(
         "resume.rs",
@@ -1104,9 +1104,9 @@ fn suspended_preview_revokes_and_restores_mode_provider_lifecycle() {
     let selected = target("mode-provider-resume");
     preview.select(selected.clone(), 80, 20);
     settle(&mut preview);
-    let runtime = crate::mode::runtime::test_provider::MODE
+    let runtime = crate::document::mode::runtime::test_provider::MODE
         .create_runtime(&selected.key.0, &crate::test_fixtures::catalog());
-    let fixture = crate::mode::runtime::test_provider::fixture(&selected.key.0);
+    let fixture = crate::document::mode::runtime::test_provider::fixture(&selected.key.0);
     let Placement::Auxiliary {
         shown: Some(shown), ..
     } = &mut preview.engine.placement
@@ -2951,7 +2951,7 @@ impl GeneratedFixture {
     pub fn session(&self) -> crate::mode::SessionData<'_> {
         crate::mode::SessionData {
             keymap: &self.keymap,
-            mode: &crate::mode::ORG_MODE,
+            mode: &crate::document::mode::ORG_MODE,
             interaction_statistics: self
                 .statistics
                 .as_ref()

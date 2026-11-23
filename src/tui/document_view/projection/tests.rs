@@ -1,7 +1,7 @@
 use super::*;
+use crate::document::mode::ORG_MODE;
 use crate::document::prepared_text::Projection;
 use crate::document::prepared_text::SourceFace;
-use crate::mode::ORG_MODE;
 use crate::position::Affinity;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 
@@ -184,7 +184,8 @@ fn final_row_appearance_stays_with_each_window_after_title_and_resize() {
         end,
         face: faces::LINK,
     });
-    let document = OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection).unwrap();
+    let document =
+        OutlineDocument::from_projection(&crate::document::mode::ORG_MODE, projection).unwrap();
     for width in [100, 54] {
         let mut app = App::from_document(&document, Path::new("chart.org"), width, 30);
         assert!(app.view.plain_row(0).contains("Chart"));

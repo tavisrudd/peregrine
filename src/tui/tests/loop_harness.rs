@@ -2,9 +2,9 @@
 
 use super::support::{TestFrame, TestOutput, isolated};
 use crate::document::OutlineDocument;
+use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::document::prepared_text::Projection;
 use crate::glyph_width::visible_width;
-use crate::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::tui::bootstrap::Initialized;
 use crate::tui::frame_state::{Fixture, session};
 use crate::tui::navigation::{Buffer, DocumentBuffer, Leave};
@@ -523,7 +523,7 @@ fn document_script_fixture() -> (
     )]);
     let path = fixture.path().join("sample.org");
     let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* First\nBody\n* Second\nMore\n",
         &path,
     );
@@ -783,7 +783,11 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     raw.insert_str(insert, "[[file:b.org][Follow target]]\n");
     std::fs::write(&path, &raw).unwrap();
     let click_byte = raw.find("Alpha 1").unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &path,
+    );
     let mut runtime = session(&fixture, 100);
     let (connection, peer) = crate::frontend::test_connection(None);
     let mut service = tui::frontend::Service::new(Arc::clone(&connection.client));
@@ -850,7 +854,7 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     assert_trace_command(&records, key_id, tui::ViewCommand::LineDown);
     assert_trace_resources(&records, key_id, ResourceRole::OwnerAtDispatch, &path, 1);
     assert!(records.iter().any(|record| matches!(record,
-        Record::OwnerMode { id, mode } if *id == key_id && *mode == crate::mode::ORG_MODE.name)));
+        Record::OwnerMode { id, mode } if *id == key_id && *mode == crate::document::mode::ORG_MODE.name)));
     let clicks: Vec<_> = records
         .iter()
         .filter_map(|record| match record {
@@ -866,7 +870,7 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     let click_id = clicks[0];
     assert_trace_resources(&records, click_id, ResourceRole::OwnerAtDispatch, &path, 1);
     assert!(records.iter().any(|record| matches!(record,
-        Record::OwnerMode { id, mode } if *id == click_id && *mode == crate::mode::ORG_MODE.name)));
+        Record::OwnerMode { id, mode } if *id == click_id && *mode == crate::document::mode::ORG_MODE.name)));
     assert!(records.iter().any(|record| matches!(record,
         Record::PointerTarget { id, region: PointerRegion::Contents, point_byte: None, .. } if *id == click_id)));
     assert!(records.iter().any(|record| matches!(record,
@@ -921,7 +925,11 @@ fn controller_request_case(
     let fixture = Fixture::new(name.rsplit("::").next().unwrap());
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &path,
+    );
     let mut runtime = session(&fixture, 100);
     let (connection, peer) = crate::frontend::test_connection(None);
     runtime.frontend = Some(tui::frontend::Service::new(Arc::clone(&connection.client)));
@@ -1145,7 +1153,11 @@ fn controller_opens_two_uris_resolved_to_physical_files() {
     std::fs::write(fixture.path("c.org"), "* Gamma\nGamma paragraph\n").unwrap();
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &path,
+    );
     let (viewer, peer) = std::os::unix::net::UnixStream::pair().unwrap();
     peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let connection = crate::frontend::connect(viewer.into_raw_fd()).unwrap();
@@ -1247,8 +1259,11 @@ fn hosted_discovery_returns_to_the_selected_entry() {
         let runtime = session(&fixture, width);
         let path = fixture.path("a.org");
         let raw = fs::read_to_string(&path).unwrap();
-        let source =
-            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let source = crate::document::OutlineDocument::from_source(
+            &crate::document::mode::ORG_MODE,
+            &raw,
+            &path,
+        );
         let output = Rc::new(RefCell::new(TestOutput::new()));
         output.borrow_mut().size = (width as u16, 30);
         let checkpoints = Rc::new(RefCell::new(Vec::new()));
@@ -1394,8 +1409,11 @@ fn hosted_discovery_returns_after_a_symlinked_launch() {
     let alias = fixture.path("alias/a.org");
     std::os::unix::fs::symlink(fixture.path("a.org"), &alias).unwrap();
     let raw = fs::read_to_string(&alias).unwrap();
-    let source =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &alias);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &alias,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     output.borrow_mut().size = (width as u16, 30);
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
@@ -1430,7 +1448,11 @@ fn hosted_picker_paste_is_owned_by_its_entry_host() {
     let fixture = hosted_discovery_fixture();
     let path = fixture.path("a.org");
     let raw = fs::read_to_string(&path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &path,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let steps = [
         Step::Frame("Alpha"),
@@ -1533,7 +1555,7 @@ fn split_palette_admits_the_owner_before_switching_windows() {
         2
     );
     assert!(records.iter().any(|record| matches!(record,
-        Record::OwnerMode { id: event, mode } if *event == id && *mode == crate::mode::ORG_MODE.name)));
+        Record::OwnerMode { id: event, mode } if *event == id && *mode == crate::document::mode::ORG_MODE.name)));
     // Menu acceptance records the pointer owner separately from the command owner.
     assert_trace_resources(&records, id, ResourceRole::OwnerAtDispatch, &before, 3);
 }
@@ -1567,7 +1589,8 @@ fn run_session_steps(
     Rc<RefCell<TestOutput>>,
 ) {
     let raw = std::fs::read_to_string(path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, path);
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let script = Script::new(Rc::clone(&output), Rc::new(RefCell::new(Vec::new())), steps);
     let _script = key_input::ScriptSession::start(script).unwrap();
@@ -1834,7 +1857,7 @@ fn wheel_early_exit_keeps_echo_admissions_on_separate_turns() {
     let fixture = Fixture::new("echo-wheel-boundary");
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
-    let source = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, &path);
     let mut runtime = session(&fixture, 100);
     runtime.run_window_command(ViewCommand::SplitWindowRight);
     let selected = runtime.frame.selection.selected();
@@ -2483,7 +2506,7 @@ fn quit_document_case(picker: bool, last_window: bool, name: &str) {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\nBody\n")]);
     let path = fixture.path().join("sample.org");
     let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* First\nBody\n",
         &path,
     );
@@ -2713,7 +2736,7 @@ super::support::case_tests! { survey_quit_case;
     scripted_loop_survives_failed_survey_write(true);
 }
 fn survey_quit_case(failure: bool, name: &str) {
-    use crate::mode::survey::Answer;
+    use crate::document::mode::survey::Answer;
     use crate::resource::ResourceData;
     use crate::tui::survey::tests::{THREE, answered, block_first};
     use crate::tui::{OutlineDocument, frame_state::SessionRuntime};
@@ -2728,7 +2751,8 @@ fn survey_quit_case(failure: bool, name: &str) {
     let log_dir = fixture.path().join("logs");
     std::fs::create_dir(&log_dir).unwrap();
     let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
-    let source = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let source =
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path).unwrap();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let mut transport = crate::tui::presenter::UiOutput::memory(Rc::clone(&output));
@@ -2803,7 +2827,7 @@ fn quit_waits_for_the_m_x_history_write() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\nBody\n")]);
     let path = fixture.path().join("sample.org");
     let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "* First\nBody\n",
         &path,
     );
@@ -2837,7 +2861,7 @@ fn quit_waits_for_the_m_x_history_write() {
 
 #[test]
 fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
-    use crate::mode::survey::Answer;
+    use crate::document::mode::survey::Answer;
     use crate::resource::ResourceData;
     use crate::tui::survey::tests::{THREE, answered};
     if !super::support::isolated(
@@ -2851,9 +2875,12 @@ fn typed_survey_answer_writes_reloads_and_lands_before_quit() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
     let path = fixture.path().join("survey.org");
     let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
-    let source =
-        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
-            .unwrap();
+    let source = crate::document::OutlineDocument::from_resource(
+        &crate::document::mode::ORG_MODE,
+        resource,
+        &path,
+    )
+    .unwrap();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
@@ -2903,8 +2930,11 @@ fn input_error_case(kind: u8, name: &str) {
     }
     let fixture = crate::test_fixtures::FixtureDir::new(&[("sample.org", b"* First\n")]);
     let path = fixture.path().join("sample.org");
-    let source =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* First\n", &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* First\n",
+        &path,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let _signals = (kind == 3).then(tui::fatal_signal::FatalSignals::register);
@@ -2971,9 +3001,12 @@ fn external_shutdown_after_failed_survey_wait_keeps_processing() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("survey.org", THREE.as_bytes())]);
     let path = fixture.path().join("survey.org");
     let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
-    let source =
-        crate::document::OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path)
-            .unwrap();
+    let source = crate::document::OutlineDocument::from_resource(
+        &crate::document::mode::ORG_MODE,
+        resource,
+        &path,
+    )
+    .unwrap();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
@@ -3073,8 +3106,11 @@ fn directory_loop_consumes_replaced_target_before_preview_click() {
         ("beta.org", b"* Beta payload\nBody line.\n"),
     ]);
     let path = fixture.path().join("origin.org");
-    let source =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Origin\n", &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* Origin\n",
+        &path,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     output.borrow_mut().size = (54, 30);
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
@@ -3424,7 +3460,11 @@ fn executor_groups_run_by_key_and_by_name() {
     let runtime = session(&fixture, 100);
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &raw,
+        &path,
+    );
     let trace_capture = TraceCapture::start();
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let press = |code, modifiers| Step::Input(Duration::ZERO, key(code, modifiers));
@@ -3553,8 +3593,11 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
         let runtime = session(&fixture, width);
         let path = fixture.path("a.org");
         let raw = fs::read_to_string(&path).unwrap();
-        let source =
-            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let source = crate::document::OutlineDocument::from_source(
+            &crate::document::mode::ORG_MODE,
+            &raw,
+            &path,
+        );
         let output = Rc::new(RefCell::new(TestOutput::new()));
         output.borrow_mut().size = (width as u16, 30);
         let mut steps = vec![
@@ -3915,8 +3958,11 @@ fn directory_entry_commands_run_before_the_executor() {
         let runtime = session(&fixture, width);
         let path = fixture.path("a.org");
         let raw = fs::read_to_string(&path).unwrap();
-        let source =
-            crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let source = crate::document::OutlineDocument::from_source(
+            &crate::document::mode::ORG_MODE,
+            &raw,
+            &path,
+        );
         let output = Rc::new(RefCell::new(TestOutput::new()));
         output.borrow_mut().size = (width as u16, 30);
         let mut steps = vec![
@@ -4194,8 +4240,11 @@ fn guest_command_terminal_driver() {
             .expect("set PERE_COMMAND_DOCUMENT to the terminal fixture"),
     );
     let text = std::fs::read_to_string(&path).unwrap();
-    let source =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &text,
+        &path,
+    );
     let mut output = tui::presenter::UiOutput::stdout();
     let guard = tui::presenter::TerminalGuard::new(&output).unwrap();
     let input = tui::key_input::Session::start(true, None, Duration::from_millis(10)).unwrap();

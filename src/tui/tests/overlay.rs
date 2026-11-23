@@ -8,7 +8,7 @@ use std::path::Path;
 
 #[test]
 fn palette_prefix_sequences_do_not_insert_their_keys() {
-    use crate::mode::ORG_MODE;
+    use crate::document::mode::ORG_MODE;
     use crate::tui::command_palette::CommandPalette;
     use crate::tui::keymap::{Command, Keymap, Mode, Resolution, Scope};
     use crossterm::event::Event;

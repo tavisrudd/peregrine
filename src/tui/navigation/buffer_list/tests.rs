@@ -557,7 +557,7 @@ fn generated_buffers_are_listed_and_temporary_identities_are_not() {
                 key: ResourceKey(files.path("preview.org"), None),
                 payload: (),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     let listing = nav

@@ -1,5 +1,6 @@
 use super::*;
-use crate::mode::{LOG_MODE, MARKDOWN_MODE, ORG_MODE};
+use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
+use crate::mode::LOG_MODE;
 use crate::selection::Target;
 use crate::tui::buffer::SelectedView;
 use crate::tui::frame_state::{Fixture, rust_session, session, show};

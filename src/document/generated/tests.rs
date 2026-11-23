@@ -1,6 +1,7 @@
 use super::super::{Affinity, OutlineDocument};
 use super::Region;
 use crate::alloc_count::count_allocations;
+use crate::test_fixtures::CATALOG;
 use std::{path::Path, sync::Arc};
 
 const CARD: &str = "#+title: A card title\n* COMMENT meta\n:PROPERTIES:\n\
@@ -8,7 +9,7 @@ const CARD: &str = "#+title: A card title\n* COMMENT meta\n:PROPERTIES:\n\
 
 fn org(text: &str) -> OutlineDocument {
     let path = Path::new("/notes/C7/index.org");
-    OutlineDocument::from_source(crate::mode::mode_for(path), text, path)
+    OutlineDocument::from_source(CATALOG.mode_for(path), text, path)
 }
 
 /// The prepared byte of the `nth` occurrence of `needle`.

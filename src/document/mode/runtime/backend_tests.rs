@@ -80,7 +80,7 @@ fn delivered(runtime: &Runtime) -> Update {
 }
 #[test]
 fn originless_markdown_host_updates_keep_authority_and_reject_stale_preparation() {
-    let mode = &crate::mode::MARKDOWN_MODE;
+    let mode = &crate::document::mode::MARKDOWN_MODE;
     let (runtime, authority) = fixture_with_mode(mode, "# Fresh host\nBody `literal`\n");
     authority.generation.store(1, Ordering::Release);
     let update = delivered(&runtime);

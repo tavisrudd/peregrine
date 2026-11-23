@@ -1,7 +1,7 @@
 //! The survey writer: the one guarded owner of file edits (window plan,
 //! `decision-survey-writes` and `decision-effect-file-edit-prompt`). A
 //! native command answers with a [`FileEdit`] (survey mode's answers,
-//! [`crate::mode::survey`]); the writer saves it through a guarded write on
+//! [`crate::document::mode::survey`]); the writer saves it through a guarded write on
 //! its worker, reloads the buffer and lands on the edit's landing, while
 //! commands that read the edited text wait in its queue. It also opens a
 //! native command's prompt and checks, when the prompt is accepted, that

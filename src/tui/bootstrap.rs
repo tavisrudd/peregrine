@@ -16,6 +16,7 @@ use super::{
 };
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
+use crate::document::mode::runtime;
 use crate::document::prepared_text::Projection;
 use crate::org_scan::DuplicateId;
 use crossterm::terminal;
@@ -445,7 +446,7 @@ pub(super) struct Startup<'a> {
     /// Configuration and an installed trace recorder, when the launch had to
     /// start them before work it spawns ahead of [`initialize`].
     telemetry: Option<Telemetry>,
-    initial_mode_runtime: Option<crate::mode::runtime::Runtime>,
+    initial_mode_runtime: Option<runtime::Runtime>,
     initial_source_job: Option<WorkerJob<SourceView>>,
     startup_request: Option<super::startup_timing::Request>,
     full_usage: Option<bool>,

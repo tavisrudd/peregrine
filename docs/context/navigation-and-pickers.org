@@ -740,7 +740,7 @@ window owners.
   session-lifetime major mode descriptors (name, parent, plain data, and capabilities of small
   traits with default methods, looked up along the parent chain), and =Catalog::mode_for=
   (=crates/pere-core/src/mode/catalog.rs=), the mode loader, the only code that turns a path or
-  content into a mode. =src/mode.rs= holds the application's descriptors and the capability
+  content into a mode. =src/mode.rs= and =src/document/mode.rs= hold the application's descriptors and the capability
   traits that name viewer, renderer or xref types, each with its key, and =ModeCapabilities=, the
   one implementation of the viewer's questions to a mode over =MajorMode::get=.
   =src/document/capabilities.rs= owns the Org lookup over the same capability
@@ -933,7 +933,7 @@ collections are empty, then borrows the selected mode runtime's readiness
 fact. It does not scan cached buffers or schedule work. Unknown owners
 retain kernel waiting; this fact does not change polling or adoption.
 
-- =src/mode/runtime.rs=: the inherited =Preparation= capability creates a
+- =src/document/mode/runtime.rs=: the inherited =Preparation= capability creates a
   buffer-local =Runtime=. Ordinary modes keep their existing pure document
   projection. Providers return prepared data and diagnostics, with immutable
   source snapshots; they have no App or Navigation access. Work captures its
@@ -1288,7 +1288,7 @@ without completing the request. A retry must stage the exact target again.
   result through =SearchSelection=; empty and already-selected endpoints leave
   preview and pending acceptance untouched. =C-a= and =C-e= continue to move
   the query cursor.
-- =src/mode/survey.rs=: =core/survey-mode= (window plan,
+- =src/document/mode/survey.rs=: =core/survey-mode= (window plan,
   =decision-survey-writes=), a buffer-local minor-mode record of the Org
   package that =ORG_MODE= offers. =#+pere_survey: t= starts it
   (=org_scan::survey_keyword=), its toggle is an Org command, and its six

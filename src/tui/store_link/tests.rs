@@ -326,7 +326,7 @@ fn store_link_refuses_buffers_without_a_file() {
         Some("This buffer has no file to link to")
     );
     assert_eq!(
-        store_link(&crate::mode::ORG_MODE, None).err(),
+        store_link(&crate::document::mode::ORG_MODE, None).err(),
         Some("Point has no file position yet")
     );
 }

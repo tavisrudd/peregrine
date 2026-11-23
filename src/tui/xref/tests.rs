@@ -1,6 +1,6 @@
 use super::*;
+use crate::document::mode::ORG_MODE;
 use crate::document::prepared_text::Projection;
-use crate::mode::ORG_MODE;
 use crate::tui::{ScreenSize, window::PanelRequest};
 use crossterm::event::{KeyCode, KeyModifiers};
 use pere_lang::modes::{EMACS_LISP_MODE, RUST_MODE};

@@ -336,8 +336,11 @@ fn full_tree_hides_bodies_and_zoom_opens_selected_contents_subtree() {
     narrowing_command(&mut app, ViewCommand::Widen);
     assert_eq!(app.content_range(), (0, app.rows().len()));
 
-    let document =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, source, path);
+    let document = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        source,
+        path,
+    );
     let full = print_tree(
         &document,
         80,

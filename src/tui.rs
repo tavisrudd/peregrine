@@ -6,6 +6,7 @@ use self::fold_state::FoldUndo;
 use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
 use crate::document::index::source_line_offsets;
+use crate::document::mode::runtime::Runtime;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::glyph_width::visible_width;
@@ -13,7 +14,6 @@ use crate::loading::LoadedText;
 use crate::mode::ModeCapabilities as _;
 #[cfg(test)]
 use crate::mode::mode_for;
-use crate::mode::runtime::Runtime;
 use crate::navigation_target::{InitialTarget, JumpTarget, ResolvedSource};
 use crate::org_scan::DuplicateId;
 use crate::org_scan::list_item_indent;
@@ -1678,7 +1678,7 @@ impl App {
     }
 
     /// `TAB` (`org-cycle`): what it does at point, by the element the
-    /// buffer's mode finds on point's line ([`crate::mode::Elements`]), as
+    /// buffer's mode finds on point's line ([`crate::document::mode::Elements`]), as
     /// Org's `org-cycle` dispatches in a read-only buffer. On a heading
     /// line it cycles that heading, and on a plain list item's first line
     /// that item and its sub-items (the mode's `list_items`), both with

@@ -1,8 +1,8 @@
 use super::App;
 use super::reload::{Map, State};
+use crate::document::mode::{Document, ORG_MODE};
 use crate::document::{OrgDocument, OutlineDocument};
 use crate::folds::StartupVisibility;
-use crate::mode::{Document, ORG_MODE};
 use crate::worker::WorkerPermit;
 use pere_core::{capability::Entry, mode::MajorMode};
 use std::{

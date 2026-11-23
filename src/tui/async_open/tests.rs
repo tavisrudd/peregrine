@@ -241,7 +241,7 @@ fn queued_unpolled_borrowed_result_disposes_after_actual_send() {
                 key: ResourceKey(PathBuf::from("queued.org"), None),
                 payload: DropProbe(signal),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     let runtime = registered.lease.runtime();

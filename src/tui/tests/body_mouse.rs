@@ -78,8 +78,11 @@ fn run_document(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<u
         ("other.org", OTHER),
     ]);
     let path = fixture.path().join("doc.org");
-    let source =
-        crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &path);
+    let source = crate::document::OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &text,
+        &path,
+    );
     let output = Rc::new(RefCell::new(TestOutput::new()));
     let checkpoints = Rc::new(RefCell::new(Vec::new()));
     let script = Script::new(Rc::clone(&output), Rc::clone(&checkpoints), steps);
@@ -315,7 +318,7 @@ fn document_without_outline_reports_it() {
     let fixture = crate::test_fixtures::FixtureDir::new(&[("plain.org", b"plain paragraph\n")]);
     let path = fixture.path().join("plain.org");
     let source = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "plain paragraph\n",
         &path,
     );

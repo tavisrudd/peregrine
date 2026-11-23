@@ -21,6 +21,7 @@ use super::{
     visibility_dispatch::FoldDepth,
     window::{WindowPaint, WindowRef},
 };
+use crate::document::mode::runtime;
 use crate::glyph_width::continues_glyph;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
@@ -508,7 +509,7 @@ pub(super) trait BufferFacts {
 /// Shared mode-provider lifecycle for either buffer interpretation owner.
 /// The owner lends its exact runtime; Runtime keeps activation and cancellation policy.
 pub(super) trait ModeRuntimeOwner {
-    fn mode_runtime(&self) -> &crate::mode::runtime::Runtime;
+    fn mode_runtime(&self) -> &runtime::Runtime;
 
     fn suspend_runtime(&self) {
         self.mode_runtime().suspend();
@@ -526,7 +527,7 @@ pub(super) trait ModeRuntimeOwner {
 /// The interpretation runtime is a buffer fact; demand changes use one shared
 /// lifecycle for provisional preview providers.
 pub(super) trait PreviewDemand: Highlighting {
-    fn preview_runtime(&self) -> &crate::mode::runtime::Runtime;
+    fn preview_runtime(&self) -> &runtime::Runtime;
     fn suspend_preview_work(&mut self) {
         self.preview_runtime().suspend();
         self.pause_highlighting();

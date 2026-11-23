@@ -3,10 +3,10 @@
 //! providers, elements, keyword faces, preview rendering and preparation
 //! runtime). The viewer half is [`crate::mode::ModeCapabilities`].
 
+use crate::document::mode::runtime::{Preparation, Runtime};
+use crate::document::mode::{Document, Elements, KeywordFaces};
 use crate::document::{Escapes, OutlineDocument, prepared_text::Projection};
 use crate::folds::StartupVisibility;
-use crate::mode::runtime::{Preparation, Runtime};
-use crate::mode::{Document, Elements, KeywordFaces};
 use crate::query::{QueryBlocks, QueryEntries};
 use crate::render::{Decorations, ParagraphLayout, render_document_named};
 use pere_core::mode::{Catalog, MajorMode};

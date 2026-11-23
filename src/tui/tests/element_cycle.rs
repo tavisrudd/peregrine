@@ -669,8 +669,8 @@ fn warm_tab_planning_allocation_ceiling() {
 #[test]
 fn tab_folds_literal_heading_text_inside_the_published_root_body() {
     for (mode, path) in [
-        (&crate::mode::MARKDOWN_MODE, "protected.md"),
-        (&crate::mode::ORG_MODE, "protected.org"),
+        (&crate::document::mode::MARKDOWN_MODE, "protected.md"),
+        (&crate::document::mode::ORG_MODE, "protected.org"),
     ] {
         let document = crate::document::OutlineDocument::from_projection(
             mode,
@@ -707,9 +707,11 @@ fn protected_heading_text_uses_canonical_body_and_subtree_boundaries() {
         .text
         .to_mut()
         .push_str("After literal.\n** Child\nChild body.\n* Sibling\nSibling body.\n");
-    let document =
-        crate::document::OutlineDocument::from_projection(&crate::mode::ORG_MODE, projection)
-            .unwrap();
+    let document = crate::document::OutlineDocument::from_projection(
+        &crate::document::mode::ORG_MODE,
+        projection,
+    )
+    .unwrap();
     let root = document.find("* Root").unwrap();
     let section = document.section(root..document.len());
     for (view, width) in [

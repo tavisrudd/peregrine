@@ -1,5 +1,6 @@
 //! One staged projection slot, with cancellable window preparation before admission.
 use super::*;
+use crate::document::mode::runtime;
 use crate::faces;
 use crate::worker::{WorkerJob, WorkerPermit};
 
@@ -50,7 +51,7 @@ impl From<crate::worker::UiReceiver<App>> for StageSlot {
 struct Capture {
     state: document_view::reload::State,
     resource: Arc<crate::resource::ResourceData>,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
     size: ScreenSize,
     section: (usize, usize, usize),
     headings: crate::render::HeadingDisplay,

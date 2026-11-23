@@ -548,7 +548,7 @@ fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
     let earlier = "\n".repeat(17);
     let full = format!("{earlier}{text}");
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &full,
         Path::new("section.org"),
     );
@@ -830,7 +830,10 @@ fn named_endpoints_select_native_search_results_without_moving_query_point() {
     let query = app.search().unwrap().query.clone();
     let cursor = app.search().unwrap().input_cursor;
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
-    map.set_modes(&crate::mode::ORG_MODE, &[Mode::Minibuffer, Mode::Isearch]);
+    map.set_modes(
+        &crate::document::mode::ORG_MODE,
+        &[Mode::Minibuffer, Mode::Isearch],
+    );
     let press_command = |app: &mut App, map: &mut Keymap, key: KeyEvent, expected| {
         let Resolution::Command(command) = map.feed(key) else {
             panic!("picker key did not resolve to a named command");
@@ -974,7 +977,10 @@ fn contents_search_printable_events_resolve_shared_insertion() {
     use crossterm::event::Event;
     use std::time::Instant;
 
-    for major in [&crate::mode::ORG_MODE, &pere_lang::modes::RUST_MODE] {
+    for major in [
+        &crate::document::mode::ORG_MODE,
+        &pere_lang::modes::RUST_MODE,
+    ] {
         let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
         map.set_modes(major, &[Mode::Minibuffer, Mode::Isearch]);
         let mut ids = std::collections::HashSet::new();
@@ -1035,7 +1041,7 @@ fn named_shared_insertion_edits_document_search_with_unicode_and_shift() {
     use crate::tui::keymap::Command;
     let mut app = App::new("* Search\né界A!\n", Path::new("query.org"), 80, 24);
     app.start_search(1);
-    super::support::named_search_insertion(&crate::mode::ORG_MODE, |command, key| {
+    super::support::named_search_insertion(&crate::document::mode::ORG_MODE, |command, key| {
         app.search_input_command(Some(command), Some(key), None)
     });
     assert_eq!(app.search().unwrap().query, "é界A!");

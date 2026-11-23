@@ -1,8 +1,9 @@
 use super::*;
 use crate::alloc_count::count_allocations;
 use crate::document::OrgCapabilities as _;
+use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::mode::ModeCapabilities as _;
-use crate::mode::{DIRECTORY_MODE, MARKDOWN_MODE, ORG_MODE, builtin_modes};
+use crate::mode::{DIRECTORY_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;
 use crate::tui::keymap::{BUILTIN_MINOR_MODES, Keymap, Scope};
 use pere_lang::modes::RUST_MODE;
@@ -235,7 +236,7 @@ fn registration_hides_no_command_m_x_can_run() {
 #[test]
 fn foreign_major_mode_commands_are_not_registered() {
     let registry = Registry::default();
-    let toggle = Command::ToggleMinorMode(&crate::mode::survey::SURVEY_MODE);
+    let toggle = Command::ToggleMinorMode(&crate::document::mode::survey::SURVEY_MODE);
     let yes = crate::tui::survey::tests::survey_command(&registry, "yes");
     let stack = |mode| CommandStack::new(&CommandContext::for_mode(mode), &registry);
     let (rust, org) = (stack(&RUST_MODE), stack(&ORG_MODE));
@@ -293,7 +294,10 @@ fn owner_names_where_a_mode_command_works() {
         Some("core/isearch-mode")
     );
     assert_eq!(
-        name(Command::ToggleMinorMode(&crate::mode::survey::SURVEY_MODE)).as_deref(),
+        name(Command::ToggleMinorMode(
+            &crate::document::mode::survey::SURVEY_MODE
+        ))
+        .as_deref(),
         Some("core/org-mode")
     );
     // A base that is no command is named by the modes derived from it.
@@ -664,7 +668,7 @@ fn registered_modes_use_the_real_loader_and_inherit_capabilities() {
     ));
     assert!(
         mode.offered_minor_modes()
-            .any(|offered| offered == &crate::mode::survey::SURVEY_MODE)
+            .any(|offered| offered == &crate::document::mode::survey::SURVEY_MODE)
     );
     assert_eq!(
         context.lookup("derived/org-mode"),
@@ -743,7 +747,7 @@ fn mode_registration_validates_before_publishing_and_replaces_ordinary_rules() {
     unknown.descriptor.commands = const { &[Name::core("no-such-command")] };
     assert!(keymap.register_mode(&owner, unknown).is_err());
     assert!(keymap.registry().lookup("derived/unknown").is_none());
-    let mut base = mode_spec("base-mode", &crate::mode::OUTLINE_MODE, &[]);
+    let mut base = mode_spec("base-mode", &crate::document::mode::OUTLINE_MODE, &[]);
     base.doc = None;
     base.descriptor.commands = const { &[Name::core("confirm-yes")] };
     let base = keymap.register_mode(&owner, base).unwrap();

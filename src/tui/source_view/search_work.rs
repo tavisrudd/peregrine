@@ -1,5 +1,6 @@
 //! Immutable source isearch producer and guarded preparation results.
 use super::*;
+use crate::document::mode::runtime;
 use crate::retirement::Retired;
 use crate::tui::search_ui::{SearchOccurrence, SearchSession};
 use crate::tui::search_worker::{Query, SearchCorpus, SearchSource};
@@ -18,7 +19,7 @@ pub(super) struct Capture {
     identity: Arc<Vec<std::sync::atomic::AtomicU8>>,
     starts: Arc<Vec<usize>>,
     syntax: Option<&'static dyn pere_core::mode::CommentLinks>,
-    runtime: crate::mode::runtime::Runtime,
+    runtime: runtime::Runtime,
     visibility: Arc<SharedFoldState<SourceFoldKey>>,
     outline: Arc<Vec<Symbol>>,
     counts: Arc<Vec<usize>>,

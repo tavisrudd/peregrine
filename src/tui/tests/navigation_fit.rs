@@ -68,7 +68,8 @@ fn with_loop_fixture<T>(
     after: impl FnOnce(T, &crate::tui::bootstrap::Initialized<'_>),
 ) {
     use crate::tui::{bootstrap, presenter};
-    let source = crate::document::OutlineDocument::from_source(&crate::mode::ORG_MODE, text, path);
+    let source =
+        crate::document::OutlineDocument::from_source(&crate::document::mode::ORG_MODE, text, path);
     let mut output = presenter::UiOutput::stdout();
     let guard = presenter::TerminalGuard::new(&output).unwrap();
     let mut initialized = bootstrap::initialize(
@@ -590,7 +591,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         gate: gate.clone(),
     }));
     let source = crate::document::OutlineDocument::prepare_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         path,
         crate::document::Escapes::Dropped,

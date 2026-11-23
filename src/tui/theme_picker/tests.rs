@@ -108,7 +108,7 @@ fn moving_the_selection_previews_each_theme_and_escape_restores() {
 
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
     keymap.set_modes(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         &[Mode::Minibuffer, Mode::ChoiceList],
     );
     let last = picker.matched_labels().len() - 1;

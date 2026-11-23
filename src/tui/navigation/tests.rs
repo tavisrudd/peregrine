@@ -1,6 +1,6 @@
 use super::super::mark_picker::spawn_full_mark_view;
+use crate::document::mode::{Document, MARKDOWN_MODE};
 use crate::document::{Escapes, MarkdownDocument, prepared_text::Projection};
-use crate::mode::{Document, MARKDOWN_MODE};
 use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::SelectedView;
 use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
@@ -182,7 +182,7 @@ impl DocumentBuffer {
 
 pub(super) fn open_document(path: &Path) -> DocumentBuffer {
     let raw = fs::read_to_string(path).unwrap();
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, path);
     let app = App::from_document(&document, path, WIDTH, HEIGHT);
     DocumentBuffer::new(app, document)
 }
@@ -192,7 +192,8 @@ fn retained_document_requests_one_theme_stage_and_holds_its_old_rows() {
     use crate::faces::{self, FaceAttributes, Theme};
 
     let path = Path::new("retained-theme.org");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\n", path);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "* Heading\n", path);
     let app = App::from_document(&document, path, WIDTH, HEIGHT);
     let old_generation = app.theme_generation;
     let theme = Theme {
@@ -228,7 +229,8 @@ fn failed_retained_theme_stage_is_not_restarted_at_the_same_generation() {
     use crate::faces::{self, FaceAttributes, Theme};
 
     let path = Path::new("failed-retained-theme.org");
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Heading\n", path);
+    let document =
+        OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "* Heading\n", path);
     let app = App::from_document(&document, path, WIDTH, HEIGHT);
     let theme = Theme {
         name: "failed-retained-theme".to_owned(),
@@ -310,7 +312,7 @@ fn file_monitor_resource_filter_excludes_memory_and_generated_modes() {
     let generated_mode_resource =
         crate::resource::ResourceData::from_file(fs::read(&files.a).unwrap(), None, &files.a);
 
-    assert!(file_resource_for_mode(memory, &crate::mode::ORG_MODE).is_none());
+    assert!(file_resource_for_mode(memory, &crate::document::mode::ORG_MODE).is_none());
     assert!(file_resource_for_mode(generated_mode_resource, &crate::mode::SPECIAL_MODE,).is_none());
 }
 
@@ -1038,7 +1040,10 @@ fn managed_window_rebinds_active_mode_and_keeps_independent_history() {
     let Buffer::Document(doc) = &window.view else {
         panic!("return to the buffer's active Org mode")
     };
-    assert_eq!(doc.app.buffer.major_mode(), &crate::mode::ORG_MODE);
+    assert_eq!(
+        doc.app.buffer.major_mode(),
+        &crate::document::mode::ORG_MODE
+    );
     assert_eq!(doc.app.frame_layout().window, WindowId::at(2));
     assert_eq!(window.state.file_history.len(), 1);
 }
@@ -1058,7 +1063,11 @@ fn resource_mode_worker_reloads_changed_bytes_and_keeps_original_stamp() {
     )));
     let stale = nav
         .store
-        .add_interpretation(nav.selected_id.unwrap(), old_view, &crate::mode::ORG_MODE)
+        .add_interpretation(
+            nav.selected_id.unwrap(),
+            old_view,
+            &crate::document::mode::ORG_MODE,
+        )
         .unwrap();
     let stale = nav.admit_provider(Provider::Registered(stale));
     let original = nav.app.buffer.resource().clone();
@@ -1159,7 +1168,7 @@ fn resource_indirect_interpretations_share_facts_without_window_or_fold_state() 
                 key: key.clone(),
                 payload: Buffer::Document(Box::new(DocumentBuffer::new(first, document.clone()))),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     store
@@ -1171,7 +1180,7 @@ fn resource_indirect_interpretations_share_facts_without_window_or_fold_state() 
                 key: key.clone(),
                 payload: Buffer::Document(Box::new(DocumentBuffer::new(second, document.document))),
             },
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         )
         .unwrap();
     assert_ne!(
@@ -2623,7 +2632,7 @@ fn cached_mode_return_rejects_equal_mtime_replacement() {
         &nav.source_view.as_ref().unwrap().buffer.runtime
     ));
     finish_pending_visit(&mut nav, visit);
-    assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+    assert_eq!(nav.major_mode(), &crate::document::mode::ORG_MODE);
     assert_eq!(nav.resource_snapshot().unwrap().0.text().unwrap(), text);
     assert!(!Arc::ptr_eq(&old, &nav.resource_snapshot().unwrap().0));
 }
@@ -2806,8 +2815,9 @@ fn an_org_id_lookup_searches_the_session_catalogs_org_modes() {
         "note.derived",
         b":PROPERTIES:\n:ID: registered-id\n:END:\n* Note\n",
     )]);
-    let (keymap, _, _) =
-        super::super::keymap::registry::registered_mode_keymap_for(&crate::mode::ORG_MODE);
+    let (keymap, _, _) = super::super::keymap::registry::registered_mode_keymap_for(
+        &crate::document::mode::ORG_MODE,
+    );
     let catalog = keymap.registry().modes.clone();
     let root = fixture.path().to_owned();
     let job = OpenJob::spawn(
@@ -2840,11 +2850,11 @@ fn mode_commands_show_the_buffer_again_in_place_keeping_point() {
     assert_eq!(window_order(&nav), order);
     assert!(!nav.buffers.contains(&(files.b.clone(), None)));
     // And back: org-mode shows the document again.
-    let visit = nav.set_major_mode(&crate::mode::ORG_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&crate::document::mode::ORG_MODE, WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Pending(_)));
     finish_pending_visit(&mut nav, visit);
     assert!(nav.source_view.is_none());
-    assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+    assert_eq!(nav.major_mode(), &crate::document::mode::ORG_MODE);
     assert_eq!(nav.location().mark.source_line, line);
     assert_eq!(window_order(&nav), order);
     assert!(!nav.buffers.contains(&(files.b.clone(), None)));
@@ -2930,7 +2940,7 @@ fn fundamental_toggle_retains_document_state_and_buffer_identity() {
     assert_eq!(nav.current_path, files.a);
     let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
-    assert_eq!(nav.major_mode(), &crate::mode::ORG_MODE);
+    assert_eq!(nav.major_mode(), &crate::document::mode::ORG_MODE);
     assert_eq!(document_state(&nav.app), before);
     assert!(nav.app.tree_visible);
     assert_eq!(nav.location().source_mark(), mark.source_mark());
@@ -2950,7 +2960,7 @@ fn fundamental_toggle_restores_content_selected_source_and_document_modes() {
         (
             "notes",
             "# -*- org -*-\n* Detected\nbody\n",
-            &crate::mode::ORG_MODE,
+            &crate::document::mode::ORG_MODE,
         ),
     ] {
         let path = files.root.join(name);
@@ -3408,7 +3418,7 @@ fn kill_cancels_document_jobs_before_the_replacement_frame() {
     stopped.recv_timeout(Duration::from_secs(3)).unwrap();
     std::assert_matches!(
         runtime.request_update(),
-        crate::mode::runtime::RequestUpdate::Inactive
+        crate::document::mode::runtime::RequestUpdate::Inactive
     );
     let provider = &nav.disposal.pending().providers[0];
     let Buffer::Document(document) = &***provider else {
@@ -3727,7 +3737,7 @@ fn the_mark_picker_lists_a_line_recorded_twice_once() {
     unique.dedup();
     assert!(unique.len() < recorded.len(), "{recorded:?}");
 
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
     let picker = open_mark_picker(
         &mut nav,
         &startup,
@@ -4691,7 +4701,7 @@ fn returns_keep_the_revision_of_a_historical_file() {
         &files.a,
     );
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource,
         &files.a,
         crate::document::Escapes::Dropped,
@@ -4734,7 +4744,7 @@ fn cancelling_the_mark_picker_restores_the_origin_window() {
         None,
         Mark::source(None, 40, 1, 4),
     ));
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
     let mut picker = open_mark_picker(
         &mut nav,
         &startup,
@@ -4807,7 +4817,7 @@ fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
     let beta = heading_mark(&mut nav, "Beta");
     nav.app.buffer.marks().push(beta);
     nav.app.set_point_row(0);
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
 
     // `r` lists every mark; `g m` only this buffer's, newest first.
     let mut global = crate::tui::mark_picker::MarkPicker::new(
@@ -4884,7 +4894,7 @@ fn g_m_without_marks_in_the_buffer_says_so() {
         None,
         Mark::source(None, 40, 1, 4),
     ));
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
     let Err(message) = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer) else {
         panic!("no marks in this buffer");
     };
@@ -5047,7 +5057,7 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
     let last = view.mark().source_line;
     view.handle(press(KeyCode::Char('g'), KeyModifiers::NONE));
     assert_eq!(view.own_marks().len(), 2);
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
     for cancel in [
         press(KeyCode::Esc, KeyModifiers::NONE),
         press(KeyCode::Char('g'), KeyModifiers::CONTROL),
@@ -5117,7 +5127,7 @@ fn g_m_previews_the_marks_of_a_generated_buffer_from_its_text() {
         Buffer::Document(Box::new(DocumentBuffer::bare(app, Some(document)))),
         Leave::FORWARD,
     );
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
     let mut picker = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
     picker.wait_for_labels();
     picker.show_selection(&mut nav, HEIGHT);
@@ -5170,7 +5180,7 @@ fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
         nav.app.push_mark(mark);
     }
     nav.app.set_point_row(0);
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &path);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &path);
     let mut picker = Box::new(open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap());
     picker.wait_for_labels();
     picker.show_selection(&mut nav, HEIGHT);
@@ -5263,7 +5273,7 @@ fn a_source_mark_in_the_document_mark_picker_previews_and_opens_as_source() {
         None,
         Mark::source(None, 40, 1, 4),
     ));
-    let startup = OutlineDocument::from_source(&crate::mode::ORG_MODE, "", &files.a);
+    let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
     let mut picker = open_mark_picker(
         &mut nav,
         &startup,
@@ -6470,7 +6480,7 @@ fn identity_shown_link_derivative_rejects_same_resource_changed_runtime() {
     let job = nav.document_job(link_to(&files.a, Some("*Gamma")), None, WIDTH, HEIGHT);
     let result = wait_for_opened(&job);
     assert!(matches!(result, Opened::Text(_)));
-    let visit = nav.set_major_mode(&crate::mode::MARKDOWN_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&crate::document::mode::MARKDOWN_MODE, WIDTH, HEIGHT);
     assert!(matches!(visit, Visit::Pending(_)));
     finish_pending_visit(&mut nav, visit);
     let current = shown_runtime(&nav);
@@ -6522,7 +6532,7 @@ fn provider_history_returns_to_resource_authority_instead_of_physical_origin() {
         link_repository: Some(files.root.clone()),
     }));
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         resource.clone(),
         &address,
         crate::document::Escapes::Dropped,
@@ -6674,7 +6684,7 @@ fn generated_help_submission_profile() {
     let keymap = crate::tui::keymap::Keymap::document_defaults(crate::test_fixtures::catalog());
     let session = SessionData {
         keymap: &keymap,
-        mode: &crate::mode::ORG_MODE,
+        mode: &crate::document::mode::ORG_MODE,
         ..SessionData::with_log(&log)
     };
     for sample in 0..70 {

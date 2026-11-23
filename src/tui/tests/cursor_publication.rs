@@ -187,8 +187,8 @@ fn cursor_command_recovers_point_below_viewport_with_one_publication() {
     let fixture = Fixture::new("offscreen-cursor-start");
     for mode in [
         &pere_lang::modes::RUST_MODE,
-        &crate::mode::ORG_MODE,
-        &crate::mode::MARKDOWN_MODE,
+        &crate::document::mode::ORG_MODE,
+        &crate::document::mode::MARKDOWN_MODE,
     ] {
         let mut runtime = if mode == &pere_lang::modes::RUST_MODE {
             let path = fixture.path("wrapped-resize.rs");
@@ -486,7 +486,7 @@ fn automatic_action_preview_publishes_cursor_replay_before_details_are_ready() {
     runtime.frame.input.cursor_publication.independent();
     runtime.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
         &runtime.frame.input.keymap,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     ));
     assert!(
         super::frame_present::prepare_owned(&mut runtime, false, true)

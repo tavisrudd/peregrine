@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    mode::ORG_MODE,
+    document::mode::ORG_MODE,
     tui::{App, FileLink, SourceView},
 };
 use std::{fs, path::Path};

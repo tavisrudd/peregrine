@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 fn navigation(root: &Path) -> Navigation {
     let document = crate::document::OutlineDocument::from_source(
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
         "",
         &root.join("origin.org"),
     );

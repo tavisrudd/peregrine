@@ -1,7 +1,7 @@
 use crate::document::Escapes;
+use crate::document::mode::ORG_MODE;
 use crate::document::prepared_text::Projection;
 use crate::entry_source::{EntryPolicy, EntryPreviewPlacement, EntrySource, OwnedSnapshot};
-use crate::mode::ORG_MODE;
 use crate::resource::ResourceData;
 use crate::root_policy::RootPolicy;
 use crate::test_fixtures::{catalog, poll_until};
@@ -307,7 +307,7 @@ fn native_search_command_context_keeps_the_invoking_owner() {
             session.frame.input.overlay = if palette {
                 Overlay::CommandPalette(CommandPalette::new(
                     &session.frame.input.keymap,
-                    &crate::mode::ORG_MODE,
+                    &crate::document::mode::ORG_MODE,
                 ))
             } else {
                 Overlay::None
@@ -757,7 +757,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
         1,
     );
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
+    keymap.set_modes(&crate::document::mode::ORG_MODE, &[]);
     FrameRuntime {
         optional_dirty: 0,
         optional_deadline: None,
@@ -893,12 +893,12 @@ fn key_mode_activation_allocates_nothing_when_warm() {
     // Switching between mode sets reuses the retained list.
     let keymap = &mut session.frame.input.keymap;
     let isearch = [KeyMode::Minibuffer, KeyMode::Isearch];
-    keymap.set_modes(&crate::mode::ORG_MODE, &isearch);
-    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
+    keymap.set_modes(&crate::document::mode::ORG_MODE, &isearch);
+    keymap.set_modes(&crate::document::mode::ORG_MODE, &[]);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..50 {
-            keymap.set_modes(&crate::mode::ORG_MODE, &isearch);
-            keymap.set_modes(&crate::mode::ORG_MODE, &[]);
+            keymap.set_modes(&crate::document::mode::ORG_MODE, &isearch);
+            keymap.set_modes(&crate::document::mode::ORG_MODE, &[]);
         }
     });
     assert_eq!(allocations, 0, "alternating modes");
@@ -1005,7 +1005,7 @@ fn frame_owns_styling_clock_and_preserves_it_under_covering_overlay() {
     session.frame.input.overlay = Overlay::FileInfo(file_info::FileInfo::open(
         fixture.path("a.org"),
         None,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     ));
     assert!(!session.hold_visible_window_frame(now));
     assert_eq!(
@@ -1050,7 +1050,7 @@ impl Fixture {
     fn document(&self, file: &str, width: usize) -> navigation::DocumentBuffer {
         let path = self.path(file);
         let raw = fs::read_to_string(&path).unwrap();
-        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, &path);
         let app = App::from_document(&document, &path, width, 30);
         navigation::DocumentBuffer::new(app, document)
     }
@@ -2120,8 +2120,11 @@ fn other_link_peer_reuse_requires_exact_prepared_origin() {
     assert!(session.split_window_right());
     let other = session.frame.selection.windows().next(origin).unwrap();
     assert!(session.select_window(other));
-    let different =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, "* Different preparation\n", &path);
+    let different = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* Different preparation\n",
+        &path,
+    );
     let app = App::from_document(&different, &path, 50, 30);
     assert!(session.navigation.switch_buffer(
         (path.clone(), None),
@@ -2922,7 +2925,8 @@ fn keymap_char_motion_crosses_wrapped_markdown_image() {
     let mut runtime = session(&fixture, width);
     let path = fixture.path("readme.md");
     let source = "# peregrine\n\n![peregrine](docs/logo/peregrine-large-wordmark-color.png)\n\nMore text follows.\n";
-    let prepared = OutlineDocument::from_source(&crate::mode::MARKDOWN_MODE, source, &path);
+    let prepared =
+        OutlineDocument::from_source(&crate::document::mode::MARKDOWN_MODE, source, &path);
     let app = App::from_document(&prepared, &path, width, 30);
     runtime.navigation.switch_buffer(
         (path, None),
@@ -2933,7 +2937,7 @@ fn keymap_char_motion_crosses_wrapped_markdown_image() {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::MARKDOWN_MODE, &[]);
+        .set_modes(&crate::document::mode::MARKDOWN_MODE, &[]);
     present_cursor_frame(&mut runtime, width);
     let right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
     let left = KeyEvent::new(KeyCode::Left, KeyModifiers::NONE);
@@ -3365,7 +3369,7 @@ fn cursor_batches_stop_at_release_direction_prefix_modifier_and_click_barriers()
     let fixture = Fixture::new("cursor-edge-barriers");
     let prefix = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&crate::mode::ORG_MODE, &[]);
+    keymap.set_modes(&crate::document::mode::ORG_MODE, &[]);
     assert_eq!(keymap.resolve_single(prefix), keymap::Resolution::Prefix);
     let barriers = [
         Event::Key(arrow_key(true, KeyEventKind::Release)),
@@ -3529,7 +3533,7 @@ fn a_pending_cursor_batch_rechecks_the_original_key_binding() {
         .input
         .keymap
         .bind_kbd_in(
-            keymap::Scope::Major(crate::mode::ORG_MODE.name),
+            keymap::Scope::Major(crate::document::mode::ORG_MODE.name),
             "<down>",
             keymap::Command::PageDown,
         )
@@ -3553,7 +3557,7 @@ fn a_pending_cursor_batch_rechecks_the_original_key_binding() {
 fn parked_in_overview(fixture: &Fixture, width: usize) -> (SessionRuntime, OutlineDocument) {
     let path = fixture.path("a.org");
     let raw = fs::read_to_string(&path).unwrap();
-    let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+    let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, &path);
     let mut session = session(fixture, width);
     present_cursor_frame(&mut session, width);
     motion::CursorWindow::put_character_point(
@@ -3652,8 +3656,11 @@ fn a_motion_given_while_an_unfold_stages_waits_for_it() {
     }
     assert!(text.len() > 64 * 1024, "large enough to stage fold changes");
     fs::write(fixture.path("big.org"), &text).unwrap();
-    let document =
-        OutlineDocument::from_source(&crate::mode::ORG_MODE, &text, &fixture.path("big.org"));
+    let document = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        &text,
+        &fixture.path("big.org"),
+    );
     for width in [100, 54] {
         let screen = ScreenSize { width, height: 30 };
         let shifttab = |session: &mut SessionRuntime| {
@@ -4653,7 +4660,7 @@ fn divider_drag_harness() {
         navigation::Buffer::Source(Box::new(SourceView::open(&link, width, 50).unwrap()))
     } else {
         let raw = fs::read_to_string(&path).unwrap();
-        let document = OutlineDocument::from_source(&crate::mode::ORG_MODE, &raw, &path);
+        let document = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, &raw, &path);
         let app = App::from_document(&document, &path, width, 50);
         navigation::Buffer::Document(Box::new(navigation::DocumentBuffer::new(app, document)))
     };
@@ -5210,7 +5217,7 @@ fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
     session.divider_input(mouse(MouseEventKind::Drag(Left), 65, 5));
     session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
         &session.frame.input.keymap,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     ));
     assert!(!session.apply_divider_drag());
     assert!(session.frame.input.divider_drag.is_none());
@@ -5232,7 +5239,7 @@ fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
         .frame
         .input
         .keymap
-        .set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer]);
+        .set_modes(&crate::document::mode::ORG_MODE, &[KeyMode::Minibuffer]);
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
     assert!(session.frame.input.divider_drag.is_some());
 }
@@ -5324,7 +5331,10 @@ fn an_open_menu_or_prompt_keeps_its_origin_window_selected() {
         KeyMode::Xref,
         KeyMode::Isearch,
     ] {
-        keymap.set_modes(&crate::mode::ORG_MODE, &[KeyMode::Minibuffer, mode]);
+        keymap.set_modes(
+            &crate::document::mode::ORG_MODE,
+            &[KeyMode::Minibuffer, mode],
+        );
         for key in ['x', 'o'] {
             let event = KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL);
             assert!(
@@ -5559,8 +5569,8 @@ fn viewport_edge_cursor_continuation_is_composed_before_one_terminal_update() {
         for (mode, wrapped) in [
             (&pere_lang::modes::RUST_MODE, true),
             (&pere_lang::modes::RUST_MODE, false),
-            (&crate::mode::ORG_MODE, true),
-            (&crate::mode::MARKDOWN_MODE, true),
+            (&crate::document::mode::ORG_MODE, true),
+            (&crate::document::mode::MARKDOWN_MODE, true),
         ] {
             let mut runtime = if mode == &pere_lang::modes::RUST_MODE {
                 use super::super::line_wrap::{Defaults, LineWrapOwner, Style};
@@ -6432,7 +6442,7 @@ fn inactive_link_replay_keeps_its_accepted_target_and_rejects_a_changed_projecti
             if changed {
                 // The next frame shows a different target at the old cell.
                 let replacement = OutlineDocument::from_source(
-                    &crate::mode::ORG_MODE,
+                    &crate::document::mode::ORG_MODE,
                     "* Links\nSee [[https://example.com/changed][the site]] here.\n",
                     &_fixture.path("links.org"),
                 );
@@ -6593,7 +6603,7 @@ fn inactive_link_requires_the_presented_projection_at_narrow_and_wide_widths() {
                 "projection" => parked_app(&mut session, selected).reflow(width / 2 - 2, 30),
                 "snapshot" => {
                     let replacement = OutlineDocument::from_source(
-                        &crate::mode::ORG_MODE,
+                        &crate::document::mode::ORG_MODE,
                         "* Links\nSee [[https://example.com/other][the site]] here.\n",
                         &_fixture.path("links.org"),
                     );
@@ -6639,7 +6649,7 @@ fn selected_barrier_requires_accepted_viewport_snapshot_and_shared_state() {
             "snapshot" => {
                 let path = fixture.path("replacement.org");
                 let replacement = OutlineDocument::from_source(
-                    &crate::mode::ORG_MODE,
+                    &crate::document::mode::ORG_MODE,
                     "* Replacement\nAnother document\n",
                     &path,
                 );
@@ -6967,7 +6977,7 @@ fn link_hover_stays_live_under_a_picker_and_ends_under_a_confirmation() {
     // Emacs keeps mouse-face live while the minibuffer is open.
     session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
         &session.frame.input.keymap,
-        &crate::mode::ORG_MODE,
+        &crate::document::mode::ORG_MODE,
     ));
     pointer(&mut session, right + 20, row + 3);
     assert!(!hovered(&mut session));
@@ -7143,7 +7153,7 @@ fn motion_into_inactive_passive_preview_clears_links_even_under_menu() {
         if menu {
             session.frame.input.overlay = Overlay::CommandPalette(CommandPalette::new(
                 &session.frame.input.keymap,
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
             ));
         }
         session.frame.display.redraw.clear();
@@ -8957,7 +8967,8 @@ fn a_survey_failure_after_the_quit_poll_keeps_a_shutdown_open() {
     let path = fixture.path("survey.org");
     fs::write(&path, THREE).unwrap();
     let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
-    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let document =
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path).unwrap();
     let mut runtime = session(&fixture, 100);
     runtime.navigation = Navigation::new(
         App::from_document(&document, &path, 100, 30),
@@ -9009,7 +9020,8 @@ fn survey_quit_deadline_outranks_a_shutdown_waiting_for_the_survey() {
     let path = fixture.path("survey.org");
     fs::write(&path, THREE).unwrap();
     let resource = ResourceData::from_file(THREE.as_bytes().to_vec(), None, &path);
-    let document = OutlineDocument::from_resource(&crate::mode::ORG_MODE, resource, &path).unwrap();
+    let document =
+        OutlineDocument::from_resource(&crate::document::mode::ORG_MODE, resource, &path).unwrap();
     let mut runtime = session(&fixture, 100);
     runtime.navigation = Navigation::new(
         App::from_document(&document, &path, 100, 30),

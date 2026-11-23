@@ -257,7 +257,7 @@ fn titles_come_from_the_mode_the_session_catalog_selects() {
     let path = fixture.path().join("origin.org");
     let resource = ResourceData::from_file(b"* Origin\n".to_vec(), None, &path);
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
-        crate::tui::keymap::registry::DerivedMode::of(&crate::mode::ORG_MODE),
+        crate::tui::keymap::registry::DerivedMode::of(&crate::document::mode::ORG_MODE),
     );
     let builtin = crate::test_fixtures::catalog();
     for (catalog, expected) in [
@@ -283,7 +283,7 @@ fn id_link_titles_resolve_through_the_session_catalog() {
     let path = fixture.path().join("origin.org");
     let resource = ResourceData::from_file(b"* Origin\n".to_vec(), None, &path);
     let (registered, _) = crate::tui::keymap::registry::registered_catalog(
-        crate::tui::keymap::registry::DerivedMode::of(&crate::mode::ORG_MODE),
+        crate::tui::keymap::registry::DerivedMode::of(&crate::document::mode::ORG_MODE),
     );
     let builtin = crate::test_fixtures::catalog();
     // The shared link preparation's ID lookup and the title both use it.

@@ -12,14 +12,18 @@ fn borrowing_session_navigation_defaults_does_not_allocate() {
         directory: "/session-launch".into(),
         project_root: None,
     });
-    let _ =
-        super::support::generated_session(&messages, &keymap, &crate::mode::ORG_MODE, &defaults);
+    let _ = super::support::generated_session(
+        &messages,
+        &keymap,
+        &crate::document::mode::ORG_MODE,
+        &defaults,
+    );
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             let session = super::support::generated_session(
                 &messages,
                 &keymap,
-                &crate::mode::ORG_MODE,
+                &crate::document::mode::ORG_MODE,
                 &defaults,
             );
             assert!(std::sync::Arc::ptr_eq(
@@ -43,7 +47,7 @@ fn mode_provider_idle_harness() {
     let path = Path::new("__c296_idle.org");
     let resource = crate::resource::ResourceData::new(b"* Waiting for update\n".to_vec(), None);
     let prepared = OutlineDocument::prepare_resource(
-        &crate::mode::runtime::test_provider::MODE,
+        &crate::document::mode::runtime::test_provider::MODE,
         resource.clone(),
         path,
         crate::document::Escapes::Dropped,
@@ -51,7 +55,7 @@ fn mode_provider_idle_harness() {
     )
     .unwrap();
     let text = "* Delivered while idle\nNo key was needed to publish this update.\n";
-    let content = crate::mode::runtime::Content {
+    let content = crate::document::mode::runtime::Content {
         resource,
         projection: Projection {
             anchors: Default::default(),
@@ -64,7 +68,7 @@ fn mode_provider_idle_harness() {
         },
         diagnostics: Default::default(),
     };
-    crate::mode::runtime::test_provider::fixture(path)
+    crate::document::mode::runtime::test_provider::fixture(path)
         .schedule(Duration::from_millis(800), content);
     run(
         &prepared,
