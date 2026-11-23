@@ -1,38 +1,144 @@
 //! Generic ownership boundaries removed by C1356.
 
-use super::{crate_edges, import_form_problems, parse_tree};
+use super::{crate_edges, import_form_problems, import_form_problems_with, parse_tree};
 use crate::test_fixtures::{is_test_only_source, production_code, sources};
 use regex::Regex;
 use tree_sitter::Parser;
 use tree_sitter_rust::LANGUAGE;
 
-fn neutral_problems(path: &str, source: &str, allowed: &[&str]) -> Vec<String> {
-    let mut problems = import_form_problems(path, source);
-    let code = production_code(source);
-    let mut parser = Parser::new();
-    parser
-        .set_language(&LANGUAGE.into())
-        .expect("Rust grammar loads");
-    let tree = parser.parse(&code, None).expect("Rust source parses");
-    let test_attribute = Regex::new(r"^#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]$").unwrap();
-    let mut pending = vec![tree.root_node()];
-    while let Some(node) = pending.pop() {
-        if node.kind() == "mod_item" {
-            let mut previous = node.prev_named_sibling();
-            let mut test_only = false;
-            while let Some(attribute) = previous.filter(|item| item.kind() == "attribute_item") {
-                test_only |= test_attribute.is_match(&code[attribute.byte_range()]);
-                previous = attribute.prev_named_sibling();
-            }
-            if test_only {
-                continue;
-            }
-            problems.push(format!("{path} contains a child module"));
-        }
-        let mut cursor = node.walk();
-        pending.extend(node.named_children(&mut cursor));
+// C1358 moves this set to pere-buffer. Directory entries include new children.
+const GENERIC: &[&str] = &[
+    "src/resource.rs",
+    "src/resource/",
+    "src/loading.rs",
+    "src/loading/",
+    "src/paths.rs",
+    "src/file_link.rs",
+    "src/position.rs",
+    "src/search_pattern.rs",
+    "src/search_pattern/",
+    "src/navigation_target.rs",
+    "src/frontend.rs",
+    "src/frontend/",
+    "src/producer.rs",
+    "src/input_safety.rs",
+    "src/folds.rs",
+    "src/document/prepared_text.rs",
+    "src/document/origins.rs",
+    "src/document/literals.rs",
+    "src/document/generated_records.rs",
+    "src/document/index.rs",
+    "src/document/actions.rs",
+    "src/document/diagnostics.rs",
+];
+const SERVICES: &[&str] = &[
+    "worker",
+    "wake",
+    "event_trace",
+    "platform",
+    "faces",
+    "command_name",
+];
+// No outstanding edges. Each future entry requires its owning card.
+const DEBT: &[(&str, &str)] = &[];
+
+fn generic_member(path: &str) -> bool {
+    GENERIC
+        .iter()
+        .any(|entry| path == *entry || (entry.ends_with('/') && path.starts_with(entry)))
+}
+
+fn generic_edge(edge: &str) -> bool {
+    if SERVICES.iter().any(|root| {
+        edge == *root
+            || edge
+                .strip_prefix(root)
+                .is_some_and(|tail| tail.starts_with("::"))
+    }) {
+        return true;
     }
-    let mut edges = crate_edges(path, source);
+    GENERIC
+        .iter()
+        .filter(|entry| entry.ends_with(".rs"))
+        .any(|entry| {
+            let module = entry
+                .trim_start_matches("src/")
+                .trim_end_matches(".rs")
+                .replace('/', "::");
+            edge == module
+                || edge
+                    .strip_prefix(&module)
+                    .is_some_and(|tail| tail.starts_with("::"))
+        })
+        || GENERIC
+            .iter()
+            .filter(|entry| entry.ends_with('/'))
+            .any(|entry| {
+                let module = entry
+                    .trim_start_matches("src/")
+                    .trim_end_matches('/')
+                    .replace('/', "::");
+                edge == module
+                    || edge
+                        .strip_prefix(&module)
+                        .is_some_and(|tail| tail.starts_with("::"))
+            })
+}
+
+fn neutral_problems(path: &str, source: &str) -> Vec<String> {
+    let test_attribute = Regex::new(r"^#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]$").unwrap();
+    let path_attribute = Regex::new(r"\bpath\s*=").unwrap();
+    let mut test_ranges = Vec::new();
+    let mut problems = import_form_problems_with(path, source, |node, code, problems| {
+        let mut previous = node.prev_named_sibling();
+        let mut test_only = false;
+        let mut overridden = false;
+        while let Some(attribute) = previous.filter(|item| item.kind() == "attribute_item") {
+            let text = &code[attribute.byte_range()];
+            test_only |= test_attribute.is_match(text);
+            overridden |= path_attribute.is_match(text);
+            previous = attribute.prev_named_sibling();
+        }
+        if test_only {
+            test_ranges.push(node.byte_range());
+            return true;
+        }
+        if node.kind() != "mod_item" {
+            return false;
+        }
+        let name = node
+            .child_by_field_name("name")
+            .and_then(|name| name.utf8_text(code.as_bytes()).ok())
+            .unwrap_or("");
+        let directory = path
+            .strip_suffix("/mod.rs")
+            .unwrap_or_else(|| path.strip_suffix(".rs").unwrap_or(path));
+        let candidates = [
+            format!("{directory}/{name}.rs"),
+            format!("{directory}/{name}/mod.rs"),
+        ];
+        let admitted = !overridden
+            && node.child_by_field_name("body").is_none()
+            && candidates.iter().any(|candidate| {
+                generic_member(candidate)
+                    && !is_test_only_source(candidate)
+                    && sources().iter().any(|(source, _)| *source == candidate)
+            });
+        if !admitted {
+            problems.push(format!("{path} contains an unguarded child module {name}"));
+        }
+        false
+    });
+    let mut code = production_code(source).into_bytes();
+    for range in test_ranges {
+        for byte in &mut code[range] {
+            if *byte != b'\n' && *byte != b'\r' {
+                *byte = b' ';
+            }
+        }
+    }
+    let code = String::from_utf8(code).expect("test items replaced with spaces");
+    let mut edges = crate_edges(path, &code);
     let module = path
         .strip_prefix("src/")
         .unwrap_or(path)
@@ -43,7 +149,7 @@ fn neutral_problems(path: &str, source: &str, allowed: &[&str]) -> Vec<String> {
         parse_tree(&code.as_bytes()[found.end()..], &module, &mut edges);
     }
     for edge in edges {
-        if !allowed.contains(&edge.as_str()) {
+        if !generic_edge(&edge) && !DEBT.contains(&(path, edge.as_str())) {
             problems.push(format!("{path} names unallowed edge {edge}"));
         }
     }
@@ -51,77 +157,20 @@ fn neutral_problems(path: &str, source: &str, allowed: &[&str]) -> Vec<String> {
 }
 
 fn boundary_problems(path: &str, source: &str) -> Vec<String> {
-    match path {
-        "src/document/prepared_text.rs" => {
-            return neutral_problems(
-                path,
-                source,
-                &[
-                    "document::actions::PreparedActions",
-                    "document::generated_records::Region",
-                    "document::index::DocumentFacts",
-                    "document::literals::LiteralSpan",
-                    "document::literals::LiteralView",
-                    "document::literals::Literals",
-                    "document::origins::Mapping",
-                    "document::origins::Origins",
-                    "faces::FaceId",
-                    "folds::StartupVisibility",
-                    "document::diagnostics::Diagnostics",
-                    "resource::SharedText",
-                    "resource::ResourceData",
-                    "position::Affinity",
-                    "position::Origin",
-                ],
-            );
-        }
-        "src/document/origins.rs" => {
-            return neutral_problems(
-                path,
-                source,
-                &[
-                    "position::Origin",
-                    "position::Snapshot",
-                    "resource::ResourceData",
-                    "worker::WorkerPermit",
-                ],
-            );
-        }
-        "src/folds.rs" => return neutral_problems(path, source, &[]),
-        "src/document/actions.rs" => {
-            return neutral_problems(
-                path,
-                source,
-                &[
-                    "document::prepared_text::Projection",
-                    "worker::WorkerPermit",
-                ],
-            );
-        }
-        "src/document/diagnostics.rs"
-        | "src/document/literals.rs"
-        | "src/document/generated_records.rs"
-        | "src/document/index.rs" => {
-            return neutral_problems(path, source, &[]);
-        }
-        _ => {}
+    if generic_member(path) {
+        return neutral_problems(path, source);
     }
     let mut problems = import_form_problems(path, source);
     let roots: &[&str] = match path {
-        "src/paths.rs"
-        | "src/position.rs"
-        | "src/navigation_target.rs"
-        | "src/frontend/transport.rs" => &["mode", "org_scan", "render", "document"],
         "src/tui/source_view/highlight.rs" => &["render"],
         "src/tui/source_view.rs" => &["render", "target_selection"],
         "src/source_outline.rs" => &["render", "org_scan", "target_selection"],
         _ => return problems,
     };
     for edge in crate_edges(path, source) {
-        if !edge.starts_with("document::prepared_text::")
-            && roots
-                .iter()
-                .any(|root| edge == *root || edge.starts_with(&format!("{root}::")))
+        if roots
+            .iter()
+            .any(|root| edge == *root || edge.starts_with(&format!("{root}::")))
         {
             problems.push(format!("{path} names forbidden edge {edge}"));
         }
@@ -433,32 +482,35 @@ fn viewer_and_neutral_interface_cannot_reach_org_facts() {
 
 #[test]
 fn removed_generic_edges_stay_removed() {
-    for path in [
-        "src/document/actions.rs",
-        "src/document/diagnostics.rs",
-        "src/document/prepared_text.rs",
-        "src/document/origins.rs",
-        "src/folds.rs",
-        "src/document/index.rs",
-        "src/document/literals.rs",
-        "src/document/generated_records.rs",
-        "src/paths.rs",
-        "src/position.rs",
-        "src/navigation_target.rs",
-        "src/frontend/transport.rs",
-        "src/tui/source_view/highlight.rs",
-        "src/tui/source_view.rs",
-        "src/source_outline.rs",
-    ] {
-        let source = sources().iter().find(|(name, _)| *name == path).unwrap();
-        let problems = boundary_problems(path, source.1);
-        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    for (path, source) in sources() {
+        if (generic_member(path)
+            || matches!(
+                *path,
+                "src/tui/source_view/highlight.rs"
+                    | "src/tui/source_view.rs"
+                    | "src/source_outline.rs"
+            ))
+            && !is_test_only_source(path)
+        {
+            let problems = boundary_problems(path, source);
+            assert!(problems.is_empty(), "{}", problems.join("\n"));
+        }
     }
 }
 
 #[test]
 fn rejects_original_edges_and_indirect_import_forms() {
     for (path, source) in [
+        ("src/resource/new.rs", "use crate::render::Drawn;"),
+        ("src/resource/new.rs", "use crate::query as q;"),
+        ("src/frontend/protocol.rs", "use crate::mode::Thing;"),
+        ("src/search_pattern/syntax.rs", "use crate::tui::App;"),
+        ("src/frontend.rs", "#[path = \"protocol.rs\"] mod protocol;"),
+        ("src/frontend.rs", "mod protocol {}"),
+        (
+            "src/frontend.rs",
+            "#[cfg_attr(unix, path = \"protocol.rs\")] mod protocol;",
+        ),
         (
             "src/navigation_target.rs",
             "use crate::document::OutlineDocument;",
@@ -531,7 +583,6 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "src/document/generated_records.rs",
             "use crate::document; type Leak = document::generated::Region;",
         ),
-        ("src/document/literals.rs", "type Leak = self::Anything;"),
         (
             "src/document/literals.rs",
             "use super::structure::TitleSpan;",
@@ -563,14 +614,6 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "use crate::mode::runtime::ModeRuntime;",
         ),
         ("src/position.rs", "let _: crate::document::Affinity;"),
-        (
-            "src/navigation_target.rs",
-            "let _: crate::document::origins::Origin;",
-        ),
-        (
-            "src/frontend/transport.rs",
-            "let _: crate::document::origins::Snapshot;",
-        ),
         ("src/paths.rs", "use crate::org_scan::org_id_in_file;"),
         ("src/paths.rs", "crate::mode::org_source_globs_in();"),
         (
@@ -605,10 +648,6 @@ fn rejects_original_edges_and_indirect_import_forms() {
             "use crate::render as r; r::syntax_theme_colours;",
         ),
         (
-            "src/navigation_target.rs",
-            "use crate::document::origins; origins::Origin;",
-        ),
-        (
             "src/frontend/transport.rs",
             "use crate::document::origins::*; Snapshot;",
         ),
@@ -635,6 +674,29 @@ fn rejects_original_edges_and_indirect_import_forms() {
         );
     }
     for (path, source) in [
+        ("src/document/literals.rs", "type Leak = self::Anything;"),
+        (
+            "src/navigation_target.rs",
+            "let _: crate::document::origins::Origin;",
+        ),
+        (
+            "src/frontend/transport.rs",
+            "let _: crate::document::origins::Snapshot;",
+        ),
+        (
+            "src/navigation_target.rs",
+            "use crate::document::origins; origins::Origin;",
+        ),
+        (
+            "src/paths.rs",
+            "#[cfg(test)] use crate::test_fixtures::CATALOG;",
+        ),
+        (
+            "src/paths.rs",
+            "#[cfg(test)] fn check() { crate::tui::App; }",
+        ),
+        ("src/frontend.rs", "mod protocol;"),
+        ("src/search_pattern.rs", "mod syntax;"),
         (
             "src/document/actions.rs",
             "use crate::document::prepared_text::Projection; use crate::worker::WorkerPermit;",

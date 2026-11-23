@@ -830,7 +830,12 @@ inputs count toward the query byte budget.
   canonical text does when no structural scan ran. Every section, window and
   printed =--zoom= render reads that one table. Prepared-region and tree-label
   render adapters obtain it from their document; the viewer does not carry it
-  into render inputs. The Org fact access surface is restricted by the import guard;
+  into render inputs. The import guard also checks the generic buffer modules
+  as one declared set: their crate edges stay within that set or the core and
+  runtime services, with no outstanding debt. File-backed child modules must
+  resolve to scanned set members; inline and path-overridden children are
+  rejected. C1358 replaces this rule with the buffer crate boundary.
+  The Org fact access surface is restricted by the import guard;
   the viewer reads only neutral document answers. A =#+TODO:= line outside a
   section still classifies the section's headings.
   Mode-prepared text remains distinct from raw resource bytes. Literal spans

@@ -30,7 +30,7 @@
 
 use regex::Regex;
 use std::collections::BTreeSet;
-use tree_sitter::Parser;
+use tree_sitter::{Node, Parser};
 use tree_sitter_rust::LANGUAGE;
 
 use crate::test_fixtures::{
@@ -115,6 +115,14 @@ fn crate_edges(path: &str, text: &str) -> BTreeSet<String> {
 
 /// Guarded modules use explicit imports so aliases and globs cannot hide edges.
 fn import_form_problems(path: &str, text: &str) -> Vec<String> {
+    import_form_problems_with(path, text, |_, _, _| false)
+}
+
+fn import_form_problems_with(
+    path: &str,
+    text: &str,
+    mut inspect: impl FnMut(Node<'_>, &str, &mut Vec<String>) -> bool,
+) -> Vec<String> {
     let code = production_code(text);
     let mut parser = Parser::new();
     parser
@@ -124,6 +132,9 @@ fn import_form_problems(path: &str, text: &str) -> Vec<String> {
     let mut pending = vec![tree.root_node()];
     let mut problems = Vec::new();
     while let Some(node) = pending.pop() {
+        if inspect(node, &code, &mut problems) {
+            continue;
+        }
         match node.kind() {
             "use_wildcard" => problems.push(format!("{path} uses a glob import")),
             "use_as_clause" => {
