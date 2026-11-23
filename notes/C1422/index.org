@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1422
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
@@ -10,8 +10,23 @@
 :ID: org:01a20a21-042d-7538-aaf6-346fe6b24aa6
 :ADDED: [2026-11-23 Mon 13:37]
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 13:39]--[2026-11-23 Mon 13:43] => 0:04
+CLOCK: [2026-11-23 Mon 13:44]--[2026-11-23 Mon 14:28] => 0:44
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-23 Mon 13:38]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:39]
+  User: tavis
+- Clock-out [2026-11-23 Mon 13:43]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:44]
+  User: tavis
+- Clock-out [2026-11-23 Mon 14:28]
+  User: tavis
+- Card state STARTED → DONE [2026-11-23 Mon 14:31]
+  Note: cb37ffc30 (Neon sub; supervisor diff + screenshot review; fast guard + alloc regression pass)
   User: tavis
 :END:
 #+title: C1422 — Prefer non-overlapping term matches in orderless directory selection
@@ -81,13 +96,187 @@ Done when:
   screenshots opened; fmt, clippy (with and without =--features ext=), and
   =scripts/test-ledger= pass on the rebased tip.
 
-* TODO Design and implement non-overlapping term precedence for directory mode
+* DONE Design and implement non-overlapping term precedence for directory mode
 :PROPERTIES:
 :ID: org:01a20a21-042d-7538-aaf6-346cde4b42ba
 :ADDED: [2026-11-23 Mon 13:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 14:31] \\
+  User: tavis
 :END:
 
 Write a concise =** Plan= here (ranking semantics, interaction with sticky
 selection when refining =conf sway= -> =conf sway config=, hot-path cost on
 large directory trees, and shared =Orderless= API), stop for supervisor
 approval, then implement and verify.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20a26-5275-7747-9204-db3a9d6a7481
+:ADDED: [2026-11-23 Mon 13:43]
+:END:
+
+*** Shared =Orderless= precedence rule (=src/search_pattern.rs=)
+:PROPERTIES:
+:ID: org:01a20a26-5275-7747-9204-db398f53605a
+:ADDED: [2026-11-23 Mon 13:43]
+:END:
+- Add =Orderless::has_multiple_positive_components(&self) -> bool=,
+  =PrecedenceScratch= (reusable flat buffers with =clear= / =trim=), and
+  =Orderless::match_precedence_into= (taking =text= and =&mut PrecedenceScratch=)
+  returning =MatchPrecedence=.
+- Positive components are top-level components excluding =Ignore=, =Invalid=,
+  =Not(_)= and =Annotation(_)=; an =Or= group counts as one positive component
+  only when no non-positive alternative matches (otherwise it consumes no text
+  span).
+- For each positive component, collect its non-merged character spans from the
+  first matching style (using =merge_adjacent = false= for literals so adjacent
+  repeats like =configconfig= yield distinct spans; full match =captures.get(0)=
+  for regex; bounding =(first, end)= for =Flex=/=Initialism=; union of matching
+  positive alternatives for =Or=). Zero-width spans consume no text and do not
+  conflict.
+- =MatchPrecedence { disjoint_terms: u8 }= is the maximum number of positive
+  components assignable to pairwise-disjoint non-empty spans (clamped to
+  =u8::MAX=):
+  - Fast path 1: =has_multiple_positive_components() == false= (empty, single
+    term, =!neg=, =foo !bar=, single =a|b=) skips precedence completely (zero
+    extra work).
+  - Fast path 2: if the first span of each positive component is pairwise
+    disjoint, return =positive_count= in O(k^2) with no backtracking.
+  - Otherwise, sort components by span count ascending (MRV) and run bounded
+    backtracking (step cap =64=) to find the maximum disjoint count, stopping
+    immediately on =positive_count=.
+- Edge cases covered: single-term queries (fast path), =!foo= negations
+  (excluded from positive count), =a|b c= OR groups (one component with union
+  of matching spans), regex/flex/initialism (full-match / bounding spans),
+  duplicate terms (=foo foo= needs 2 disjoint spans), zero-width regexes.
+
+*** Directory precedence and tie-breaking (=query.rs=, =summary.rs=)
+:PROPERTIES:
+:ID: org:01a20a26-5275-7747-9204-db3855506fad
+:ADDED: [2026-11-23 Mon 13:43]
+:END:
+- Directory selection rank per surviving entry when
+  =matcher.has_multiple_positive_components()= is
+  =(disjoint_terms, leaf_matched)=:
+  1. Primary: =disjoint_terms= (more pairwise-disjoint positive terms wins; e.g.
+     =dot_config/sway/config= scores 3 vs =dot_config/sway/= scoring 2 for
+     =conf sway config=).
+  2. Secondary: =leaf_matched: bool= (whether any positive highlight span
+     intersects the entry's own basename, computed for free in the existing
+     =chain= loop when =node == entry=).
+  3. Tertiary: existing BFS tree order (shallowest depth, then folded name
+     order). Do not force files over directories so directories remain
+     first-class selectable targets (e.g. =conf sway= still selects
+     =dot_config/sway/=).
+- All matching entries remain in =QueryFacts::matches= and stay visible in the
+  tree. =QueryFacts= stores =preferred_matches: Vec<u32>= only when a strict
+  subset of survivors achieves the best rank (empty = all matches tie, 0 bytes
+  retained; capacity included in =retained_bytes()=).
+- =summary::selected_source= retains =selected= only if it is the selectable
+  root or in =preferred_matches= (when non-empty), otherwise falls back to the
+  first preferred match. Both =QueryFacts::selection= (pre-layout sizing) and
+  =summary::plan= share =selected_source= and stay in agreement.
+
+*** Sticky selection interaction (=src/tui/entry_view.rs=)
+:PROPERTIES:
+:ID: org:01a20a26-5275-7747-9204-db3713be8a6c
+:ADDED: [2026-11-23 Mon 13:43]
+:END:
+- When refining =conf sway= (selecting =dot_config/sway/=) to
+  =conf sway config=, =EntryWindow::projection_request= passes the previous
+  selection (=dot_config/sway/=) to =facts.project=.
+- =selected_source= sees =dot_config/sway/= is not in =preferred_matches= and
+  returns =dot_config/sway/config= as =EntryProjection::selected=.
+- In =ProjectionRequest::prepare=, pass =self.selected= to
+  =prepared.prefer_identity= only when =prepared.projection.selected= is =None=
+  or matches =self.selected.path=. This prevents =prefer_identity= from
+  reverting a producer precedence upgrade back to =dot_config/sway/=, while
+  still preserving =location=/=matched= refinement when the producer keeps
+  =self.selected= (e.g. same-tier sticky selection or occurrence rows) and
+  still honoring =selection_work.carried= for explicit cursor motion in flight.
+
+*** Hot-path cost and large-directory budget (=performance.org=)
+:PROPERTIES:
+:ID: org:01a20a26-5274-771c-84a7-a3fc1ab7bbd6
+:ADDED: [2026-11-23 Mon 13:43]
+:END:
+- Non-matching entries exit after =matcher.matches= with zero extra work.
+- Single-term / <= 1 positive-component queries decide =rank_matches = false=
+  once before the loop: zero extra work and zero allocations.
+- Multi-term survivors reuse =Scratch::precedence= and =Scratch::best_survivors=
+  (both bounded by =SCRATCH_RETAINED= in =Scratch::trim=): zero per-entry heap
+  allocation in =match_entries=.
+- Validate with =count_allocations= on multi-term queries (constant across
+  sizes) and =scripts/bench_fast.py= to confirm no regression on unrelated or
+  large-tree queries.
+
+*** Allowed paths, tests and terminal verification
+:PROPERTIES:
+:ID: org:01a20a26-5274-771c-84a7-a3fbd8fcad43
+:ADDED: [2026-11-23 Mon 13:43]
+:END:
+- Paths: =src/search_pattern.rs= (+ tests), =src/directory/query.rs= (+ tests),
+  =src/directory/summary.rs= (+ tests), =src/tui/entry_view.rs= (+ tests),
+  =README.md= and =docs/context/navigation-and-pickers.org=.
+- Regression tests (verified failing on main before fix):
+  - =Orderless= unit tests: disjoint vs overlapping terms, duplicate terms
+    (=foo foo=), adjacent repeats (=configconfig=), =!neg=, =OR= groups,
+    regex/flex/initialism, single-term fast path.
+  - Directory =query=/=summary= tests: =conf sway config= selects
+    =dot_config/sway/config= over =dot_config/sway/= and
+    =dot_config/nushell/sway.nu= while listing all matches; =conf sway= still
+    selects =dot_config/sway/=; sticky upgrade from =dot_config/sway/= to
+    =dot_config/sway/config=; sticky retention among equal-tier matches;
+    =selection_before_layout_agrees_with_the_plan=; =count_allocations=
+    constant for multi-term queries.
+  - =entry_view= integration test: interactive refinement =conf sway= ->
+    =conf sway config= upgrades selection to =dot_config/sway/config=.
+- Terminal verification: private tmux session on a fixture containing
+  =dot_config/nushell/sway.nu=, =dot_config/sway/bar-select= and
+  =dot_config/sway/config= at 100 and 54 columns, verifying fresh and refined
+  =conf sway config= selection and opening screenshots; then =cargo fmt=,
+  clippy (with and without =--features ext=), and =scripts/test-ledger=.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a20a4f-3e47-7340-a8d1-602f827911fa
+:ADDED: [2026-11-23 Mon 14:28]
+:END:
+Implemented on branch =sub/C1422= at commit =cb37ffc30=:
+- =src/search_pattern.rs=: added =MatchPrecedence=, =PrecedenceScratch=,
+  =Orderless::has_multiple_positive_components=, and
+  =Orderless::match_precedence_into= (zero-work fast path for <= 1 positive
+  component, O(k^2) first-span disjointness fast path, MRV-ordered bounded
+  backtracking with step cap 64 for overlapping spans; handles =!neg=, =OR=
+  groups, regex/flex/initialism, duplicate/adjacent terms, zero-width regexes,
+  and Unicode).
+- =src/directory/query.rs= and =src/directory/summary.rs=: ranked multi-term
+  survivors by =(disjoint_terms, leaf_matched)= then BFS tree order, storing
+  =preferred_matches= only when a strict subset wins (0 bytes when all tie),
+  and updated =summary::selected_source= so =conf sway config= selects
+  =dot_config/sway/config= while keeping all matches listed.
+- =src/tui/entry_view.rs=: tracked =ProjectionRequest::preserve_selection= so
+  query edits allow precedence upgrades while same-query re-projections
+  (e.g. terminal resize) preserve manual cursor selection on lower-precedence
+  matches.
+- Docs updated: =README.md= and =docs/context/navigation-and-pickers.org=.
+- Validation:
+  - Failing-first regression test confirmed failing on =be8b6125d=
+    (selected =dot_config/sway= instead of =dot_config/sway/config=) and passing
+    after fix, alongside new unit, integration, resize, and =count_allocations=
+    tests (constant allocations across =[1, 300, 600]= for multi-term queries).
+  - =cargo fmt --check=, clippy (default and =--features ext=), and full
+    =scripts/test-ledger= workspace suite (4,515 unit + all integration tests)
+    passed.
+  - =cargo deny check advisories bans sources=: bans/sources ok; baseline
+    =RUSTSEC-2026-0592= (=url 2.5.8=, tracked on C1420).
+  - =scripts/bench_fast.py be8b6125d HEAD --cpu 19=: all 5 file motion benches
+    passed (median ratio 0.9999--1.0002); =*interaction-stats*@54x30/up-down=
+    had median ratio 1.000057 (=regression_p_holm= 1.0, =equivalence_p_holm=
+    2.8e-4) with =inconclusive= verdict due to A/A null arm spread hitting 0.5%.
+  - Private tmux (=-L pere-c1422=) verified at 100 and 54 cols with
+    screenshots opened: =conf sway= selects =dot_config/sway/=, refining to
+    =conf sway config= upgrades to =dot_config/sway/config= with all 4 matches
+    listed, and manual =Up= to =bar-select= survives resize (54 -> 100 cols).
