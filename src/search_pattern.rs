@@ -192,9 +192,11 @@ impl PrecedenceScratch {
 pub(crate) struct Orderless {
     components: Vec<Component>,
     positive_components: usize,
-    ordered: Vec<Vec<Component>>,
+    ordered: Option<Box<OrderedChains>>,
     errors: Vec<String>,
 }
+
+struct OrderedChains(Vec<Vec<Component>>);
 
 enum Component {
     /// A lone affix character: matches everything.
@@ -1597,6 +1599,10 @@ fn ascii_equal(a: &[u8], b: &[u8], fold: Fold) -> bool {
 }
 
 impl Orderless {
+    fn ordered_chains(&self) -> &[Vec<Component>] {
+        self.ordered.as_deref().map_or(&[], |chains| &chains.0)
+    }
+
     fn eval_chain<'a>(
         chain: &'a [Component],
         text: &str,
@@ -1681,7 +1687,7 @@ impl Orderless {
         Self {
             components,
             positive_components,
-            ordered,
+            ordered: (!ordered.is_empty()).then(|| Box::new(OrderedChains(ordered))),
             errors,
         }
     }
@@ -1723,7 +1729,7 @@ impl Orderless {
                 free_terms += 1;
             }
         }
-        for chain in &self.ordered {
+        for chain in self.ordered_chains() {
             Self::eval_chain(chain, text, |hit| {
                 let start = text[..hit.span.start].chars().count();
                 let end = text[..hit.span.end].chars().count();
@@ -1809,7 +1815,7 @@ impl Orderless {
             .iter()
             .filter_map(|component| component.first_positive_byte(text))
             .min();
-        for chain in &self.ordered {
+        for chain in self.ordered_chains() {
             Self::eval_chain(chain, text, |hit| {
                 let mut painted = None;
                 hit.style.ordered_paints(text, &hit.span, &mut |span| {
@@ -1845,7 +1851,7 @@ impl Orderless {
             return false;
         }
         let mut stopped = false;
-        for chain in &self.ordered {
+        for chain in self.ordered_chains() {
             Self::eval_chain(chain, text, |hit| {
                 if !stopped {
                     stopped = visit(hit.span);
@@ -1873,7 +1879,7 @@ impl Orderless {
             return false;
         }
         let mut stopped = false;
-        for chain in &self.ordered {
+        for chain in self.ordered_chains() {
             Self::eval_chain(chain, text, |hit| {
                 hit.style.ordered_paints(text, &hit.span, &mut |span| {
                     if !stopped {
@@ -1900,7 +1906,7 @@ impl Orderless {
                 .iter()
                 .all(|component| component.matches_facts(text, annotation))
             && self
-                .ordered
+                .ordered_chains()
                 .iter()
                 .all(|chain| Self::eval_chain(chain, text.text, |_| {}))
     }
@@ -1940,11 +1946,11 @@ impl Orderless {
             });
         let matches = matches
             && self
-                .ordered
+                .ordered_chains()
                 .iter()
                 .all(|chain| Self::eval_chain(chain, text, |_| {}));
         if matches {
-            for chain in &self.ordered {
+            for chain in self.ordered_chains() {
                 Self::eval_chain(chain, text, |hit| {
                     let start = scratch.boundaries.binary_search(&hit.span.start).unwrap();
                     let end = scratch.boundaries.binary_search(&hit.span.end).unwrap();
@@ -2033,8 +2039,8 @@ impl Orderless {
         for component in &self.components {
             component.ranges_clipped(text, &window, &bytes, out);
         }
-        if !self.ordered.is_empty() && self.matches(text) {
-            for chain in &self.ordered {
+        if self.ordered.is_some() && self.matches(text) {
+            for chain in self.ordered_chains() {
                 Self::eval_chain(chain, text, |hit| {
                     hit.style.ordered_paints(text, &hit.span, &mut |paint| {
                         let start = paint.start.max(bytes.start);
@@ -2058,8 +2064,8 @@ impl Orderless {
         for component in &self.components {
             component.ranges(&facts, out, true);
         }
-        if !self.ordered.is_empty() && self.matches(text) {
-            for chain in &self.ordered {
+        if self.ordered.is_some() && self.matches(text) {
+            for chain in self.ordered_chains() {
                 Self::eval_chain(chain, text, |hit| {
                     hit.style.ordered_paints(text, &hit.span, &mut |paint| {
                         if paint.start < paint.end {
