@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1419
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
@@ -10,8 +10,18 @@
 :ID: org:01a209f2-9b8c-76dd-95b0-4a1504bf3b15
 :ADDED: [2026-11-23 Mon 12:47]
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 12:51]--[2026-11-23 Mon 12:52] => 0:01
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-23 Mon 12:47]
+  User: tavis
+- Clock-in [2026-11-23 Mon 12:51]
+  User: tavis
+- Clock-out [2026-11-23 Mon 12:52]
+  User: tavis
+- Card state STARTED → WAITING [2026-11-23 Mon 12:53]
+  Note: Proposal ready in report--readme-review.org; awaiting Tavis review of 4 open decisions
   User: tavis
 :END:
 #+title: C1419 — Review README and user-facing docs from a first-time reader perspective
@@ -76,4 +86,30 @@ Done when:
 
 Review =README.md=, =examples/readme.org= and =browser-demo/README.md= as a
 first-time human reader and write the proposed improvements to
-=notes/C1419/report--readme-review.org=.
+[[file:report--readme-review.org][report--readme-review.org]].
+
+Summary of proposal in
+[[file:report--readme-review.org][report--readme-review.org]]:
+- Diagnosis: =README.md= is accurate and well-written locally, but its
+  monolithic structure puts Nix crane/deploy internals, subprocess byte
+  budgets, and =fix-org-links= rules ahead of basic usage, burying =?= and
+  core keys past line 1,140.
+- Information architecture: trim =README.md= to a ~350–450-line landing page
+  (pitch, Why, 60-second quickstart, clean install, mental model, essential
+  keys, CLI summary, doc map), move full specs to =docs/guide/*.md= (=cli=,
+  =navigation=, =configuration=, =diagnostics=, =deploy=), move =C-card work
+  packets= out of user docs, and keep =*help*= / =pere -h= as the
+  authoritative generated references.
+- Concrete drafts: includes ready-to-use rewrites for the opening pitch +
+  quickstart, clean install section, and essential keys cheat sheet.
+- Companion docs: add a 2-minute three-file tour and directory/peek examples
+  to [[file-rev:e329bb14a:examples/readme.org][examples/readme.org]]; split
+  maintainer probes out of the top flow of
+  [[file-rev:e329bb14a:browser-demo/README.md][browser-demo/README.md]].
+- Implementation slices: (1) decouple tests/scripts that assume a huge
+  working-tree =README.md=, (2) extract =docs/guide/*.md=, (3) rewrite
+  =README.md= and update =AGENTS.md= doc ownership, (4) polish companion
+  docs.
+- Open decisions for Tavis: =docs/guide/= format (Markdown recommended),
+  moving =C-card work packets= out of user docs, adding a terminal
+  screenshot, and confirming the ~350–450-line =README.md= target.

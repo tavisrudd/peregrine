@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1420
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1411 cargo deny check, 2026-11-23
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a209f7-be91-71cb-a9c1-18b891ffbad2
+:ADDED: [2026-11-23 Mon 12:52]
+:END:
+#+title: C1420 — Upgrade url to >=2.5.9 for RUSTSEC-2026-0592
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a209f7-be91-71cb-a9c1-18b76dea5a3a
+:ADDED: [2026-11-23 Mon 12:52]
+:END:
+
+Global, dependency lockfile ([[file-rev:e329bb14a:Cargo.lock][Cargo.lock]]).
+
+Today: =cargo deny check advisories bans sources= fails on =main= with
+=RUSTSEC-2026-0592= against =url 2.5.8= (stack overflow in =Url::origin()= on
+nested =blob:= URLs; fixed in =url >= 2.5.9=).
+
+Why it matters: =cargo deny= is part of the standard code check gate and
+currently blocks clean runs on every branch.
+
+Target: update =url= to =2.5.9= (or latest compatible =2.5.x= once age-policy
+eligible) so =cargo deny check advisories bans sources= passes cleanly, and
+verify workspace tests and Nix build/deploy compatibility.
+
+Reuse: existing =deny.toml= and workspace =Cargo.lock=.
+
+Origin: =C1411= =cargo deny= check, 2026-11-23.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a209f7-be91-71cb-a9c1-18b6d083f0d3
+:ADDED: [2026-11-23 Mon 12:52]
+:END:
+
+Allowed paths: =Cargo.lock= (and =Cargo.toml= / =deny.toml= only if needed).
+
+Done when:
+- [ ] =cargo deny check advisories bans sources= passes on the updated tree.
+- [ ] Workspace tests and clippy pass cleanly.
+
+* TODO Upgrade url to >=2.5.9 for RUSTSEC-2026-0592
+:PROPERTIES:
+:ID: org:01a209f7-be91-71cb-a9c1-18b528ab910b
+:ADDED: [2026-11-23 Mon 12:52]
+:END:
+
+Run =cargo update -p url= (checking the four-week release-age policy if
+applicable), verify =cargo deny check advisories bans sources=, and run the
+workspace gate.

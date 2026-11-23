@@ -1,0 +1,477 @@
+#+title: First-Time Reader Review of README and User Docs
+
+* Executive summary
+:PROPERTIES:
+:ID: org:01a209f6-636e-7344-8af0-637996e4ed81
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+=peregrine= already has unusually thorough, accurate documentation. The prose
+is direct, free of hype, and backed by real commands, tables, and live
+examples. Both =pere -h= and the in-viewer =*help*= buffer are strong
+self-documenting surfaces.
+
+The problem is information architecture, not prose quality.
+[[file-rev:e329bb14a:README.md][README.md]] has grown into a monolithic
+specification where deployment internals, byte budgets, diagnostic overlays,
+hardware wait hints, and every edge case sit ahead of or beside basic usage. A
+reader arriving cold hits Nix crane derivations on line 18, stdout capture
+limits on line 61, and =fix-org-links= atomic-rename semantics on line 105,
+and must scroll past more than a thousand lines before learning that =?=
+opens help or =t= opens the outline tree.
+
+This report proposes:
+- Turning [[file-rev:e329bb14a:README.md][README.md]] into a scannable landing
+  page and quickstart (~350–450 lines) that teaches the mental model,
+  installation, and essential keys in five minutes.
+- Moving deep reference material into focused user guides under =docs/guide/=
+  while keeping =*help*= and =pere -h= as the authoritative generated
+  surfaces for complete keymaps and CLI flags.
+- Tightening [[file-rev:e329bb14a:examples/readme.org][examples/readme.org]]
+  with a guided three-file tour and splitting maintainer test harnesses out of
+  the top flow of
+  [[file-rev:e329bb14a:browser-demo/README.md][browser-demo/README.md]].
+
+* Diagnosis of README.md
+:PROPERTIES:
+:ID: org:01a209f6-636e-7344-8af0-6378928bc059
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+** What works well
+:PROPERTIES:
+:ID: org:01a209f6-636e-7344-8af0-63771744112b
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+- *Accuracy and restraint*: claims match implemented behaviour. Limitations
+  (read-only defaults, missing external tools, bounded scans) are stated
+  plainly.
+- *Good local explanations*: individual sections such as =Help=, =Windows=,
+  and =Faces and colours= explain concepts clearly using concrete examples
+  and compact tables.
+- *Strong CLI help*: =pere -h= groups flags cleanly by Output, Navigation,
+  Layout, Standard input, Session result, and Internal / developer, and
+  directs users to subcommand =--help=.
+- *Hands-on examples*: linking to
+  [[file-rev:e329bb14a:examples/readme.org][examples/readme.org]] right at the
+  start of =Use= is a great instinct.
+
+** What loses a first-time reader
+:PROPERTIES:
+:ID: org:01a209f6-636e-7344-8af0-6376dc15b65c
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+Measured at commit =e329bb14a= (2026-11-23),
+[[file-rev:e329bb14a:README.md][README.md]] is 4,226 lines (~291 KiB) with
+only three top-level =##= sections (=Install=, =Use=, =Develop=). The =Use=
+section spans 4,118 lines (~97% of the file) across 30 =###= subsections with
+no table of contents and no separation between newcomer onboarding, daily
+reference, and maintainer diagnostics.
+
+| Section (at =e329bb14a=)     | Lines     | Span | Reader impact                        |
+|------------------------------+-----------+------+--------------------------------------|
+| Pitch & =Install=            | 1–80      |   80 | Crane/GC-root/preview details early  |
+| =Command line=               | 86–722    |  637 | =fix-org-links= rules before viewing |
+| =C-card work packets=        | 723–762   |   40 | Repo-internal =c= tool in user doc   |
+| =Native Org queries=         | 763–860   |   98 | Advanced feature before basic keys   |
+| Rendering & reflow           | 861–1142  |  282 | Layout internals before first key    |
+| =Help= through =Windows=     | 1143–2245 | 1103 | Core UX buried a quarter-way down    |
+| Pacing, threads & stats      | 2246–2648 |  403 | MWAITX/WFE/affinity & telemetry spec |
+| Marks, pickers, source, link | 2649–3480 |  832 | Deep feature specs mixed with basics |
+| Mouse, survey, echo, ext     | 3481–3763 |  283 | Mixed daily use and pending Wasm ext |
+| =Faces and colours=          | 3764–4198 |  435 | Long built-in face reference table   |
+| =Develop=                    | 4199–4226 |   28 | Concise contributor/bench commands   |
+
+Six specific friction points stand out when reading cold:
+
+1. *No "why" or mental model up front*: lines 5–8 list file formats and
+   features in four sentences, but never explain the core design ideas that
+   make =peregrine= distinct — Emacs-style commands (=M-x=, prefix keys,
+   which-key menus, mark ring), instant feel on both a phone over SSH and a
+   wide desktop, no loading states, and the read-only guarantee (with its two
+   explicit exceptions).
+2. *Maintainer deployment mechanics inside =Install=*: lines 18–40 explain
+   host build locks, =peregrine-deps= and =peregrine-bin= Nix crane
+   derivations, GC root paths, =-C target-cpu=native=, and =make fast-deploy=
+   preview shadowing. A newcomer only wants to know how to install =pere= and
+   run it.
+3. *Byte budgets and maintenance specs before basic usage*: lines 61–68 detail
+   256 MiB / 64 MiB / 1 MiB subprocess capture limits and stderr truncation.
+   Lines 105–150 then spend 45 lines on =fix-org-links= rename history,
+   symlink refusal, and staging semantics before explaining =--print= or how
+   to navigate a document.
+4. *Essential keys are buried past line 1,140*: a reader trying to learn how
+   to move, search, fold, or open the outline tree has to pass 637 lines of
+   CLI/shell/tmux/controller docs, 40 lines on the external =c= card tool, 98
+   lines on =pere-query=, and 282 lines on reflow and rendering rules.
+5. *Internal diagnostics and pending features sit alongside core UX*:
+   =Repaint damage= (lines 2287–2309), =Background threads= (lines 2310–2371,
+   covering AMD =MONITORX=/=MWAITX=, Apple Silicon =WFE=, and CPU affinity),
+   =Interaction statistics= (lines 2372–2648), and =Extension configuration=
+   (lines 3727–3763, noting live activation is pending) are maintainer or
+   power-user topics that dilute the core viewer story.
+6. *Stale framing*: =Directory search prototype= (line 1393) is still titled
+   "prototype" even though it is the default experience for bare =pere= and
+   =x f=.
+
+* Proposed information architecture
+:PROPERTIES:
+:ID: org:01a209f6-636e-7344-8af0-63751ece468d
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+** Target split: landing page, user guides, and live help
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b2115421722
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+Keep [[file-rev:e329bb14a:README.md][README.md]] focused on the first 15
+minutes of a user's journey (~350–450 lines), and move complete behavioral
+specifications into focused Markdown guides under =docs/guide/= (separate
+from =docs/context/=, which holds agent/implementation context, and
+=docs/adr-*=, which hold design ADRs).
+
+| Destination                  | Audience       | Owns                                     |
+|------------------------------+----------------+------------------------------------------|
+| =README.md=                  | First-time     | Pitch, Why, Quickstart, Install, mental  |
+|                              | human reader   | model, essential keys, CLI summary, doc  |
+|                              |                | map, brief browser demo & develop links  |
+| =*help*= (=?= in viewer)     | Interactive    | Authoritative complete keymap and        |
+|                              | user           | command docs generated from live code    |
+| =pere -h= / =<cmd> --help=   | CLI user       | Authoritative flags and subcommand usage |
+| =docs/guide/navigation.md=   | Daily user     | Movement, search/Orderless, directory    |
+|                              |                | search, outline/folds, windows, buffers, |
+|                              |                | marks, links/xref, source, mouse, survey |
+| =docs/guide/cli.md=          | CLI / shell    | Subcommands (=peek=, =pick=, =zoxide=,   |
+|                              | integrator     | =fix-org-links=), stdin, bash/tmux       |
+|                              |                | integration, =pere-query=, controllers   |
+| =docs/guide/configuration.md=| Customizer     | =config.toml=, =faces.toml=, full face   |
+|                              |                | table, theme stack, frame rate, escape   |
+|                              |                | wait, extension config                   |
+| =docs/guide/diagnostics.md=  | Power user /   | =*interaction-stats*=, damage overlay,   |
+|                              | perf debugger  | input wait (=MWAITX=/=WFE=), affinity,   |
+|                              |                | subprocess capture budgets, disk logs    |
+| =docs/guide/deploy.md=       | Maintainer /   | Nix crane builds, =make deploy=, preview |
+|                              | contributor    | deploys, benchmark and profiling scripts |
+
+Two extra placements keep the user docs clean:
+- Move =C-card work packets= (currently lines 723–762 of =README.md=) out of
+  the user README into [[file-rev:e329bb14a:docs/context/cards.org][cards.org]]
+  or =agentic-workflow=, since =c= is a repository workflow tool rather than
+  a =peregrine= feature.
+- Rename =Directory search prototype= to =Directory search= when moving it to
+  =docs/guide/navigation.md=, keeping the bounded-scan limits in a short
+  "Limits" paragraph.
+
+** Preserving the single-source-of-truth contract
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b20f2bf87d7
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+[[file-rev:e329bb14a:AGENTS.md][AGENTS.md]] currently designates
+=README.md= as the user-facing spec and requires it to describe the keys that
+=*help*= generates. Splitting =README.md= must not create drift or two
+competing specs:
+
+1. *Update the ownership rule in =AGENTS.md=*: define the user-facing spec
+   as =README.md= (overview, quickstart, essential keys, doc map) plus
+   =docs/guide/*.md= (complete per-area behavior). Keep the rule that every
+   user-visible change updates its guide section in the same commit.
+2. *Let generated surfaces own exhaustive lists*: =*help*=
+   ([[file-rev:e329bb14a:src/tui/help.rs][src/tui/help.rs]]) is generated
+   from live keymaps and =Command::doc=; =pere -h= is generated from
+   =clap=. =README.md= should teach how to reach them (=?=, =M-x=, pausing
+   after a prefix key, =pere <cmd> --help=) rather than duplicating every
+   binding and flag. =docs/guide/= documents behavioral contracts, workflows,
+   and edge cases that short doc strings cannot hold.
+3. *Check test and benchmark references to =README.md=*:
+   [[file-rev:e329bb14a:scripts/fixture_cache.py][fixture_cache.py]] pins a
+   historical revision of =README.md=, so retained-corpus benchmarks will not
+   break. However, [[file-rev:e329bb14a:src/render/tests.rs][render/tests.rs]],
+   [[file-rev:e329bb14a:scripts/frame_check.py][frame_check.py]],
+   [[file-rev:e329bb14a:scripts/memory_soak.py][memory_soak.py]], and
+   [[file-rev:e329bb14a:scripts/interaction_stats_check.py][stats check]]
+   read working-tree =README.md=. Verify whether any of those expect a
+   multi-thousand-line Markdown file and, if so, point them at a dedicated
+   fixture under =tests/corpus/= or one of the larger =docs/guide/= files
+   before shrinking =README.md=.
+
+* Concrete sample rewrites
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1f292739dd
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+The three drafts below show the target voice, density, and structure for the
+opening of the rewritten =README.md=.
+
+** Draft 1: Opening pitch, Why peregrine, and 60-second quickstart
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1e8ebbcb54
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+#+begin_src markdown
+# peregrine
+
+![peregrine](docs/logo/peregrine-large-wordmark-color.png)
+
+**peregrine** (`pere`, or `p`) is a fast, read-only terminal viewer for Org,
+Markdown, and source files, built around Emacs-style navigation.
+
+It opens instantly on a phone over SSH and scales up to split windows and a
+side-by-side outline tree on a wide desktop. Viewing never modifies your
+files (only explicit survey mode and `pere fix-org-links` write to disk).
+
+## Why peregrine?
+
+- **Built for reading and navigating, not editing**: Org and Markdown get
+  folding, an outline tree, incremental search, heading search, and clickable
+  links; source files get tree-sitter or bat syntax colours, a symbol
+  outline, and `M-.` jump-to-definition.
+- **Emacs mental model without Emacs startup**: named commands (`M-x`),
+  prefix keys with live which-key menus, split windows (`C-x 2`, `C-x 3`),
+  shared buffers, a mark ring, and `?` for live, searchable `*help*`.
+- **Responsive from phone to desktop**: hides the outline tree until you
+  summon it (`t`), switches cleanly between single-pane and side-by-side
+  layouts, and never flashes loading spinners or blank frames.
+- **Works in pipes and scripts too**: running `pere FILE` in a terminal opens
+  the interactive viewer; piping it prints clean, token-lean plain text, and
+  `pere peek`, `pere pick`, and `pere zoxide` compose with shell workflows.
+
+## 60-second quickstart
+
+```sh
+# Open a project's live file & content search (or pass a directory)
+pere
+
+# View an Org, Markdown, or source file
+pere notes.org
+pere README.md
+pere src/lib.rs
+
+# Try the guided hands-on tour in this repository
+pere examples/readme.org
+
+# Print a single section or Org ID to stdout (great for scripts and agents)
+pere peek 'heading: ** Review' notes.org
+pere peek id:org:example
+```
+
+Inside the viewer, press **`?`** at any time for the full searchable key
+reference, **`M-x`** to run any command by name, or pause after a prefix key
+(`x`, `g`, `f`, `C-x`) to see its next keys.
+#+end_src
+
+** Draft 2: Clean Install section
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1d69dc5710
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+#+begin_src markdown
+## Install
+
+With Nix:
+
+```sh
+nix profile install .
+```
+
+The Nix package installs `pere`, its short alias `p`, and the tmux wrapper
+`pere-tmux-pick`, with `rg`, `git`, `delta`, and (on Linux) `xdg-open` on its
+runtime path.
+
+Without Nix (requires Rust 1.100+):
+
+```sh
+cargo build --release
+# Binary is at target/release/pere
+```
+
+For maintainer deployment (`make deploy`, Nix crane caching, and temporary
+previews), see [docs/guide/deploy.md](docs/guide/deploy.md).
+
+### Optional runtime tools
+
+Core viewing works with no external tools. Installing these unlocks extra
+features (if one is missing, only that feature reports an error):
+
+| Tool             | Unlocks                                            |
+| ---------------- | -------------------------------------------------- |
+| `rg`             | Project/content search, Org ID lookup, `M-.` xref  |
+| `git`            | `file-rev:` history fallback, commit views, info   |
+| `delta`          | Syntax-coloured commit views                       |
+| `xdg-open`/`open`| Opening web links (after confirmation)             |
+| `emacsclient`    | `M-RET` handoff to Emacs (or set `PERE_EDITOR`)    |
+| `zoxide`         | `M-z` directory jump fallback                      |
+#+end_src
+
+** Draft 3: Essential keys cheat sheet
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1cfb17d385
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+#+begin_src markdown
+## Essential keys
+
+Press **`?`** in any buffer for the complete keymap of the current mode, or
+**`M-x`** to search all commands. Pause after any prefix (`x`, `g`, `f`,
+`C-x`) to open the which-key menu.
+
+### Moving and reading
+
+| Key                      | Action                                          |
+| ------------------------ | ----------------------------------------------- |
+| `Down`/`Up`, `Left`/`Right` | Move by displayed row and cell               |
+| `j`, `k`                 | Next / previous list item (Org and Markdown)    |
+| `n`/`l`, `p`/`h`, `u`    | Next, previous, and parent heading or symbol    |
+| `Space`, `PageUp`/`Down` | Page down; half-page up and down                |
+| `g s`, `g e`             | Start / end of buffer (leaves a mark)           |
+| `C-l`                    | Recenter (or reload if the file changed)        |
+
+### Outline, folds, and search
+
+| Key            | Action                                                    |
+| -------------- | --------------------------------------------------------- |
+| `t` / `T`      | Summon or focus the outline tree / hide the tree          |
+| `TAB`, `S-TAB` | Fold or cycle heading, item, or whole buffer              |
+| `z` / `w`      | Narrow to subtree / widen to whole buffer                 |
+| `/`            | Incremental search (`C-s` / `C-r` to step)                |
+| `M-t`          | Jump to any heading or source symbol                      |
+
+### Files, links, and windows
+
+| Key                    | Action                                            |
+| ---------------------- | ------------------------------------------------- |
+| `x f` / `C-x C-f`      | Live directory & content search (`#` for content) |
+| `RET` / `b`            | Follow link at point / jump back                  |
+| `M-.`                  | Jump to definition (tree-sitter, LSP, rg, ctags)  |
+| `M-z`                  | Jump to a directory via zoxide                    |
+| `C-x 2`, `C-x 3`, `C-x o` | Split horizontally, vertically, or switch window |
+| `M-RET`                | Open current file and position in your editor     |
+| `q`                    | Go back or quit                                   |
+
+See [docs/guide/navigation.md](docs/guide/navigation.md) for search syntax,
+marks, mouse actions, survey mode, and buffer management.
+#+end_src
+
+* Review of companion docs
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1b6141f5f8
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+** examples/readme.org
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1aa3c74017
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+[[file-rev:e329bb14a:examples/readme.org][examples/readme.org]] is already
+concise, practical, and easy to skim. Each example states what it shows, gives
+exact commands, and lists 3–5 keys to try. Four targeted improvements would
+make it an even stronger onboarding companion:
+
+1. *Lead with "open this file in =pere="*: opening =pere examples/readme.org=
+   immediately lets a newcomer read the guide inside the viewer itself and
+   click through every linked example with =RET= and =b=. Call that out in
+   the opening sentence.
+2. *Add a 2-minute "Start here" tour*: right now the first section is
+   =Startup visibility= (nine =#+STARTUP:= variants), which is useful for
+   testing Org fold keywords but is a niche first impression. Put a short
+   "Three-file tour" at the top: an Org doc (=marks-and-search/notebook.org=),
+   a Markdown file (=markdown/literals.md=), and a source file
+   (=source/comments.rs=).
+3. *Cover directory search and =pere peek=*: add a short section showing
+   =pere .= (try typing =src # WorkerPermit=) and =pere peek=, since those are
+   two of the most distinctive workflows.
+4. *Refresh link pins and drop stale wording*: the file's =file-rev:167fba1:=
+   pins are seven characters (below the eight-character convention in
+   =fix-org-links=), and the intro says "with =pere= (or =peregrine=) on
+   =PATH=". Keep the binary name consistent (=pere= / =p=).
+
+** browser-demo/README.md
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b19aaf0ab6e
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+[[file-rev:e329bb14a:browser-demo/README.md][browser-demo/README.md]] opens
+well: lines 1–68 explain what the WASIX demo is, how to build and serve it in
+three commands, what keys to try, and what is unavailable in the browser
+sandbox.
+
+Starting at line 70, however, the file shifts into 100 lines of maintainer
+mechanics (=make browser-check=, =--refresh-lock=, =probe.wasm=, external
+Playwright setup with =choom=, =clock.test.cjs=, =memory-check.cjs=, and
+=memory-probe.wasm=).
+
+Recommended changes:
+- Add explicit headings so a reader can stop after trying the demo:
+  =## Run the demo=, =## What to try=, =## What works in the browser= (a short
+  table of supported vs unavailable features), and =## Development and probes=.
+- Move the deep probe and memory-observer instructions (lines 81–170) to
+  [[file-rev:e329bb14a:docs/context/browser-demo.org][browser-demo.org]] and
+  leave a two-line pointer under =## Development and probes=.
+- Drop or soften internal tracking details in the user-facing body (such as
+  the raw =C731= card link on line 63) or label it clearly under "Known
+  limitations".
+
+* Ordered implementation slices
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b1898a8e02a
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+Each slice is small, self-contained, and reviewable on its own:
+
+1. *Slice 1 — Guard test/script dependencies*: check
+   [[file-rev:e329bb14a:src/render/tests.rs][render/tests.rs]],
+   [[file-rev:e329bb14a:scripts/frame_check.py][frame_check.py]],
+   [[file-rev:e329bb14a:scripts/memory_soak.py][memory_soak.py]], and
+   [[file-rev:e329bb14a:scripts/interaction_stats_check.py][stats check]]
+   for any assumption that working-tree =README.md= is large; decouple if
+   needed.
+2. *Slice 2 — Extract =docs/guide/= pages without changing =README.md= tone*:
+   create =docs/guide/{cli,navigation,configuration,diagnostics,deploy}.md=
+   by moving the detailed sections verbatim (fixing internal cross-links and
+   renaming =Directory search prototype= to =Directory search=), and move
+   =C-card work packets= out of user docs.
+3. *Slice 3 — Rewrite =README.md= as the landing page*: replace the extracted
+   sections with the concise ~350–450-line pitch, quickstart, clean install,
+   mental model, essential keys, CLI overview, and doc map; update
+   [[file-rev:e329bb14a:AGENTS.md][AGENTS.md]] ("Keeping docs current") to
+   name =README.md= + =docs/guide/= as the user-facing spec.
+4. *Slice 4 — Polish companion docs*: add the 2-minute tour and directory/peek
+   examples to [[file-rev:e329bb14a:examples/readme.org][examples/readme.org]]
+   and add headings / move probe internals out of
+   [[file-rev:e329bb14a:browser-demo/README.md][browser-demo/README.md]].
+
+* Open decisions for Tavis
+:PROPERTIES:
+:ID: org:01a209f6-636d-7440-8f99-5b17e1f603bf
+:ADDED: [2026-11-23 Mon 12:51]
+:END:
+
+- *Format of =docs/guide/=* : Markdown (=.md=) renders cleanly on GitHub and
+  in =pere= alike, whereas Org (=.org=) matches =docs/context/= and supports
+  =file-rev:= links. Recommendation: Markdown for =docs/guide/= so web
+  readers browsing from =README.md= get native rendering without Org syntax
+  friction.
+- *Placement of =C-card work packets=*: confirm removing it from user-facing
+  docs and keeping it in
+  [[file-rev:e329bb14a:docs/context/cards.org][cards.org]] /
+  =agentic-workflow=.
+- *Visuals in =README.md=*: the wordmark logo is great; adding one crisp
+  terminal screenshot (e.g. wide desktop split with outline tree + Org/source,
+  or a side-by-side desktop and phone-width pair) right under the pitch would
+  immediately show what =pere= looks like.
+- *Target length of =README.md=*: confirm ~350–450 lines as the sweet spot
+  (enough to install, understand, and use =pere= without clicking away, while
+  staying scannable in one scroll).
