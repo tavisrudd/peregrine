@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1419
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
@@ -22,6 +22,11 @@ CLOCK: [2026-11-23 Mon 12:51]--[2026-11-23 Mon 12:52] => 0:01
   User: tavis
 - Card state STARTED → WAITING [2026-11-23 Mon 12:53]
   Note: Proposal ready in report--readme-review.org; awaiting Tavis review of 4 open decisions
+  User: tavis
+- Card state WAITING → NEXT [2026-11-23 Mon 13:04]
+  Note: Tavis approved all 4 decisions (2026-11-23)
+  User: tavis
+- Card state NEXT → STARTED [2026-11-23 Mon 13:04]
   User: tavis
 :END:
 #+title: C1419 — Review README and user-facing docs from a first-time reader perspective
