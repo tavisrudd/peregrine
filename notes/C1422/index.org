@@ -1,0 +1,93 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1422
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-23
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a20a21-042d-7538-aaf6-346fe6b24aa6
+:ADDED: [2026-11-23 Mon 13:37]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-23 Mon 13:38]
+  User: tavis
+:END:
+#+title: C1422 — Prefer non-overlapping term matches in orderless directory selection
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20a21-042d-7538-aaf6-346e23cd3ee7
+:ADDED: [2026-11-23 Mon 13:37]
+:END:
+
+Directory mode (=directory-mode=), orderless path matching and result
+selection precedence in [[file-rev:cf4d5b900:src/directory/query.rs][query.rs]],
+[[file-rev:cf4d5b900:src/directory/summary.rs][summary.rs]] and
+[[file-rev:cf4d5b900:src/search_pattern.rs][search_pattern.rs]].
+
+Today: when a user types orderless query terms that overlap — for example
+=conf sway config= in a tree containing =dot_config/sway/= and
+=dot_config/sway/config= — =Orderless::matches= tests each term independently
+so =conf= and =config= collapse onto the same =config= substring inside
+=dot_config/=, making =dot_config/sway/= (and its unrelated children) match
+with the same precedence as =dot_config/sway/config=, which matches all three
+terms without collapsing them. As a result, directory mode selects
+=dot_config/sway/= instead of =dot_config/sway/config=.
+
+Why it matters: typing a more specific term like =config= after =conf sway=
+is meant to land on =dot_config/sway/config=, not stay stuck on the parent
+directory =dot_config/sway/= because =dot_config/= already contains =config=.
+
+Target: orderless selection precedence in directory mode prefers candidates
+where positive query terms match distinctly (non-overlapping / uncollapsed,
+including leaf/basename matches) over candidates that only match by collapsing
+overlapping terms onto the same text, selecting =dot_config/sway/config= over
+=dot_config/sway/= for =conf sway config= while keeping all matching entries
+visible in the tree. Design the precedence helper on =Orderless= so other
+pickers can reuse the same shared rule without duplication.
+
+Reuse: =Orderless= in =src/search_pattern.rs=, =QueryFacts= / =match_entries=
+in =src/directory/query.rs=, =selected_source= in =src/directory/summary.rs=,
+and existing scratch buffers (no per-entry heap allocation in hot query
+loops, per =performance.org=).
+
+Origin: Tavis, 2026-11-23 (with screenshots of =conf sway config= selecting
+=dot_config/sway/= instead of =dot_config/sway/config=).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20a21-042d-7538-aaf6-346d0fe4dd14
+:ADDED: [2026-11-23 Mon 13:37]
+:END:
+
+Plan first, then implement after supervisor review. Allowed paths:
+=src/search_pattern.rs=, =src/directory/query.rs=, =src/directory/summary.rs=,
+=src/tui/entry_view.rs= (if sticky selection interaction needs it), their
+tests, =README.md= and =docs/context/navigation-and-pickers.org=.
+
+Done when:
+- [ ] For =conf sway config= in a tree with =dot_config/nushell/sway.nu=,
+  =dot_config/sway/= and =dot_config/sway/config= (both fresh and refined
+  from =conf sway=), directory mode selects =dot_config/sway/config= while
+  keeping the other matching entries listed.
+- [ ] Regression test fails on main before the fix and passes after.
+- [ ] Zero per-entry heap allocation added to =match_entries=; fast-tier
+  guard / picker benchmarks show no regression on unrelated queries.
+- [ ] Checked in a private tmux terminal at 100 and 54 columns with
+  screenshots opened; fmt, clippy (with and without =--features ext=), and
+  =scripts/test-ledger= pass on the rebased tip.
+
+* TODO Design and implement non-overlapping term precedence for directory mode
+:PROPERTIES:
+:ID: org:01a20a21-042d-7538-aaf6-346cde4b42ba
+:ADDED: [2026-11-23 Mon 13:37]
+:END:
+
+Write a concise =** Plan= here (ranking semantics, interaction with sticky
+selection when refining =conf sway= -> =conf sway config=, hot-path cost on
+large directory trees, and shared =Orderless= API), stop for supervisor
+approval, then implement and verify.
