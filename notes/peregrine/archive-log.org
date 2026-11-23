@@ -1210,6 +1210,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-22 Sun 01:46] [[file:../C1401/index.org][C1401]] — Landed b3f1ba624; supervisor diff check (scripts only); checker failure filed as C1417
 - [2026-11-22 Sun 01:55] [[file:../C1417/index.org][C1417]] — Landed 0a5678648; supervisor diff check (test-only)
 - [2026-11-22 Sun 02:11] [[file:../C1319/index.org][C1319]] — Landed 5a047cf7f; supervisor diff check (two-line shared fix, regression failed on main)
+- [2026-11-23 Mon 12:28] [[file:../C1364/index.org][C1364]] — e6adbf58f (+28 production-line gate exception accepted by Tavis)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

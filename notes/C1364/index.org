@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1364
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of the C1351 epic plan, 2026-11-19 (Tavis approved applying it)
 :CREATED_BY: opus-5.5-medium
@@ -55,6 +55,9 @@ CLOCK: [2026-11-22 Sun 01:40]--[2026-11-22 Sun 02:16] => 0:36
   Note: Gate exception for Tavis: +28 production (17 accessors, 14 caller imports, -3 other) to remove three guard edges; branch codex/codex-2/C1364 at 0790a32d2e, ledger passes
   Agent: opus-5.5-medium
   Session-ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
+- Card state WAITING → DONE [2026-11-23 Mon 12:28]
+  Note: e6adbf58f (+28 production-line gate exception accepted by Tavis)
+  User: tavis
 :END:
 #+title: C1364 — Position types stop naming the prepared document
 #+date: 2026-11-19
@@ -132,16 +135,17 @@ C1368); moving =Projection= or =SourceFace= (separate card); a re-export of the
 moved types from =src/document.rs=.
 
 Done when:
-- [ ] The import guard's exception list for =src/position.rs= and
+- [X] The import guard's exception list for =src/position.rs= and
   =src/navigation_target.rs= is empty: three named edges at main become zero,
   and both files pass with no edge into =document.rs= or its Org modules.
-- [ ] =PreparedRevision= and =PreparedPosition= are declared in
+- [X] =PreparedRevision= and =PreparedPosition= are declared in
   =src/document/prepared_text.rs=, which still passes its neutral allowlist;
   no =pub(crate) use= of them remains in =src/document.rs=.
-- [ ] Net production lines at or below zero; position, reload, render-cache
-  and navigation-target tests pass unchanged; fmt, both clippy
-  configurations (with and without =ext=).
-- [ ] A planted =use crate::document::OutlineDocument;= in
+- [X] Net production lines at or below zero (gate exception +28 accepted by
+  Tavis, 2026-11-23); position, reload, render-cache and navigation-target
+  tests pass unchanged; fmt, both clippy configurations (with and without
+  =ext=).
+- [X] A planted =use crate::document::OutlineDocument;= in
   =src/navigation_target.rs= fails the guard.
 
 Stop and record if:
@@ -152,10 +156,14 @@ Stop and record if:
   its module and =src/document.rs=.
 - A caller outside the listed files needs more than an import change.
 
-* TODO Move the position types
+* DONE Move the position types
 :PROPERTIES:
 :ID: org:01a1f6c4-6026-722d-826e-a2bc1d21d230
 :ADDED: [2026-11-19 Thu 19:23]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 12:28] \\
+  User: tavis
 :END:
 
 Move =PreparedRevision= and =PreparedPosition= with their impls into
@@ -220,8 +228,8 @@ The implementation remains uncommitted in this worktree for review.
 :ID: org:01a20285-9aaa-7339-b8b8-3eed65a8a1d4
 :ADDED: [2026-11-22 Sun 02:10]
 :END:
-The supervisor directed the draft to review with the production growth gate
-unmet; Tavis has not decided whether it can land. Commit =0790a32d2e= moves the
+Tavis accepted the +28 production-line gate exception (2026-11-23) and the
+change landed as =e6adbf58f=. It moves the
 identity and preserves the resource, origin, affinity and body-end mapping.
 The guard rejects a planted facade import. The full workspace ledger passed;
 fmt, both clippy configurations and focused position, reload, retained-render
@@ -236,44 +244,48 @@ full workspace run. This remains a baseline-sensitive test limitation.
   facade delegation, and formatting changes in callers.
 
 =OutlineDocument::origins= can delegate its existing callers to the revision.
-Production callers are in [[file-rev:0790a32d2e:src/document.rs][document.rs]],
-[[file-rev:0790a32d2e:src/tui/document_view/reload.rs][reload.rs]],
-[[file-rev:0790a32d2e:src/tui/hover_title.rs][hover_title.rs]],
-[[file-rev:0790a32d2e:src/tui/link_activation.rs][link_activation.rs]],
-[[file-rev:0790a32d2e:src/tui/link_preview.rs][link_preview.rs]] and
-[[file-rev:0790a32d2e:src/tui/link_preview/target.rs][link preview target]].
-Test callers occur in [[file-rev:0790a32d2e:src/document/tests.rs][document tests]],
-[[file-rev:0790a32d2e:src/document/generated/tests.rs][generated document tests]],
-[[file-rev:0790a32d2e:src/document/preparation_diagnostic_tests.rs][diagnostic tests]],
-[[file-rev:0790a32d2e:src/mode/runtime/backend_tests.rs][mode backend tests]],
-[[file-rev:0790a32d2e:src/query/provider/tests.rs][query provider tests]],
-[[file-rev:0790a32d2e:src/tui/tests/header.rs][header tests]],
-[[file-rev:0790a32d2e:src/tui/tests/point_origins.rs][point origin tests]],
-[[file-rev:0790a32d2e:src/tui/tests/generated.rs][generated view tests]] and
-[[file-rev:0790a32d2e:src/tui/link_preview/target/tests.rs][link preview tests]].
+Production callers are in [[file-rev:e6adbf58f:src/document.rs][document.rs]],
+[[file-rev:e6adbf58f:src/tui/document_view/reload.rs][reload.rs]],
+[[file-rev:e6adbf58f:src/tui/hover_title.rs][hover_title.rs]],
+[[file-rev:e6adbf58f:src/tui/link_activation.rs][link_activation.rs]],
+[[file-rev:e6adbf58f:src/tui/link_preview.rs][link_preview.rs]] and
+[[file-rev:e6adbf58f:src/tui/link_preview/target.rs][link preview target]].
+Test callers occur in [[file-rev:e6adbf58f:src/document/tests.rs][document tests]],
+[[file-rev:e6adbf58f:src/document/generated/tests.rs][generated document tests]],
+[[file-rev:e6adbf58f:src/document/preparation_diagnostic_tests.rs][diagnostic tests]],
+[[file-rev:e6adbf58f:src/mode/runtime/backend_tests.rs][mode backend tests]],
+[[file-rev:e6adbf58f:src/query/provider/tests.rs][query provider tests]],
+[[file-rev:e6adbf58f:src/tui/tests/header.rs][header tests]],
+[[file-rev:e6adbf58f:src/tui/tests/point_origins.rs][point origin tests]],
+[[file-rev:e6adbf58f:src/tui/tests/generated.rs][generated view tests]] and
+[[file-rev:e6adbf58f:src/tui/link_preview/target/tests.rs][link preview tests]].
 
 The facade has no =len= method: dereferencing it yields the current view's
 string length. The two uses of the explicitly whole document in
-[[file-rev:0790a32d2e:src/tui/document_view/position.rs][extension command input]]
+[[file-rev:e6adbf58f:src/tui/document_view/position.rs][extension command input]]
 can use revision length. Other view-length callers, including the whole-view
 check and search key, can describe sections and cannot simply be replaced.
 Whole-document test fixtures can use revision length in
-[[file-rev:0790a32d2e:src/document/tests.rs][document tests]],
-[[file-rev:0790a32d2e:src/document/foreground_tests.rs][foreground tests]],
-[[file-rev:0790a32d2e:src/target_selection/tests.rs][target-selection tests]],
-[[file-rev:0790a32d2e:src/render/source_foreground_tests.rs][source foreground tests]],
-[[file-rev:0790a32d2e:src/render/table/tests.rs][table tests]],
-[[file-rev:0790a32d2e:src/render/tests.rs][render tests]],
-[[file-rev:0790a32d2e:src/render/fused/tests.rs][fused tests]],
-[[file-rev:0790a32d2e:src/tui/tests/mark_picker.rs][mark-picker tests]],
-[[file-rev:0790a32d2e:src/tui/tests/element_cycle.rs][element-cycle tests]] and
-[[file-rev:0790a32d2e:src/tui/preparation/geometry/tests.rs][geometry tests]].
+[[file-rev:e6adbf58f:src/document/tests.rs][document tests]],
+[[file-rev:e6adbf58f:src/document/foreground_tests.rs][foreground tests]],
+[[file-rev:e6adbf58f:src/target_selection/tests.rs][target-selection tests]],
+[[file-rev:e6adbf58f:src/render/source_foreground_tests.rs][source foreground tests]],
+[[file-rev:e6adbf58f:src/render/table/tests.rs][table tests]],
+[[file-rev:e6adbf58f:src/render/tests.rs][render tests]],
+[[file-rev:e6adbf58f:src/render/fused/tests.rs][fused tests]],
+[[file-rev:e6adbf58f:src/tui/tests/mark_picker.rs][mark-picker tests]],
+[[file-rev:e6adbf58f:src/tui/tests/element_cycle.rs][element-cycle tests]] and
+[[file-rev:e6adbf58f:src/tui/preparation/geometry/tests.rs][geometry tests]].
 Only the whole-fixture cases qualify. No additional callers were changed.
 
-* TODO Navigation target takes the revision
+* DONE Navigation target takes the revision
 :PROPERTIES:
 :ID: org:01a201c2-3785-7379-814b-9db86ccc9e07
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 12:28] \\
+  User: tavis
 :END:
 
 Change =ResolvedSource::in_document= to take the revision and resource, add the
