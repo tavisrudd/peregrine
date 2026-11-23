@@ -1212,6 +1212,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-22 Sun 02:11] [[file:../C1319/index.org][C1319]] — Landed 5a047cf7f; supervisor diff check (two-line shared fix, regression failed on main)
 - [2026-11-23 Mon 12:28] [[file:../C1364/index.org][C1364]] — e6adbf58f (+28 production-line gate exception accepted by Tavis)
 - [2026-11-23 Mon 12:35] [[file:../C1415/index.org][C1415]] — Design approved by Tavis (decision-minor-mode-presentations); surface audit and C1281 Wasm/size figures folded in
+- [2026-11-23 Mon 13:01] [[file:../C1357/index.org][C1357]] — 92711251e (supervisor diff check; guard/test-only)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

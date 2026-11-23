@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1357
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-19: architectural clarity and deduplication epic from C1308's plan and the Fable end-state review
 :CREATED_BY: opus-5.5-medium
@@ -11,6 +11,10 @@
 :ADDED: [2026-11-19 Thu 19:06]
 :GROUPS: C1351
 :DEPENDS_ON: C1353 C1354 C1356 C1364 C1365 C1406 C1412
+:END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 12:40]--[2026-11-23 Mon 12:41] => 0:01
+CLOCK: [2026-11-23 Mon 12:41]--[2026-11-23 Mon 13:00] => 0:19
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-19 Thu 19:08]
@@ -38,6 +42,21 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-23 Mon 12:39]
+  User: tavis
+- Clock-in [2026-11-23 Mon 12:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7782-bd49-35032937b4ab
+- Clock-out [2026-11-23 Mon 12:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7782-bd49-35032937b4ab
+- Clock-in [2026-11-23 Mon 12:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7782-bd49-35032937b4ab
+- Clock-out [2026-11-23 Mon 13:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7782-bd49-35032937b4ab
+- Card state STARTED → DONE [2026-11-23 Mon 13:01]
+  Note: 92711251e (supervisor diff check; guard/test-only)
   User: tavis
 :END:
 #+title: C1357 — Layer guard for generic and Org modules inside the library
@@ -121,16 +140,16 @@ mode-package rules, which already hold; source-view edge rules for
 =src/tui/source_view*= and =src/source_outline.rs=.
 
 Done when:
-- [ ] One declared generic set, by file and directory prefix, matching the
+- [X] One declared generic set, by file and directory prefix, matching the
   C1358 move list; a file added under a set directory is checked without
   editing the guard.
-- [ ] One closure rule replaces the per-file allowlists and forbidden-root
+- [X] One closure rule replaces the per-file allowlists and forbidden-root
   lists for set members; the debt list holds only edges present at main,
   each with its owning card in a comment.
-- [ ] Planted cases fail: a new file under =src/resource/= naming
+- [X] Planted cases fail: a new file under =src/resource/= naming
   =crate::render=; =use crate::query as q;= in a member; a file-backed child
   module; an edge to a non-member such as =crate::tui= or =crate::mode=.
-- [ ] The current tree passes; fmt, clippy, the import-guard tests.
+- [X] The current tree passes; fmt, clippy, the import-guard tests.
 
 Stop and record if:
 - A set member has an edge to a non-member that no card owns; record it as a
@@ -138,20 +157,81 @@ Stop and record if:
 - The rule needs a second source scanner beside the existing ones.
 - The set disagrees with the C1358 move list; record the difference.
 
-* TODO Declare the generic set
+* DONE Declare the generic set
 :PROPERTIES:
 :ID: org:01a1f6b4-8bc6-7526-aa16-44f8e7adf9da
 :ADDED: [2026-11-19 Thu 19:06]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 13:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7782-bd49-35032937b4ab
 :END:
 
 List the members and directory prefixes in one constant, with the debt list and
 its owning cards, and route every member through =neutral_problems= with the set
 as the allowed edges.
 
-* TODO Retire the per-file rules
+** Plan
+:PROPERTIES:
+:ID: org:01a209ed-1196-77fe-89b8-29fc716ef723
+:ADDED: [2026-11-23 Mon 12:41]
+:END:
+Proposed files: =src/resource.rs=, =src/loading.rs=, =src/paths.rs=,
+=src/file_link.rs=, =src/position.rs=, =src/search_pattern.rs=,
+=src/navigation_target.rs=, =src/frontend.rs=, =src/producer.rs=,
+=src/input_safety.rs=, =src/folds.rs= and =src/document/prepared_text.rs=,
+=origins.rs=, =literals.rs=, =generated_records.rs=, =index.rs=,
+=actions.rs= and =diagnostics.rs= under =src/document/=. Directory prefixes:
+=src/resource/=, =src/loading/=, =src/frontend/= and =src/search_pattern/=.
+
+The literal [[file:../C1358/index.org][C1358 move list]] differs: it omits
+=document/diagnostics.rs=, which C1404 moved into the neutral layer and which
+=prepared_text.rs= imports, and does not explicitly name =search_pattern/=
+although =search_pattern.rs= declares its file-backed =syntax= child. Both
+are needed for closure and a mechanical move. Flag this discrepancy for the
+supervisor before implementation; the card's stop rule applies. The supervisor
+approved both additions and will update C1358 when this card lands. The
+supervisor also specified that only file-backed children resolving to scanned
+set members without a path override may be admitted; inline children remain
+rejected.
+
+At current main, the listed C1364, C1404 and C1412 debt edges have all moved
+into neutral modules; the proposed debt list is empty. Verify all members with
+the existing scanner; stop and record any unowned edge rather than adding an
+unowned exception.
+
+Route every production source selected by the set through =neutral_problems=.
+Extend its existing =crate_edges= and =import_form_problems= handling to check
+member paths and the six allowed service roots. Adapt its existing child-module
+AST walk to admit members while checking their sources, including file-backed
+children; share the existing import-form walk rather than adding a scanner or
+another AST walk. Preserve test-only exclusions and reject aliases and globs.
+
+Retire the individual neutral allowlists for the seven document modules and
+=folds.rs=, and forbidden-root entries for =paths.rs=, =position.rs=,
+=navigation_target.rs= and =frontend/transport.rs=. Keep the source-view and
+=source_outline.rs= rules and existing planted cases. Add rejections for
+=src/resource/new.rs= importing =crate::render=, a member using
+=use crate::query as q;=, a file-backed child naming a non-member, and member
+edges to =crate::tui= and =crate::mode=. Include passing controls for member
+children and service roots. Update the render guard note and run the requested
+checks after approval.
+
+The generic set is guarded with no debt entries. Test-only items are excluded
+in the shared AST walk; each admitted file-backed child resolves to a scanned
+production member without a path override. Commit =92711251e= implements both
+tasks.
+
+* DONE Retire the per-file rules
 :PROPERTIES:
 :ID: org:01a201c2-3733-707d-8428-2d3e5c6cb425
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 13:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7782-bd49-35032937b4ab
 :END:
 
 Delete the per-file allowlists and forbidden-root entries that the set rule now
@@ -168,3 +248,10 @@ covers, keeping the planted cases, and add the new planted cases.
 :ADDED: [2026-11-21 Sat 22:37]
 :END:
 Vetted by the supervisor and merged into the card body.
+
+The existing rejection cases remain covered, with controls for newly allowed
+member edges. New cases cover upward edges, aliases, inline children, path
+overrides and file-backed children outside the set. The focused guard suite,
+formatting, both clippy configurations and the workspace ledger passed on the
+rebased tree. The ledger reused the full pass and reran the Org corpus after
+the final notes-only rebase.
