@@ -35,6 +35,43 @@ pub(super) struct Layout<P> {
     pub companion: Companion<P>,
     pub highlight: CurrentLineHighlight,
 }
+impl<P: Clone + PartialEq> Layout<P> {
+    pub(super) fn still_current(
+        &self,
+        current: &Self,
+        geometry: bool,
+        viewport_geometry: bool,
+        companion_acceptance: bool,
+        same_position: impl Fn(&P, &P) -> bool,
+    ) -> bool {
+        let same = |left: &P, right: &P, exact| {
+            if exact {
+                left == right
+            } else {
+                same_position(left, right)
+            }
+        };
+        same(&self.point, &current.point, geometry)
+            && self.viewport.matches(&current.viewport, |left, right| {
+                same(&left, &right, viewport_geometry && geometry)
+            })
+            && self.scope == current.scope
+            && self.companion.shown == current.companion.shown
+            && self.companion.focused == current.companion.focused
+            && self
+                .companion
+                .selection
+                .map(|(node, offset)| (node, geometry.then_some(offset)))
+                == current
+                    .companion
+                    .selection
+                    .map(|(node, offset)| (node, geometry.then_some(offset)))
+            && self.companion.origin == current.companion.origin
+            && (!companion_acceptance
+                || (self.companion.accepting == current.companion.accepting
+                    && self.companion.hide_after_accept == current.companion.hide_after_accept))
+    }
+}
 impl<P: Clone> Layout<P> {
     pub(super) fn mapped(
         &self,

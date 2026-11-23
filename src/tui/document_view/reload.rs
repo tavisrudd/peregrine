@@ -151,61 +151,14 @@ impl State {
             && self.fold_revision == app.fold_generation
             && (!self.geometry_window || self.geometry_viewport == GeometryViewport::capture(app))
             && (!geometry || self.size == (app.width, app.height))
-            && {
-                let (saved, mark) = (&self.layout.point, &current_layout.point);
-                if geometry {
-                    saved == mark
-                } else {
-                    saved.exact == mark.exact
-                        && saved.source_line == mark.source_line
-                        && saved.source_column == mark.source_column
-                }
-            }
             && self
                 .layout
-                .viewport
-                .matches(&current_layout.viewport, |left, right| {
-                    if geometry {
-                        left == right
-                    } else {
-                        left.exact == right.exact
-                            && left.source_line == right.source_line
-                            && left.source_column == right.source_column
-                    }
+                .still_current(&current_layout, geometry, true, true, |left, right| {
+                    left.exact == right.exact
+                        && left.source_line == right.source_line
+                        && left.source_column == right.source_column
                 })
             && app.buffer.marks().matches(&self.buffer.marks)
-            && self.layout.scope == narrowed
-            && self.layout.companion.shown
-                == app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown)
-            && self.layout.companion.focused == app.tree_visible
-            && self
-                .layout
-                .companion
-                .selection
-                .map(|(node, offset)| (node, geometry.then_some(offset)))
-                == app.tree_cache.as_ref().and_then(|tree| {
-                    tree.offsets.get(tree.cursor).map(|offset| {
-                        (
-                            *offset + app.source_byte_base,
-                            geometry.then_some(tree.cursor.saturating_sub(tree.top)),
-                        )
-                    })
-                })
-            && self.layout.companion.accepting
-                == app
-                    .tree_cache
-                    .as_ref()
-                    .is_some_and(|tree| tree.state.accepting)
-            && self.layout.companion.hide_after_accept
-                == app
-                    .tree_cache
-                    .as_ref()
-                    .is_some_and(|tree| tree.state.hide_after_accept)
-            && self.layout.companion.origin
-                == app
-                    .tree_cache
-                    .as_ref()
-                    .and_then(|tree| tree.state.origin.clone())
             && self
                 .search
                 .as_ref()

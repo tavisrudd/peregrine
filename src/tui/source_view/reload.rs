@@ -178,37 +178,18 @@ impl State {
             .unwrap_or((None, None));
         self.fold_revision == view.fold_generation
             && (!geometry || self.size == (view.width, view.height))
-            && (if geometry {
-                self.layout.point == view.mark()
-            } else {
-                self.layout.point.exact == view.mark().exact
-                    && self.layout.point.source_line == view.mark().source_line
-                    && self.layout.point.source_column == view.mark().source_column
-            })
-            && self
-                .layout
-                .viewport
-                .matches(&capture_layout(view).viewport, |left, right| {
+            && self.layout.still_current(
+                &capture_layout(view),
+                geometry,
+                false,
+                false,
+                |left, right| {
                     left.exact == right.exact
                         && left.source_line == right.source_line
                         && left.source_column == right.source_column
-                })
+                },
+            )
             && view.marks.matches(&self.buffer.marks)
-            && self.layout.scope == view.zoom
-            && self.layout.companion.shown == view.tree.shown
-            && self.layout.companion.focused == view.tree_only()
-            && self
-                .layout
-                .companion
-                .selection
-                .map(|(node, offset)| (node, geometry.then_some(offset)))
-                == view.tree_projection.node(view.tree.cursor).map(|node| {
-                    (
-                        node,
-                        geometry.then_some(view.tree.cursor.saturating_sub(view.tree.top)),
-                    )
-                })
-            && self.layout.companion.origin == view.tree.origin.clone()
             && self
                 .search
                 .as_ref()
