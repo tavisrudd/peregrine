@@ -2,13 +2,17 @@
 :PROPERTIES:
 :CARD_ID:  C1418
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1364 worker run, 2026-11-22; reproduced on main by the supervisor
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: 5e104490-bc40-47fd-a119-e11c4dd20e76
 :ID: org:01a20298-4307-73cf-b511-3aae90c93f7f
 :ADDED: [2026-11-22 Sun 02:31]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-23 Mon 13:51]
+  User: tavis
 :END:
 #+title: C1418 — Retained-render theme ABA test fails when run alone
 #+date: 2026-11-22
