@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1410
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: C
 :MODE:     CONTRACT
 :ORIGIN:   Fable review of 2026-11-21 landings
@@ -10,6 +10,9 @@
 :SESSION_ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582
 :ID: org:01a201a5-1abd-7256-85fd-7cde2d16685b
 :ADDED: [2026-11-21 Sat 22:05]
+:END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 13:23]--[2026-11-23 Mon 13:47] => 0:24
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1374 [2026-11-21 Sat 22:06]
@@ -19,6 +22,15 @@
   Note: C1374 parked (archive/C1374-ordinary-dispatcher); dependency was file-overlap only
   User: tavis
 - Card state TODO → STARTED [2026-11-23 Mon 13:23]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:23]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a20a13-ceb5-7da3-a7d3-c96bf0476e82
+- Clock-out [2026-11-23 Mon 13:47]
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a20a13-ceb5-7da3-a7d3-c96bf0476e82
+- Card state STARTED → DONE [2026-11-23 Mon 13:47]
+  Note: 06339bc17 (supervisor diff check; single-helper deletion, prod -3)
   User: tavis
 :END:
 #+title: C1410 — One echo-clearing spelling in the source view
@@ -32,11 +44,12 @@
 :END:
 
 Source views, echo area. C1384 gave every view one echo access, but
-[[file-rev:a567593d2:src/tui/source_view.rs][source_view.rs]] still has three ways to clear
-the echo: =set_echo(None)= and two inherent =clear_echo_message= helpers.
-Two spellings of one behaviour invite drift (one later gains a side effect
-the other lacks). Target: the two helpers are deleted and their callers use
-=set_echo(None)=. Reuse the shared echo access from C1384.
+[[file-rev:a567593d2:src/tui/source_view.rs][source_view.rs]] retained an inherent
+=clear_echo_message= helper alongside =set_echo(None)= from the shared
+=EchoOwner= trait in =buffer.rs=. The helper had one remaining caller in
+[[file-rev:06339bc17:src/tui/navigation.rs][navigation.rs]]. Two spellings of one
+behaviour invite drift. The caller now uses =set_echo(None)= and the helper is
+deleted.
 
 Origin: Fable review of the 2026-11-21 landings, finding 6 (P3, read only).
 
@@ -46,17 +59,34 @@ Origin: Fable review of the 2026-11-21 landings, finding 6 (P3, read only).
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
 
-Allowed paths: =src/tui/source_view.rs= and its tests. Start after
-C1374, which edits that file.
+Allowed paths: =src/tui/source_view.rs=, =src/tui/navigation.rs= and their
+tests. The supervisor approved the navigation caller as part of the bounded
+pre-scan correction.
 
-Done when: the helpers are gone, production shrinks, and fmt, clippy and
-the source-view tests pass.
+Done when: the helper is gone, production shrinks, and fmt, clippy and the
+source-view and navigation echo tests pass.
 
-* TODO One echo-clearing spelling in the source view
+* DONE One echo-clearing spelling in the source view
 :PROPERTIES:
 :ID: org:01a201a5-1abd-7256-85fd-7cdbfe198fd9
 :ADDED: [2026-11-21 Sat 22:05]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 13:46] \\
+  Agent: gpt-6-luna-medium
+  Session-ID: 01a20a13-ceb5-7da3-a7d3-c96bf0476e82
+:END:
 
-Replace the two =clear_echo_message= calls with =set_echo(None)= and
-delete the helpers.
+Replace the remaining =clear_echo_message= call with =set_echo(None)= and
+delete the helper. The change is committed as =06339bc17= in
+[[file-rev:06339bc17:src/tui/navigation.rs][navigation.rs]] and
+[[file-rev:06339bc17:src/tui/source_view.rs][source_view.rs]].
+
+- [X] The navigation regression =a_new_link_never_shows_an_earlier_links_message=
+  and source-view regression =echo_capability_exposes_source_failure_as_logged=
+  pass.
+- [X] =cargo fmt --check=, default and =ext= workspace clippy with
+  =-D warnings=, and the full test ledger pass on the rebased tip. The ledger
+  recorded 4,511 passed and 56 ignored tests.
+- [X] =scripts/loc_split.py --rev main HEAD= reports production −3 lines on
+  the rebased tip.
