@@ -1219,6 +1219,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-23 Mon 14:10] [[file:../C1414/index.org][C1414]] — 7781a394b (skeptical Neon review LAND; +18 gate exception accepted by Tavis)
 - [2026-11-23 Mon 14:28] [[file:../C1418/index.org][C1418]] — 690cde4a5 (supervisor diff check; test-only isolation fix)
 - [2026-11-23 Mon 14:31] [[file:../C1422/index.org][C1422]] — cb37ffc30 (Neon sub; supervisor diff + screenshot review; fast guard + alloc regression pass)
+- [2026-11-23 Mon 14:36] [[file:../C1419/index.org][C1419]] — 7a8397f87 (4 slices + C1421/C1422 carryover; screenshots verified; Neon sub)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1419
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
@@ -12,6 +12,7 @@
 :END:
 :CLOCK:
 CLOCK: [2026-11-23 Mon 12:51]--[2026-11-23 Mon 12:52] => 0:01
+CLOCK: [2026-11-23 Mon 13:04]--[2026-11-23 Mon 14:35] => 1:31
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-23 Mon 12:47]
@@ -27,6 +28,13 @@ CLOCK: [2026-11-23 Mon 12:51]--[2026-11-23 Mon 12:52] => 0:01
   Note: Tavis approved all 4 decisions (2026-11-23)
   User: tavis
 - Card state NEXT → STARTED [2026-11-23 Mon 13:04]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:04]
+  User: tavis
+- Clock-out [2026-11-23 Mon 14:35]
+  User: tavis
+- Card state STARTED → DONE [2026-11-23 Mon 14:36]
+  Note: 7a8397f87 (4 slices + C1421/C1422 carryover; screenshots verified; Neon sub)
   User: tavis
 :END:
 #+title: C1419 — Review README and user-facing docs from a first-time reader perspective
@@ -83,10 +91,14 @@ Done when:
   slices.
 - [ ] Passes =c stamp=, =c check= and the Org corpus tests.
 
-* TODO Draft first-time reader review and improvement proposal
+* DONE Draft first-time reader review and improvement proposal
 :PROPERTIES:
 :ID: org:01a209f2-9b8b-773b-98db-0abc4b9cf067
 :ADDED: [2026-11-23 Mon 12:47]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 14:36] \\
+  User: tavis
 :END:
 
 Review =README.md=, =examples/readme.org= and =browser-demo/README.md= as a
@@ -118,3 +130,26 @@ Summary of proposal in
 - Open decisions for Tavis: =docs/guide/= format (Markdown recommended),
   moving =C-card work packets= out of user docs, adding a terminal
   screenshot, and confirming the ~350–450-line =README.md= target.
+
+* Executed slices on =neon/C1419=
+:PROPERTIES:
+:ID: org:01a20a0e-e59f-7611-8e33-0ee2c4fe7e7a
+:ADDED: [2026-11-23 Mon 13:17]
+:END:
+
+All four approved slices landed on branch =neon/C1419=:
+- =9287b2619= — Extracted =docs/guide/{cli,navigation,configuration,diagnostics,deploy}.md=,
+  dropped =C-card work packets= from user docs, renamed =Directory search=,
+  updated =src/tui/theme/tests.rs=, =src/tui/help.rs=,
+  =scripts/memory_soak.py=, and =flake.nix=.
+- =c9b917f9b= — Captured and visually verified crisp 2x terminal screenshots:
+  =docs/screenshots/desktop-org-tree.png= and
+  =docs/screenshots/directory-search.png=.
+- =5f0f8ae36= — Rewrote =README.md= (~260 lines, explaining and selling what
+  and why with embedded screenshots, 60-second quickstart, clean install,
+  essential keys, subcommands, and doc map) and updated =AGENTS.md= doc
+  ownership.
+- =3f39c83ed= — Polished =examples/readme.org= (2-minute tour, directory
+  search and =pere peek=, updated =file-rev:= pins), added headings to
+  =browser-demo/README.md=, and moved deep probe/acceptance instructions to
+  =docs/context/browser-demo.org=.
