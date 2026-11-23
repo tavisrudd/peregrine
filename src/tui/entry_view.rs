@@ -832,6 +832,9 @@ struct ProjectionRequest {
     listing: Option<ListingGeometry>,
     selected: Option<EntryIdentity>,
     initial: Option<PathBuf>,
+    /// Keep `selected` over `projection.selected` when the query itself did not
+    /// change (e.g. terminal resize after manual cursor motion).
+    preserve_selection: bool,
 }
 /// Everything the entry listing's allocation depends on except its selection
 /// and the query's preview placement. The installed rows and a projection
@@ -913,12 +916,21 @@ impl ProjectionRequest {
             self.catalog.as_deref(),
             permit,
         )?;
+        let has_initial = self.initial.is_some();
         if let Some(initial) = self.initial {
             projection.prefer_initial(initial);
         }
         let mut prepared =
             Prepared::new(self.revision, projection).prepare_chrome(&self.snapshot, permit)?;
-        prepared.prefer_identity(self.selected.as_ref());
+        let preferred = self.selected.as_ref().filter(|identity| {
+            (self.preserve_selection && !has_initial)
+                || prepared
+                    .projection
+                    .selected
+                    .as_ref()
+                    .is_none_or(|resolved| resolved.as_os_str() == identity.path.as_os_str())
+        });
+        prepared.prefer_identity(preferred);
         prepared.generation = self.generation;
         prepared.size = Some(size);
         prepared.desired_width = facts.query().desired_listing_width();
@@ -1656,7 +1668,7 @@ impl EntryWindow {
         }
     }
 
-    fn projection_request(&self) -> ProjectionRequest {
+    fn projection_request(&self, preserve_selection: bool) -> ProjectionRequest {
         ProjectionRequest {
             catalog: self.registry().map(|registry| registry.modes.clone()),
             snapshot: self.snapshot.clone(),
@@ -1684,6 +1696,7 @@ impl EntryWindow {
                 .keep_initial_focus
                 .then(|| self.snapshot.initial_selection().map(Path::to_owned))
                 .flatten(),
+            preserve_selection,
         }
     }
     fn schedule(&mut self) {
@@ -1820,7 +1833,7 @@ impl EntryWindow {
         // A geometry worker may replace the cached plan with a larger one.
         // Stop retaining it before that worker can change its byte count.
         self.query_history.borrow_mut().clear();
-        let request = self.projection_request();
+        let request = self.projection_request(!changed);
         #[cfg(test)]
         {
             self.layouts_started += 1;
@@ -1845,7 +1858,7 @@ impl EntryWindow {
             .query_session
             .as_ref()
             .map(|session| session.data.clone());
-        let request = self.projection_request();
+        let request = self.projection_request(false);
         let searched_at = self.clock.now();
         #[cfg(test)]
         {

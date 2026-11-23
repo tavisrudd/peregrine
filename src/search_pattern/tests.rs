@@ -355,3 +355,120 @@ fn evaluation_classifies_each_reached_text_once() {
     assert_eq!(text.classifications.get(), 0);
     assert_eq!(annotation.classifications.get(), 0);
 }
+
+#[test]
+fn match_precedence_prefers_disjoint_positive_terms_across_styles() {
+    use super::{PrecedenceScratch, QueryOptions};
+
+    let mut scratch = PrecedenceScratch::default();
+
+    // Single positive component (including with negation) takes the fast path.
+    assert!(!Orderless::new("").has_multiple_positive_components());
+    assert!(!Orderless::new("config").has_multiple_positive_components());
+    assert!(!Orderless::new("!bar").has_multiple_positive_components());
+    assert!(!Orderless::new("config !bar").has_multiple_positive_components());
+    assert!(!Orderless::new("conf|cfg").has_multiple_positive_components());
+
+    // Overlapping `conf` + `config` vs distinct occurrences.
+    let matcher = Orderless::with_options("conf sway config", QueryOptions::PATH);
+    assert!(matcher.has_multiple_positive_components());
+    let collapsed = matcher.match_precedence_into("dot_config/sway/", &mut scratch);
+    let distinct = matcher.match_precedence_into("dot_config/sway/config", &mut scratch);
+    assert_eq!(collapsed.disjoint_terms, 2);
+    assert_eq!(distinct.disjoint_terms, 3);
+    assert!(distinct > collapsed);
+
+    // Duplicate terms and adjacent non-merged occurrences.
+    let dup = Orderless::with_options("config config", QueryOptions::PATH);
+    assert_eq!(
+        dup.match_precedence_into("dot_config/sway/", &mut scratch)
+            .disjoint_terms,
+        1
+    );
+    assert_eq!(
+        dup.match_precedence_into("dot_config/sway/config", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+    assert_eq!(
+        dup.match_precedence_into("configconfig", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+
+    // Negation does not inflate positive component count.
+    let negated = Orderless::with_options("conf sway !bar", QueryOptions::PATH);
+    assert!(negated.has_multiple_positive_components());
+    assert_eq!(
+        negated
+            .match_precedence_into("dot_config/sway/config", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+
+    // OR group counts as one positive component using matching alternatives.
+    let or_group = Orderless::with_options("conf|cfg sway config", QueryOptions::PATH);
+    assert!(or_group.has_multiple_positive_components());
+    assert_eq!(
+        or_group
+            .match_precedence_into("dot_config/sway/", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+    assert_eq!(
+        or_group
+            .match_precedence_into("dot_config/sway/config", &mut scratch)
+            .disjoint_terms,
+        3
+    );
+
+    // Regex (including capture groups), flex, and zero-width regexes.
+    let regex_q = Orderless::with_options("/(conf)/ config", QueryOptions::PATH);
+    assert_eq!(
+        regex_q
+            .match_precedence_into("dot_config/", &mut scratch)
+            .disjoint_terms,
+        1
+    );
+    assert_eq!(
+        regex_q
+            .match_precedence_into("dot_config/config", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+    let flex_q = Orderless::with_options("~cfg config", QueryOptions::PATH);
+    assert_eq!(
+        flex_q
+            .match_precedence_into("config", &mut scratch)
+            .disjoint_terms,
+        1
+    );
+    assert_eq!(
+        flex_q
+            .match_precedence_into("c_f_g/config", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+    let zero_width = Orderless::with_options("/^/ config", QueryOptions::PATH);
+    assert_eq!(
+        zero_width
+            .match_precedence_into("config", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+
+    // Non-ASCII paths compute character spans consistently across literal & regex.
+    let unicode = Orderless::with_options("/café/ café", QueryOptions::PATH);
+    assert_eq!(
+        unicode
+            .match_precedence_into("über/café", &mut scratch)
+            .disjoint_terms,
+        1
+    );
+    assert_eq!(
+        unicode
+            .match_precedence_into("café/café", &mut scratch)
+            .disjoint_terms,
+        2
+    );
+}

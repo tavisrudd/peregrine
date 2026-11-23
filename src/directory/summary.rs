@@ -1296,12 +1296,12 @@ pub(super) fn selected_source(
     find: impl FnOnce(&Path, &dyn Fn(usize) -> bool) -> Result<Option<usize>, String>,
 ) -> Result<Option<usize>, String> {
     let eligible =
-        |entry: usize| (entry == 0 && query.root_selectable) || query.matches.contains(entry);
+        |entry: usize| (entry == 0 && query.root_selectable) || query.is_preferred_match(entry);
     Ok(selected
         .map(|path| find(path, &eligible))
         .transpose()?
         .flatten()
-        .or_else(|| query.matches.iter().next()))
+        .or_else(|| query.first_preferred_match()))
 }
 
 /// Selection lookup compares packed names without reconstructing paths.

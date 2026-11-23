@@ -1407,6 +1407,9 @@ with Up/Down or `C-p`/`C-n`, then press `RET` to open a file or enter a director
 A single click selects a tree row; a double click accepts it like `RET`
 (`core/directory-search-select-or-accept-row`).
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
+When multiple positive terms match, selection prefers entries whose terms match
+without overlapping (breaking ties by leaf match, then tree order) while keeping
+all matching entries listed.
 Directory paths include their final `/`: `src/` matches the directory itself
 as well as paths below it, including in `pere pick`. Nested paths such as
 `pkg/src/` work the same way. Anchors and exclusions use that spelling, so

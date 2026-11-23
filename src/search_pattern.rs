@@ -148,9 +148,50 @@ impl<'a> TextFacts<'a> {
     }
 }
 
+/// Shared selection precedence for a matching candidate. Higher values outrank
+/// lower ones when pickers choose a default selection among matching entries.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct MatchPrecedence {
+    /// Maximum number of positive components assignable to pairwise-disjoint
+    /// non-empty spans in the candidate text.
+    pub disjoint_terms: u8,
+}
+
+/// Reusable working storage for [`Orderless::match_precedence_into`].
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PrecedenceScratch {
+    spans: Vec<(usize, usize)>,
+    groups: Vec<(usize, usize)>,
+    order: Vec<usize>,
+    chosen: Vec<(usize, usize)>,
+}
+
+impl PrecedenceScratch {
+    pub(crate) fn clear(&mut self) {
+        self.spans.clear();
+        self.groups.clear();
+        self.order.clear();
+        self.chosen.clear();
+    }
+
+    pub(crate) fn trim(&mut self, max_capacity: usize) {
+        fn bound<T>(buffer: &mut Vec<T>, max_capacity: usize) {
+            if buffer.capacity() > max_capacity {
+                buffer.clear();
+                buffer.shrink_to(max_capacity);
+            }
+        }
+        bound(&mut self.spans, max_capacity);
+        bound(&mut self.groups, max_capacity);
+        bound(&mut self.order, max_capacity);
+        bound(&mut self.chosen, max_capacity);
+    }
+}
+
 /// A compiled query.
 pub(crate) struct Orderless {
     components: Vec<Component>,
+    positive_components: usize,
     errors: Vec<String>,
 }
 
@@ -651,6 +692,47 @@ impl Style {
         }
     }
 
+    fn precedence_spans(&self, facts: &TextFacts<'_>, out: &mut Vec<(usize, usize)>) -> bool {
+        let text = facts.text;
+        match self {
+            Style::Literal(literal) => literal.search_facts(facts, Some(out), false),
+            Style::Regex(regex) => {
+                let ascii = facts.is_ascii();
+                let mut last_byte = 0;
+                let mut last_char = 0;
+                let mut byte_to_char = |offset: usize| {
+                    if ascii {
+                        offset
+                    } else {
+                        if offset < last_byte {
+                            last_byte = 0;
+                            last_char = 0;
+                        }
+                        last_char += text[last_byte..offset].chars().count();
+                        last_byte = offset;
+                        last_char
+                    }
+                };
+                regex.each_match(text, |captures| {
+                    if let Some((start, end)) = captures.get(0) {
+                        let start = byte_to_char(start);
+                        let end = byte_to_char(end);
+                        out.push((start, end));
+                    }
+                })
+            }
+            Style::Flex(needle) | Style::Initialism(needle) => {
+                let Some((start, end)) =
+                    greedy_sequence(text, needle, matches!(self, Style::Initialism(_)), |_| {})
+                else {
+                    return false;
+                };
+                out.push((start, end));
+                true
+            }
+        }
+    }
+
     fn first_positive_byte(&self, text: &str) -> Option<usize> {
         match self {
             Self::Literal(literal) => {
@@ -942,6 +1024,61 @@ impl Style {
 }
 
 impl Component {
+    fn is_positive(&self) -> bool {
+        match self {
+            Self::Styles(_) => true,
+            Self::Or(alternatives) => alternatives.iter().any(Self::is_positive),
+            Self::Ignore | Self::Invalid | Self::Not(_) | Self::Annotation(_) => false,
+        }
+    }
+
+    /// Append non-merged character spans for this positive component.
+    /// Returns `false` when the component is satisfied without consuming text
+    /// (zero-width regex match or non-positive OR branch).
+    fn precedence_spans(&self, facts: &TextFacts<'_>, out: &mut Vec<(usize, usize)>) -> bool {
+        match self {
+            Self::Styles(styles) => {
+                let before = out.len();
+                let matched = styles
+                    .iter()
+                    .any(|style| style.precedence_spans(facts, out));
+                if !matched {
+                    out.truncate(before);
+                    return false;
+                }
+                if out[before..].iter().any(|&(start, end)| start == end) {
+                    out.truncate(before);
+                    return false;
+                }
+                out.len() > before
+            }
+            Self::Or(alternatives) => {
+                if alternatives
+                    .iter()
+                    .any(|alt| !alt.is_positive() && alt.matches_facts(facts, None))
+                {
+                    return false;
+                }
+                let before = out.len();
+                for alt in alternatives {
+                    if alt.is_positive() {
+                        let alt_before = out.len();
+                        let consumed = alt.precedence_spans(facts, out);
+                        if !consumed && alt.matches_facts(facts, None) {
+                            out.truncate(before);
+                            return false;
+                        }
+                        if !consumed {
+                            out.truncate(alt_before);
+                        }
+                    }
+                }
+                out.len() > before
+            }
+            Self::Ignore | Self::Invalid | Self::Not(_) | Self::Annotation(_) => false,
+        }
+    }
+
     fn visit_positive_spans(
         &self,
         text: &str,
@@ -1225,6 +1362,72 @@ fn needle_pattern(needle: &[NeedleChar], between: &str) -> String {
     pattern
 }
 
+#[inline]
+fn spans_overlap(a: (usize, usize), b: (usize, usize)) -> bool {
+    a.0 < b.1 && b.0 < a.1
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_max_disjoint(
+    depth: usize,
+    spans: &[(usize, usize)],
+    groups: &[(usize, usize)],
+    order: &[usize],
+    chosen: &mut Vec<(usize, usize)>,
+    best: &mut usize,
+    steps: &mut usize,
+    max_steps: usize,
+) {
+    let remaining = order.len() - depth;
+    if chosen.len() + remaining <= *best {
+        return;
+    }
+    if depth == order.len() {
+        *best = (*best).max(chosen.len());
+        return;
+    }
+    if *steps >= max_steps {
+        *best = (*best).max(chosen.len());
+        return;
+    }
+    *steps += 1;
+    let (start, end) = groups[order[depth]];
+    for &span in &spans[start..end] {
+        if chosen
+            .iter()
+            .all(|&existing| !spans_overlap(existing, span))
+        {
+            chosen.push(span);
+            search_max_disjoint(
+                depth + 1,
+                spans,
+                groups,
+                order,
+                chosen,
+                best,
+                steps,
+                max_steps,
+            );
+            chosen.pop();
+            if *best == order.len() || *steps >= max_steps {
+                return;
+            }
+        }
+    }
+    if chosen.len() + (remaining - 1) > *best && *steps < max_steps {
+        search_max_disjoint(
+            depth + 1,
+            spans,
+            groups,
+            order,
+            chosen,
+            best,
+            steps,
+            max_steps,
+        );
+    }
+}
+
 fn ascii_equal(a: &[u8], b: &[u8], fold: Fold) -> bool {
     #[cfg(test)]
     examined_occurrence_work(a.len()); // Upper bound for byte comparisons.
@@ -1251,7 +1454,7 @@ impl Orderless {
             }
         });
         let mut errors = Vec::new();
-        let components = query
+        let components: Vec<Component> = query
             .groups
             .iter()
             .map(|group| {
@@ -1267,11 +1470,97 @@ impl Orderless {
                 }
             })
             .collect();
-        Self { components, errors }
+        let positive_components = components
+            .iter()
+            .filter(|component| component.is_positive())
+            .count();
+        Self {
+            components,
+            positive_components,
+            errors,
+        }
     }
 
     pub(crate) fn errors(&self) -> &[String] {
         &self.errors
+    }
+
+    /// Whether selection precedence can distinguish candidates by disjoint
+    /// positive term matches. Queries with at most one positive component
+    /// skip precedence scoring completely.
+    pub(crate) fn has_multiple_positive_components(&self) -> bool {
+        self.positive_components > 1
+    }
+
+    /// Compute shared selection precedence for a matching candidate `text`,
+    /// reusing caller-owned `scratch` buffers with zero per-entry allocation.
+    pub(crate) fn match_precedence_into(
+        &self,
+        text: &str,
+        scratch: &mut PrecedenceScratch,
+    ) -> MatchPrecedence {
+        if self.positive_components <= 1 {
+            return MatchPrecedence {
+                disjoint_terms: self.positive_components as u8,
+            };
+        }
+        scratch.clear();
+        let facts = TextFacts::new(text);
+        let mut free_terms = 0usize;
+        for component in &self.components {
+            if !component.is_positive() {
+                continue;
+            }
+            let start = scratch.spans.len();
+            if component.precedence_spans(&facts, &mut scratch.spans) {
+                scratch.groups.push((start, scratch.spans.len()));
+            } else {
+                free_terms += 1;
+            }
+        }
+        let group_count = scratch.groups.len();
+        if group_count <= 1 {
+            return MatchPrecedence {
+                disjoint_terms: (free_terms + group_count).min(u8::MAX as usize) as u8,
+            };
+        }
+        let mut first_disjoint = true;
+        'fast: for i in 0..group_count {
+            let a = scratch.spans[scratch.groups[i].0];
+            for j in (i + 1)..group_count {
+                let b = scratch.spans[scratch.groups[j].0];
+                if spans_overlap(a, b) {
+                    first_disjoint = false;
+                    break 'fast;
+                }
+            }
+        }
+        if first_disjoint {
+            return MatchPrecedence {
+                disjoint_terms: (free_terms + group_count).min(u8::MAX as usize) as u8,
+            };
+        }
+        scratch.order.extend(0..group_count);
+        scratch.order.sort_unstable_by_key(|&index| {
+            let (start, end) = scratch.groups[index];
+            end - start
+        });
+        let mut best = 0usize;
+        let mut steps = 0usize;
+        const MAX_DISJOINT_STEPS: usize = 64;
+        search_max_disjoint(
+            0,
+            &scratch.spans,
+            &scratch.groups,
+            &scratch.order,
+            &mut scratch.chosen,
+            &mut best,
+            &mut steps,
+            MAX_DISJOINT_STEPS,
+        );
+        MatchPrecedence {
+            disjoint_terms: (free_terms + best).min(u8::MAX as usize) as u8,
+        }
     }
 
     /// A conservative necessary positive condition. No filter means final

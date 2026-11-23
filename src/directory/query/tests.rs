@@ -991,3 +991,113 @@ fn selection_before_layout_agrees_with_the_plan() {
         }
     }
 }
+
+#[test]
+fn non_overlapping_terms_outrank_collapsed_matches_in_directory_selection() {
+    let permit = WorkerPermit::for_test();
+    let tree = super::super::tests::Tree::new();
+    for path in [
+        "dot_config/nushell/sway.nu",
+        "dot_config/sway/bar-select",
+        "dot_config/sway/config",
+        "dot_config/sway/config.d/00-base.conf",
+    ] {
+        tree.file(path);
+    }
+    let facts = tree.facts();
+    let sway_dir = tree.0.join("dot_config/sway");
+    let sway_config = tree.0.join("dot_config/sway/config");
+    let sway_nu = tree.0.join("dot_config/nushell/sway.nu");
+    let bar_select = tree.0.join("dot_config/sway/bar-select");
+
+    // Two-term query `conf sway` has disjoint matches on `dot_config/sway/`,
+    // which stays selected by BFS tree order.
+    let two_term = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("conf sway"),
+            ContentScope::Line,
+            false,
+            &permit,
+        )
+        .unwrap();
+    assert_eq!(
+        two_term.selection(&facts, None, &permit).unwrap(),
+        Some(sway_dir.clone())
+    );
+
+    // Three-term query `conf sway config`: `conf` and `config` collapse onto
+    // `dot_config` in `dot_config/sway/`, `bar-select`, and `nushell/sway.nu`,
+    // whereas `dot_config/sway/config` matches all three terms distinctly.
+    let three_term = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("conf sway config"),
+            ContentScope::Line,
+            false,
+            &permit,
+        )
+        .unwrap();
+    // Fresh selection picks `dot_config/sway/config`.
+    assert_eq!(
+        three_term.selection(&facts, None, &permit).unwrap(),
+        Some(sway_config.clone())
+    );
+    // Refining from `conf sway` (previous selection `dot_config/sway/`) upgrades
+    // to `dot_config/sway/config`.
+    assert_eq!(
+        three_term
+            .selection(&facts, Some(&sway_dir), &permit)
+            .unwrap(),
+        Some(sway_config.clone())
+    );
+    // All matching entries remain listed in the projected tree.
+    let summary = facts
+        .project(&three_term, 30, 100, Some(&sway_dir), &permit)
+        .unwrap();
+    assert_eq!(
+        summary.selected.map(|entry| facts.path(entry)),
+        Some(sway_config.clone())
+    );
+    let listed: Vec<PathBuf> = summary
+        .rows
+        .iter()
+        .filter_map(|row| row.entry.map(|entry| facts.path(entry)))
+        .collect();
+    assert!(listed.contains(&sway_dir));
+    assert!(listed.contains(&sway_nu));
+    assert!(listed.contains(&bar_select));
+    assert!(listed.contains(&sway_config));
+
+    // Equal-tier sticky selection is preserved (e.g. `config.d` also has 3
+    // disjoint terms and a matching leaf).
+    let config_d = tree.0.join("dot_config/sway/config.d");
+    assert_eq!(
+        three_term
+            .selection(&facts, Some(&config_d), &permit)
+            .unwrap(),
+        Some(config_d)
+    );
+}
+
+#[test]
+fn multi_term_precedence_adds_no_per_entry_allocations() {
+    let permit = WorkerPermit::for_test();
+    for query_text in ["ent entry", "entry plain entry"] {
+        let query = DirectoryQuery::parse(query_text);
+        let measure = |files| {
+            let (_tree, facts) = nested_tree(files);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                facts
+                    .prepare_query_view(&query, ContentScope::Line, false, &permit)
+                    .unwrap()
+            });
+            allocations
+        };
+        // Warm thread-local scratch at the largest size.
+        measure(600);
+        let counts = [1, 300, 600].map(measure);
+        assert!(
+            counts.iter().all(|count| *count == counts[0]),
+            "{query_text}: allocations at [1, 300, 600] entries are {counts:?}, not constant"
+        );
+    }
+}

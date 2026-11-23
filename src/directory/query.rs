@@ -5,7 +5,7 @@ use crate::position::SourceHint;
 use crate::selection::{Candidate, CandidateId, Target};
 use crate::{
     search_pattern::{
-        Orderless, QueryOptions,
+        Orderless, PrecedenceScratch, QueryOptions,
         syntax::{ContentQuery, DirectoryQuery},
     },
     worker::WorkerPermit,
@@ -76,6 +76,9 @@ pub(crate) struct QueryFacts {
     #[cfg(test)]
     match_visits: usize,
     pub(super) matches: Matches,
+    /// Sorted subset of `matches` in the highest selection-precedence tier.
+    /// Empty when all matches tie (including single-term queries).
+    preferred_matches: Vec<u32>,
     pub(super) fact_count: usize,
     kinds: super::EntryKinds,
     /// Highlighted source nodes and their sorted, deduplicated span ranges.
@@ -151,6 +154,25 @@ impl QueryFacts {
         self.matches.contains(entry)
     }
 
+    /// Whether `entry` is in the highest selection-precedence tier.
+    pub(super) fn is_preferred_match(&self, entry: usize) -> bool {
+        if self.preferred_matches.is_empty() {
+            self.matches.contains(entry)
+        } else {
+            u32::try_from(entry)
+                .is_ok_and(|entry| self.preferred_matches.binary_search(&entry).is_ok())
+        }
+    }
+
+    /// The earliest entry in tree order within the highest precedence tier.
+    pub(super) fn first_preferred_match(&self) -> Option<usize> {
+        if self.preferred_matches.is_empty() {
+            self.matches.iter().next()
+        } else {
+            self.preferred_matches.first().map(|&entry| entry as usize)
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn match_visits(&self) -> usize {
         self.match_visits
@@ -222,6 +244,7 @@ impl QueryFacts {
         Some(
             plan_bytes
                 .saturating_add(self.matches.retained_bytes())
+                .saturating_add(self.preferred_matches.capacity() * std::mem::size_of::<u32>())
                 .saturating_add(self.spans.capacity() * std::mem::size_of::<(u32, u32)>())
                 .saturating_add(self.span_nodes.capacity() * std::mem::size_of::<u32>())
                 .saturating_add(self.offsets.capacity() * std::mem::size_of::<u32>())
@@ -362,6 +385,9 @@ struct Scratch {
     label_chars: HashMap<u32, u32>,
     /// Sorted matching source identities, accumulated without per-entry allocation.
     survivors: Vec<u32>,
+    /// Survivors tied at the best selection precedence seen so far.
+    best_survivors: Vec<u32>,
+    precedence: PrecedenceScratch,
     /// `(node, start, end)` spans in match order.
     triples: Vec<(u32, u32, u32)>,
     /// The ancestor spans of the previous and current matching entry.
@@ -434,6 +460,8 @@ impl Scratch {
             self.label_chars.shrink_to(SCRATCH_RETAINED / 2);
         }
         bound(&mut self.survivors);
+        bound(&mut self.best_survivors);
+        self.precedence.trim(SCRATCH_RETAINED);
         bound(&mut self.triples);
         bound(&mut self.previous);
         bound(&mut self.current);
@@ -607,6 +635,7 @@ impl Facts {
             #[cfg(test)]
             match_visits: 0,
             matches: Matches::Some(Vec::new()),
+            preferred_matches: Vec::new(),
             fact_count: self.len(),
             kinds,
             spans: Vec::new(),
@@ -680,6 +709,11 @@ impl Facts {
                 if !matches!(prepared.matches, Matches::All(_)) {
                     prepared.matches = Matches::Some(scratch.survivors.clone());
                 }
+                if !scratch.best_survivors.is_empty()
+                    && scratch.best_survivors.len() < scratch.survivors.len()
+                {
+                    prepared.preferred_matches = scratch.best_survivors.clone();
+                }
                 (prepared.spans, prepared.span_nodes, prepared.offsets) =
                     compress_rows(&mut scratch.triples);
             }
@@ -709,6 +743,8 @@ impl Facts {
             ranges,
             label_chars,
             survivors,
+            best_survivors,
+            precedence,
             triples,
             previous,
             current,
@@ -717,7 +753,10 @@ impl Facts {
         triples.clear();
         previous.clear();
         survivors.clear();
+        best_survivors.clear();
         label_chars.clear();
+        let rank_matches = matcher.has_multiple_positive_components();
+        let mut best_rank: Option<(u8, bool)> = None;
         let kinds = prepared.kinds;
         if all_paths && !has_content && candidates.is_none() && kinds == super::EntryKinds::Mixed {
             prepared.matches = Matches::All(self.len());
@@ -768,6 +807,7 @@ impl Facts {
             matcher.ranges_into(text, 0, ranges);
             current.clear();
             let mut offset = 0;
+            let mut leaf_matched = false;
             for &node in chain.iter() {
                 let chars = *label_chars
                     .entry(narrow(node))
@@ -789,11 +829,36 @@ impl Facts {
                             if previous.contains(&triple) {
                                 continue;
                             }
+                        } else {
+                            leaf_matched = true;
                         }
                         triples.push(triple);
                     }
                 }
                 offset = end + 1;
+            }
+            if rank_matches {
+                let rank = (
+                    matcher
+                        .match_precedence_into(text, precedence)
+                        .disjoint_terms,
+                    leaf_matched,
+                );
+                match best_rank {
+                    None => {
+                        best_rank = Some(rank);
+                        best_survivors.push(narrow(entry));
+                    }
+                    Some(current_best) if rank > current_best => {
+                        best_rank = Some(rank);
+                        best_survivors.clear();
+                        best_survivors.push(narrow(entry));
+                    }
+                    Some(current_best) if rank == current_best => {
+                        best_survivors.push(narrow(entry));
+                    }
+                    Some(_) => {}
+                }
             }
             std::mem::swap(previous, current);
         }

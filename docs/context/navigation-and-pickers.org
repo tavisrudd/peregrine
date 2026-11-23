@@ -2385,7 +2385,14 @@ or off the root changes the listing size. A fitted window's projection request
 therefore carries its =ListingGeometry=, and the worker asks the query for the
 selection it will make (=EntryQuery::resolved_selection=, which the directory
 provider answers with the plan's own selection rule, =summary::selected_source=)
-before laying the listing out once at that selection's size. Installation
+before laying the listing out once at that selection's size. For multi-term
+positive queries, =Orderless::match_precedence_into= counts pairwise-disjoint
+positive component spans (reusing =PrecedenceScratch= with a zero-work fast path
+for single-term queries), and =QueryFacts= retains the highest-precedence subset
+(ranked by disjoint term count, leaf/basename match, then BFS tree order) so
+=selected_source= prefers uncollapsed matches while keeping all matching entries
+visible; query edits allow precedence upgrades while same-query re-projections
+(such as resize) preserve manual cursor selection. Installation
 adopts that size; a provider that cannot resolve its selection first keeps the
 installed-geometry check, which projects again when the allocation moved.
 Cross-revision reuse is reserved for

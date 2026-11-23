@@ -7408,3 +7408,82 @@ fn pending_query_width_does_not_reallocate_installed_rows() {
     assert_eq!(entries.allocations(layout).entries.width, original);
     assert_eq!(entries.size.0, original);
 }
+
+#[test]
+fn query_refinement_upgrades_to_disjoint_match_and_resize_keeps_manual_cursor() {
+    let fixture = FileFixture::new();
+    for rel in [
+        "dot_config/nushell/sway.nu",
+        "dot_config/sway/bar-select",
+        "dot_config/sway/config",
+    ] {
+        let path = fixture.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "set $mod Mod4\n").unwrap();
+    }
+    let mut entries = fixture.entries();
+    let wide = App::new("* Origin\n", &fixture.join("origin.org"), 100, 30).frame_layout();
+    let narrow = App::new("* Origin\n", &fixture.join("origin.org"), 54, 30).frame_layout();
+    entries.fit(wide);
+    settle(&mut entries);
+
+    // 1. Type `conf sway`: selects `dot_config/sway/`.
+    for ch in "conf sway".chars() {
+        entries.command(
+            Command::InputSelfInsert,
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char(ch),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+        );
+    }
+    settle(&mut entries);
+    assert_eq!(
+        entries.selected_target().unwrap().0,
+        fixture.join("dot_config/sway")
+    );
+
+    // 2. Refine to `conf sway config`: upgrades selection to `dot_config/sway/config`
+    //    while keeping `dot_config/sway/` and `bar-select` visible.
+    for ch in " config".chars() {
+        entries.command(
+            Command::InputSelfInsert,
+            KeyEvent::new(
+                crossterm::event::KeyCode::Char(ch),
+                crossterm::event::KeyModifiers::NONE,
+            ),
+        );
+    }
+    settle(&mut entries);
+    assert_eq!(
+        entries.selected_target().unwrap().0,
+        fixture.join("dot_config/sway/config")
+    );
+    let visible_targets: Vec<PathBuf> = entries
+        .projection
+        .rows
+        .iter()
+        .filter_map(|row| row.target.as_ref().map(|(path, _)| path.clone()))
+        .collect();
+    assert!(visible_targets.contains(&fixture.join("dot_config/sway")));
+    assert!(visible_targets.contains(&fixture.join("dot_config/sway/bar-select")));
+    assert!(visible_targets.contains(&fixture.join("dot_config/nushell/sway.nu")));
+
+    // 3. Manually move cursor up to lower-precedence `dot_config/sway/bar-select`.
+    entries.named_command(Command::MenuPrevious);
+    assert_eq!(
+        entries.selected_target().unwrap().0,
+        fixture.join("dot_config/sway/bar-select")
+    );
+
+    // 4. Resize terminal (100 -> 54 -> 100 cols) without changing the query:
+    //    explicit cursor on `bar-select` must NOT snap back to `config`.
+    for layout in [narrow, wide] {
+        entries.fit(layout);
+        settle(&mut entries);
+        assert_eq!(
+            entries.selected_target().unwrap().0,
+            fixture.join("dot_config/sway/bar-select")
+        );
+    }
+}
