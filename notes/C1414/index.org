@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1414
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,8 @@
 - DEPENDS_ON (none) → C1357 [2026-11-21 Sat 22:35]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- Card state TODO → STARTED [2026-11-23 Mon 13:04]
+  User: tavis
 :END:
 #+title: C1414 — Org capability declarations leave the mode module
 #+date: 2026-11-21
