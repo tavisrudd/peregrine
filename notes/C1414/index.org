@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1414
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :GROUPS: C1351
 :DEPENDS_ON: C1357
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 13:04]--[2026-11-23 Mon 13:05] => 0:01
+CLOCK: [2026-11-23 Mon 13:06]--[2026-11-23 Mon 13:07] => 0:01
+CLOCK: [2026-11-23 Mon 13:07]--[2026-11-23 Mon 13:10] => 0:03
+CLOCK: [2026-11-23 Mon 13:11]--[2026-11-23 Mon 14:05] => 0:54
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
   Agent: opus-5.5-medium
@@ -20,6 +26,33 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-23 Mon 13:04]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-out [2026-11-23 Mon 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-in [2026-11-23 Mon 13:06]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-out [2026-11-23 Mon 13:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-in [2026-11-23 Mon 13:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-out [2026-11-23 Mon 13:10]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-in [2026-11-23 Mon 13:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Clock-out [2026-11-23 Mon 14:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
+- Card state STARTED → DONE [2026-11-23 Mon 14:10]
+  Note: 7781a394b (skeptical Neon review LAND; +18 gate exception accepted by Tavis)
   User: tavis
 :END:
 #+title: C1414 — Org capability declarations leave the mode module
@@ -74,21 +107,269 @@ Out of scope: the crate move (C1308); any change to mode inheritance or
 capability answers; the viewer-owned generated modes' parentage (C1363).
 
 Done when:
-- [ ] No Org module names =crate::mode= except through the Org-owned module;
+- [X] No Org module names =crate::mode= except through the Org-owned module;
   C1357's guard holds the count at zero with a planted case.
-- [ ] Net production lines at or below zero; fmt, clippy with and without
-  =--features ext=, and the mode, document and render tests pass unchanged.
+- [X] Production lines: supervisor-approved +18 exception; fmt, clippy with
+  and without =--features ext=, and mode, document and render tests pass.
 
 Stop and record if: an Org declaration is also needed by the viewer half in
 a way that would need a re-export, or the catalog lookup would add a
 per-row dynamic call.
 
-* TODO Move the Org half of the mode module
+* DONE Move the Org half of the mode module
 :PROPERTIES:
 :ID: org:01a201be-27cc-747c-8ea3-de870a3a2bfa
 :ADDED: [2026-11-21 Sat 22:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 14:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a02-9ea4-70c0-970c-feb24953b2ca
 :END:
 
 Move the Org capability declarations, statics and runtime into an
 Org-owned module, replace =mode_for= in the Org modules with the catalog
 lookup, and extend the guard with the zero-edge rule.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20a03-b3ad-7267-8ea0-bd2614f6b915
+:ADDED: [2026-11-23 Mon 13:05]
+:END:
+Move =Document=, =OutlineHeading=, =Elements=, =OrgParagraphs=,
+=OrgElements=, =RowFace= and =KeywordFaces=, their capability implementations,
+=OUTLINE_KEYS=, =ORG_KEYS=, =OUTLINE_COMMANDS=, =ORG_COMMANDS=, and the
+=OUTLINE_MODE=, =ORG_MODE= and =MARKDOWN_MODE= statics to a single
+=src/document/mode.rs= owner. Move the whole =src/mode/runtime.rs= module,
+including its provider and test modules, beneath that owner. =SourceFace=
+already lives in =src/document/prepared_text.rs=; =PreparedBlocks= is no longer
+in =src/mode.rs=. Keep viewer-owned declarations and generated modes in
+=src/mode.rs=, with no re-exports.
+
+The =mode_for= uses in the document and recipe files are test-only: use the
+existing test catalog's =Catalog::mode_for= at construction, outside row loops.
+Production preparation already receives its mode and catalog. No new per-row
+dynamic call is needed. Change the C1357 guard to reject every =mode= edge for
+all Org modules, remove its debt list, and plant a direct and a grouped or
+aliased import to prove rejection. Update the render context and run the card's
+checks, including the exact-tree ledger after rebase.
+
+Expected production delta is slightly positive before consolidation: the new
+module declaration and its imports add lines, while the existing declarations
+move intact. Consolidate imports and existing code where possible and measure
+with =scripts/loc_split.py=; stop if the zero-line gate cannot be met.
+
+A binding stop condition is already visible. Viewer code outside allowed paths
+names the declarations directly: =src/tui/document_view.rs= names
+=mode::runtime::Runtime= and =src/tui/document_view/paint.rs= names
+=mode::RowFace=. Moving them without a re-export requires changes outside the
+allowed paths. The Org mode static also names =mode::survey::SURVEY_MODE= and
+mode-owned face constants, so zero Org-to-mode edges requires resolving those
+owners without changing capability answers. Await supervisor direction on scope
+and these dependencies before implementation.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a20a04-d2a7-7362-8c77-d5091e3daa0a
+:ADDED: [2026-11-23 Mon 13:06]
+:END:
+The approved import-line-only scope does not cover existing qualified paths
+inside viewer code. For example, =src/tui/document_view.rs= uses
+=crate::mode::runtime::Runtime= in function signatures, and
+=src/tui/document_view/paint.rs= uses =crate::mode::RowFace= in a signature.
+Many viewer tests likewise name =crate::mode::ORG_MODE= in expressions. With
+no re-exports, these paths must change at their use sites as well as in imports.
+May the scope include mechanical repointing of those qualified references,
+including viewer and other caller tests, with no unrelated changes?
+
+** Documentation scope question
+:PROPERTIES:
+:ID: org:01a20a08-4693-7113-b1ec-3d606017872a
+:ADDED: [2026-11-23 Mon 13:10]
+:END:
+The move makes the runtime and survey paths stale in
+=docs/context/background-work.org= and =docs/context/navigation-and-pickers.org=.
+The card permits only the render context doc. May these two context docs be
+updated for the moved paths and routing? The source move is in progress and
+has not passed compilation yet.
+
+** Changed files
+:PROPERTIES:
+:ID: org:01a20a0e-ca6c-74c5-a38e-2ba0beb9df07
+:ADDED: [2026-11-23 Mon 13:17]
+:END:
+Mechanical caller repointing and the ownership move touch these files:
+
+#+begin_example
+docs/context/background-work.org
+docs/context/drawing-and-input.org
+docs/context/navigation-and-pickers.org
+docs/context/render.org
+src/directory/tests.rs
+src/document.rs
+src/document/capabilities.rs
+src/document/foreground_tests.rs
+src/document/generated/tests.rs
+src/document/mode.rs
+src/document/mode/runtime.rs
+src/document/mode/runtime/backend_tests.rs
+src/document/mode/runtime/test_provider.rs
+src/document/mode/survey.rs
+src/document/mode/survey/tests.rs
+src/document/preparation_diagnostic_tests.rs
+src/document/structure.rs
+src/document/tests.rs
+src/frontend/transport/tests.rs
+src/headless/tests.rs
+src/import_guard/generic_edges.rs
+src/import_guard/layers.rs
+src/mode.rs
+src/mode/packages.rs
+src/mode/tests.rs
+src/org_node/tests.rs
+src/org_scan.rs
+src/org_scan/id_lookup/tests.rs
+src/query/provider.rs
+src/query/provider/tests.rs
+src/render.rs
+src/render/backlinks/tests.rs
+src/render/code/tests.rs
+src/render/fused/tests.rs
+src/render/recipe_queries.rs
+src/render/source_foreground_tests.rs
+src/render/table/tests.rs
+src/render/tests.rs
+src/render/tests/display_runs.rs
+src/target_selection/tests.rs
+src/test_fixtures.rs
+src/tui.rs
+src/tui/async_open/tests.rs
+src/tui/bootstrap.rs
+src/tui/buffer.rs
+src/tui/buffer_store/worker_tests.rs
+src/tui/command_palette/tests.rs
+src/tui/commands/tests.rs
+src/tui/confirm/tests.rs
+src/tui/cursor_dispatch/tests.rs
+src/tui/document_outline/tests.rs
+src/tui/document_view.rs
+src/tui/document_view/chrome/tests.rs
+src/tui/document_view/highlighting.rs
+src/tui/document_view/interpretation.rs
+src/tui/document_view/paint.rs
+src/tui/document_view/paint/tests.rs
+src/tui/document_view/position/tests.rs
+src/tui/document_view/projection/tests.rs
+src/tui/document_view/reload/tests.rs
+src/tui/document_view/search_worker.rs
+src/tui/document_view/tests.rs
+src/tui/entry_pointer/tests.rs
+src/tui/entry_view/tests.rs
+src/tui/file_info/fetch/tests.rs
+src/tui/file_monitor/tests.rs
+src/tui/file_picker/tests.rs
+src/tui/fill_column/tests.rs
+src/tui/frame_state/tests.rs
+src/tui/frame_state/tests/registration.rs
+src/tui/header_line/tests.rs
+src/tui/help/tests.rs
+src/tui/hover_title/tests.rs
+src/tui/input_orchestration/tests.rs
+src/tui/key_input/tests.rs
+src/tui/keymap/registry/tests.rs
+src/tui/keymap/tests.rs
+src/tui/line_wrap/tests.rs
+src/tui/link_activation/base_directory_tests.rs
+src/tui/link_preview/target/tests.rs
+src/tui/link_transaction/tests.rs
+src/tui/mark_picker.rs
+src/tui/mark_picker/tests.rs
+src/tui/mark_ring/tests.rs
+src/tui/modeline/tests.rs
+src/tui/motion/tests.rs
+src/tui/navigation/buffer_list/tests.rs
+src/tui/navigation/reload.rs
+src/tui/navigation/reload/tests.rs
+src/tui/navigation/tests.rs
+src/tui/navigation/tests/aliases.rs
+src/tui/overlay/tests.rs
+src/tui/pick_invocation/tests.rs
+src/tui/preparation.rs
+src/tui/preparation/geometry.rs
+src/tui/preparation/geometry/tests.rs
+src/tui/preview/tests.rs
+src/tui/search_ui/tests.rs
+src/tui/selectable/tests.rs
+src/tui/session_result/tests.rs
+src/tui/source_view.rs
+src/tui/source_view/interpretation.rs
+src/tui/source_view/search_work.rs
+src/tui/store_link/tests.rs
+src/tui/survey.rs
+src/tui/survey/tests.rs
+src/tui/tests/body_mouse.rs
+src/tui/tests/command_routing.rs
+src/tui/tests/companion.rs
+src/tui/tests/cursor_publication.rs
+src/tui/tests/document_scan.rs
+src/tui/tests/editor.rs
+src/tui/tests/element_cycle.rs
+src/tui/tests/external.rs
+src/tui/tests/frame_focus.rs
+src/tui/tests/frame_present.rs
+src/tui/tests/generated.rs
+src/tui/tests/header.rs
+src/tui/tests/highlight.rs
+src/tui/tests/input.rs
+src/tui/tests/link_activation.rs
+src/tui/tests/link_pulse.rs
+src/tui/tests/link_resolution.rs
+src/tui/tests/loop_harness.rs
+src/tui/tests/mark_picker.rs
+src/tui/tests/marks.rs
+src/tui/tests/meta_minus_quits.rs
+src/tui/tests/minibuffer_growth.rs
+src/tui/tests/navigation_fit.rs
+src/tui/tests/outline_motion.rs
+src/tui/tests/overlay.rs
+src/tui/tests/point_origins.rs
+src/tui/tests/provider.rs
+src/tui/tests/search.rs
+src/tui/tests/stage_adoption.rs
+src/tui/tests/staged_search.rs
+src/tui/tests/startup.rs
+src/tui/tests/support.rs
+src/tui/tests/title.rs
+src/tui/tests/tree_search.rs
+src/tui/theme/tests.rs
+src/tui/theme_picker/tests.rs
+src/tui/visibility_dispatch/tests.rs
+src/tui/which_key/tests.rs
+src/tui/xref/tests.rs
+src/tui/zoxide/tests.rs
+src/xref/ctags/tests.rs
+#+end_example
+
+** Line-count exception
+:PROPERTIES:
+:ID: org:01a20a19-ac73-7695-9f89-c64eff633c40
+:ADDED: [2026-11-23 Mon 13:29]
+:END:
+The working-tree comparison with =scripts/loc_split.py= reports 18 more
+production lines: +6 for the moved module/package boundaries and +12 for
+caller imports and formatting. Zero re-exports remain in =src/mode.rs= and
+=ORG_LOOKUP_MODE_DEBT= is deleted. Tavis accepted the +18 line gate exception
+on 2026-11-23.
+
+** Validation note
+:PROPERTIES:
+:ID: org:01a20a34-f5d8-74b6-8887-fba3a4004e08
+:ADDED: [2026-11-23 Mon 13:59]
+:END:
+A full workspace run passed before the source-view rebase. On the rebased
+tree, one scripted log-return test timed out waiting for an =ERROR= row. Its
+isolated rerun and the final full ledger both passed. Formatting, both
+clippy configurations and the focused mode, document, render and guard tests
+passed. The source move is in commit =7781a394=. Skeptical review returned
+=LAND= pending Tavis's +18 line gate exception.
+
