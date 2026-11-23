@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1419
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-23
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a209f2-9b8c-76dd-95b0-4a1504bf3b15
+:ADDED: [2026-11-23 Mon 12:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-23 Mon 12:47]
+  User: tavis
+:END:
+#+title: C1419 — Review README and user-facing docs from a first-time reader perspective
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a209f2-9b8c-76dd-95b0-4a14facc6b65
+:ADDED: [2026-11-23 Mon 12:47]
+:END:
+
+Global, user-facing documentation: [[file-rev:57366e8f5:README.md][README.md]]
+(currently ~291 KiB), [[file-rev:57366e8f5:examples/readme.org][examples/readme.org]]
+and [[file-rev:57366e8f5:browser-demo/README.md][browser-demo/README.md]].
+
+Today: =README.md= grew incrementally as every feature, edge case, byte
+budget, deployment detail and internal diagnostic was documented in place, so
+a first-time human reader arriving at the repository hits dense maintainer
+mechanics and hundreds of pages of reference prose instead of a clear entry
+point.
+
+Why it matters: a newcomer trying to understand what =peregrine= is, why to
+use it, how to install and try it in five minutes, and where to look up keys
+or workflows gets overwhelmed before reaching the core UX.
+
+Target: a concrete, actionable review and improvement proposal in
+=report--readme-review.org= written from a first-time human reader's
+perspective, covering what works, what loses newcomers, proposed information
+architecture (what stays in =README.md= vs moves to reference docs or
+=*help*=), section-by-section rewrites with concrete before/after drafts, and
+ordered implementation slices for Tavis to approve.
+
+Reuse: existing =README.md= accuracy, =examples/readme.org=,
+=browser-demo/README.md= and the =*help*= / =pere -h= generated surfaces.
+
+Origin: Tavis, 2026-11-23.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a209f2-9b8c-76dd-95b0-4a13d5593440
+:ADDED: [2026-11-23 Mon 12:47]
+:END:
+
+Review and proposal only: write =notes/C1419/report--readme-review.org= and
+summarize outcomes in =notes/C1419/index.org=. No edits to =README.md= or
+source code until Tavis approves the proposal.
+
+Done when:
+- [ ] =report--readme-review.org= diagnoses =README.md=, =examples/readme.org=
+  and =browser-demo/README.md= from a first-time human reader's perspective.
+- [ ] Proposes a concrete information architecture, section-by-section
+  improvements with concrete sample rewrites, and ordered implementation
+  slices.
+- [ ] Passes =c stamp=, =c check= and the Org corpus tests.
+
+* TODO Draft first-time reader review and improvement proposal
+:PROPERTIES:
+:ID: org:01a209f2-9b8b-773b-98db-0abc4b9cf067
+:ADDED: [2026-11-23 Mon 12:47]
+:END:
+
+Review =README.md=, =examples/readme.org= and =browser-demo/README.md= as a
+first-time human reader and write the proposed improvements to
+=notes/C1419/report--readme-review.org=.
