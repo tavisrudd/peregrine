@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1418
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1364 worker run, 2026-11-22; reproduced on main by the supervisor
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,20 @@
 :ID: org:01a20298-4307-73cf-b511-3aae90c93f7f
 :ADDED: [2026-11-22 Sun 02:31]
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 13:51]--[2026-11-23 Mon 14:28] => 0:37
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-23 Mon 13:51]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a2d-5544-7cd3-8cc2-3fa181c7c3e1
+- Clock-out [2026-11-23 Mon 14:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a2d-5544-7cd3-8cc2-3fa181c7c3e1
+- Card state STARTED → DONE [2026-11-23 Mon 14:28]
+  Note: 690cde4a5 (supervisor diff check; test-only isolation fix)
   User: tavis
 :END:
 #+title: C1418 — Retained-render theme ABA test fails when run alone
@@ -51,11 +63,30 @@ retained-render adoption in =src/tui/document_view/projection.rs=. Done when
 the test passes alone and in the workspace run, and a regression that breaks
 theme capture fails it.
 
-* TODO Test isolation for the theme ABA case
+* DONE Test isolation for the theme ABA case
 :PROPERTIES:
 :ID: org:01a20298-4306-701e-9f7e-5f8f8c236f37
 :ADDED: [2026-11-22 Sun 02:31]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 14:27] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a2d-5544-7cd3-8cc2-3fa181c7c3e1
+:END:
 
 Find which global the test inherits in the full run, decide whether the
 defect is in the test or in adoption, and fix it there.
+
+The test activated the initial face layout before the lazy fixture catalog
+installed package faces. Its worker then activated the catalog layout, so the
+retained key and the adopting thread had different theme generations. Earlier
+tests initialized the catalog first, hiding the mismatch. Adoption correctly
+rejected the mismatched key. Both threads now use the existing catalog-face
+fixture before rendering and after the theme switch.
+
+The isolated test failed on the original main revision and passes with this
+setup. Replacing the captured render theme with the current thread theme after
+the gate made its rendered-output comparison fail; production code was restored.
+
+Commit =690cde4a5= passes the isolated test, full workspace ledger,
+formatting, and clippy with and without =ext= on the rebased tree.

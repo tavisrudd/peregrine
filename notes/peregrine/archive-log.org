@@ -1217,6 +1217,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-23 Mon 13:34] [[file:../C1421/index.org][C1421]] — 089a76b5e (fast-lane supervisor diff check; hydrogen sub)
 - [2026-11-23 Mon 13:47] [[file:../C1410/index.org][C1410]] — 06339bc17 (supervisor diff check; single-helper deletion, prod -3)
 - [2026-11-23 Mon 14:10] [[file:../C1414/index.org][C1414]] — 7781a394b (skeptical Neon review LAND; +18 gate exception accepted by Tavis)
+- [2026-11-23 Mon 14:28] [[file:../C1418/index.org][C1418]] — 690cde4a5 (supervisor diff check; test-only isolation fix)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
