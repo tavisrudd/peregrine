@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1376
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1362 inventory; supervisor-vetted filing, 2026-11-19
 :CREATED_BY: gpt-6.1-sol-medium
@@ -11,6 +11,11 @@
 :ADDED: [2026-11-19 Thu 21:17]
 :DEPENDS_ON: C1360 C1411
 :GROUPS: C1351
+:END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 14:55]--[2026-11-23 Mon 14:56] => 0:01
+CLOCK: [2026-11-23 Mon 14:57]--[2026-11-23 Mon 15:14] => 0:17
+CLOCK: [2026-11-23 Mon 15:15]--[2026-11-23 Mon 15:24] => 0:09
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1360 C1367 C1375 [2026-11-19 Thu 21:20]
@@ -29,6 +34,27 @@
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
 - Card state TODO → STARTED [2026-11-23 Mon 14:55]
+  User: tavis
+- Clock-in [2026-11-23 Mon 14:55]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+- Clock-out [2026-11-23 Mon 14:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+- Clock-in [2026-11-23 Mon 14:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+- Clock-out [2026-11-23 Mon 15:14]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+- Clock-in [2026-11-23 Mon 15:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+- Clock-out [2026-11-23 Mon 15:24]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+- Card state STARTED → DONE [2026-11-23 Mon 15:28]
+  Note: ffdd925b6..335afc3e9 (skeptical Neon review LAND; -35 prod, navigation/reload E 13->11)
   User: tavis
 :END:
 #+title: C1376 — One reload restoration transaction
@@ -130,29 +156,126 @@ Stop and record if: The shared order would publish folds or marks before
 acceptance, consume a provider early, or need a per-view copy; or a slice only
 moves the two transactions behind a trait without deleting a body.
 
-* TODO Shared applicability
+* DONE Shared applicability
 :PROPERTIES:
 :ID: org:01a1f72c-c3ea-7545-ba2d-5d49825ae3bf
 :ADDED: [2026-11-19 Thu 21:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 15:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a68-1c7a-7b92-b498-4cc2f2475a99
+:END:
+
+** Applicability result
+:PROPERTIES:
+:ID: org:01a20a78-1a78-7085-a90b-4b658e2b10f1
+:ADDED: [2026-11-23 Mon 15:12]
+:END:
+
+Commit =ffdd925b6= shares the layout comparison and removes 29 production
+lines. On the rebased tip, fmt, clippy with and without =ext=, the
+applicability, reload and branch-guard tests, and the full workspace test
+ledger passed. The core 17 fast
+motion instruction guard and its A/A null passed; it does not exercise
+reload or resize. The supervisor waived terminal screenshots for this
+behaviour-preserving applicability and dispatch cleanup.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20a69-3b2c-719c-a7cc-3e3b8adf7428
+:ADDED: [2026-11-23 Mon 14:56]
+:END:
+
+The supervisor stopped the shared-order slice and waived screenshots for
+the behaviour-preserving cleanup. The original plan follows.
+
+1. Commit =C1376 Share reload applicability=. Delete the repeated point,
+   viewport, scope and companion comparisons in both =State::still_current=
+   bodies; put them on =Layout= with the existing geometry-sensitive point
+   and selection comparisons. Keep fold revision, size, marks, searches and
+   view-specific facts at their owners. Preserve the source viewport's
+   existing non-geometry mark comparison. Navigation E stays 13. Expected
+   production delta: -10 to -30 lines, verified with =scripts/loc_split.py=.
+2. Commit =C1376 Share reload restoration order=. Replace the repeated
+   layout mapping, buffer-state, point/viewport, companion, search and
+   highlight sequencing in both =restore_with_map= paths and document
+   =restore_projection= with one ordered transaction in =state_transfer.rs=;
+   adapters supply structural mapping and row reconstruction. Remove native
+   dispatch where that transaction makes it redundant; at minimum remove
+   the two =Buffer= arms assigning peer frame/window IDs in =prepare= by
+   assigning them during construction, lowering navigation E from 13 to 11.
+   Expected production delta: -1 to -30 lines. Measure it with
+   =scripts/loc_split.py=; stop if this only hides two bodies behind a trait,
+   grows production, or cannot reduce the dispatch ceiling.
+3. Conditional commit =C1376 Share reload search restoration=: only after
+   C1375's merged lifecycle lands, delete the duplicate native search
+   capture/restoration bodies in =search_transfer.rs= and
+   =source_view/reload.rs= when their shared replacement is net-negative.
+   Navigation E stays 11; expected production delta: -1 to -30 lines. C1375
+   is currently TODO, so defer this slice under the card's condition and
+   record it on C1375 if its plan parks.
+
+Keep folds and marks provisional until acceptance, do not consume providers
+early, retain worker-owned maps and captured outline facts, and add no hot
+path overhead. Preserve each view's extra applicability facts and restore
+order where required for row construction. Stop if these invariants need a
+per-view copy or early publication.
+
+Verify inserted, deleted and ambiguous lines, independent wheel viewport,
+peer windows, pending searches and cancelled return in both views. Run the
+reload and resize fast instruction guard with A/A null on core 17. Check
+reload and resize in private tmux at 100 and 54 columns, capture and open
+both screenshots. Run fmt, focused tests, clippy both with and without
+=--features ext=, and =scripts/test-ledger= on the rebased tip. Check docs
+and measure production deltas before each commit.
 
 Move the common =still_current= comparison onto =Layout= in =state_transfer.rs=;
 views add their own facts.
 
-* TODO Shared restoration order
+* CANCELLED Shared restoration order
 :PROPERTIES:
 :ID: org:01a201c2-3830-7432-971e-10f9452a7611
 :ADDED: [2026-11-21 Sat 22:37]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-23 Mon 15:28] \\
+  Stop rule on phase-trait wrapper; peer-ID dispatch cleanup landed as 335afc3e9 (E 13->11)
+  User: tavis
 :END:
 
 One capture and restore sequence with producer maps; delete the second
 transaction and the dispatch enums.
 
-* TODO Search restoration
+** Restoration stop finding
+:PROPERTIES:
+:ID: org:01a20a7a-a20f-7063-807e-0b49832ef6b6
+:ADDED: [2026-11-23 Mon 15:15]
+:END:
+
+Document restoration installs marks before projection and reconstructs a
+prior companion; source restoration rebuilds visibility before installing
+marks. Their producer-specific setup and search restoration also differ.
+A phase trait or closure coordinator would retain both bodies behind adapters
+without deleting a transaction. The supervisor directed this task to stop
+rather than land that wrapper. Both native state and map variants remain. Commit =335afc3e9= removes
+the duplicate peer-ID dispatch, lowering the reload E ceiling from 13 to 11
+and removing six production lines.
+
+* CANCELLED Search restoration
 :PROPERTIES:
 :ID: org:01a201c2-3830-7432-971e-10f8e8c120ca
 :ADDED: [2026-11-21 Sat 22:37]
 :END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-11-23 Mon 15:28] \\
+  Deferred while C1375 is TODO (per card conditional rule)
+  User: tavis
+:END:
+
+C1375 is still TODO. The supervisor directed this task to be deferred;
+the supervisor must record the cross-card note on C1375 because this worker
+may edit only C1376's card files.
 
 Conditional: only once C1375's plan lands its merged lifecycle, fold the two
 native search captures (=document_view/search_transfer.rs:13=,

@@ -1222,6 +1222,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-23 Mon 14:36] [[file:../C1419/index.org][C1419]] — 7a8397f87 (4 slices + C1421/C1422 carryover; screenshots verified; Neon sub)
 - [2026-11-23 Mon 14:53] [[file:../C1388/index.org][C1388]] — be1fad89d (supervisor diff check; shared projection capture, -4 prod, visibility_dispatch ceilings tightened; 3 document-only tasks stopped cleanly)
 - [2026-11-23 Mon 15:26] [[file:../C1423/index.org][C1423]] — 33cc88b55..408033ff1 (skeptical Neon review LAND; ordered > operator with spaces required)
+- [2026-11-23 Mon 15:28] [[file:../C1376/index.org][C1376]] — ffdd925b6..335afc3e9 (skeptical Neon review LAND; -35 prod, navigation/reload E 13->11)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
