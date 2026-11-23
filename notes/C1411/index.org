@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1411
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
@@ -12,6 +12,12 @@
 :ADDED: [2026-11-21 Sat 22:32]
 :GROUPS: C1351
 :DEPENDS_ON: C1387
+:END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 12:40]--[2026-11-23 Mon 12:41] => 0:01
+CLOCK: [2026-11-23 Mon 12:42]--[2026-11-23 Mon 12:45] => 0:03
+CLOCK: [2026-11-23 Mon 12:46]--[2026-11-23 Mon 12:52] => 0:06
+CLOCK: [2026-11-23 Mon 12:52]--[2026-11-23 Mon 13:16] => 0:24
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
@@ -27,6 +33,33 @@
   Note: C1374 parked (archive/C1374-ordinary-dispatcher); dependency was file-overlap only
   User: tavis
 - Card state TODO → STARTED [2026-11-23 Mon 12:39]
+  User: tavis
+- Clock-in [2026-11-23 Mon 12:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-out [2026-11-23 Mon 12:41]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-in [2026-11-23 Mon 12:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-out [2026-11-23 Mon 12:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-in [2026-11-23 Mon 12:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-out [2026-11-23 Mon 12:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-in [2026-11-23 Mon 12:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Clock-out [2026-11-23 Mon 13:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
+- Card state STARTED → DONE [2026-11-23 Mon 13:19]
+  Note: 7804506be (skeptical Neon review LAND; prod -75, test -57)
   User: tavis
 :END:
 #+title: C1411 — One saved mark type for document and source windows
@@ -87,22 +120,137 @@ position merge (C1377), C357's saved-position contract and C359's bounded
 maps.
 
 Done when:
-- [ ] =SourceMark= has no definition or use, and the shape-only conversions
+- [X] =SourceMark= has no definition or use, and the shape-only conversions
   are deleted; net production lines negative.
-- [ ] Source mark-ring, pop, jump, reload and search-restore tests pass
+- [X] Source mark-ring, pop, jump, reload and search-restore tests pass
   unchanged; the point-motion allocation ceilings hold.
-- [ ] fmt and clippy with and without =--features ext=.
+- [X] fmt and clippy with and without =--features ext=.
 
 Stop and record if: source marks would compare differently in the mark ring
 or in reload applicability, or a heading offset, =line_in_heading= or visual
 row would leak into source behaviour.
 
-* TODO Replace SourceMark with Mark in source views
+* DONE Replace SourceMark with Mark in source views
 :PROPERTIES:
 :ID: org:01a201be-2626-77fb-8436-21ad974f47cd
 :ADDED: [2026-11-21 Sat 22:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 13:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a209ec-1f48-7881-a8b8-c767e3e0b052
 :END:
 
 Replace =SourceMark= with =Mark= in source views and delete the shape-only
 conversions in one commit; keep =FileMark::source_mark='s position
 conversion.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a209ed-5d9c-7319-acd6-7097c8899ae5
+:ADDED: [2026-11-23 Mon 12:41]
+:END:
+Delete =SourceMark= in [[file-rev:57366e8f5:src/tui/source_view.rs][source view]] and its
+=From<SourceMark> for Mark= in [[file-rev:57366e8f5:src/tui.rs][the TUI]]. Replace
+source construction and consumption with =Mark=, using literal exact positions,
+=heading_offset=None=, =line_in_heading= and =visual_row= zero. Reuse a shared
+constructor if needed; do not create another record or shape conversion.
+
+Replace the source ring and =FileMark::source= in
+[[file-rev:57366e8f5:src/tui/mark_ring.rs][mark storage]], source layouts and
+search captures in [[file-rev:57366e8f5:src/tui/source_view/reload.rs][source reload]]
+and [[file-rev:57366e8f5:src/tui/source_view/search_work.rs][search work]], and
+=MarkRing<SourceMark>= in
+[[file-rev:57366e8f5:src/tui/source_view/interpretation.rs][source interpretation]].
+Remove reload's =source_mark= and =document_mark= shape adapters and use the
+existing generic [[file-rev:57366e8f5:src/tui/state_transfer.rs][layout]] directly.
+Replace source mark constructors and types in
+[[file-rev:57366e8f5:src/tui/navigation.rs][navigation]],
+[[file-rev:57366e8f5:src/tui/preview.rs][preview]],
+[[file-rev:57366e8f5:src/tui/async_open.rs][async open]], and
+[[file-rev:57366e8f5:src/tui/xref.rs][xref]], plus their existing tests and source,
+mark-ring, document-reload and mark-picker tests. Other =source_mark= callers
+continue to consume its result as =Mark=. =FileMark::source_mark= retains its
+real prepared-to-literal origin and copied-byte conversion, including fallback.
+
+Keep =Mark::same_location= unchanged: literal positions use the same snapshot,
+byte and affinity verdict; absent or unrelated proof falls back to source line
+and column, with zero visual rows on both source marks. Preserve reload's exact,
+line and column applicability checks, screen-offset policy, and normalized tree
+origin; check that no document-only field affects source comparisons. Stop if
+these invariants cannot hold. Point motion reads existing point and projection
+facts; no new context building, allocations, per-row loops or side-table lookups
+on the hot path. Preserve the existing zero-allocation warm motion and draw
+ceilings at both widths.
+
+Expect approximately 15–30 fewer production lines after deleting the duplicate
+record and adapters, subject to measurement with
+[[file-rev:57366e8f5:scripts/loc_split.py][loc_split.py]] on base and final trees;
+negative is required. No lexical view-branch ceiling is expected to change:
+these removals do not match the ratchet patterns. Run its test and lower any
+ceiling actually reduced in [[file-rev:57366e8f5:src/import_guard/view_branches.rs][the ratchet]].
+
+Run existing source mark-ring, pop, jump, reload, search-restore and allocation
+tests, adapting fixtures to the shared type without dropping cases; cover literal
+proof, affinity, fallback and prepared-origin conversion. Run fmt, clippy with
+and without =ext=, and the fast instruction guard on core 18 for affected point
+paths; run the full test ledger on the rebased tip. Review the relevant context
+docs and update any changed facts.
+
+The supervisor approved the plan and direct type and constructor changes in
+=src/tui/source_view/interpretation.rs=, =src/tui/async_open.rs= and its tests,
+=src/tui/xref.rs=, =src/tui/navigation.rs= and its tests, =src/tui/preview.rs=
+and its tests, =src/tui/tests/mark_picker.rs=, and
+=src/tui/document_view/reload/tests.rs=. No unrelated changes are included.
+
+The implementation landed on main as =7804506be= (cherry-picked from
+=1074ceea1= after skeptical review). The focused source-mark,
+mark-ring, source reload, search, warm motion allocation and view-branch
+ratchet tests passed before rebase. The source reload case also rejects
+prepared exact proof while retaining coordinate fallback. The lexical ratchet
+needed no ceiling change. =loc_split.py= measured 75 fewer production lines
+against the original card base. The fast instruction guard passed on core 18
+for the six motion cases and its interleaved null. It compared =70b9aeb22= and
+=8e3106ffa=; the later rebase adds only a test-only import guard and Org files.
+Formatting, both clippy configurations and the full workspace test ledger
+passed on the final rebased tip.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a209ed-5d9c-7319-acd6-709622398a89
+:ADDED: [2026-11-23 Mon 12:41]
+:END:
+The allowed paths name callers of =FileMark::source_mark=, but the required
+replacement also reaches source interpretation, async open and xref, which are
+not callers of that method and are not among the named source-view modules.
+May those three files and their tests be included in the allowed paths? The plan
+cannot remove every =SourceMark= without them.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a209f1-6e4f-73ae-b99d-e53a14de4cd0
+:ADDED: [2026-11-23 Mon 12:45]
+:END:
+Replacing the source-specific =SameLocation= implementation leaves
+=literal_verdict= in [[file-rev:57366e8f5:src/position.rs][position]] unused. It
+has no remaining callers and will fail the warnings-as-errors gate. May the
+now-dead helper be removed from that file? Also, the source constructor in
+[[file-rev:57366e8f5:src/tui.rs][the TUI]] is used by =initial_source_mark= in
+the same file; may that direct constructor update be included? The card names
+only =Mark= and its conversion in that file. Implementation is uncommitted and
+paused pending scope confirmation.
+
+The supervisor approved removing the dead =literal_verdict= from
+=src/position.rs= and the direct =initial_source_mark= constructor update in
+=src/tui.rs=, plus remaining direct type repoints and dead helpers.
+
+The direct type repoint also touches =src/tui/entry_view.rs=,
+=src/tui/selectable.rs=, =src/tui/preview_point/tests.rs=,
+=src/tui/link_preview/tests.rs=, =src/tui/mark_ring/tests.rs=,
+=src/tui/navigation/buffer_list/tests.rs=, =src/tui/tests/navigation_fit.rs=,
+=src/tui/line_wrap/tests.rs= and =src/tui/commands/tests.rs=; each consumes a
+source mark or its literal position.
+
+The supervisor confirmed that =cargo deny= reports baseline advisory
+=RUSTSEC-2026-0592= for locked =url 2.5.8= on main as well. C1420 tracks the
+dependency issue separately; this card leaves the lockfile unchanged.

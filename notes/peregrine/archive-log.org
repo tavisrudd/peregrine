@@ -1213,6 +1213,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-23 Mon 12:28] [[file:../C1364/index.org][C1364]] — e6adbf58f (+28 production-line gate exception accepted by Tavis)
 - [2026-11-23 Mon 12:35] [[file:../C1415/index.org][C1415]] — Design approved by Tavis (decision-minor-mode-presentations); surface audit and C1281 Wasm/size figures folded in
 - [2026-11-23 Mon 13:01] [[file:../C1357/index.org][C1357]] — 92711251e (supervisor diff check; guard/test-only)
+- [2026-11-23 Mon 13:19] [[file:../C1411/index.org][C1411]] — 7804506be (skeptical Neon review LAND; prod -75, test -57)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
