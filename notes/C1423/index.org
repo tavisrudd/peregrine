@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1423
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
@@ -10,8 +10,41 @@
 :ID: org:01a20a26-1b58-724c-ac99-9ff795fa671f
 :ADDED: [2026-11-23 Mon 13:43]
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 14:35]--[2026-11-23 Mon 14:36] => 0:01
+CLOCK: [2026-11-23 Mon 14:37]--[2026-11-23 Mon 14:38] => 0:01
+CLOCK: [2026-11-23 Mon 14:38]--[2026-11-23 Mon 15:17] => 0:39
+CLOCK: [2026-11-23 Mon 15:17]--[2026-11-23 Mon 15:20] => 0:03
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-23 Mon 14:34]
+  User: tavis
+- Clock-in [2026-11-23 Mon 14:35]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-out [2026-11-23 Mon 14:36]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-in [2026-11-23 Mon 14:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-out [2026-11-23 Mon 14:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-in [2026-11-23 Mon 14:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-out [2026-11-23 Mon 15:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-in [2026-11-23 Mon 15:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Clock-out [2026-11-23 Mon 15:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
+- Card state STARTED → DONE [2026-11-23 Mon 15:26]
+  Note: 33cc88b55..408033ff1 (skeptical Neon review LAND; ordered > operator with spaces required)
   User: tavis
 :END:
 #+title: C1423 — Ordered sequence operator (>) in lexical search queries
@@ -68,24 +101,104 @@ their tests, =README.md= / =docs/guide/= (search syntax docs), and
 =docs/context/navigation-and-pickers.org=.
 
 Done when:
-- [ ] =a > b= and =a > b > c= require non-overlapping left-to-right matches;
+- [X] =a > b= and =a > b > c= require non-overlapping left-to-right matches;
   =a b > c= composes orderless with an ordered suffix; =\>=, ===>=, and
   =/a>b/= still match literal =>=; leading/trailing/repeated =>= has clean,
   documented handling.
-- [ ] Highlight spans and =first_positive_byte= / =visit_positive_spans=
+- [X] Highlight spans and =first_positive_byte= / =visit_positive_spans=
   agree with the ordered match; =rg_prefilter= stays sound.
-- [ ] Zero allocation and zero instruction regression on queries without =>=
+- [X] Zero allocation and zero instruction regression on queries without =>=
   (fast-tier guard + allocation regression).
-- [ ] Works in directory mode, content search, and =M-x= through the one
+- [X] Works in directory mode, content search, and =M-x= through the one
   shared =Orderless= implementation; fmt, clippy (with and without
   =--features ext=), and =scripts/test-ledger= pass.
 
-* TODO Parse and evaluate the > ordered sequence operator in Orderless
+* DONE Parse and evaluate the > ordered sequence operator in Orderless
 :PROPERTIES:
 :ID: org:01a20a26-1b58-724c-ac99-9ff4c8cc569c
 :ADDED: [2026-11-23 Mon 13:43]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 15:20] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a20a55-59e0-7181-aff7-bbdb1cd0064e
 :END:
 
 Plan the exact grammar/precedence with =,= (OR) and =!= (negation), implement
 in =src/search_pattern/syntax.rs= and =src/search_pattern.rs=, add unit and
 directory/content tests, and document the operator.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a20a56-6300-766b-a828-7a5ec10a4d51
+:ADDED: [2026-11-23 Mon 14:36]
+:END:
+- Recognize =>= as an operator only when its immediate neighbors are
+  whitespace. Thus =a->b=, =Vec<T>= and =x>0= remain ordinary terms;
+  =\>=, ===>= and =/a>b/= retain their literal meaning. A lone edge =>=
+  without whitespace on both sides is a literal term. A trailing operator
+  leaves the preceding predicate active while typing; a leading or repeated
+  whitespace-surrounded operator is invalid.
+- Existing syntax uses =|= for OR and =,= for initialism, contrary to this
+  task's reference to comma as OR. The supervisor approved preserving both
+  existing meanings. OR groups bind more tightly than =>=: =a | b > c=
+  orders either alternative before =c=. Whitespace AND remains orderless:
+  =a b > c= means =a= AND the chain =b > c=. Negation and annotation are
+  independent predicates, not positional operands; reject them within an
+  ordered chain, including inside an OR group, with a clear error.
+- Split =DirectoryQuery= at the existing unescaped =#= or =;= first; parse
+  each half independently, so a chain cannot cross the separator. Make
+  refinement conservative when ordering changes or cannot be proved.
+- Compile ordered chains separately from the existing ordinary components.
+  Find a valid left-to-right chain of non-overlapping full-match spans using
+  original-text offsets, preserving anchors, UTF-8 and style semantics; choose
+  deterministically and use the same chosen spans and capture paints for
+  =ranges_into=, clipped ranges, occurrence enumeration,
+  =visit_positive_spans=, =visit_positive_paints= and =first_positive_byte=.
+  Independent terms retain their existing behavior. Ensure precedence scoring
+  honors chain constraints and counts its positive terms while using its
+  reusable scratch; a conservative necessary member or no =rg_prefilter=
+  keeps the prefilter a superset.
+- Preserve the current path for queries without =>=, with zero extra
+  per-candidate work or allocation. Ordered evaluation uses bounded reusable
+  storage or allocation-free streaming; test its warm allocation behavior.
+  Add parser, matcher, overlap, alternative, negation, Unicode, regex,
+  highlight, precedence, refinement, prefilter and directory/content tests.
+  Run the fast instruction guard on core 18, fmt, both clippy configurations,
+  focused tests and the workspace ledger. Update the navigation context and
+  minimal search syntax docs, avoiding conflicting README edits while C1419
+  rewrites it; record any required deferred README wording.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a20a58-2693-7071-a95a-f9b948dfa2c0
+:ADDED: [2026-11-23 Mon 14:37]
+:END:
+
+The supervisor approved whole-text, earliest-end chain evaluation and keeping
+a trailing operator pending without an error. Regex's first =find_at= result
+need not have the earliest end, so ordered matching checks later starts.
+Repeated regex searches can rescan long overlapping matches; the ordinary
+query guard does not measure that ordered-query worst case.
+
+** Outcome
+:PROPERTIES:
+:ID: org:01a20a7b-ba18-75a5-bfec-94a7d5dfe8ff
+:ADDED: [2026-11-23 Mon 15:16]
+:END:
+
+The [[file-rev:33cc88b55:src/search_pattern.rs][shared matcher]] implements ordered lexical chains, their highlights,
+and selection precedence. The guide documents the syntax. The focused search
+suite, formatting, both clippy configurations, warm allocation regressions
+and the full workspace ledger passed on the rebased branch. Terminal checks at
+desktop and phone widths showed ordered highlights; the command palette and
+directory picker accepted ordered queries. The implementation and compact
+owner are commits =33cc88b55= and =408033ff1=.
+
+The core-18 fast guard reported =regress= for both implementations. Against
+the same control, the first changed desktop document motion by +0.0476% and
+phone statistics motion by +0.0452%; the compact version changed them by
++0.0597% and +0.0417%, respectively. These are instruction comparisons with
+A/A controls, not latency measurements. The supervisor accepted the
++0.04–0.06% changes as fast-build code-layout noise on untouched motion paths
+that do not call =Orderless=, and directed that the guard not be rerun.

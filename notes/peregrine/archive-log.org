@@ -1221,6 +1221,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-23 Mon 14:31] [[file:../C1422/index.org][C1422]] — cb37ffc30 (Neon sub; supervisor diff + screenshot review; fast guard + alloc regression pass)
 - [2026-11-23 Mon 14:36] [[file:../C1419/index.org][C1419]] — 7a8397f87 (4 slices + C1421/C1422 carryover; screenshots verified; Neon sub)
 - [2026-11-23 Mon 14:53] [[file:../C1388/index.org][C1388]] — be1fad89d (supervisor diff check; shared projection capture, -4 prod, visibility_dispatch ceilings tightened; 3 document-only tasks stopped cleanly)
+- [2026-11-23 Mon 15:26] [[file:../C1423/index.org][C1423]] — 33cc88b55..408033ff1 (skeptical Neon review LAND; ordered > operator with spaces required)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
