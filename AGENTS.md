@@ -431,10 +431,14 @@ affects is true.
 
 Which doc owns what:
 
-- `README.md`: user-facing behaviour — keys, flags, environment variables,
-  config files, link forms, runtime tools. It must describe the keys that
-  `*help*` generates from the keymap; a new command gets a doc string in
-  `Command::doc` and an area in `src/tui/help.rs`.
+- `README.md` and `docs/guide/*.md`: user-facing documentation — `README.md`
+  is the landing page (overview, quickstart, install, essential keys, doc map)
+  and `docs/guide/*.md` (`navigation.md`, `cli.md`, `configuration.md`,
+  `diagnostics.md`, `deploy.md`) hold the complete user-facing specification
+  (keys, flags, environment variables, config files, faces, link forms,
+  runtime tools). `*help*` (`src/tui/help.rs`) and `pere -h` are the
+  authoritative generated references for complete keymaps and CLI flags; a new
+  command gets a doc string in `Command::doc` and an area in `src/tui/help.rs`.
 - `AGENTS.md` and `performance.org`: rules that apply to every task, and the
   routing tables. A paragraph belongs in one of them only if an agent working
   in an unrelated area would break it by not knowing it. Everything else is
@@ -462,10 +466,11 @@ Docs check before each commit:
   the change renames, removes or adds, and fix every stale mention:
   `rg -n NAME README.md AGENTS.md docs notes performance.org`.
 - If behaviour changed and no doc mentions it, add it where the list above
-  says it belongs. In `README.md`, put it in the subsection of its area
-  under Use (a key in that area's table, behaviour in a short paragraph);
-  never append a sentence to an unrelated paragraph, and split a paragraph
-  that grows past a screen at 100 columns.
+  says it belongs. Put complete user-facing details in the right
+  `docs/guide/*.md` file (and update `README.md` if it changes the quickstart,
+  essential keys, subcommands, or doc map); never append a sentence to an
+  unrelated paragraph, and split a paragraph that grows past a screen at 100
+  columns.
 - If a doc contradicts itself or another doc, fix it now or record it on a
   card; never leave it unrecorded.
 - When a task touches an area with no context doc, add the doc and its row to the
