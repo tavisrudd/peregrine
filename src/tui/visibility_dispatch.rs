@@ -189,11 +189,7 @@ pub(super) fn run_visibility_command(
         nav.wait_for_stage(command, original_key);
         return None;
     }
-    if let Some(view) = nav.source_view.as_mut() {
-        cursor_dispatch::capture_projection(view);
-    } else {
-        cursor_dispatch::capture_projection(&mut nav.app);
-    }
+    cursor_dispatch::capture_projection(nav.selected_view_mut());
     nav.refresh_buffer_state();
     let companion = command.folds_contents() && nav.selected_view_mut().tree_focused();
     if companion {

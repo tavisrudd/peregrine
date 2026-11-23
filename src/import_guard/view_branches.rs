@@ -52,7 +52,7 @@ const CEILINGS: &[(&str, Counts)] = &[
     ("src/tui/session_result.rs", [0, 0, 1, 1, 1, 1, 1, 0]),
     ("src/tui/source_view.rs", [2, 0, 0, 0, 0, 0, 0, 0]),
     ("src/tui/survey.rs", [0, 0, 4, 4, 4, 15, 4, 0]),
-    ("src/tui/visibility_dispatch.rs", [0, 0, 4, 4, 4, 23, 4, 0]),
+    ("src/tui/visibility_dispatch.rs", [0, 0, 3, 3, 3, 22, 3, 0]),
 ];
 
 struct Patterns {
