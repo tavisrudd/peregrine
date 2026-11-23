@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1411
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :CARD_PRIORITY: A
 :MODE:     CONTRACT
 :ORIGIN:   C1351 grooming, 2026-11-21 (supervisor-vetted, Fable review)
@@ -11,7 +11,7 @@
 :ID: org:01a201be-2627-7446-a1e1-c7c03e821856
 :ADDED: [2026-11-21 Sat 22:32]
 :GROUPS: C1351
-:DEPENDS_ON: C1374 C1387
+:DEPENDS_ON: C1387
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1351 [2026-11-21 Sat 22:35]
@@ -23,6 +23,11 @@
 - DEPENDS_ON C1374 → C1374 C1387 [2026-11-21 Sat 22:35]
   Agent: opus-5.5-medium
   Session-ID: 7df10eec-d6d0-4756-afe5-0d2a4b3a3582/agent:a93052cc22afddcb0
+- DEPENDS_ON C1374 C1387 → C1387 [2026-11-23 Mon 12:39]
+  Note: C1374 parked (archive/C1374-ordinary-dispatcher); dependency was file-overlap only
+  User: tavis
+- Card state TODO → STARTED [2026-11-23 Mon 12:39]
+  User: tavis
 :END:
 #+title: C1411 — One saved mark type for document and source windows
 #+date: 2026-11-21
