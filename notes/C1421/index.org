@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1421
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-23
 :CREATED_BY: human:tavis
@@ -10,8 +10,18 @@
 :ID: org:01a20a0e-1f86-75f0-b88a-fb6d5824a625
 :ADDED: [2026-11-23 Mon 13:17]
 :END:
+:CLOCK:
+CLOCK: [2026-11-23 Mon 13:18]--[2026-11-23 Mon 13:33] => 0:15
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-23 Mon 13:17]
+  User: tavis
+- Clock-in [2026-11-23 Mon 13:18]
+  User: tavis
+- Clock-out [2026-11-23 Mon 13:33]
+  User: tavis
+- Card state STARTED → DONE [2026-11-23 Mon 13:34]
+  Note: 089a76b5e (fast-lane supervisor diff check; hydrogen sub)
   User: tavis
 :END:
 #+title: C1421 — Detect uv run --script shebangs as python-mode
@@ -58,18 +68,35 @@ golden fixture if updated), and =README.md= / =docs/context/source-view.org=
 only if they list interpreters.
 
 Done when:
-- [ ] =#!/usr/bin/env -S uv run --script= (plus =--split-string= and direct
+- [X] =#!/usr/bin/env -S uv run --script= (plus =--split-string= and direct
   =uv= shebangs) selects =python-mode= in a regression test that fails on main.
-- [ ] =cargo fmt --check=, clippy (with and without =--features ext=), mode
+- [X] =cargo fmt --check=, clippy (with and without =--features ext=), mode
   detection/golden tests, and =scripts/test-ledger= pass on the rebased tip.
 
-* TODO Register uv interpreter for python-mode
+* DONE Register uv interpreter for python-mode
 :PROPERTIES:
 :ID: org:01a20a0e-1f86-75f0-b88a-fb6a5d0984a7
 :ADDED: [2026-11-23 Mon 13:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-23 Mon 13:33] \\
+  User: tavis
 :END:
 
 Add =Interpreter::exact("uv", &PYTHON_MODE)= in
 =crates/pere-lang/src/lib.rs=, add regression coverage in
 =src/mode/tests/detection.rs= (and update loader golden if applicable), and
 run the fast-lane checks.
+
+Delivered on =sub/C1421= (=09e86ec74=):
+- Added =Interpreter::exact("uv", &PYTHON_MODE)= in
+  =crates/pere-lang/src/lib.rs=.
+- Added =uv_shebangs_select_python_mode_exactly= in
+  =src/mode/tests/detection.rs= (verified failing before the fix on
+  =#!/usr/bin/env -S uv run --script=), plus =uv= and =uvx= entries in
+  =src/mode/tests/loader_golden.rs= / =loader_golden.txt= and a brief note
+  in =README.md=.
+- Verified =cargo fmt --check=, =clippy --workspace --all-targets= (with and
+  without =--features ext=), =mode::tests= (63 passed), and
+  =scripts/test-ledger= on committed tip =09e86ec74= (0 failures across
+  workspace suites).
