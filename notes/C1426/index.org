@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1426
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-23 (PTY-allocating agent harnesses)
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a20a95-20db-72db-a2ef-36fb5dcdad5f
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+#+title: C1426 — Read PERE_PLAIN env var at startup to default to plain non-TTY output
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20a95-20db-72db-a2ef-36fad5c8dd21
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+
+Global, CLI startup and TTY/plain output selection in
+[[file-rev:0f142e442:src/cli.rs][src/cli.rs]].
+
+Today: =pere FILE= detects non-TTY stdout automatically to select plain
+output, but agent harnesses that allocate a PTY for tool commands (such as
+Antigravity's =run_command=) make =stdout.is_terminal()= return true. Bare
+=pere FILE= then launches the interactive TUI and hangs waiting for input
+unless =--plain= is passed explicitly.
+
+Why it matters: agents and scripts running inside PTY-allocating environments
+cannot always disable PTY allocation, and a single startup environment
+variable lets the environment opt into plain output by default without
+requiring every invocation to remember =--plain=.
+
+Target: read =PERE_PLAIN= once at CLI startup (treating non-empty values other
+than =0=/=false= as enabling plain output by default, while keeping explicit
+CLI flags authoritative). Document the variable in =docs/guide/cli.md= and
+=docs/context/file-info-and-external.org=.
+
+Reuse: existing =--plain= flag handling in =src/cli.rs= and CLI integration
+tests in =crates/pere-bin/tests/=.
+
+Origin: Tavis, 2026-11-23 (PTY-allocating agent harnesses).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20a95-20db-72db-a2ef-36f9969c5bfd
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+
+Allowed paths: =src/cli.rs=, CLI tests in =src/= and =crates/pere-bin/tests/=,
+=docs/guide/cli.md=, and =docs/context/file-info-and-external.org=.
+
+Done when:
+- [ ] =PERE_PLAIN= is read once at CLI startup and selects plain output even
+  when stdout is a TTY (with =0= / =false= / unset leaving TTY detection
+  unchanged).
+- [ ] Unit/integration tests cover =PERE_PLAIN= enabled, disabled, and flag
+  precedence; docs updated; fmt, clippy, and =scripts/test-ledger= pass.
+
+* TODO Read PERE_PLAIN env var once at startup for plain default output
+:PROPERTIES:
+:ID: org:01a20a95-20db-72db-a2ef-36f8f3f2f9b5
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+
+Read =PERE_PLAIN= once during CLI argument/output-mode resolution in
+=src/cli.rs=, add tests covering truthy/falsy/unset values and explicit flags,
+and document it in =docs/guide/cli.md= and
+=docs/context/file-info-and-external.org=.

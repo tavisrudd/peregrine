@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1425
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-23 (C1419 README shrink broke fold_depth.rs)
+:CREATED_BY: human:tavis
+:USER: tavis
+:ID: org:01a20a95-207c-728c-8ab6-2f7edb8b134e
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+#+title: C1425 — Use synthetic fixtures for size-threshold tests instead of live user docs
+#+date: 2026-11-23
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20a95-207c-728c-8ab6-2f7d2fbd569c
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+
+Global, unit and integration tests that assert size-threshold behavior (for
+example [[file-rev:6a3706574:src/tui/tests/fold_depth.rs][fold_depth.rs]]
+checking =STAGED_FOLD_BYTES=).
+
+Today: some threshold tests load live repository documentation files (such as
+=README.md= or =docs/guide/navigation.md=) and assume those files exceed an
+internal byte threshold (=STAGED_FOLD_BYTES=, 64 KiB). When C1419 shortened
+=README.md=, =fold_depth.rs= broke until repointed at =docs/guide/navigation.md=.
+
+Why it matters: editing user documentation should never break unrelated viewer
+tests, and tests should not depend on live prose staying above an arbitrary
+size.
+
+Target: audit tests that read live docs/README files for size thresholds and
+replace them with generated synthetic fixtures (or dedicated test fixtures)
+whose size is explicitly constructed above the threshold.
+
+Reuse: existing synthetic document generators in =src/tui/tests/= and
+=crates/pere-test-support=.
+
+Origin: Tavis, 2026-11-23 (C1419 README shrink broke =fold_depth.rs=).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20a95-207c-728c-8ab6-2f7cf3f1e17e
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+
+Allowed paths: test modules under =src/= and =crates/= that depend on live doc
+file sizes (starting with =src/tui/tests/fold_depth.rs=).
+
+Done when:
+- [ ] No size-threshold test depends on =README.md= or live =docs/= prose
+  exceeding a byte threshold.
+- [ ] Synthetic fixture tests still fail if the staged-fold threshold behavior
+  breaks and pass under =scripts/test-ledger=.
+
+* TODO Replace live-doc size-threshold test fixtures with synthetic fixtures
+:PROPERTIES:
+:ID: org:01a20a95-207c-728c-8ab6-2f7b8ceff4e2
+:ADDED: [2026-11-23 Mon 15:44]
+:END:
+
+Audit =src/= and =crates/= tests for live-doc path reads that assume a minimum
+byte size (including =src/tui/tests/fold_depth.rs=), replace them with
+in-memory or temp-file synthetic fixtures above the threshold, and verify with
+=scripts/test-ledger=.

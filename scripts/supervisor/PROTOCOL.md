@@ -42,7 +42,10 @@ to the supervisor, not to you.
    already started it on `main`. Load it with
    `c --root ~/src/peregrine <ID>`, read it in full with
    `c --root ~/src/peregrine show-full <ID>`, and read its linked context and
-   the context doc of every area its allowed paths touch.
+   the context doc of every area its allowed paths touch. Also check
+   `~/.cache/peregrine/supervisor/baselines.txt` if present for any known
+   main-branch baseline failures (e.g. advisory cooldowns) so you do not chase
+   unrelated breakage.
 2. Run `c --root ~/src/peregrine clock-in <ID>` when you start and
    `clock-out <ID>` whenever you stop, pause for review, or hand back.
 3. Work the open TODO headings in order. The card's "Allowed paths", "Out of

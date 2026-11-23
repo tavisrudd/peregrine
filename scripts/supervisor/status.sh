@@ -55,3 +55,7 @@ done
 notes=$(git -C "$repo" status --porcelain -- notes | awk '{print $2}' | cut -d/ -f2 | sort -u | tr '\n' ' ')
 build=$(pgrep -fa 'guarded-cargo' | grep -v pgrep | wc -l)
 echo "notes-dirty: ${notes:-none} · builds: $build · load $(cut -d' ' -f1 /proc/loadavg) · top $(ps -eo pcpu,comm --sort=-pcpu | sed -n 2,3p | awk '{printf "%s:%s ", $2, int($1)}')"
+if [[ -s $run/baselines.txt ]]; then
+  echo "known-baselines:"
+  sed 's/^/  /' "$run/baselines.txt"
+fi
