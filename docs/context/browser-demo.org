@@ -122,6 +122,49 @@ Statistics label this =Wasm linear memory= and export the =wasm_linear_memory=
 metric in the version-2 diagnostic JSON. This is guest capacity, not physical
 residency or live allocation, and excludes the runtime, DOM and other guests.
 
+* Probes and acceptance checks
+To exercise the terminal and process primitives before the viewer:
+
+#+begin_src sh
+python3 browser-demo/build.py --mode probe
+python3 browser-demo/prepare.py --probe ~/.cache/peregrine/browser-demo/dist/probe.wasm
+python3 browser-demo/serve.py
+#+end_src
+
+The interactive probe checks threads, filesystem access, captured ripgrep
+output, child cancellation, submillisecond monotonic clock reads, direct
+worker wakeup, allocation-free warm wake round trips, and the shared terminal
+input backend.
+
+Browser acceptance uses an external =playwright-core= installation and
+Chromium:
+
+#+begin_src sh
+npm install --prefix ~/.cache/peregrine/browser-automation playwright-core@1.64.1
+NODE_PATH=~/.cache/peregrine/browser-automation/node_modules \
+  choom -n 1000 -- node browser-demo/check.cjs http://127.0.0.1:8080
+# Flags: --repository-only, --zoxide-only, --stats-only, --probe
+#+end_src
+
+Set =CHROMIUM= when Chromium is not at =/run/current-system/sw/bin/chromium=,
+and =PERE_BROWSER_SCREENSHOTS= for another screenshot output directory. Run
+the clock adapter regression tests with
+=node --test browser-demo/clock.test.cjs=.
+
+The memory observer cycles through directory entries and checks linear-heap
+capacity reuse (=--scroll= for wheel scrolling in a source preview, =--phone=
+for narrow layout, =PERE_MEMORY_REPORT= for diagnostic JSON):
+
+#+begin_src sh
+NODE_PATH=~/.cache/peregrine/browser-automation/node_modules \
+  choom -n 1000 -- node browser-demo/memory-check.cjs http://127.0.0.1:8080 --rounds=10 --require-reuse
+#+end_src
+
+Run its unit tests with =node --test browser-demo/memory-check.cjs=. For the
+allocator probe (=memory-probe.wasm=), build with =--mode memory-probe=,
+prepare with =--probe=, serve, and run =browser-demo/memory-probe-check.cjs=.
+=--allocator-stats= asks a retained mimalloc viewer build for exit statistics.
+
 * Modules
 - [[file-rev:5e9c8c31:browser-demo/clock.js][browser-demo/clock.js]] adapts monotonic guest timestamps at the pinned SDK boundary.
 - [[file-rev:1c1e1066:browser-demo/build.py][browser-demo/build.py]] owns pinned tools, isolated manifests and cross compilation.

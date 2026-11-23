@@ -1,15 +1,45 @@
 #+title: Examples
 
-Small files to try the viewer's features by hand. Each file starts with a short
-paragraph saying what it shows and which keys to try. Run the commands from the
-repository root, with =pere= (or =peregrine=) on =PATH=; the key tables are in
-the README.
+Open this file directly in =pere= from the repository root
+(=pere examples/readme.org=) so you can follow every link below with =RET= and
+return with =b=. Each file starts with a short note on what it shows and which
+keys to try. Run the commands with =pere= (or =p=) on =PATH=; press =?= in any
+buffer for live key help, or see [[file-rev:6cdd9a014:README.md][README.md]]
+and [[file-rev:9287b2619:docs/guide/navigation.md][docs/guide/navigation.md]].
+
+* Two-minute tour
+Start with these three files to see Org, Markdown, and source navigation in
+action:
+
+#+begin_src sh
+pere examples/marks-and-search/notebook.org   # Org folding, search, marks
+pere examples/markdown/literals.md            # Markdown links, code, outline
+pere examples/source/comments.rs              # Rust syntax, symbol tree, links
+#+end_src
+
+In any of them, try =t= for the outline tree, =M-t= to jump to a heading or
+symbol, =/= to search text, =?= for live help, and =q= to go back or quit.
+
+* Directory search and peek
+What it shows: live Orderless file and content search across the repository,
+plus extracting a single heading or line to stdout with =pere peek=.
+
+#+begin_src sh
+pere .                                        # project file & content search
+pere examples/ --search 'comments'            # pre-filtered directory search
+pere peek 'heading: ** Tables' examples/org-markup/markup.org
+pere peek line:15 examples/source/comments.rs
+#+end_src
+
+Inside directory search, type a few path fragments (for example =src rs=),
+add =#= or =;= to search file contents (=src rs # WorkerPermit=), press =RET=
+to open the focused file, or =Esc= to quit.
 
 * Startup visibility
 What it shows: how an Org file opens folded. One file per =#+STARTUP:= word,
 and one file whose headings carry each =:VISIBILITY:= value.
 
-Files: [[file-rev:167fba1:examples/startup/overview.org][overview.org]], [[file-rev:167fba1:examples/startup/fold.org][fold.org]], [[file-rev:167fba1:examples/startup/content.org][content.org]], [[file-rev:167fba1:examples/startup/show2levels.org][show2levels.org]], [[file-rev:167fba1:examples/startup/show3levels.org][show3levels.org]], [[file-rev:167fba1:examples/startup/showall.org][showall.org]], [[file-rev:167fba1:examples/startup/nofold.org][nofold.org]], [[file-rev:167fba1:examples/startup/showeverything.org][showeverything.org]], [[file-rev:167fba1:examples/startup/visibility.org][visibility.org]].
+Files: [[file-rev:6cdd9a014:examples/startup/overview.org][overview.org]], [[file-rev:6cdd9a014:examples/startup/fold.org][fold.org]], [[file-rev:6cdd9a014:examples/startup/content.org][content.org]], [[file-rev:6cdd9a014:examples/startup/show2levels.org][show2levels.org]], [[file-rev:6cdd9a014:examples/startup/show3levels.org][show3levels.org]], [[file-rev:6cdd9a014:examples/startup/showall.org][showall.org]], [[file-rev:6cdd9a014:examples/startup/nofold.org][nofold.org]], [[file-rev:6cdd9a014:examples/startup/showeverything.org][showeverything.org]], [[file-rev:6cdd9a014:examples/startup/visibility.org][visibility.org]].
 
 Open one (each word has its own file):
 
@@ -31,7 +61,7 @@ What it shows: a faces file with a heading colour gradation and an overlay
 theme, and a broken file whose mistakes are reported once in =*log*=.
 =sample.org= has every kind of text a face can recolour.
 
-Files: [[file-rev:167fba1:examples/faces/faces.toml][faces.toml]], [[file-rev:167fba1:examples/faces/broken.toml][broken.toml]], [[file-rev:167fba1:examples/faces/sample.org][sample.org]].
+Files: [[file-rev:6cdd9a014:examples/faces/faces.toml][faces.toml]], [[file-rev:6cdd9a014:examples/faces/broken.toml][broken.toml]], [[file-rev:6cdd9a014:examples/faces/sample.org][sample.org]].
 
 #+begin_src sh
 PERE_FACES=examples/faces/faces.toml pere examples/faces/sample.org
@@ -49,7 +79,7 @@ What it shows: code spans, escapes, prose that looks like Org syntax, bare
 URLs, links to headings (including repeated ones) and fenced code, all kept as
 typed.
 
-Files: [[file-rev:167fba1:examples/markdown/literals.md][literals.md]].
+Files: [[file-rev:6cdd9a014:examples/markdown/literals.md][literals.md]].
 
 #+begin_src sh
 pere examples/markdown/literals.md
@@ -63,7 +93,7 @@ What it shows: emphasis, slashes that stay plain, overlapping markup, sub and
 superscripts, entities, narrow and wide tables (including wide characters),
 source blocks with emoji, checkboxes and drawers.
 
-Files: [[file-rev:167fba1:examples/org-markup/markup.org][markup.org]].
+Files: [[file-rev:6cdd9a014:examples/org-markup/markup.org][markup.org]].
 
 #+begin_src sh
 pere examples/org-markup/markup.org
@@ -76,7 +106,7 @@ blocks wrap.
 What it shows: headings that wrap with a hanging indent, tags after the title,
 words wider than the screen, and long list items, best at phone width.
 
-Files: [[file-rev:167fba1:examples/phone/long-headings.org][long-headings.org]].
+Files: [[file-rev:6cdd9a014:examples/phone/long-headings.org][long-headings.org]].
 
 #+begin_src sh
 pere examples/phone/long-headings.org
@@ -89,7 +119,7 @@ search.
 What it shows: bare URLs and bracket links in comments, and the tree-sitter
 symbol outline of a Rust and a Python file.
 
-Files: [[file-rev:167fba1:examples/source/comments.rs][comments.rs]], [[file-rev:167fba1:examples/source/comments.py][comments.py]].
+Files: [[file-rev:6cdd9a014:examples/source/comments.rs][comments.rs]], [[file-rev:6cdd9a014:examples/source/comments.py][comments.py]].
 
 #+begin_src sh
 pere examples/source/comments.rs
@@ -107,7 +137,7 @@ pere examples/source/comments.py
 What it shows: commit hashes in Markdown backticks that open a commit view.
 Run it from a checkout of this repository, because the hashes are its commits.
 
-Files: [[file-rev:167fba1:examples/commits/commits.md][commits.md]].
+Files: [[file-rev:6cdd9a014:examples/commits/commits.md][commits.md]].
 
 #+begin_src sh
 pere examples/commits/commits.md
@@ -120,7 +150,7 @@ Click a hash, then try =t= for the outline (Summary, Stats, Files, hunks),
 What it shows: a notebook with enough headings and repeated words to scroll
 past a screen and to give the pickers something to filter.
 
-Files: [[file-rev:167fba1:examples/marks-and-search/notebook.org][notebook.org]].
+Files: [[file-rev:6cdd9a014:examples/marks-and-search/notebook.org][notebook.org]].
 
 #+begin_src sh
 pere examples/marks-and-search/notebook.org
@@ -135,9 +165,8 @@ pere examples/marks-and-search/notebook.org
 | =b=   | Return to the last mark                               |
 
 * Existing examples
-- [[file-rev:167fba1:examples/latex.org][latex.org]] shows terminal math preview of LaTeX fragments.
+- [[file-rev:6cdd9a014:examples/latex.org][latex.org]] shows terminal math preview of LaTeX fragments.
 - =link-test/= holds Org links, duplicate IDs and a source file; start with
-  [[file-rev:167fba1:examples/link-test/links.org][links.org]].
+  [[file-rev:6cdd9a014:examples/link-test/links.org][links.org]].
 - =pandoc-tex-preview/= is a pandoc TeX preview sample; start with
-  [[file-rev:167fba1:examples/pandoc-tex-preview/sample.org][sample.org]].
-
+  [[file-rev:6cdd9a014:examples/pandoc-tex-preview/sample.org][sample.org]].
