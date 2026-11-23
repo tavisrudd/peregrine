@@ -5,7 +5,7 @@ use crate::position::SourceHint;
 use crate::selection::{Candidate, CandidateId, Target};
 use crate::{
     search_pattern::{
-        Orderless, PrecedenceScratch, QueryOptions,
+        MatchPrecedence, Orderless, PrecedenceScratch, QueryOptions,
         syntax::{ContentQuery, DirectoryQuery},
     },
     worker::WorkerPermit,
@@ -756,7 +756,7 @@ impl Facts {
         best_survivors.clear();
         label_chars.clear();
         let rank_matches = matcher.has_multiple_positive_components();
-        let mut best_rank: Option<(u8, bool)> = None;
+        let mut best_rank: Option<(MatchPrecedence, bool)> = None;
         let kinds = prepared.kinds;
         if all_paths && !has_content && candidates.is_none() && kinds == super::EntryKinds::Mixed {
             prepared.matches = Matches::All(self.len());
@@ -839,9 +839,7 @@ impl Facts {
             }
             if rank_matches {
                 let rank = (
-                    matcher
-                        .match_precedence_into(text, precedence)
-                        .disjoint_terms,
+                    matcher.match_precedence_into(text, precedence),
                     leaf_matched,
                 );
                 match best_rank {

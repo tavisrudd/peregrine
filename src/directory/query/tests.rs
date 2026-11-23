@@ -1,5 +1,6 @@
+use super::super::tests::Tree;
 use super::*;
-use crate::tui::highlight_excerpt;
+use crate::{alloc_count::count_allocations, tui::highlight_excerpt};
 use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 
 fn flat_facts(entries: usize) -> Facts {
@@ -1081,11 +1082,16 @@ fn non_overlapping_terms_outrank_collapsed_matches_in_directory_selection() {
 #[test]
 fn multi_term_precedence_adds_no_per_entry_allocations() {
     let permit = WorkerPermit::for_test();
-    for query_text in ["ent entry", "entry plain entry"] {
+    for query_text in [
+        "ent entry",
+        "entry plain entry",
+        "entry-dir/ entry",
+        "entry-dir/ !foo plain|entry",
+    ] {
         let query = DirectoryQuery::parse(query_text);
         let measure = |files| {
             let (_tree, facts) = nested_tree(files);
-            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            let (_, allocations) = count_allocations(|| {
                 facts
                     .prepare_query_view(&query, ContentScope::Line, false, &permit)
                     .unwrap()
@@ -1099,5 +1105,89 @@ fn multi_term_precedence_adds_no_per_entry_allocations() {
             counts.iter().all(|count| *count == counts[0]),
             "{query_text}: allocations at [1, 300, 600] entries are {counts:?}, not constant"
         );
+    }
+}
+
+#[test]
+fn slash_term_orders_directory_selection_without_filtering_matches() {
+    let permit = WorkerPermit::for_test();
+    let tree = Tree::new();
+    tree.file("dot_config/sway/config");
+    tree.file("dot_config/sway/other");
+    let facts = tree.facts();
+    let parent = tree.0.join("dot_config/sway");
+    let child = tree.0.join("dot_config/sway/config");
+    let old = facts
+        .prepare_query_view(
+            &DirectoryQuery::parse("sway/"),
+            ContentScope::Line,
+            false,
+            &permit,
+        )
+        .unwrap();
+    assert_eq!(
+        old.selection(&facts, None, &permit).unwrap(),
+        Some(parent.clone())
+    );
+    for text in [
+        "sway/ config",
+        "sway/ !foo config",
+        "sway/ foo|config",
+        "conf sway/ config",
+    ] {
+        let query = DirectoryQuery::parse(text);
+        let prepared = facts
+            .prepare_query_view(&query, ContentScope::Line, false, &permit)
+            .unwrap();
+        let narrowed = facts
+            .prepare_query_from(
+                &query,
+                ContentScope::Line,
+                false,
+                old.candidate_indices(),
+                &permit,
+            )
+            .unwrap();
+        // Explicit regex spelling has identical predicates without the heuristic.
+        let ordinary = facts
+            .prepare_query_view(
+                &DirectoryQuery::parse(&text.replace("sway/", r"/sway\//")),
+                ContentScope::Line,
+                false,
+                &permit,
+            )
+            .unwrap();
+        assert_eq!(prepared.matches, ordinary.matches);
+        for entry in 0..facts.len() {
+            assert_eq!(prepared.highlights(entry), ordinary.highlights(entry));
+        }
+        assert_eq!(prepared.matches, narrowed.matches);
+        assert_eq!(prepared.preferred_matches, narrowed.preferred_matches);
+        assert_eq!(
+            prepared.selection(&facts, Some(&parent), &permit).unwrap(),
+            Some(child.clone()),
+            "{text}"
+        );
+        let mut listed = None;
+        for columns in [100, 54] {
+            let summary = facts
+                .project(&prepared, 30, columns, Some(&parent), &permit)
+                .unwrap();
+            assert_eq!(
+                summary.selected.map(|entry| facts.path(entry)),
+                Some(child.clone())
+            );
+            let paths: Vec<_> = summary
+                .rows
+                .iter()
+                .filter_map(|row| row.entry.map(|entry| facts.path(entry)))
+                .collect();
+            assert!(paths.contains(&parent));
+            assert!(paths.contains(&child));
+            if let Some(previous) = &listed {
+                assert_eq!(&paths, previous);
+            }
+            listed = Some(paths);
+        }
     }
 }

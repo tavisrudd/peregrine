@@ -9,6 +9,7 @@ use regex_syntax::{
 use std::{
     cell::{Cell, RefCell},
     ops::Range,
+    slice,
     sync::OnceLock,
 };
 
@@ -155,6 +156,8 @@ pub(crate) struct MatchPrecedence {
     /// Maximum number of positive components assignable to pairwise-disjoint
     /// non-empty spans in the candidate text.
     pub disjoint_terms: u8,
+    /// A trailing directory term requested positive operands in text order.
+    pub ordered_match: bool,
 }
 
 /// Reusable working storage for [`Orderless::match_precedence_into`].
@@ -193,10 +196,61 @@ pub(crate) struct Orderless {
     components: Vec<Component>,
     positive_components: usize,
     ordered: Option<Box<OrderedChains>>,
+    /// Source-ordered references, retained only for directory-order preference.
+    precedence_order: Option<Box<[PrecedenceOperand]>>,
     errors: Vec<String>,
 }
 
 struct OrderedChains(Vec<Vec<Component>>);
+
+enum PrecedenceOperand {
+    Component(usize),
+    Ordered { chain: usize, operand: usize },
+}
+
+/// OR supplies one operand; explicit chains expand in their original position.
+fn positive_term_groups(query: &Query) -> impl Iterator<Item = &[Term]> {
+    query
+        .groups
+        .iter()
+        .flat_map(|group| {
+            let groups = match group.as_slice() {
+                [Term::Ordered(chain)] => chain.as_slice(),
+                _ => slice::from_ref(group),
+            };
+            groups.iter().map(Vec::as_slice)
+        })
+        .filter(|group| {
+            group.iter().any(|term| {
+                !matches!(
+                    term,
+                    Term::Not(_) | Term::Annotation(_) | Term::Ignore | Term::Invalid(_)
+                )
+            })
+        })
+}
+
+fn prefers_directory_order(query: &Query) -> bool {
+    let mut slash_seen = false;
+    for group in positive_term_groups(query) {
+        if slash_seen {
+            return true;
+        }
+        slash_seen = group.iter().any(|term| match term {
+            // Unescaping cannot change whether the final character is a slash.
+            Term::Bare(text)
+            | Term::Literal(text)
+            | Term::Boundary(text)
+            | Term::Prefix(text)
+            | Term::Suffix(text)
+            | Term::FullLine(text)
+            | Term::Fuzzy(text)
+            | Term::Initialism(text) => text.ends_with('/'),
+            _ => false,
+        });
+    }
+    false
+}
 
 enum Component {
     /// A lone affix character: matches everything.
@@ -1604,7 +1658,7 @@ impl Orderless {
     }
 
     fn eval_chain<'a>(
-        chain: &'a [Component],
+        chain: impl IntoIterator<Item = &'a Component>,
         text: &str,
         mut visit: impl FnMut(OrderedHit<'a>),
     ) -> bool {
@@ -1684,10 +1738,32 @@ impl Orderless {
             .filter(|component| component.is_positive())
             .count()
             + ordered.iter().map(Vec::len).sum::<usize>();
+        let precedence_order = prefers_directory_order(query).then(|| {
+            let mut operands = Vec::with_capacity(positive_components);
+            let mut component = 0;
+            let mut chain = 0;
+            for group in &query.groups {
+                if matches!(group.as_slice(), [Term::Ordered(_)]) {
+                    for (operand, term) in ordered[chain].iter().enumerate() {
+                        if term.is_positive() {
+                            operands.push(PrecedenceOperand::Ordered { chain, operand });
+                        }
+                    }
+                    chain += 1;
+                } else {
+                    if components[component].is_positive() {
+                        operands.push(PrecedenceOperand::Component(component));
+                    }
+                    component += 1;
+                }
+            }
+            operands.into_boxed_slice()
+        });
         Self {
             components,
             positive_components,
             ordered: (!ordered.is_empty()).then(|| Box::new(OrderedChains(ordered))),
+            precedence_order,
             errors,
         }
     }
@@ -1712,9 +1788,22 @@ impl Orderless {
     ) -> MatchPrecedence {
         if self.positive_components <= 1 {
             return MatchPrecedence {
+                ordered_match: false,
                 disjoint_terms: self.positive_components as u8,
             };
         }
+        let ordered_match = self.precedence_order.as_ref().is_some_and(|operands| {
+            Self::eval_chain(
+                operands.iter().map(|operand| match *operand {
+                    PrecedenceOperand::Component(index) => &self.components[index],
+                    PrecedenceOperand::Ordered { chain, operand } => {
+                        &self.ordered_chains()[chain][operand]
+                    }
+                }),
+                text,
+                |_| {},
+            )
+        });
         scratch.clear();
         let facts = TextFacts::new(text);
         let mut free_terms = 0usize;
@@ -1745,6 +1834,7 @@ impl Orderless {
         let group_count = scratch.groups.len();
         if group_count <= 1 {
             return MatchPrecedence {
+                ordered_match,
                 disjoint_terms: (free_terms + group_count).min(u8::MAX as usize) as u8,
             };
         }
@@ -1761,6 +1851,7 @@ impl Orderless {
         }
         if first_disjoint {
             return MatchPrecedence {
+                ordered_match,
                 disjoint_terms: (free_terms + group_count).min(u8::MAX as usize) as u8,
             };
         }
@@ -1783,6 +1874,7 @@ impl Orderless {
             MAX_DISJOINT_STEPS,
         );
         MatchPrecedence {
+            ordered_match,
             disjoint_terms: (free_terms + best).min(u8::MAX as usize) as u8,
         }
     }

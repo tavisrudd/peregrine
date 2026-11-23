@@ -2390,14 +2390,25 @@ before laying the listing out once at that selection's size. For multi-term
 positive queries, =Orderless::match_precedence_into= counts pairwise-disjoint
 positive component spans (reusing =PrecedenceScratch= with a zero-work fast path
 for single-term queries), and =QueryFacts= retains the highest-precedence subset
-(ranked by disjoint term count, leaf/basename match, then BFS tree order) so
-=selected_source= prefers uncollapsed matches while keeping all matching entries
-visible; query edits allow precedence upgrades while same-query re-projections
+(ranked by disjoint term count, ordered preference, leaf/basename match, then
+BFS tree order) so =selected_source= prefers uncollapsed matches while keeping
+all matching entries visible; query edits allow precedence upgrades while same-query re-projections
 (such as resize) preserve manual cursor selection. Installation
 adopts that size; a provider that cannot resolve its selection first keeps the
 installed-geometry check, which projects again when the allocation moved.
 Cross-revision reuse is reserved for
 [[file:../../notes/C794/index.org][the discovery completion card]].
+
+At query compilation, an earlier positive operand ending in a directory slash
+enables ordered preference:
+all positive operands must have a left-to-right non-overlapping assignment to
+win that tie-breaker. Negation and annotation are skipped, OR remains one
+operand, and explicit ordered operands retain their source position. Regex
+closing delimiters do not enable the heuristic. A query without the trigger
+retains no preference chain and does no extra ordered evaluation. The preference
+borrows compiled predicates and reuses =eval_chain= / =find_from= without
+per-candidate allocation; it changes neither eligibility nor painted spans.
+
 Standalone whitespace-delimited =>= joins positive lexical conditions into an
 ordered chain. The shared matcher chooses non-overlapping spans in text order;
 independent conditions remain orderless. OR binds inside a chain operand, and

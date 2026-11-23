@@ -569,8 +569,15 @@ A single click selects a tree row; a double click accepts it like `RET`
 (`core/directory-search-select-or-accept-row`).
 Terms match root-relative paths, so `src mode` and `mode src` find the same files.
 When multiple positive terms match, selection prefers entries whose terms match
-without overlapping (breaking ties by leaf match, then tree order) while keeping
-all matching entries listed.
+without overlapping while keeping all matching entries listed. If an earlier
+positive term ends in `/`, ties favor positive terms matching from left to right,
+then a leaf match, then tree order. For example, `sway/ config` selects
+`dot_config/sway/config` ahead of `dot_config/sway/`; both stay listed.
+Exclusions and annotation terms do not participate in that ordering, and each
+OR group supplies one positive alternative. Explicit regex delimiters do not
+count as a trailing directory slash. Without an earlier trailing-slash term,
+ties use the leaf match and tree order as usual. Editing the query may upgrade
+the selection; manually moving the cursor survives resizing.
 Directory paths include their final `/`: `src/` matches the directory itself
 as well as paths below it, including in `pere pick`. Nested paths such as
 `pkg/src/` work the same way. Anchors and exclusions use that spelling, so

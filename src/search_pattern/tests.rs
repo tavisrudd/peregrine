@@ -1,4 +1,6 @@
-use super::{Candidate, OccurrenceScratch, Orderless, PrecedenceScratch};
+use super::{
+    Candidate, MatchPrecedence, OccurrenceScratch, Orderless, PrecedenceScratch, QueryOptions,
+};
 use crate::alloc_count::count_allocations;
 
 #[test]
@@ -591,4 +593,127 @@ fn ordinary_query_matching_stays_allocation_free() {
         }
     });
     assert_eq!(count, 0);
+}
+
+#[test]
+fn slash_precedence_breaks_disjoint_ties_without_changing_matches_or_paints() {
+    let parent = "dot_config/sway/";
+    let child = "dot_config/sway/config";
+    for query in [
+        "sway/ config",
+        "=sway/ config",
+        "'sway/ config",
+        r"sway\/ config",
+        "sway/ !foo config",
+        "sway/ foo|config",
+        "sway/ &note|config",
+        "sway/ !absent|config",
+        "sway/|unrelated config",
+    ] {
+        let matcher = Orderless::with_options(query, QueryOptions::PATH);
+        let equivalent = Orderless::with_options(r"/sway\// config", QueryOptions::PATH);
+        let mut scratch = PrecedenceScratch::default();
+        assert!(matcher.matches(parent), "{query}");
+        assert!(matcher.matches(child), "{query}");
+        for text in [parent, child] {
+            assert_eq!(
+                matcher.ranges(text),
+                equivalent.ranges(text),
+                "{query}: {text}"
+            );
+        }
+        let parent_rank = matcher.match_precedence_into(parent, &mut scratch);
+        let child_rank = matcher.match_precedence_into(child, &mut scratch);
+        assert_eq!(parent_rank.disjoint_terms, 2, "{query}");
+        assert_eq!(child_rank.disjoint_terms, 2, "{query}");
+        assert!(!parent_rank.ordered_match, "{query}");
+        assert!(child_rank.ordered_match, "{query}");
+        assert!(child_rank > parent_rank, "{query}");
+        let (_, allocations) = count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(
+                    matcher.match_precedence_into(child, &mut scratch),
+                    child_rank
+                );
+            }
+        });
+        assert_eq!(allocations, 0, "{query}");
+    }
+}
+
+#[test]
+fn slash_preference_compiles_only_for_nonfinal_positive_directory_operands() {
+    for (query, enabled) in [
+        ("sway/", false),
+        ("config sway/", false),
+        ("sway/ config", true),
+        (r"sway\/ config", true),
+        ("=sway/ config", true),
+        ("'sway/ config", true),
+        ("'sway/' config", true),
+        ("^sway/ config", true),
+        ("sway/$ config", true),
+        ("^sway/$ config", true),
+        ("~sway/ config", true),
+        (",sway/ config", true),
+        ("/sway/ config", false),
+        ("/sway\\// config", false),
+        ("!sway/ config", false),
+        ("&sway/ config", false),
+        ("sway/ !bad &note", false),
+        ("sway/|!bad", false),
+        ("sway/|other config", true),
+        ("!sway/|other config", false),
+        ("sway/ !bad config", true),
+        ("sway/ &note config", true),
+        ("foo > sway/", false),
+        ("foo > sway/ config", true),
+        ("sway/ > config", true),
+        ("conf sway/ > config", true),
+        ("sway/ config > end", true),
+        ("conf sway config", false),
+    ] {
+        let matcher = Orderless::new(query);
+        assert!(
+            matcher.errors().is_empty(),
+            "{query}: {:?}",
+            matcher.errors()
+        );
+        assert_eq!(matcher.precedence_order.is_some(), enabled, "{query}");
+    }
+}
+
+#[test]
+fn slash_preference_keeps_explicit_operands_in_source_order_and_spans_disjoint() {
+    for (query, text, ordered) in [
+        ("conf > sway/ config", "dot_config/sway/config", true),
+        ("conf > sway/ config", "dot_config/sway/", false),
+        ("conf sway/ > config", "sway/config/conf", false),
+        ("sway/ config > end", "sway/config/end", true),
+        ("sway/ config > end", "config/end/sway/", false),
+        ("sway/ sway/", "sway/", false),
+        ("sway/ sway/", "sway/sway/", true),
+        ("sway/ /$/", "sway/", true),
+        ("sway/ /config|on/", "sway/config", true),
+        ("sway/ config", "config/sway/", false),
+    ] {
+        let matcher = Orderless::new(query);
+        assert!(matcher.matches(text), "{query}: {text}");
+        assert_eq!(
+            matcher
+                .match_precedence_into(text, &mut PrecedenceScratch::default())
+                .ordered_match,
+            ordered,
+            "{query}: {text}"
+        );
+    }
+    let matcher = Orderless::new("sway/ config");
+    let mut scratch = PrecedenceScratch::default();
+    let child = matcher.match_precedence_into("dot_config/sway/config", &mut scratch);
+    assert!(
+        MatchPrecedence {
+            disjoint_terms: 3,
+            ordered_match: false
+        } > child
+    );
 }
