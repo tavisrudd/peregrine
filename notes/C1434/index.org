@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1434
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24): research explicit visible marks and regions per buffer, Emacs's model as reference; first use is selecting what to copy; uniform across all buffer kinds; shared buffers across windows as Emacs does
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:32]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state STARTED → WAITING [2026-11-24 Tue 15:44]
+  Note: Report delivered; open questions for Tavis before filing follow-up cards
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
