@@ -38,7 +38,7 @@ follow-link command and target segment clicks jump to unrelated trees), the
 user cannot return to where they were except by retyping or climbing.
 
 Target: =M-,= goes back to the previous root this window showed and
-=core/directory-history-forward= goes forward again, as a browser's back and forward do. Each history entry
+=C-M-,= goes forward again, as a browser's back and forward do. Each history entry
 restores the root, its root policy (the remembered project and invocation
 roots), the query with its editing cursor, and the selected path. A new
 re-root after going back drops the forward entries. The history belongs to
@@ -103,9 +103,10 @@ unbound everywhere. =M-p= / =M-n= (the original request) stay with the
 picker's =PickerBrowse= and the zoxide menu's =ZoxideProjects=
 ([[file-rev:4cc0453a4:src/tui/keymap.rs][keymap.rs]]), and =M-<up>= /
 =M-<down>= stay wrap-around menu movement in the directory search. Forward
-has no key for now: Emacs's =C-M-,= cannot reach the viewer, since the
-terminal has no code for Ctrl+comma without the enhanced keyboard protocol,
-which the viewer does not enable. Forward is reached through =M-x=.
+is =C-M-,= (xref's go-forward). A legacy terminal has no code for
+Ctrl+comma, but a terminal sending CSI-u (kitty keyboard) codes delivers
+it, and the vendored crossterm parses CSI-u keys unconditionally; Tavis's
+terminal does. Elsewhere forward is reached through =M-x=.
 
 * TODO History store and commands
 :PROPERTIES:
@@ -114,7 +115,7 @@ which the viewer does not enable. Forward is reached through =M-x=.
 :END:
 
 Named commands =core/directory-history-back= (=M-,=) and
-=core/directory-history-forward= (no key; =M-x=) in the =EntrySearch= scope and
+=core/directory-history-forward= (=C-M-,=) in the =EntrySearch= scope and
 directory mode's command list, with doc strings and a help area. Each
 re-root pushes the departing root's entry; back and forward re-open through
 the re-root opening with the stored query, cursor and preferred selection.
