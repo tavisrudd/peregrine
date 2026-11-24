@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1432
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24), while designing C1431's follow-link: M-p / M-n for directory history navigation, in a separate card
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fa0-a163-702c-a662-41dd0221e853
 :ADDED: [2026-11-24 Tue 15:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-24 Tue 15:38]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1432 — Directory history navigation in directory mode
 #+date: 2026-11-24
