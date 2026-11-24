@@ -67,7 +67,7 @@ per-row painted extents the preview hover already reads; and the re-root
 opening (=Opening::reroot=), which loads a new root on a worker.
 
 Dependency: the way back from a followed link or a clicked segment is
-[[file:../C1432/index.org][C1432]]'s directory history (=M-p= / =M-n=). The
+[[file:../C1432/index.org][C1432]]'s directory history (back on =M-,=). The
 display steps do not need it; the follow and click steps land after it.
 
 * Scope and gate
@@ -91,7 +91,7 @@ into linked directories, and reusing retained facts that contain links.
 
 Gate: directory mode and each kind of directory preview show every fixture
 case correctly at desktop and phone width in tmux, screenshots opened;
-following and segment clicks round-trip with C1432's =M-p=; unit tests cover
+following and segment clicks round-trip with C1432's back command (=M-,=); unit tests cover
 each fixture case, the staged scan, the retained preview copy, the byte
 budget, the narrowing cut and the pointer rules; startup on a link farm is
 measured as the "Cost" section says, and the scan and row changes pass
@@ -220,7 +220,7 @@ directory candidate. =M-RET= is taken (edit in editor, picker collect).
   the view stays as it is.
 - Plain =RET= is unchanged: it enters a linked directory at the link's own
   path, so the root reads =proj/doclink/= and =C-l= returns to =proj/=.
-- =M-p= returns to the listing followed from (C1432).
+- =M-,= returns to the listing followed from (C1432).
 
 Implementation: a new =Opening= constructor whose worker job reads the
 link, canonicalizes, resolves the root policy (=navigation_roots=) and then
@@ -437,7 +437,7 @@ character at the cut.
 the resolving =Opening= constructor. Tests for a directory link, a file
 link, a chain, the root row's link, a broken link, a non-link row, a file
 missing from its directory's listing, and that the query is kept. Needs
-C1432 for the way back; the round trip with =M-p= is tested here.
+C1432 for the way back; the round trip with =M-,= is tested here.
 
 * TODO Target segment clicks
 :PROPERTIES:

@@ -10,7 +10,7 @@
 :ID: org:01a20fa0-a163-702c-a662-41dd0221e853
 :ADDED: [2026-11-24 Tue 15:15]
 :END:
-#+title: C1432 — Directory history navigation with M-p and M-n in directory mode
+#+title: C1432 — Directory history navigation in directory mode
 #+date: 2026-11-24
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -37,8 +37,8 @@ Why it matters: after following a path of directories, or a symlink (C1431's
 follow-link command and target segment clicks jump to unrelated trees), the
 user cannot return to where they were except by retyping or climbing.
 
-Target: =M-p= goes back to the previous root this window showed and =M-n=
-goes forward again, as a browser's back and forward do. Each history entry
+Target: =M-,= goes back to the previous root this window showed and
+=core/directory-history-forward= goes forward again, as a browser's back and forward do. Each history entry
 restores the root, its root policy (the remembered project and invocation
 roots), the query with its editing cursor, and the selected path. A new
 re-root after going back drops the forward entries. The history belongs to
@@ -50,7 +50,7 @@ is ready (no loading state).
 Previews (Tavis, 2026-11-24): moves made from directory mode's preview pane
 are history steps too. Clicking a preview entry selects it in the listing
 and clears the query when the query excludes it (=EntryPreviewClick=), and
-C1431's target segment clicks in a preview re-root the listing; =M-p= undoes
+C1431's target segment clicks in a preview re-root the listing; =M-,= undoes
 each, restoring the query, cursor and selection. When going back restores a
 selection, the preview pane shows that entry's preview again, and keeps its
 previous content until the new one is ready.
@@ -80,25 +80,32 @@ Allowed paths: =src/tui/entry_view.rs= and its tests, =src/tui/keymap.rs=
 Out of scope: query-text history (Emacs's minibuffer =M-p=), history
 across windows or sessions, and the zoxide directory menu.
 
-Gate: =M-p= and =M-n= round-trip through =RET=, =C-l=, =M-.=, a
+Gate: back (=M-,=) and forward round-trip through =RET=, =C-l=, =M-.=, a
 root-segment click and a preview click that clears the query, with root,
 query, cursor, selection and preview restored;
 forward entries drop on a new re-root; the history is bounded; tests cover
 each, and a tmux check at desktop and phone width shows no blank or
 loading frame while going back.
 
-* TODO Key conflict with pere pick and the zoxide menu
+* DONE Key conflict with pere pick and the zoxide menu
 :PROPERTIES:
 :ID: org:01a20fa0-e6ac-704f-8691-78ba7313c852
 :ADDED: [2026-11-24 Tue 15:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 15:20] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
 
-=M-p= is taken in two maps that can be active with directory mode: the
-picker minor mode binds it to =PickerBrowse= (toggle a =pere pick= session
-between picking and browsing), and the zoxide menu binds it to
-=ZoxideProjects= ([[file-rev:4cc0453a4:src/tui/keymap.rs][keymap.rs]]).
-Settle which wins, or move one binding, and record the decision before
-binding.
+Decided (Tavis, 2026-11-24): back is =M-,= (xref's pop-back), which is
+unbound everywhere. =M-p= / =M-n= (the original request) stay with the
+picker's =PickerBrowse= and the zoxide menu's =ZoxideProjects=
+([[file-rev:4cc0453a4:src/tui/keymap.rs][keymap.rs]]), and =M-<up>= /
+=M-<down>= stay wrap-around menu movement in the directory search. Forward
+has no key for now: Emacs's =C-M-,= cannot reach the viewer, since the
+terminal has no code for Ctrl+comma without the enhanced keyboard protocol,
+which the viewer does not enable. Forward is reached through =M-x=.
 
 * TODO History store and commands
 :PROPERTIES:
@@ -106,8 +113,8 @@ binding.
 :ADDED: [2026-11-24 Tue 15:15]
 :END:
 
-Named commands =core/directory-history-back= (=M-p=) and
-=core/directory-history-forward= (=M-n=) in the =EntrySearch= scope and
+Named commands =core/directory-history-back= (=M-,=) and
+=core/directory-history-forward= (no key; =M-x=) in the =EntrySearch= scope and
 directory mode's command list, with doc strings and a help area. Each
 re-root pushes the departing root's entry; back and forward re-open through
 the re-root opening with the stored query, cursor and preferred selection.
