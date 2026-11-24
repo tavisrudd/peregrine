@@ -592,6 +592,21 @@ A root path wider than the tree ends with `…`, which is not a segment.
 The selected path in the directory modeline has the same segment hover; clicking
 a directory segment browses it in the current picker. Its basename does nothing.
 
+Each window remembers the directories it showed, as a browser's back and forward
+buttons do. `M-,` (`core/directory-history-back`) returns to the previous one and
+`C-M-,` (`core/directory-history-forward`) goes forward again. A step is any change
+of root (`RET` into a directory, `C-l`, `M-.`, a root path segment click, a
+zoxide jump) and any preview click that moves the selection or clears the query.
+Each step restores the root with its query, editing cursor and selected entry,
+and the preview of that entry; the listing on screen stays until the restored one
+is ready. A new step after going back drops the later directories, and at either
+end the echo area says there is no earlier or later directory. Only terminals that
+report keys with CSI-u (kitty keyboard) codes can send `C-M-,`; elsewhere
+`M-x directory-history-forward` reaches it. The history lasts while the window
+shows directory mode: leaving the directory view closes it, and a new `x d`
+starts with an empty history. A split window starts with a copy of its
+neighbour's history and then keeps its own.
+
 For an opt-in startup experiment, launch with `PERE_DIRECTORY_PREFETCH=1 pere FILE`.
 After the first painted frame, it prepares one directory listing in the background.
 Opening directory mode still rescans under the current ignore rules before reusing
@@ -674,6 +689,8 @@ the directory keeps its own view until it leaves.
 | `C-s`, `C-r`            | Next/previous match, skipping connecting directory rows              |
 | `C-l`                   | Move to the parent directory                                         |
 | `M-.`, `C-x C-f`        | Return from directory zoom; otherwise toggle project/invocation root |
+| `M-,`                   | Back to the previous directory, query and selection                  |
+| `C-M-,`                 | Forward again (CSI-u terminals; otherwise through `M-x`)             |
 | `M-z`                   | Choose a cwd from zoxide in pere’s directory menu                      |
 | `M-h`                   | Toggle hidden entries and refresh                                    |
 | `M-i`                   | Toggle ignore rules and refresh                                      |

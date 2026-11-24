@@ -458,6 +458,8 @@ window owners.
 - [[file-rev:f549b00c:src/tui/entry_view.rs][src/tui/entry_view.rs]]: the generic generated-entry controller.
   =src/tui/entry_view/speculative.rs= owns one optional session preparation ticket,
   cancellation and worker retirement before a foreground entry opening.
+  =src/tui/entry_view/history.rs= owns a directory window's bounded back and
+  forward history (see "Directory history" below).
   Opening::poll_or_cancel owns collection and overlay/origin/window rejection.
   Its root coordinator can precede an EntryWindow and remains explicit under
   C383 and C405; completion consumes once, and dropping cancels its worker.
@@ -2983,6 +2985,52 @@ If preparing the startup query returns a recoverable query error, the launcher s
 installs the loaded snapshot as an unfiltered collection listing, keeps the original
 query and visible error, and retries filtering after the user edits the query. The
 query key prevents the same invalid text from being resubmitted on resize.
+
+* Directory history
+:PROPERTIES:
+:ID: org:01a20fc8-ec00-7d57-9132-78272347c364
+:ADDED: [2026-11-24 Tue 16:05]
+:END:
+
+A directory-mode window keeps the listings it showed in its =EntryWindow=:
+=history::DirectoryHistory= holds an earlier and a later stack of locations,
+each the major mode, root, root policy, zoom flag and an =EntryScope= (query,
+editing cursor, narrowing scope and selected entry). It keeps no rows or
+snapshots and drops its oldest location past a fixed bound.
+
+Every re-root goes through =Opening::reroot=, which computes the replacement's
+history when the opening starts: the shown listing's history with the shown
+listing recorded as the nearest earlier step, which clears the later stack.
+=Opening::poll= installs that history into the new window only when the
+opening installs, so a failed or cancelled opening leaves the history as it
+was. Launcher, project and test openings carry no history; their listing
+starts empty. A preview click that moves the selection or clears the query
+records a step in place (=select_preview_row=).
+
+=core/directory-history-back= and =-forward= return =Action::History=;
+=Opening::travel= steps from the shown listing, or from a pending opening's
+destination when one is pending in the same window, so quick repeated steps
+chain. A step to another listing re-opens it through =Opening::open_root= with
+the saved scope in =EntryProviderOptions::saved=: the worker applies the
+query, cursor and selection before the first projection, a warmed prefetch
+product is not reused for it, and the pane keeps its rows until install. A
+step whose target is the listing on screen (a preview-click step, or going
+back while an ordinary re-root is pending) cancels the pending opening and
+restores the scope in place through =restore_scope=, the same method the
+zoxide menu's narrowing return uses.
+
+Lifetime: directory mode closes its buffer on departure
+(=close_on_departure=), and the history lives in that buffer's window state,
+so leaving the view ends it and a new =x d= starts empty. The query and
+listing are discarded on departure too, so keeping only the roots would give
+back a history of views that no longer exist; a window-level store would
+also need =WindowState=, outside the entry controller. =EntryWindow::attached=
+copies the history to a split's new window, which then keeps its own.
+
+Debt: the first preview of a restored file selection uses the shared
+asynchronous preview's first fill, so the preview pane is empty for a frame
+or two before its content arrives, as when Down first leaves the root row of
+a fresh listing.
 
 * Invariants this area leans on
 :PROPERTIES:

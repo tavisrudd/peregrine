@@ -127,6 +127,50 @@ the re-root opening with the stored query, cursor and preferred selection.
 At either end the command echoes that there is no earlier or later
 directory.
 
+Delivered: the history lives in the window's entry view
+(=src/tui/entry_view/history.rs=, an earlier and a later stack of root,
+mode, root policy, zoom flag and search scope, bounded per side). Every
+re-root records the shown listing when its opening starts
+(=Opening::reroot=) and the new window adopts that history only when the
+opening installs, so a failed or cancelled opening changes nothing. RET,
+=C-l=, =M-.=, root-segment clicks, zoxide jumps and directory links opened
+from inside the view all pass through that one opening; launcher and
+project openings start empty. A preview click that moves the selection or
+clears the query records a step in place. Back and forward re-open another
+listing through the same opening with the saved query, cursor and selection
+applied on the worker before the first projection (=EntryProviderOptions=
+carries the saved scope; this is the explicit preferred selection the
+shared opening lacked, and C1431's follow-link can pass one the same way).
+A target that is the listing on screen restores in place through the
+scope-restore method the zoxide menu's narrowing return already used.
+
+Decisions:
+- Repeated steps while an opening is pending chain from that opening's
+  destination; going back while an ordinary re-root is pending cancels it,
+  and forward then reaches the directory it was opening.
+- Lifetime: the history ends when directory mode departs. Directory mode
+  closes its buffer on departure (=close_on_departure=) and discards the
+  query and listing with it, and =x d= already documents a fresh start, so
+  a history that outlived the view would point at views that no longer
+  exist; keeping it beyond the view would also need =WindowState=, outside
+  this card's paths. A split window starts with a copy and keeps its own.
+- =M-.= (toggle root) keeps its existing install-time query carry and still
+  selects the root, as its doc string says; only history steps pass a saved
+  selection.
+
+Paths outside the listed scope, each a minimal hook: the =Action::History=
+arm in =src/tui/commands.rs= (the dispatch site every entry action uses),
+the CSI-u decoding regression in =src/tui/key_input/tests.rs=, the preview
+click history assertions in =src/tui/entry_pointer/tests.rs=, and the
+recorded major-mode binding table.
+
+Performance: the change adds no per-row or per-frame work; a step clones a
+bounded list of paths and query strings once per re-root or history
+command. The fast-tier guard (=scripts/bench_fast.py= from 482c07e64 to
+87c27880d, Org, source and generated buffers at 170x48 and 54x30) passed
+every case with equivalence: instruction ratios within 0.02% of the
+control, inside the A/A null's spread.
+
 * TODO Docs and UI check
 :PROPERTIES:
 :ID: org:01a20fa0-e6ac-704f-8691-78b8a8380d43
@@ -135,3 +179,20 @@ directory.
 
 The directory search section of =docs/guide/navigation.md=, the area doc,
 and a tmux check of the round trip at desktop and phone width.
+
+tmux check (private server, 100x30, 54x30 and 30x10): RET into a
+directory, =C-l=, =M-.=, a root segment click and a preview click that
+cleared the query each went back with =M-,= to the right root, query,
+cursor position and selection, with the preview of the restored entry, and
+forward through the CSI-u code for =C-M-,= and through =M-x=; the ends
+echoed "No earlier directory" and "No later directory". Replaying the raw
+terminal output frame by frame over five steps at each width found no blank
+listing and no loading text: the listing on screen stays until the restored
+one installs.
+
+Open question for Tavis: a restored file selection's preview arrives a
+frame or two after the listing, and those frames show the preview pane
+empty. This is the shared asynchronous preview's first fill (the standing
+"previews never block" decision), and pressing Down from the root row of a
+fresh listing shows the same empty pane today. Holding the frame for the
+first fill would change that shared preview policy, so this card does not.
