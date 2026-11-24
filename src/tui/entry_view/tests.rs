@@ -1798,7 +1798,11 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
             .rows
             .iter()
             .find(|row| {
+                // A link row reads `name -> target`; match the name.
                 pere_text::strip_ansi(&row.text)
+                    .split(" -> ")
+                    .next()
+                    .unwrap()
                     .trim_end_matches('/')
                     .ends_with(name)
             })
