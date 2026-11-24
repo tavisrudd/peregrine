@@ -258,6 +258,7 @@ comes first in this group, in slice order.
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
 - [[file:../C1418/index.org][C1418]] — Retained-render theme ABA test fails when run alone.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
+- [[file:../C1462/index.org][C1462]] — Flaky input listener test: worker wake while the reader is paused.
 - [[file:../C1188/index.org][C1188]] — Flaky allocation test: warmed source horizontal and vertical event loop.
 - [[file:../C1189/index.org][C1189]] — Flaky test: tree-sitter preview parses whole only once accepted.
 - [[file:../C1185/index.org][C1185]] — Terminal checkers wait for any frame after a scroll and fall out of step.

@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1462
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1432 review, 2026-11-24: failed once in a filtered run of 408 tests, passed alone
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fdf-3a8b-709d-a968-83c9dbc41de3
+:ADDED: [2026-11-24 Tue 16:23]
+:END:
+#+title: C1462 — Flaky input listener test: worker wake while the reader is paused
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fdf-60e4-76fa-938b-e14139a47b0b
+:ADDED: [2026-11-24 Tue 16:23]
+:END:
+
+Where: global; the terminal input listener's unit tests
+(=tui::key_input::listener::tests=).
+
+Today the test
+=worker_wake_survives_probe_and_blocking_read_while_reader_is_paused=
+failed once during a filtered run of about four hundred application tests
+on a loaded host (2026-11-24, while the C1432 branch was reviewed) and
+passed when rerun alone. The branch under review did not touch the
+listener.
+
+Why it matters: a flaky test in the workspace gate makes every branch's
+gate unreliable and trains agents to rerun failures.
+
+Target: find the timing assumption (a fixed wait, an ordering between the
+worker wake and the paused reader, or host load) and make the test
+deterministic without weakening what it proves. The similar flake in the
+monitored-wait listener test is [[file:../C1171/index.org][C1171]]; check
+whether both share a cause.
+
+Origin: the C1432 review, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fdf-60e4-76fa-938b-e140bf108a7d
+:ADDED: [2026-11-24 Tue 16:23]
+:END:
+
+Allowed paths: the listener and its tests in =src/tui/key_input/=,
+=docs/context/drawing-and-input.org=.
+
+Gate: the test passes 200 consecutive runs under =choom -n 1000= while
+another build holds the CPU, and still fails when the behaviour it guards
+is broken.
+
+* TODO Make the listener wake test deterministic
+:PROPERTIES:
+:ID: org:01a20fdf-60e4-76fa-938b-e13f622c8984
+:ADDED: [2026-11-24 Tue 16:23]
+:END:
