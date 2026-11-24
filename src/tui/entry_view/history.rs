@@ -26,6 +26,14 @@ impl Direction {
             Direction::Forward => "No later directory",
         }
     }
+
+    /// The stack a step this way leaves the shown listing on.
+    pub(super) fn departure_stack(self) -> Stack {
+        match self {
+            Direction::Back => Stack::Later,
+            Direction::Forward => Stack::Earlier,
+        }
+    }
 }
 
 /// One listing a directory window showed: where, and the search in it.
@@ -48,6 +56,13 @@ impl Location {
             && self.root == other.root
             && self.root_policy == other.root_policy
     }
+}
+
+/// One side of a [`DirectoryHistory`].
+#[derive(Clone, Copy)]
+pub(super) enum Stack {
+    Earlier,
+    Later,
 }
 
 /// The locations before and after the current one, nearest last.
@@ -75,6 +90,18 @@ impl DirectoryHistory {
         let target = from.pop()?;
         push_bounded(to, current);
         Some(target)
+    }
+
+    /// Replace the nearest location on `stack`: the shown listing as it is
+    /// when the opening that recorded it installs, with text typed meanwhile.
+    pub(super) fn replace_nearest(&mut self, stack: Stack, location: Location) {
+        let stack = match stack {
+            Stack::Earlier => &mut self.back,
+            Stack::Later => &mut self.forward,
+        };
+        if let Some(nearest) = stack.last_mut() {
+            *nearest = location;
+        }
     }
 
     /// Drop every location showing `dead`'s listing, so a directory that

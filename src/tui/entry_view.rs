@@ -3218,12 +3218,15 @@ impl EntryWindow {
     }
     /// The history a listing that replaces this one in its window starts
     /// with: this one's, with this listing as the nearest earlier step.
-    fn departure_history(&self) -> history::DirectoryHistory {
+    /// The stack is the one holding this listing, when it could be recorded.
+    fn departure_history(&self) -> (history::DirectoryHistory, Option<history::Stack>) {
         let mut history = self.history.clone();
-        if let Some(location) = self.history_location() {
+        let location = self.history_location();
+        let departed = location.is_some().then_some(history::Stack::Earlier);
+        if let Some(location) = location {
             history.record(location);
         }
-        history
+        (history, departed)
     }
 
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
@@ -4949,6 +4952,10 @@ pub(super) struct Opening {
     destination: Option<history::Location>,
     /// The search the worker applied before the first projection.
     saved: Option<EntryScope>,
+    /// The history stack whose nearest location is the listing on screen
+    /// when the opening started; installation replaces it with that
+    /// listing's state then, so text typed while pending is kept.
+    departed: Option<history::Stack>,
 }
 impl Opening {
     /// Poll a pending entry replacement only while its originating buffer and
@@ -5002,6 +5009,7 @@ impl Opening {
             history: None,
             destination: None,
             saved: None,
+            departed: None,
             origin,
             window,
             mode,
@@ -5068,6 +5076,7 @@ impl Opening {
             history: None,
             destination: None,
             saved: None,
+            departed: None,
             origin,
             window,
             mode,
@@ -5129,6 +5138,7 @@ impl Opening {
             history: None,
             destination: None,
             saved: None,
+            departed: None,
             origin,
             window,
             mode,
@@ -5158,8 +5168,37 @@ impl Opening {
         root_policy: Option<RootPolicy>,
         size: ScreenSize,
     ) -> Option<Self> {
-        let history = nav.app.entries.as_ref().map(EntryWindow::departure_history);
-        Self::open_root(nav, mode, root, root_policy, size, None, history)
+        Self::reroot_selecting(nav, mode, root, root_policy, None, size)
+    }
+
+    /// [`Self::reroot`] with `selection` selected in the new listing once it
+    /// opens, for openings that land on a chosen entry, such as following a
+    /// link to it.
+    pub(super) fn reroot_selecting(
+        nav: &mut Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        root_policy: Option<RootPolicy>,
+        selection: Option<PathBuf>,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let (history, departed) = nav
+            .app
+            .entries
+            .as_ref()
+            .map(EntryWindow::departure_history)
+            .unzip();
+        let saved = selection.map(|path| EntryScope {
+            focus: Some(EntryIdentity {
+                path,
+                location: None,
+                matched: false,
+            }),
+            ..EntryScope::default()
+        });
+        let mut opening = Self::open_root(nav, mode, root, root_policy, size, saved, history)?;
+        opening.departed = departed.flatten();
+        Some(opening)
     }
 
     /// The re-root opening: load `root` on a worker, with `saved`'s query,
@@ -5218,6 +5257,7 @@ impl Opening {
             history,
             destination: None,
             saved: saved.clone(),
+            departed: None,
             origin,
             window,
             mode,
@@ -5309,10 +5349,11 @@ impl Opening {
             cursor: entries.input_cursor,
             focus: None,
         });
-        let history = Some(entries.departure_history());
+        let (history, departed) = entries.departure_history();
         let mode = nav.major_mode();
-        let mut opening = Self::open_root(nav, mode, root?, policy, size, kept, history);
+        let mut opening = Self::open_root(nav, mode, root?, policy, size, kept, Some(history));
         if let Some(opening) = opening.as_mut() {
+            opening.departed = departed;
             opening.preserve_query = zoomed;
             opening.root_zoomed = false;
         }
@@ -5334,7 +5375,10 @@ impl Opening {
         let Some(entries) = nav.app.entries.as_ref() else {
             return Ok(());
         };
-        let shown = entries.history_location().ok_or(direction.end_message())?;
+        // An unprepared seed has no listing to leave yet.
+        let Some(shown) = entries.history_location() else {
+            return Ok(());
+        };
         let pending_step = pending
             .as_ref()
             .filter(|opening| opening.applicable(nav))
@@ -5372,6 +5416,8 @@ impl Opening {
         *pending = opening.map(|mut opening| {
             opening.root_zoomed = target.zoomed;
             opening.destination = Some(target);
+            // A step from the shown listing left it on the opposite stack.
+            opening.departed = (!pending_live).then(|| direction.departure_stack());
             opening
         });
         Ok(())
@@ -5435,9 +5481,16 @@ impl Opening {
                             .map(|entries| (entries.query.clone(), entries.input_cursor))
                     })
                     .flatten();
+                let departed = self.departed.and_then(|stack| {
+                    let shown = nav.app.entries.as_ref()?.history_location()?;
+                    Some((stack, shown))
+                });
                 if let Some(entries) = buffer.entry_window() {
                     if let Some(history) = &self.history {
                         entries.history = history.clone();
+                        if let Some((stack, shown)) = departed {
+                            entries.history.replace_nearest(stack, shown);
+                        }
                     }
                     // The pane keeps the previous complete preview until the
                     // new selection's preview is ready.

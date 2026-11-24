@@ -461,3 +461,156 @@ fn a_step_to_a_removed_directory_drops_it_from_the_history() {
     forward(&mut nav).unwrap();
     assert_eq!(state(&mut nav).0, beta);
 }
+
+/// Text typed while a re-root is pending is what going back restores.
+#[test]
+fn the_departed_listing_is_recorded_as_it_is_at_installation() {
+    let (fixture, alpha, _) = tree();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&root, SIZE);
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, alpha, None, SIZE);
+    search(&mut nav, "zet", 2);
+    install(&mut nav, opening);
+    back(&mut nav).unwrap();
+    let (shown, query, cursor, selected, _) = state(&mut nav);
+    assert_eq!(
+        (shown, query.as_str(), cursor, selected),
+        (root.clone(), "zet", 2, root.join("zeta.txt"))
+    );
+}
+
+/// An opening that fails or is dropped leaves the history as it was.
+#[test]
+fn failed_and_cancelled_openings_leave_the_history_unchanged() {
+    let (fixture, alpha, _) = tree();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&root, SIZE);
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, alpha, None, SIZE);
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).4, (1, 0));
+    let failing = Opening::reroot(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        root.join("missing"),
+        None,
+        SIZE,
+    )
+    .unwrap();
+    poll_opening(&mut nav, &failing);
+    assert_eq!(state(&mut nav).4, (1, 0));
+    drop(Opening::reroot(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        root.clone(),
+        None,
+        SIZE,
+    ));
+    assert_eq!(state(&mut nav).4, (1, 0));
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, root);
+}
+
+/// A root path segment click and a zoxide jump are history steps too.
+#[test]
+fn segment_clicks_and_zoxide_jumps_are_steps() {
+    let (fixture, alpha, one) = tree();
+    let root = fixture.path.clone();
+    let inner = alpha.join("inner");
+    let mut nav = directory_navigation(&inner, SIZE);
+    // The root row's segment for the fixture root browses it, as a click does.
+    let segment = entries(&mut nav)
+        .root_segments
+        .targets
+        .iter()
+        .find(|target| target.directory == root)
+        .map(|target| target.start)
+        .expect("a segment for the fixture root");
+    let clicked = entries(&mut nav).root_segment(segment).unwrap().to_owned();
+    assert_eq!(clicked, root);
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, clicked, None, SIZE);
+    install(&mut nav, opening);
+    select(&mut nav, &alpha);
+    let policy = RootPolicy {
+        invocation_directory: alpha.clone(),
+        project_root: None,
+    };
+    let opening = Opening::jump(&mut nav, alpha.clone(), policy, SIZE);
+    install(&mut nav, opening);
+    select(&mut nav, &one);
+    assert_eq!(state(&mut nav).4, (2, 0));
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, root);
+    assert_eq!(state(&mut nav).3, alpha);
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, inner);
+    forward(&mut nav).unwrap();
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, alpha);
+    assert_eq!(state(&mut nav).3, one);
+}
+
+/// A step over a pending M-. keeps its query, and an unprepared seed has
+/// nothing to step from and says nothing.
+#[test]
+fn pending_toggles_keep_their_query_and_seeds_ignore_steps() {
+    let fixture = FileFixture::new();
+    std::fs::create_dir(fixture.join(".git")).unwrap();
+    let child = fixture.join("child");
+    std::fs::create_dir_all(&child).unwrap();
+    std::fs::write(child.join("leaf.txt"), "leaf\n").unwrap();
+    let start = child.join("start.org");
+    std::fs::write(&start, "* Start\n").unwrap();
+    let mut nav = Navigation::new(
+        App::new("* Start\n", &start, SIZE.width, SIZE.height),
+        None,
+        false,
+        start,
+    );
+    let opening = Opening::start_project_at(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        Some(child.clone()),
+        SIZE,
+    );
+    install(&mut nav, opening);
+    search(&mut nav, "leaf", 4);
+    let mut pending = Opening::toggle_root(&mut nav, None, SIZE).unwrap();
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    assert!(
+        pending.is_none(),
+        "back from the pending toggle is the shown zoom"
+    );
+    forward(&mut nav).unwrap();
+    let (shown, query, cursor, _, _) = state(&mut nav);
+    assert_eq!(
+        (shown, query.as_str(), cursor),
+        (fixture.path.clone(), "leaf", 4)
+    );
+
+    entries(&mut nav).unprepared = true;
+    let mut pending = None;
+    assert_eq!(
+        Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE),
+        Ok(())
+    );
+    assert!(pending.is_none());
+}
+
+/// The entry point for openings that land on a chosen entry selects it and
+/// records the step.
+#[test]
+fn a_reroot_can_select_a_chosen_entry() {
+    let (fixture, alpha, one) = tree();
+    let mut nav = directory_navigation(&fixture.path, SIZE);
+    let opening = Opening::reroot_selecting(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        alpha.clone(),
+        None,
+        Some(one.clone()),
+        SIZE,
+    );
+    install(&mut nav, opening);
+    let (shown, _, _, selected, lengths) = state(&mut nav);
+    assert_eq!((shown, selected, lengths), (alpha, one, (1, 0)));
+}

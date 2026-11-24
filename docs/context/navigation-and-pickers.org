@@ -2998,14 +2998,18 @@ each the major mode, root, root policy, zoom flag and an =EntryScope= (query,
 editing cursor, narrowing scope and selected entry). It keeps no rows or
 snapshots and drops its oldest location past a fixed bound.
 
-Every re-root goes through =Opening::reroot=, which computes the replacement's
-history when the opening starts: the shown listing's history with the shown
-listing recorded as the nearest earlier step, which clears the later stack.
-=Opening::poll= installs that history into the new window only when the
-opening installs, so a failed or cancelled opening leaves the history as it
-was. Launcher, project and test openings carry no history; their listing
-starts empty. A preview click that moves the selection or clears the query
-records a step in place (=select_preview_row=).
+Every re-root goes through =Opening::reroot= (or =Opening::reroot_selecting=,
+which also selects a chosen entry in the new listing, for openings such as
+following a link), which computes the replacement's history when the opening
+starts: the shown listing's history with the shown listing recorded as the
+nearest earlier step, which clears the later stack. =Opening::poll= installs
+that history into the new window only when the opening installs, so a failed
+or cancelled opening leaves the history as it was, and replaces the recorded
+shown listing with its state at installation, so query text typed while the
+opening was pending is kept. Launcher, project and test openings carry no
+history; their listing starts empty. A preview click that moves the
+selection or clears the query records a step in place (=select_preview_row=).
+A step on an unprepared seed listing does nothing.
 
 =core/directory-history-back= and =-forward= return =Action::History=;
 =Opening::travel= steps from the shown listing, or from a pending opening's
