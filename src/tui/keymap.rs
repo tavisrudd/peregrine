@@ -314,6 +314,8 @@ pub(crate) enum Command {
     EntryPreviewHover,
     EntryParent,
     EntryToggleRoot,
+    EntryHistoryBack,
+    EntryHistoryForward,
     EntryRefresh,
     EntryHidden,
     EntryIgnore,
@@ -1229,6 +1231,10 @@ impl Keymap {
             ("M-t", Command::EntryContentView),
             ("C-t", Command::EntryCycleKinds),
             ("M-.", Command::EntryToggleRoot),
+            ("M-,", Command::EntryHistoryBack),
+            // Terminals reporting CSI-u (kitty keyboard) codes deliver C-M-,;
+            // legacy encodings have no code for it, and M-x still reaches it.
+            ("C-M-,", Command::EntryHistoryForward),
             ("C-s", Command::EntryNextMatch),
             ("M-x", Command::Execute),
             ("M-q", Command::SessionExitCd),
@@ -2160,6 +2166,8 @@ builtin_identities! {
     EntryPreviewHover => Id::in_mode(Mode::EntrySearch, "preview-hover"),
     EntryParent => Id::global("directory-parent"),
     EntryToggleRoot => Id::in_mode(Mode::EntrySearch, "toggle-root"),
+    EntryHistoryBack => Id::global("directory-history-back"),
+    EntryHistoryForward => Id::global("directory-history-forward"),
     EntryRefresh => Id::global("directory-refresh"),
     EntryHidden => Id::global("directory-toggle-hidden"),
     EntryIgnore => Id::global("directory-toggle-ignore"),
@@ -2484,6 +2492,12 @@ impl Command {
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
             Self::EntryToggleRoot => {
                 "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened."
+            }
+            Self::EntryHistoryBack => {
+                "Go back to the directory this window showed before, with its query, cursor and selection."
+            }
+            Self::EntryHistoryForward => {
+                "Go forward again to the directory left by going back, with its query, cursor and selection."
             }
             Self::EntryRefresh => {
                 "Refresh shared directory facts while preserving window search state."
@@ -2935,6 +2949,8 @@ impl Command {
                 | Self::EntryPreviewHover
                 | Self::EntryParent
                 | Self::EntryToggleRoot
+                | Self::EntryHistoryBack
+                | Self::EntryHistoryForward
                 | Self::EntryRefresh
                 | Self::EntryHidden
                 | Self::EntryIgnore
@@ -3079,6 +3095,8 @@ impl Command {
             | Self::EntryPreviousMatch
             | Self::EntryParent
             | Self::EntryToggleRoot
+            | Self::EntryHistoryBack
+            | Self::EntryHistoryForward
             | Self::EntryRefresh
             | Self::EntryHidden
             | Self::EntryIgnore

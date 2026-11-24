@@ -211,16 +211,20 @@
   bind <directory-row> <wheel-up> -> core/menu-previous
   bind <down> -> core/menu-next
   bind <up> -> core/menu-previous
+  bind C-M-, -> core/directory-history-forward
   bind C-g -> core/bury-buffer
   bind C-l -> core/directory-parent
   bind C-r -> core/directory-previous-match
   bind C-s -> core/directory-next-match
   bind ESC -> core/bury-buffer
+  bind M-, -> core/directory-history-back
   bind M-h -> core/directory-toggle-hidden
   bind M-i -> core/directory-toggle-ignore
   bind RET -> core/menu-accept
   m-x + core/bury-buffer [C-g]
   m-x + core/consult-outline [M-t]
+  m-x + core/directory-history-back [M-,]
+  m-x + core/directory-history-forward [C-M-,]
   m-x + core/directory-next-match [C-s]
   m-x + core/directory-parent [C-l]
   m-x + core/directory-previous-match [C-r]

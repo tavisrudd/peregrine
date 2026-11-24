@@ -1,0 +1,312 @@
+//! The directory window's history: `M-,` back and `C-M-,` forward.
+use super::*;
+use crate::tui::entry_view::history::HISTORY_ENTRIES_FOR_TEST;
+
+const SIZE: ScreenSize = ScreenSize {
+    width: 100,
+    height: 30,
+};
+
+/// root/{alpha/{inner/, one.txt}, zeta.txt, chosen.org}
+fn tree() -> (FileFixture, PathBuf, PathBuf) {
+    let fixture = FileFixture::new();
+    let alpha = fixture.join("alpha");
+    std::fs::create_dir_all(alpha.join("inner")).unwrap();
+    std::fs::write(alpha.join("one.txt"), "one\n").unwrap();
+    std::fs::write(fixture.join("zeta.txt"), "zeta\n").unwrap();
+    (fixture, alpha.clone(), alpha.join("one.txt"))
+}
+
+fn entries(nav: &mut Navigation) -> &mut EntryWindow {
+    nav.app.entries.as_mut().expect("directory listing")
+}
+
+fn select(nav: &mut Navigation, path: &Path) {
+    let entries = entries(nav);
+    settle(entries);
+    let index = entries
+        .selectable_path_index(path, false)
+        .unwrap_or_else(|| panic!("{} is not listed", path.display()));
+    entries.select_index(index);
+    settle(entries);
+}
+
+fn search(nav: &mut Navigation, query: &str, cursor: usize) {
+    let entries = entries(nav);
+    entries.query = query.to_owned();
+    entries.input_cursor = cursor;
+    entries.schedule();
+    settle(entries);
+}
+
+/// Root, query, cursor, selected path and history lengths.
+fn state(nav: &mut Navigation) -> (PathBuf, String, usize, PathBuf, (usize, usize)) {
+    let entries = entries(nav);
+    settle(entries);
+    (
+        entries.root().to_owned(),
+        entries.query.clone(),
+        entries.input_cursor,
+        entries.selected_target().expect("a selection").0.clone(),
+        entries.history.lengths(),
+    )
+}
+
+fn install(nav: &mut Navigation, opening: Option<Opening>) {
+    poll_opening(nav, &opening.expect("an opening"));
+    settle(entries(nav));
+}
+
+/// Run a history command as `core/directory-history-back` and `-forward`
+/// do: the entry command's action, then the shared opening.
+fn travel(nav: &mut Navigation, direction: HistoryDirection) -> Result<(), &'static str> {
+    let command = match direction {
+        HistoryDirection::Back => Command::EntryHistoryBack,
+        HistoryDirection::Forward => Command::EntryHistoryForward,
+    };
+    let Action::History(action) = entries(nav).named_command(command) else {
+        panic!("{command:?} is not a history step");
+    };
+    assert_eq!(action, direction);
+    let mut pending = None;
+    Opening::travel(nav, &mut pending, direction, SIZE)?;
+    if let Some(opening) = pending {
+        install(nav, Some(opening));
+    }
+    Ok(())
+}
+
+fn back(nav: &mut Navigation) -> Result<(), &'static str> {
+    travel(nav, HistoryDirection::Back)
+}
+
+fn forward(nav: &mut Navigation) -> Result<(), &'static str> {
+    travel(nav, HistoryDirection::Forward)
+}
+
+#[test]
+fn back_and_forward_round_trip_through_enter_and_parent() {
+    let (fixture, alpha, one) = tree();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&root, SIZE);
+    assert_eq!(back(&mut nav), Err("No earlier directory"));
+    assert_eq!(forward(&mut nav), Err("No later directory"));
+
+    // RET on alpha/ with a query whose cursor is not at its end.
+    search(&mut nav, "alp", 1);
+    select(&mut nav, &alpha);
+    let Action::EnterDirectory(entered) = entries(&mut nav).named_command(Command::MenuAccept)
+    else {
+        panic!("RET on a directory enters it");
+    };
+    assert_eq!(entered, alpha);
+    let opening =
+        Opening::enter_directory(&mut nav, &crate::mode::DIRECTORY_MODE, entered, None, SIZE);
+    install(&mut nav, opening);
+    let (shown, query, _, initial, lengths) = state(&mut nav);
+    assert_eq!(
+        (shown, query.as_str(), lengths),
+        (alpha.clone(), "", (1, 0))
+    );
+    assert_ne!(
+        initial, one,
+        "the restored selection below is not the default"
+    );
+
+    // C-l from a selected file inside alpha.
+    select(&mut nav, &one);
+    let Action::Root(parent) = entries(&mut nav).named_command(Command::EntryParent) else {
+        panic!("C-l browses the parent");
+    };
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, parent, None, SIZE);
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).0, root);
+    assert_eq!(state(&mut nav).4, (2, 0));
+
+    // Back restores alpha with one.txt selected, then the root with its
+    // query, cursor and selection.
+    back(&mut nav).unwrap();
+    assert_eq!(
+        state(&mut nav),
+        (alpha.clone(), String::new(), 0, one.clone(), (1, 1))
+    );
+    back(&mut nav).unwrap();
+    assert_eq!(
+        state(&mut nav),
+        (root.clone(), "alp".to_owned(), 1, alpha.clone(), (0, 2))
+    );
+    assert_eq!(back(&mut nav), Err("No earlier directory"));
+    assert_eq!(
+        state(&mut nav).4,
+        (0, 2),
+        "the end leaves history as it was"
+    );
+
+    // Forward retraces the steps.
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, alpha);
+    assert_eq!(state(&mut nav).3, one);
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, root);
+    assert_eq!(state(&mut nav).4, (2, 0));
+    assert_eq!(forward(&mut nav), Err("No later directory"));
+
+    // A new step after going back drops the later entries.
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).4, (1, 1));
+    let opening = Opening::enter_directory(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        alpha.join("inner"),
+        None,
+        SIZE,
+    );
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).4, (2, 0));
+    assert_eq!(forward(&mut nav), Err("No later directory"));
+}
+
+#[test]
+fn back_after_root_toggle_restores_the_zoom_and_its_endpoints() {
+    let fixture = FileFixture::new();
+    std::fs::create_dir(fixture.join(".git")).unwrap();
+    let child = fixture.join("child");
+    std::fs::create_dir_all(&child).unwrap();
+    std::fs::write(child.join("leaf.txt"), "leaf\n").unwrap();
+    let start = child.join("start.org");
+    std::fs::write(&start, "* Start\n").unwrap();
+    let mut nav = Navigation::new(
+        App::new("* Start\n", &start, SIZE.width, SIZE.height),
+        None,
+        false,
+        start,
+    );
+    let opening = Opening::start_project_at(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        Some(child.clone()),
+        SIZE,
+    );
+    install(&mut nav, opening);
+    select(&mut nav, &child.join("leaf.txt"));
+    let policy = entries(&mut nav).root_policy().cloned();
+    assert!(entries(&mut nav).root_zoomed);
+    let opening = Opening::toggle_root(&mut nav, None, SIZE).unwrap();
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).0, fixture.path);
+    assert!(!entries(&mut nav).root_zoomed);
+
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, child);
+    assert_eq!(state(&mut nav).3, child.join("leaf.txt"));
+    assert!(
+        entries(&mut nav).root_zoomed,
+        "M-. returns from the zoom again"
+    );
+    assert_eq!(entries(&mut nav).root_policy().cloned(), policy);
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, fixture.path);
+}
+
+#[test]
+fn steps_taken_while_an_opening_is_pending_chain_from_its_destination() {
+    let (fixture, alpha, one) = tree();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&root, SIZE);
+    select(&mut nav, &alpha);
+    let opening = Opening::enter_directory(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        alpha.clone(),
+        None,
+        SIZE,
+    );
+    install(&mut nav, opening);
+    select(&mut nav, &one);
+    let inner = alpha.join("inner");
+    let opening = Opening::enter_directory(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        inner.clone(),
+        None,
+        SIZE,
+    );
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).4, (2, 0));
+
+    // Two quick backs: the second starts from the first one's destination.
+    let mut pending = None;
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    assert_eq!(pending.as_ref().unwrap().requested_root, alpha);
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    assert_eq!(pending.as_ref().unwrap().requested_root, root);
+    install(&mut nav, pending.take());
+    assert_eq!(state(&mut nav).0, root);
+    assert_eq!(state(&mut nav).3, alpha);
+    assert_eq!(state(&mut nav).4, (0, 2));
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, alpha);
+    assert_eq!(state(&mut nav).3, one);
+
+    // Back while an ordinary re-root is pending cancels it in place, and
+    // forward then reaches the directory it was opening.
+    let mut pending = Opening::enter_directory(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        inner.clone(),
+        None,
+        SIZE,
+    );
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    assert!(
+        pending.is_none(),
+        "the listing on screen is the destination"
+    );
+    assert_eq!(state(&mut nav).0, alpha);
+    assert_eq!(state(&mut nav).4, (1, 1));
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, inner);
+}
+
+#[test]
+fn the_history_is_bounded_and_ends_with_directory_mode() {
+    let (fixture, alpha, _) = tree();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&root, SIZE);
+    for step in 0..HISTORY_ENTRIES_FOR_TEST + 6 {
+        let target = if step % 2 == 0 { &alpha } else { &root };
+        let opening = Opening::reroot(
+            &mut nav,
+            &crate::mode::DIRECTORY_MODE,
+            target.clone(),
+            None,
+            SIZE,
+        );
+        install(&mut nav, opening);
+    }
+    assert_eq!(state(&mut nav).4, (HISTORY_ENTRIES_FOR_TEST, 0));
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).4, (HISTORY_ENTRIES_FOR_TEST - 1, 1));
+
+    // Leaving closes the directory buffer; a new opening starts fresh.
+    let visit = nav.bury_buffer(SIZE.width, SIZE.height).unwrap();
+    nav.finish_visit_for_test(visit, SIZE.width, SIZE.height);
+    assert!(nav.app.entries.is_none());
+    let opening = Opening::start(&nav, &crate::mode::DIRECTORY_MODE, root.clone(), SIZE);
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).4, (0, 0));
+    assert_eq!(back(&mut nav), Err("No earlier directory"));
+}
+
+#[test]
+fn a_split_window_keeps_its_own_copy_of_the_history() {
+    let (fixture, alpha, _) = tree();
+    let mut nav = directory_navigation(&fixture.path, SIZE);
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, alpha, None, SIZE);
+    install(&mut nav, opening);
+    let mut peer = entries(&mut nav).attached();
+    assert_eq!(peer.history.lengths(), (1, 0));
+    peer.history
+        .record(entries(&mut nav).history_location().unwrap());
+    assert_eq!(entries(&mut nav).history.lengths(), (1, 0));
+}

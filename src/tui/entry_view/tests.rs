@@ -9,6 +9,8 @@ use crossterm::event::{KeyCode, KeyModifiers};
 use pere_test_support::FixtureDir;
 use std::time::{Duration, Instant};
 
+mod directory_history;
+
 const DIRECTORY_SOURCE: DirectorySource = DirectorySource {
     highlighter: highlight_excerpt,
 };
