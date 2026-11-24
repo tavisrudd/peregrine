@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1434
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-24): research explicit visible marks and regions per buffer, Emacs's model as reference; first use is selecting what to copy; uniform across all buffer kinds; shared buffers across windows as Emacs does
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fb0-adcf-7732-9323-2b1a0474b8ef
+:ADDED: [2026-11-24 Tue 15:32]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-24 Tue 15:32]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1434 — Research: explicit visible mark and region per buffer, for copying
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fb0-dcf1-7693-bcc5-c8331248acad
+:ADDED: [2026-11-24 Tue 15:32]
+:END:
+
+Where: global; every buffer kind (Org, Markdown, source files, directory
+listings and generated buffers such as =*log*= and =*help*=) in every
+window that shows it.
+
+Today the viewer has a point per window and a mark ring for navigation
+(saved positions to jump back to), but no active mark and no region: the
+user cannot select a span of a buffer's text and copy it. Copying exists
+only for fixed things (a link at point, picker selections). Point and
+position handling is still split between the document view and the source
+view, which C1351 (one buffer model) is removing; C1377 (one exact buffer
+position and mark representation) and C1411 (one saved mark type) are
+already planned on that path.
+
+Why it matters: selecting arbitrary text to copy is basic for a viewer,
+especially on a phone over SSH where terminal mouse selection fights the
+viewer's own mouse handling and wrapped or decorated rows copy badly.
+
+Target: a researched design for an explicit, visible mark and region in
+the Emacs model, first used to choose what to copy:
+- the mark and the active region are per buffer, as Emacs's =mark-marker=
+  and =mark-active= are buffer-local, while point is per window when a
+  buffer is shown in several windows (=window-point=), so the region in
+  each window runs from that window's point to the buffer's mark, as in
+  Emacs;
+- one implementation for every buffer kind, written against the buffer
+  interfaces of the one buffer model (no document versus source split);
+- visible: the region is drawn with a region face in each window showing
+  the buffer;
+- copying the region takes the buffer's text (the mode's projected text,
+  per the window plan's =decision-buffer-text=), not screen cells.
+
+Reuse to examine: the window point and its validated source positions, the
+mark ring, the face table, the clipboard path used by the existing copy
+commands, and the buffer and window traits.
+
+Origin: Tavis, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fb0-dcf1-7693-bcc5-c8325a94bddc
+:ADDED: [2026-11-24 Tue 15:32]
+:END:
+
+Research only: no code changes. Output is
+=notes/C1434/report--region-design.org= plus follow-up implementation cards
+proposed in it (the coordinator files them).
+
+Gate: the report covers Emacs's model in enough detail to copy its
+behaviour (mark, mark ring versus active mark, transient-mark-mode, region
+across windows sharing a buffer, indirect buffers, deactivation rules,
+=kill-ring-save=, rectangle regions as a later option), maps it onto
+peregrine's object model with the exact types and traits to add or change,
+states what happens with folds, narrowing, wrapped and decorated rows,
+projected text without source positions, reload, and the mouse, names the
+key bindings with conflicts checked, and orders the work against C1351,
+C1377 and C1411.
+
+* TODO Research and design report
+:PROPERTIES:
+:ID: org:01a20fb0-dcf1-7693-bcc5-c83194f13e50
+:ADDED: [2026-11-24 Tue 15:32]
+:END:
