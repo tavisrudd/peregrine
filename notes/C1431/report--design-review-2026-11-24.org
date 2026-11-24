@@ -1,0 +1,94 @@
+#+title: Design review of symlink targets in directory listings
+#+date: 2026-11-24
+
+* Summary
+
+An independent reviewer (opus-5.5) checked the first draft of the card's
+design against the code at =4cc0453a4=, in three passes: the row display and
+scan data, then the follow-link command and Nix narrowing, then target
+segment clicks. It found seven blockers. Every finding is settled in the
+card's current design; nothing is left open. The way back from a followed
+link became its own card, [[file:../C1432/index.org][C1432]] (=M-p= / =M-n=
+directory history), at the user's request.
+
+* Blockers
+
+| Finding                                                        | Settled by                                                         |
+|----------------------------------------------------------------+--------------------------------------------------------------------|
+| A subdirectory preview copies the parent's facts without       | =push_accepted= takes the link record; the retained preview copies |
+| rescanning (=RetainedPreview::list=), dropping link targets     | it and charges it; parity test with a fresh scan                   |
+| Reading the root's link in =Facts::seed= runs on the UI thread | The root row's link form moves to =root_row_text=, which already   |
+|                                                                | owns directory mode's root row; =seed= makes no calls              |
+| Listing faces belong to the directory package, not core faces  | Faces move to =directory_faces= and join the contrast test         |
+| No way back to the listing a follow left                       | C1432 directory history; follow and click steps land after it      |
+| The summary builder's root row is overwritten by               | Same as the =seed= finding: the root link form is drawn in         |
+| =root_row_text= on the UI thread                                | =root_row_text=                                                    |
+| A double click on a segment accepts the row (opens the link)   | Segment area tested first in =dispatch_double= and                 |
+|                                                                | =dispatch_entries=; explicit single and double click rules         |
+
+* Should-fix findings and how they changed the design
+
+- =same_discovery= compares facts independent of arena offsets, so link
+  records are compared per node, not table to table.
+- The cost claim was backwards: two path-resolving calls per link cost more
+  than the batched directory reads, and the first-frame scan reaches link
+  farms such as =sw/bin=. The card adds a startup measurement on a link
+  farm and resolves with a non-automounting =statx=, since a plain
+  =metadata= can hang on an automount or dead network mount.
+- The byte charge lives in =push_accepted=, not =check_limits=; targets are
+  read before packing and capped at 512 stored bytes.
+- The scan loop reuses its path and link buffers, and its per-entry
+  allocation test gains link entries.
+- Ordinary rows have no name elision today, so the target's room is
+  computed per link row, with unbounded widths showing the whole target.
+- Keeping the last component fails on Nix (=bat -> …/bat=, and a store
+  directory's last component is the whole hash and name). The user's mockup
+  review raised the same problem; the reviewer's rule of a left cut by
+  cells with a soft boundary replaced both the original and the proposed
+  "first differing component" rule, which still gave =…/bin/bat=.
+- Content-search excerpts would be pushed off a phone screen: excerpt rows
+  limit the target to the bare arrow.
+- Display from scanned facts and activation from a live stat could
+  disagree, and the live stat ran per visible link on every keystroke:
+  selection now uses the scanned kind.
+- Docs land with the commit that changes the behaviour, not in a final
+  step.
+- =Opening::jump= opens the launcher mode with an externally resolved
+  policy; following needs its own opening that resolves on the worker, with
+  an explicit preferred selection, because the query-keeping path resets
+  the selection to the root. =M-.= keeps the query only for a zoomed root;
+  the card no longer claims otherwise.
+- A file link into a huge directory may not appear in the new listing; the
+  echo area says so.
+- Segment clicks share only hit-testing and hover with the root path; the
+  click itself goes through the follow opening, which keeps the query and
+  resolves fresh roots.
+- Segments are identified by component index and resolved from the raw
+  link on click, since stored targets are sanitized; =..= resolves
+  physically through =canonicalize=.
+- Segment ranges live in one side list on the projection, not on the
+  shared =EntryRow=.
+- Per-row painted extents are committed with the painted witness so clicks
+  match what the terminal shows.
+
+* Smaller points
+
+- The row builder is =summary::format=; there is no =summary_rows=.
+- Example rows now use the real connectors and the tree's name order.
+- The broken-link icon is =md-link_off=; the first draft named a plain link
+  icon.
+- An unreadable link shows =⟨unreadable⟩=, distinct from a sanitized =?=.
+- A permission-denied target is not shown as broken.
+- The narrowest stage marks a link with =@=, a colour-free cue.
+- Edge cases for targets ending in =/=, and for =.=, =..= and =/=, are
+  specified.
+- Hover uses a canvas patch, as the preview hover does.
+- =C-j= is free in every map and reaches the viewer separately from Enter.
+
+* Follow-ups outside this card
+
+- The directory-only narrowing in =src/directory/query.rs= treats a link to
+  a directory as a file: [[file:../C1433/index.org][C1433]].
+- The zoxide menu stats each link again where the scanned resolved kind
+  would do, and the profile harness's label byte count will include target
+  text; both are noted for C1433's author, since they touch the same facts.

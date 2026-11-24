@@ -1,0 +1,460 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1431
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-24): indicate symlinks and targets in directory-mode and directory previews; eza's symlink display is the model; start with UX design + implementation plan, then a review
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20f95-a3be-712d-87f6-3953eef412d3
+:ADDED: [2026-11-24 Tue 15:03]
+:END:
+#+title: C1431 — Symlink targets in directory listings
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20f95-a3be-712d-87f6-3952699e2c0f
+:ADDED: [2026-11-24 Tue 15:03]
+:END:
+
+Where: the directory-mode listing (=core/directory-mode=, the tree that
+=x d=, =x f= and =C-x C-f= open) and every directory preview: directory
+mode's own preview pane, the file picker's preview of a directory
+candidate, and link previews of a directory. All of them build their rows
+from scan facts through one row builder, =summary::format= in
+[[file-rev:4cc0453a4:src/directory/summary.rs][summary.rs]]; directory
+mode's root row is then rebuilt on the UI thread by =root_row_text= in
+[[file-rev:4cc0453a4:src/tui/entry_view.rs][entry_view.rs]], which owns the
+clickable root path segments.
+
+Today a symlink is invisible as such. The scanner
+([[file-rev:4cc0453a4:src/directory/scan.rs][scan.rs]], =classify=) records
+=EntryKind::Symlink= from the directory entry's own type and does not
+descend into it. The row builder treats every non-directory alike: a link to
+a directory gets the file icon picked by the link's name, no trailing =/=,
+and the plain file face, so =doclink= (a link to =docs/=) looks like an
+extensionless file. Broken links, link loops and links that leave the tree
+look the same as ordinary files. Activation already follows the link: the
+projection in [[file-rev:4cc0453a4:src/directory/entry.rs][entry.rs]]
+(=project_directory=) stats the target live to decide whether the row opens a
+directory or a file.
+
+Why it matters: in Nix profiles, dotfile farms, =result= links and monorepos
+many entries are links, and where a link points (another tree, the Nix store,
+nowhere) changes what opening it does. The user cannot tell a link from a
+file, nor see a broken link before opening it, nor move the search to where
+a link points.
+
+Target: show links the way =eza -T= does (the link's name, an arrow and the
+target text, coloured by what it resolves to, broken links marked), and let
+the user follow a link, or click any segment of its target, to re-root the
+search there. The design below fixes the exact form; the mockup is the
+"Symlink display mockup (C1431)" artifact.
+
+Reuse: the scan's packed label arena and per-entry byte charge
+(=pack_name=, =push_accepted=); the label sanitizer
+=pere_text::sanitize_label=; the mode catalog's =listing_icon=; the
+directory package's listing faces (=directory_faces= in
+[[file-rev:4cc0453a4:src/mode/packages.rs][packages.rs]]); the root row's
+segment hit-testing and hover (=PathTarget= and =hit_painted= in
+[[file-rev:4cc0453a4:src/tui/segment_targets.rs][segment_targets.rs]],
+=root_segment= in
+[[file-rev:4cc0453a4:src/tui/entry_pointer.rs][entry_pointer.rs]]); the
+per-row painted extents the preview hover already reads; and the re-root
+opening (=Opening::reroot=), which loads a new root on a worker.
+
+Dependency: the way back from a followed link or a clicked segment is
+[[file:../C1432/index.org][C1432]]'s directory history (=M-p= / =M-n=). The
+display steps do not need it; the follow and click steps land after it.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20f95-a3be-712d-87f6-395189e50013
+:ADDED: [2026-11-24 Tue 15:03]
+:END:
+
+Allowed paths: =src/directory.rs=, =src/directory/*=, =src/mode.rs=,
+=src/mode/packages.rs=, =src/tui/entry_view.rs=, =src/tui/entry_pointer.rs=,
+=src/tui/segment_targets.rs=, =src/tui/keymap.rs=, =src/tui/help.rs=,
+=src/tui.rs= (pointer area dispatch only), the tests of each,
+=src/tui/theme/tests.rs=, =docs/guide/navigation.md=,
+=docs/guide/configuration.md=, =docs/context/navigation-and-pickers.org=, this
+card.
+
+Out of scope: the flat file picker's candidate rows, the tree (outline)
+view, file information, content-occurrence rows, the zoxide directory menu
+(=C-j= is not bound there), Orderless matching on target text, descending
+into linked directories, and reusing retained facts that contain links.
+
+Gate: directory mode and each kind of directory preview show every fixture
+case correctly at desktop and phone width in tmux, screenshots opened;
+following and segment clicks round-trip with C1432's =M-p=; unit tests cover
+each fixture case, the staged scan, the retained preview copy, the byte
+budget, the narrowing cut and the pointer rules; startup on a link farm is
+measured as the "Cost" section says, and the scan and row changes pass
+=scripts/bench_fast.py= against main.
+
+* TODO UX design and implementation plan
+:PROPERTIES:
+:ID: org:01a20f95-a3be-712d-87f6-3950b392a828
+:ADDED: [2026-11-24 Tue 15:03]
+:END:
+
+The design was reviewed on 2026-11-24; the findings and how each was
+settled are in [[file:report--design-review-2026-11-24.org][the design
+review]]. This heading holds the current design.
+
+** Row form
+:PROPERTIES:
+:ID: org:01a20f97-ed07-77e3-81f2-6695abff9159
+:ADDED: [2026-11-24 Tue 15:05]
+:END:
+
+A link row is the link's icon and name, an arrow, and the target text as
+=readlink= returns it, the form =eza -T= and =ls -l= use. Rows keep the
+tree's case-folded name order, so links sort among the other entries:
+
+#+begin_example
+ ■ proj/
+ ├─ ◆ Cargo.toml
+ ├─ ✕ dangling -> missing-target
+ ├─ ■ doclink -> docs/
+ ├─ ■ docs/
+ ├─ ■ emacs.d -> ../dotfiles/emacs/
+ ├─ ✕ loopa -> loopb
+ ├─ ◇ readme-link.md -> README.md
+ ├─ ■ result -> /nix/store/8k2v…h0p4-hello-2.12/
+ └─ ■ src/
+#+end_example
+
+- Name: the link's own name in the =directory-entry-symlink= face (cyan, as
+  in eza), never with a trailing =/=: the name is the link.
+- Icon: the icon of what the link resolves to: the directory icon for a
+  directory, and for a file the icon the catalog picks for the link's own
+  path (the name the user opens). It takes the symlink face, like the name.
+- Arrow: =->= with a space on each side (ASCII, as eza and =ls=; =→= has an
+  ambiguous width), in the =OUTLINE_FRONT_MATTER= face that the =…= marker
+  and "unlisted" rows already use.
+- Target: the link text, sanitized like a label. Its leading part takes the
+  =directory-entry-symlink-target= face (dim cyan); its last component takes
+  the face of what it resolves to: the directory face plus a trailing =/=
+  for a directory (one =/= only, when the text already ends in one), the
+  catalog's listing face for a file (from the target's own name), the plain
+  face otherwise. The trailing =/= is the kind cue that survives a
+  colourless terminal. =.=, =..= and =/= are their own last component.
+- Broken link (missing target or a loop): a link-off icon (Nerd Font
+  =md-link_off=, U+F0338) and the arrow and target in the
+  =directory-entry-symlink-broken= face (red, underlined target).
+- Link the scanner may not resolve (permission denied): the target in the
+  plain face with the arrow, and a lock-style icon, so it does not read as
+  broken.
+- Link whose text cannot be read: =-> ⟨unreadable⟩= in the broken face; a
+  bare =?= would look like a sanitized control character.
+- Root row: when the listed root is itself a link, the root row reads
+  =result -> /nix/store/…-hello-2.12/=. Directory mode draws its root row in
+  =root_row_text= on the UI thread, so the link form is added there, beside
+  the root's path segments; previews draw the root through the row builder
+  like any other row.
+
+** Narrow rows
+:PROPERTIES:
+:ID: org:01a20f97-ed07-77e3-81f2-669419af2dc4
+:ADDED: [2026-11-24 Tue 15:05]
+:END:
+
+The target is the lowest-priority text in a row: the prefix, icon and name
+are laid out first, and the target takes the cells that remain. Ordinary
+rows have no name elision today (they run off the edge), so the row builder
+computes the remaining cells itself for every link row; an unbounded width
+(=usize::MAX=, the prepare path) shows the whole target.
+
+1. The whole target fits: show it.
+2. Otherwise cut from the left by display cells and keep the rightmost text
+   that fits after a =…=, starting just after a =/= or =-= when one falls
+   within a few cells of the cut, else mid-component. No special rule for
+   Nix: the store hash sits on the left and drops first.
+   - =bat -> …bat-0.24.0/bin/bat= (a Nix =bin= link at phone width)
+   - =result -> …-hello-2.12/=
+   - =vendor-config -> …/vendor/base.toml=
+3. Fewer than about eight cells remain: =result -> …=, so the row still
+   says "link".
+4. No room for the arrow: an =@= after the name, as =ls -F= marks links,
+   so the row keeps a colour-free cue.
+
+A content-search row (a file with an excerpt) shows its target at stage 3
+at most, so the excerpt stays on screen. The last-component face boundary
+is computed after the cut; wide characters at the cut are tested.
+
+** Following a link
+:PROPERTIES:
+:ID: org:01a20f9c-b92e-70f1-9300-dae85aa7f289
+:ADDED: [2026-11-24 Tue 15:15]
+:END:
+
+=core/directory-follow-link= on =C-j= re-roots the listing at where the
+selected link really points, so the search continues in the target's own
+tree. =C-j= is unbound in every map and reaches the viewer as its own key
+(raw mode reads 0x0A as =C-j=, Enter as =RET=); Ivy uses it to step into a
+directory candidate. =M-RET= is taken (edit in editor, picker collect).
+
+- A link to a directory re-roots at the fully resolved directory (every
+  link in the chain followed, as =canonicalize= does), so =C-l= climbs the
+  target's real parents. On the root row it follows the root's own link
+  (=pere result=, =C-j= lands in the store directory).
+- A link to a file re-roots at the resolved file's directory and selects
+  the file. If the file is not in the new listing (a huge directory such as
+  =/nix/store= stops at its limits), the echo area says so.
+- The query and its editing cursor are kept, so the same terms now search
+  the target tree.
+- The new root gets fresh remembered roots from its own project, so =M-.=
+  goes to the target's project root.
+- On a broken link or a row that is not a link, the echo area says why and
+  the view stays as it is.
+- Plain =RET= is unchanged: it enters a linked directory at the link's own
+  path, so the root reads =proj/doclink/= and =C-l= returns to =proj/=.
+- =M-p= returns to the listing followed from (C1432).
+
+Implementation: a new =Opening= constructor whose worker job reads the
+link, canonicalizes, resolves the root policy (=navigation_roots=) and then
+loads, in directory mode, with the zoom state set from the resolved policy
+and an explicit preferred selection (today's query-keeping path resets the
+selection to the root). The row is identified by its path; the worker's
+=symlink_metadata= decides whether it is a link, so the entry source
+interface does not change. =Opening::jump= is not the model: it opens the
+launcher mode with a root policy computed elsewhere. While the follow is
+pending, =toggle_root= refuses, since =requested_root= is still the link's
+path.
+
+** Clicking target segments
+:PROPERTIES:
+:ID: org:01a20f9f-1204-720e-b8ba-308df5abbb1d
+:ADDED: [2026-11-24 Tue 15:20]
+:END:
+
+Each shown component of a link's target is a click target (Tavis,
+2026-11-24), in directory mode's listing and in every directory preview.
+Clicking one re-roots the main listing at that directory and keeps the
+query, through the follow-link opening:
+
+#+begin_example
+ ├─ ■ emacs.d -> ../dotfiles/emacs/
+                 ^^ ^^^^^^^^^ ^^^^^^
+                 |  |         └ the resolved target (as C-j)
+                 |  └ ../dotfiles/, from the link's own directory
+                 └ the parent of the link's directory
+#+end_example
+
+- A segment is identified by (entry, component index k), never by its
+  text: targets are stored sanitized, so text cannot name the path. On
+  click the worker reads the link again, joins its first k raw components to
+  the link's raw parent directory (an absolute target starts from =/=,
+  itself a segment), and canonicalizes, so =..= resolves physically, as the
+  kernel does. =.= is the link's own directory, empty components are
+  skipped, and a trailing =/= belongs to the last segment. A link
+  retargeted since the scan with fewer than k components echoes why.
+- The last segment of a file target re-roots at the file's directory and
+  selects the file, as =C-j= does.
+- Earlier segments of a broken link usually still exist and work; a
+  segment whose directory is gone echoes why and leaves the view alone.
+- A partly shown component (after the narrowing cut) is still clickable by
+  its index; only the =…= cell and the arrow are dead. A click there, or
+  on the icon or name, keeps today's row behaviour.
+- Pointer rules: a single click on a segment re-roots and does not select
+  the row; a press inside the double-click window after a segment click is
+  not a double click; a double click on the name or arrow still accepts the
+  row. The segment area is tested before the row area both in
+  =dispatch_double= and in =dispatch_entries=.
+- Hover bolds the segment with a canvas patch, as the preview-row hover
+  does, and clears when the pointer leaves; no row text is rebuilt.
+
+Implementation: the row builder records segments only for link rows, in
+one sorted side list on =EntryProjection= (row, start cell, end cell,
+entry, component index), not as a field on the shared =EntryRow=; a
+projection without links allocates nothing for it. Offsets are shifted
+with the row if its prefix changes after projection, as the root
+highlights are. A new =PointerArea::DirectoryLinkSegment= with its event
+context name and a named command (with doc string and help entry) handles
+the click; only the hit-testing and hover are shared with the root path,
+since the root click re-roots under the current root policy without the
+query. Clicks are admitted only within each row's painted extent: the
+per-row extents (today =preview_painted_ends=, renamed for rows in
+general) are staged and committed with the painted witness, so a frame
+drawn but never written cannot admit a click on cells the terminal does
+not show.
+
+** Behaviour that does not change
+:PROPERTIES:
+:ID: org:01a20f97-ed07-77e3-81f2-6693fec1f61c
+:ADDED: [2026-11-24 Tue 15:05]
+:END:
+
+- Search matches names only (Tavis, 2026-11-24): the target gets no match
+  spans, and name offsets are unchanged because the target follows the
+  name. Following a link or clicking a segment is how the search moves to
+  the target's tree.
+- A linked directory is not descended (no children, no folded marker), as
+  in eza's tree.
+- Retained facts that contain links stay non-reusable
+  (=Facts::reusable_retained_bytes=).
+
+The row's selection target now comes from the scanned resolved kind, so a
+row drawn as broken never selects a file, and the live =metadata= per
+visible link row on every projection (=project_directory=) goes away;
+opening a row still acts on the file system as it is at that moment.
+
+** Data: link targets in the scan facts
+:PROPERTIES:
+:ID: org:01a20f97-ed07-77e3-81f2-6692692e27f4
+:ADDED: [2026-11-24 Tue 15:05]
+:END:
+
+The scanner reads each accepted link on the worker: =readlink= for the
+text, then one non-automounting =statx= (=AT_NO_AUTOMOUNT= through
+=rustix=, already a dependency) for the resolved kind, so a link into an
+automount or a dead network mount cannot hang the scan. The row builder
+and the UI thread make no file system calls; =Facts::seed= stays free of
+them.
+
+- =Node= stays 32 bytes (no spare room). The target text goes into the
+  =labels= arena right after the link's label, so the staged visit's
+  =split_off= / =push_str= carries it.
+- A side table =links: Vec<Link>= holds one record per accepted link:
+  =label_start: u32= (the key: the label offset only grows and sorting moves
+  nodes, not arena bytes), =target: Range<u32>=, and =resolved=
+  (=Directory=, =File=, =Other=, =Broken=, =Denied=, =Unreadable=). Lookup is
+  a binary search; the staged transfer splits the table at the same
+  =label_start= boundary as the arenas.
+- =push_accepted= takes an optional link record. Discovery's =accept=
+  fills it from the file system, reading the link before packing so a
+  rejected entry leaves no orphan bytes, and reusing the scanner's path and
+  link buffers so no allocation is added per entry. The retained preview
+  (=RetainedPreview::list=, which builds a subdirectory's preview from the
+  parent's facts without rescanning) copies the record from its source
+  table and charges it in its byte precomputation.
+- The byte charge in =push_accepted= adds the record and the target bytes.
+  Stored target text is capped (512 bytes; display narrows it anyway) so a
+  store-heavy tree does not halve the node budget.
+- =same_discovery= compares, for each link node, the target bytes and
+  resolved kind looked up in both facts, not the tables directly, since
+  arena offsets differ between equal scans. =retained_bytes= includes the
+  table.
+
+The rejected alternative read links lazily in the row builder: it repeats
+system calls on every keystroke's re-summary and hides link changes from
+the facts' equality check.
+
+** Cost
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b50b14a0797c
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+Two path-resolving system calls per link cost far more than the batched
+directory reads, and =/run/current-system/sw/bin= holds over a thousand
+links, more than the first-frame scan cap, so this lands on the startup
+path that =performance.org= budgets. Measure warm and cold startup and
+first frame on a link farm (time and system call count) against main,
+beside the =bench_fast.py= guard, whose fixtures hold no links. If the
+first frame regresses past budget, the first-frame scan resolves only the
+links it will show and resolves the rest after the first paint.
+
+** Faces
+:PROPERTIES:
+:ID: org:01a20f97-ed07-77e3-81f2-6691d67390be
+:ADDED: [2026-11-24 Tue 15:05]
+:END:
+
+Listing faces belong to the directory package, beside
+=directory-entry-directory= in =directory_faces=
+([[file-rev:4cc0453a4:src/mode/packages.rs][packages.rs]]), and join the
+listing-face contrast test in =src/tui/theme/tests.rs=:
+
+| Face                             | Default                       | Use                                  |
+|----------------------------------+-------------------------------+--------------------------------------|
+| =directory-entry-symlink=        | fg (137, 220, 235)            | A link's icon and name               |
+| =directory-entry-symlink-target= | fg (95, 163, 173)             | The target's leading part            |
+| =directory-entry-symlink-broken= | fg (243, 139, 168), underline | Arrow and target of a broken link    |
+
+The arrow reuses =OUTLINE_FRONT_MATTER=.
+
+* TODO Scan facts for links
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b50ae1e1f6c3
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+The =Link= table, target packing and byte charge, the non-automounting
+resolve, the staged-transfer split, the retained preview copy,
+=same_discovery= and =retained_bytes=. Tests over a fixture with a link to
+a directory, to a file, a dangling link, a two-link loop, an absolute link
+out of the tree, a =../= link, a target with a control character and a
+non-UTF-8 target: a staged (capped, resumed) scan and a retained preview
+each yield the same records as a fresh scan; a tight byte budget rejects
+the link entry; =same_discovery= sees a retargeted link; the scan's
+per-entry allocation test includes links. The startup measurement on a link
+farm goes with this commit.
+
+* TODO Row form and faces
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b5094ceee58d
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+Icon, name, arrow and target in =summary::format=, the root link form in
+=root_row_text=, the three faces in the directory package with the
+contrast test, and selection from the scanned resolved kind. Tests on
+ANSI-stripped rows for each fixture case, search highlight offsets on a
+link name, and the summary allocation regression with links. The face
+table in =docs/guide/configuration.md= and the directory search section of
+=docs/guide/navigation.md= land in this commit.
+
+* TODO Narrow rows
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b5088212ecc9
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+The cut by cells with its boundary preference, the stage 3 and 4 forms,
+and the content-excerpt limit. Tests at widths that hit each stage,
+including a phone width of about 40 columns at depth 2 and a wide
+character at the cut.
+
+* TODO Follow command
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b5077fcd1da4
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+=core/directory-follow-link= on =C-j=, its doc string and help area, and
+the resolving =Opening= constructor. Tests for a directory link, a file
+link, a chain, the root row's link, a broken link, a non-link row, a file
+missing from its directory's listing, and that the query is kept. Needs
+C1432 for the way back; the round trip with =M-p= is tested here.
+
+* TODO Target segment clicks
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b50642ed2416
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+The projection's segment side list, =PointerArea::DirectoryLinkSegment=
+and its command, the pointer rules, hover by canvas patch, and committed
+per-row painted extents. Tests that each segment of a relative, absolute
+and cut target resolves to the right directory, non-UTF-8 and control
+character targets, that the =…= and arrow are not hit, the single and
+double click rules, clicks in a directory preview, and a clipped target at
+phone width.
+
+* TODO UI check and area doc
+:PROPERTIES:
+:ID: org:01a20fa2-4667-714f-917d-b5057fe98c6a
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+tmux check of directory mode and each preview kind at desktop and phone
+width on the fixture and on a real Nix profile and =sw/bin=; the area doc
+=docs/context/navigation-and-pickers.org= updated where the earlier commits
+did not already.

@@ -176,6 +176,9 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
+- [[file:../C1431/index.org][C1431]] — Symlink targets in directory listings (Tavis, 2026-11-24; display steps first, follow and click steps after C1432).
+- [[file:../C1432/index.org][C1432]] — Directory history with M-p and M-n (Tavis, 2026-11-24; settle the pere pick M-p conflict first).
+- [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
 - [[file:../C1192/index.org][C1192]] — Org round-tripping when the viewer writes back to files (after C1190; design).

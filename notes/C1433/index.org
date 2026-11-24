@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1433
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1431 design review (2026-11-24): src/directory/query.rs kind filter uses is_dir, which is false for every symlink
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fa2-a896-7664-8682-8b2177cfb1cc
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+#+title: C1433 — Directory kind filter treats links to directories as files
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fa2-cd62-747a-a1ea-cdf41ffeb28a
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+Where: directory mode (=core/directory-mode=), when the =C-t= kind cycle
+(=cycle-entry-kinds=) narrows the listing to directories only or
+files only.
+
+Today the kind filter in
+[[file-rev:4cc0453a4:src/directory/query.rs][query.rs]] asks
+=Facts::is_dir=, which is true only for real directories, so a link to a
+directory (=doclink -> docs/=, a Nix profile's =bin -> …/bin/=) is listed
+as a file and hidden by the directories-only filter, while opening it
+enters a directory. Directory-only narrowing in Orderless terms (a
+trailing =/=) has the same blind spot.
+
+Why it matters: in link-heavy trees such as Nix profiles, most directories
+the user wants are links, and the directories-only filter hides them.
+
+Target: a link counts by what it resolves to, as the listing will show it
+once [[file:../C1431/index.org][C1431]] lands: the scan's link record
+(=resolved= = =Directory=) makes it a directory for the kind filter and the
+trailing-=/= spelling; a broken link counts as neither a directory nor a
+file shown by the directories-only filter.
+
+Related, for the same author: the zoxide menu
+([[file-rev:4cc0453a4:src/tui/zoxide.rs][zoxide.rs]]) stats each link row
+again where the scanned resolved kind would do, and the directory profile
+harness counts label bytes, which will include target text after C1431.
+
+Origin: C1431's design review, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fa2-cd62-747a-a1ea-cdf3992c8198
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+Allowed paths: =src/directory/query.rs=, =src/directory.rs=,
+=src/tui/zoxide.rs=, =src/directory/profile_harness.rs=, their tests, this
+card. Depends on C1431's scan facts.
+
+Gate: tests that a link to a directory passes the directories-only filter
+and matches a trailing-=/= term, a link to a file passes the files-only
+filter, and a broken link behaves as stated; fmt, clippy and the covering
+tests pass.
+
+* TODO Kind filter by resolved kind
+:PROPERTIES:
+:ID: org:01a20fa2-cd62-747a-a1ea-cdf262b1e735
+:ADDED: [2026-11-24 Tue 15:17]
+:END:
+
+Use the scanned resolved kind wherever the query asks whether an entry is a
+directory, then drop the zoxide menu's second stat.
