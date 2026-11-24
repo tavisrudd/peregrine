@@ -310,3 +310,85 @@ fn a_split_window_keeps_its_own_copy_of_the_history() {
         .record(entries(&mut nav).history_location().unwrap());
     assert_eq!(entries(&mut nav).history.lengths(), (1, 0));
 }
+
+/// Settle rows and the background discovery of the whole tree.
+fn discover(nav: &mut Navigation) {
+    let due = Instant::now() + Duration::from_secs(10);
+    let entries = entries(nav);
+    while entries.discovery_pending() || entries.pending_rows() || entries.waiting() {
+        entries.poll();
+        assert!(Instant::now() < due, "discovery did not settle");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A restored or kept query installs its projection over the complete
+/// tree: no partial first projection that the rest of discovery reshapes.
+#[test]
+fn saved_queries_install_over_the_complete_tree() {
+    let fixture = FileFixture::new();
+    std::fs::create_dir(fixture.join(".git")).unwrap();
+    for index in 0..40 {
+        let deep = fixture.join(format!("d{index:02}/sub/deep"));
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join(format!("needle{index:02}.txt")), "x\n").unwrap();
+    }
+    let root = fixture.path.clone();
+    let needle = root.join("d39/sub/deep/needle39.txt");
+    let small = ScreenSize {
+        width: 100,
+        height: 8,
+    };
+    let mut nav = directory_navigation(&root, small);
+    discover(&mut nav);
+    search(&mut nav, "needle", 6);
+    discover(&mut nav);
+    select(&mut nav, &needle);
+    let opening = Opening::reroot(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        root.join("d00"),
+        None,
+        small,
+    );
+    install(&mut nav, opening);
+
+    let mut pending = None;
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, small).unwrap();
+    poll_opening(&mut nav, pending.as_ref().unwrap());
+    let shown = entries(&mut nav);
+    assert!(shown.snapshot.discovery_complete());
+    assert!(!shown.pending_rows(), "installed rows are final");
+    assert_eq!(shown.query, "needle");
+    assert_eq!(shown.selected_target().unwrap().0, needle);
+
+    // M-. from a zoom keeps the query, applied before installation too.
+    let start = root.join("d05/sub/start.org");
+    std::fs::write(&start, "* Start\n").unwrap();
+    let mut nav = Navigation::new(
+        App::new("* Start\n", &start, small.width, small.height),
+        None,
+        false,
+        start,
+    );
+    let opening = Opening::start_project_at(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        Some(root.join("d05")),
+        small,
+    );
+    install(&mut nav, opening);
+    search(&mut nav, "needle", 3);
+    let opening = Opening::toggle_root(&mut nav, None, small).unwrap();
+    poll_opening(&mut nav, opening.as_ref().unwrap());
+    let shown = entries(&mut nav);
+    assert_eq!(shown.root(), root);
+    assert!(shown.snapshot.discovery_complete());
+    assert!(
+        !shown.pending_rows(),
+        "the kept query is not re-run after install"
+    );
+    assert_eq!((shown.query.as_str(), shown.input_cursor), ("needle", 3));
+    assert_eq!(shown.selected_target().unwrap().0, root);
+    assert_eq!(shown.projection.matched, 40);
+}

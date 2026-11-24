@@ -3011,9 +3011,13 @@ records a step in place (=select_preview_row=).
 =Opening::travel= steps from the shown listing, or from a pending opening's
 destination when one is pending in the same window, so quick repeated steps
 chain. A step to another listing re-opens it through =Opening::open_root= with
-the saved scope in =EntryProviderOptions::saved=: the worker applies the
-query, cursor and selection before the first projection, a warmed prefetch
-product is not reused for it, and the pane keeps its rows until install. A
+the saved scope in =EntryProviderOptions::saved=: the worker scans the whole
+tree (=EntrySource::load=, not the first-frame navigation load) and applies
+the query, cursor and selection before the first projection, laid out for
+that selection, so the installed rows are final and the pane keeps its old
+rows until then. A warmed prefetch product is not reused for it. =M-.= from
+a zoom passes its kept query the same way; text typed while it is pending
+is applied at install. A
 step whose target is the listing on screen (a preview-click step, or going
 back while an ordinary re-root is pending) cancels the pending opening and
 restores the scope in place through =restore_scope=, the same method the

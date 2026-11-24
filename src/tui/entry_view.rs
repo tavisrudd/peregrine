@@ -4400,6 +4400,11 @@ fn prepare_loaded_entry_provider(
         .map(|startup| startup.query.clone());
     // A history step's query was valid or recoverable when it was left.
     let recoverable_query = startup_query.is_some() || options.saved.is_some();
+    // A kept query without a saved selection keeps the root focused.
+    let keeps_initial = options
+        .saved
+        .as_ref()
+        .is_some_and(|saved| saved.focus.is_none());
     let (key, mut buffer) = permit.trace_task("entry-assemble", || {
         assemble_entry_provider(source, mode, load.snapshot, policy, options, size)
     })?;
@@ -4448,11 +4453,11 @@ fn prepare_loaded_entry_provider(
     entries.preview_placement = facts.preview_placement();
     entries.installed_desired_width = facts.query().desired_listing_width();
     entries.adopt_geometry(layout);
-    let pair = entries.allocations(layout);
     let saved_focus = entries
         .preferred_target
         .take()
         .map(|identity| identity.path);
+    let restores = saved_focus.is_some() || keeps_initial;
     let selected = query_error
         .is_none()
         .then(|| {
@@ -4465,6 +4470,16 @@ fn prepare_loaded_entry_provider(
                 .flatten()
         })
         .flatten();
+    // A restored selection lays the listing out for that selection, as the
+    // root (no preview) or an entry (with one), so installation needs no relayout.
+    let pair = match selected.filter(|_| restores) {
+        Some(path) => entries.listing_geometry(layout).allocate(
+            Some(path == entries.snapshot.root()),
+            entries.preview_placement,
+            entries.installed_desired_width,
+        ),
+        None => entries.allocations(layout),
+    };
     let mut projection = permit.trace_task("entry-project", || {
         facts.project(
             pair.entries.height.max(1),
@@ -4479,6 +4494,10 @@ fn prepare_loaded_entry_provider(
         .and_then(|startup| startup.preferred.as_ref())
     {
         projection.prefer_initial(path.clone());
+    }
+    if keeps_initial && let Some(initial) = entries.snapshot.initial_selection() {
+        projection.prefer_initial(initial.to_owned());
+        entries.keep_initial_focus = true;
     }
     if let Some(location) = startup
         .as_ref()
@@ -4509,6 +4528,8 @@ fn prepare_loaded_entry_provider(
         let mut prepared =
             Prepared::new(0, projection).prepare_chrome(&entries.snapshot, permit)?;
         prepared.desired_width = desired_width;
+        // The rows were laid out for the restored selection's allocation.
+        prepared.size = restores.then_some((pair.entries.width, pair.entries.height));
         entries.install_projection(prepared);
         Ok(())
     })?;
@@ -4926,6 +4947,8 @@ pub(super) struct Opening {
     /// The history location a back or forward step opens; its search is
     /// already in the prepared listing.
     destination: Option<history::Location>,
+    /// The search the worker applied before the first projection.
+    saved: Option<EntryScope>,
 }
 impl Opening {
     /// Poll a pending entry replacement only while its originating buffer and
@@ -4978,6 +5001,7 @@ impl Opening {
             preserve_query: false,
             history: None,
             destination: None,
+            saved: None,
             origin,
             window,
             mode,
@@ -5043,6 +5067,7 @@ impl Opening {
             preserve_query: false,
             history: None,
             destination: None,
+            saved: None,
             origin,
             window,
             mode,
@@ -5103,6 +5128,7 @@ impl Opening {
             preserve_query: false,
             history: None,
             destination: None,
+            saved: None,
             origin,
             window,
             mode,
@@ -5137,7 +5163,9 @@ impl Opening {
     }
 
     /// The re-root opening: load `root` on a worker, with `saved`'s query,
-    /// cursor and selection when a history step restores them.
+    /// cursor and selection when a step restores or keeps them. A saved
+    /// search waits for the complete scan, so the listing never installs a
+    /// projection of a partly discovered tree that a query then reshapes.
     fn open_root(
         nav: &mut Navigation,
         mode: &'static MajorMode,
@@ -5189,6 +5217,7 @@ impl Opening {
             preserve_query: false,
             history,
             destination: None,
+            saved: saved.clone(),
             origin,
             window,
             mode,
@@ -5197,7 +5226,14 @@ impl Opening {
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 let policy = EntryPolicy::default();
                 let load = permit.trace_task("entry-load", || {
-                    source.load_navigation(&root, policy, size.height.max(1), permit)
+                    if saved.is_some() {
+                        Ok(EntryLoad {
+                            snapshot: source.load(&root, policy, permit)?,
+                            discovery: None,
+                        })
+                    } else {
+                        source.load_navigation(&root, policy, size.height.max(1), permit)
+                    }
                 })?;
                 prepare_validated_entry_provider(
                     source,
@@ -5266,8 +5302,16 @@ impl Opening {
         });
         let Some(root) = target else { return Ok(None) };
         let policy = entries.root_policy().cloned();
+        // Returning from a zoom keeps the query; the worker applies it.
+        let kept = (zoomed && !entries.query.is_empty()).then(|| EntryScope {
+            directory: entries.directory_scope.clone(),
+            query: entries.query.clone(),
+            cursor: entries.input_cursor,
+            focus: None,
+        });
+        let history = Some(entries.departure_history());
         let mode = nav.major_mode();
-        let mut opening = Self::reroot(nav, mode, root?, policy, size);
+        let mut opening = Self::open_root(nav, mode, root?, policy, size, kept, history);
         if let Some(opening) = opening.as_mut() {
             opening.preserve_query = zoomed;
             opening.root_zoomed = false;
@@ -5342,7 +5386,7 @@ impl Opening {
                 root: self.requested_root.clone(),
                 root_policy: self.root_policy.clone(),
                 zoomed: self.root_zoomed,
-                scope: EntryScope::default(),
+                scope: self.saved.clone().unwrap_or_default(),
             })
     }
 
@@ -5374,12 +5418,20 @@ impl Opening {
             Ok((key, mut buffer)) => {
                 // Capture the live window at guarded installation, so edits
                 // while the replacement prepares remain in FIFO order.
+                // The worker already applied the query kept at the start.
+                let kept = self
+                    .saved
+                    .as_ref()
+                    .map_or(("", 0), |saved| (saved.query.as_str(), saved.cursor));
                 let query = self
                     .preserve_query
                     .then(|| {
                         nav.app
                             .entries
                             .as_ref()
+                            .filter(|entries| {
+                                (entries.query.as_str(), entries.input_cursor) != kept
+                            })
                             .map(|entries| (entries.query.clone(), entries.input_cursor))
                     })
                     .flatten();
