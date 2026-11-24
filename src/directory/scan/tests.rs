@@ -45,6 +45,10 @@ fn limits_past_the_packed_node_record_are_refused() {
 /// kept as the reference for ignore-rule parity.
 fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
     let mut facts = Facts::seed(root, policy, highlight_excerpt);
+    let mut links = LinkReader::default();
+    if let Some(resolved) = links.read_root(root) {
+        attach_root_link(&mut facts, links.text(), resolved);
+    }
     let mut queue = VecDeque::from([0]);
     while let Some(parent) = queue.pop_front() {
         if facts.nodes[parent].depth() >= limits.depth {
@@ -96,31 +100,15 @@ fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
             if kind != EntryKind::Directory && excluded_listing_path(entry.path()) {
                 continue;
             }
-            if facts.nodes.len() >= limits.nodes {
-                facts.limit = Some(Limit::Nodes);
+            // Links are read as discovery reads them; this reference checks
+            // ignore-rule parity, not link reading.
+            let link = (kind == EntryKind::Symlink).then(|| {
+                let resolved = links.read(&path, name);
+                (links.text(), resolved)
+            });
+            if !push_accepted(&mut facts, limits, parent, name, kind, link) {
                 break;
             }
-            let used = facts.names.len()
-                + facts.labels.len()
-                + (facts.nodes.len() + 1) * std::mem::size_of::<Node>();
-            let Some((name, label)) = pack_name(
-                &mut facts.names,
-                &mut facts.labels,
-                name,
-                limits.bytes.saturating_sub(used),
-            ) else {
-                facts.limit = Some(Limit::Bytes);
-                break;
-            };
-            let state = if kind == EntryKind::Directory {
-                Children::Pending
-            } else {
-                Children::Complete
-            };
-            let depth = facts.nodes[parent].depth() + 1;
-            facts
-                .nodes
-                .push(Node::new(Some(parent), name, label, kind, state, depth));
         }
         let end = facts.nodes.len();
         sort_children(&mut facts.nodes[start..end], &facts.names);
@@ -488,6 +476,17 @@ fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
     for index in 0..512 {
         tree.file(&format!("wide/entry-{index:04}.org"));
     }
+    // Links read their text and resolve through reused buffers.
+    for (directory, count) in [("links", 256), ("links-wide", 512)] {
+        std::fs::create_dir_all(tree.0.join(directory)).unwrap();
+        for index in 0..count {
+            std::os::unix::fs::symlink(
+                format!("../wide/entry-{index:04}.org"),
+                tree.0.join(format!("{directory}/entry-{index:04}.org")),
+            )
+            .unwrap();
+        }
+    }
     let permit = WorkerPermit::for_test();
     let mut scanner = Scanner::new(
         &tree.0,
@@ -497,19 +496,253 @@ fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
         highlight_excerpt,
     )
     .unwrap();
-    // The root visit warms the reused path buffers and queues the three
+    // The root visit warms the reused path buffers and queues the five
     // directories in name order.
     assert!(scanner.visit_next(&permit).unwrap());
     let mut visit =
         || crate::alloc_count::count_allocations(|| scanner.visit_next(&permit).unwrap()).1;
     let empty = visit();
+    let links = visit();
+    let links_wide = visit();
     let narrow = visit();
     let wide = visit();
+    // A link costs no allocation per entry beyond a file's: its target text
+    // packs into the labels arena and its record into the link table, whose
+    // growth adds a few doublings.
+    assert!(
+        links_wide - links <= wide - narrow + 8,
+        "links {links}, links-wide {links_wide}, narrow {narrow}, wide {wide}"
+    );
     // An empty directory costs only the directory reader's handle and path.
     assert!(empty <= 3, "empty directory visit: {empty}");
     // Each entry costs the standard reader's two name allocations; arena
     // growth adds a few doublings. This ceiling is recorded as debt.
     assert!(wide - narrow <= 2 * 256 + 8, "narrow {narrow}, wide {wide}");
+}
+
+#[test]
+fn links_record_their_target_text_and_resolved_kind() {
+    let (tree, mut expected) = super::super::tests::link_fixture();
+    expected.sort();
+    let facts = tree.facts();
+    assert_eq!(super::super::tests::link_records(&facts), expected);
+    assert!(!facts.labels.contains('\x1b'));
+    // A plain root is not a link; the target text is charged to the labels.
+    assert_eq!(facts.link(0), None);
+    let labels: usize = facts.nodes.iter().map(|node| node.label().len()).sum();
+    let targets: usize = expected.iter().map(|(_, text, _)| text.len()).sum();
+    assert_eq!(facts.labels.len(), labels + targets);
+}
+
+#[test]
+fn a_link_the_scanner_may_not_resolve_is_denied_not_broken() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let tree = super::super::tests::Tree::new();
+    let locked = tree.0.join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::os::unix::fs::symlink("locked/inner", tree.0.join("denied")).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let _restore = Restore(locked.clone());
+    if std::fs::metadata(locked.join("inner"))
+        .err()
+        .map(|error| error.kind())
+        != Some(std::io::ErrorKind::PermissionDenied)
+    {
+        // Running as root, or a file system without permission checks.
+        return;
+    }
+    let facts = tree.facts();
+    let denied = (1..facts.len())
+        .find(|&entry| facts.label(entry) == "denied")
+        .unwrap();
+    assert_eq!(
+        facts.link(denied),
+        Some(("locked/inner", LinkTarget::Denied))
+    );
+}
+
+#[test]
+fn a_root_that_is_a_link_records_its_own_target() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("real/a.rs");
+    std::os::unix::fs::symlink("real", tree.0.join("result")).unwrap();
+    let permit = WorkerPermit::for_test();
+    let facts = scan(
+        &tree.0.join("result"),
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
+    assert_eq!(facts.link(0), Some(("real", LinkTarget::Directory)));
+    assert_eq!(facts.label(0), "result");
+    assert_eq!(facts.relative_label(1), "a.rs");
+    // Retargeting the root is a different discovery.
+    std::fs::remove_file(tree.0.join("result")).unwrap();
+    std::fs::create_dir(tree.0.join("other")).unwrap();
+    std::fs::rename(tree.0.join("real/a.rs"), tree.0.join("other/a.rs")).unwrap();
+    std::os::unix::fs::symlink("other", tree.0.join("result")).unwrap();
+    let moved = scan(
+        &tree.0.join("result"),
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
+    assert_eq!(moved.link(0), Some(("other", LinkTarget::Directory)));
+    assert!(!facts.same_discovery(&moved, &permit).unwrap());
+}
+
+#[test]
+fn staged_scans_and_retained_previews_carry_the_same_link_records() {
+    let (tree, _) = super::super::tests::link_fixture();
+    let permit = WorkerPermit::for_test();
+    let full = tree.facts();
+    let records = super::super::tests::link_records(&full);
+    // Every cap suspends the root visit somewhere among its links; the
+    // resumed scan must restore each held link with its own target.
+    for cap in 1..=full.nodes[0].children().len() + 1 {
+        let load = start_navigation_capped(
+            &tree.0,
+            Policy::default(),
+            Limits::default(),
+            cap,
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap()
+        .finish(4, &permit)
+        .unwrap();
+        {
+            let any: &dyn std::any::Any = load.snapshot.as_ref();
+            let prefix = any.downcast_ref::<Facts>().unwrap();
+            // The published prefix holds only the links it lists.
+            for (label, text, resolved) in super::super::tests::link_records(prefix) {
+                assert!(
+                    records.contains(&(label.clone(), text, resolved)),
+                    "cap {cap}: {label}"
+                );
+            }
+        }
+        let complete = if load.discovery.is_some() {
+            let complete = wait(load);
+            let any: &dyn std::any::Any = complete.as_ref();
+            super::super::tests::link_records(any.downcast_ref::<Facts>().unwrap())
+        } else {
+            let any: &dyn std::any::Any = load.snapshot.as_ref();
+            super::super::tests::link_records(any.downcast_ref::<Facts>().unwrap())
+        };
+        assert_eq!(complete, records, "cap {cap}");
+    }
+    // A retained preview copies each link's record from its source, at the
+    // root and in a subdirectory, as a fresh preview scan reads it.
+    for root in [tree.0.clone(), tree.0.join("nested")] {
+        let retained = full.retained_preview(&root, 30, &permit).unwrap().unwrap();
+        let fresh = scan_preview(
+            &root,
+            Policy::default(),
+            super::super::PREVIEW_LIMITS,
+            30,
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap();
+        assert_eq!(
+            super::super::tests::link_records(&retained),
+            super::super::tests::link_records(&fresh),
+            "{root:?}"
+        );
+        assert!(!super::super::tests::link_records(&fresh).is_empty());
+        assert!(
+            retained.same_discovery(&fresh, &permit).unwrap(),
+            "{root:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tight_byte_budget_rejects_a_link_whose_target_does_not_fit() {
+    let tree = super::super::tests::Tree::new();
+    std::os::unix::fs::symlink("t".repeat(100), tree.0.join("b")).unwrap();
+    let permit = WorkerPermit::for_test();
+    let root = Facts::seed(&tree.0, Policy::default(), highlight_excerpt)
+        .labels
+        .len()
+        + std::mem::size_of::<Node>();
+    let link = std::mem::size_of::<Node>() + 2 + 100 + std::mem::size_of::<Link>();
+    let scan_with = |bytes| {
+        scan(
+            &tree.0,
+            Policy::default(),
+            Limits {
+                bytes,
+                ..Limits::default()
+            },
+            &permit,
+            highlight_excerpt,
+        )
+        .unwrap()
+    };
+    // One byte short of the link's name, target and record.
+    let short = scan_with(root + link - 1);
+    assert_eq!(short.limit, Some(Limit::Bytes));
+    assert_eq!(short.len(), 1);
+    assert!(short.links.is_empty());
+    assert_eq!(short.labels.len(), short.label(0).len());
+    let fits = scan_with(root + link);
+    assert_eq!(fits.limit, None);
+    assert_eq!(fits.links.len(), 1);
+    // The retained preview charges the copied record the same way.
+    for (bytes, links) in [(root + link - 1, 0), (root + link, 1)] {
+        let limits = Limits {
+            bytes,
+            ..super::super::PREVIEW_LIMITS
+        };
+        let mut retained = RetainedPreview {
+            source: &fits,
+            facts: Facts::seed(&tree.0, Policy::default(), highlight_excerpt),
+            queue: VecDeque::from([(0, 0)]),
+            limits,
+        };
+        assert!(plan_preview(&mut retained, limits, 20, &permit).unwrap());
+        assert_eq!(retained.facts.links.len(), links, "{bytes}");
+    }
+}
+
+#[test]
+fn a_retargeted_link_is_a_different_discovery() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("one/a.rs");
+    tree.file("two/b.rs");
+    std::os::unix::fs::symlink("one", tree.0.join("current")).unwrap();
+    let permit = WorkerPermit::for_test();
+    let before = tree.facts();
+    assert!(before.same_discovery(&tree.facts(), &permit).unwrap());
+    std::fs::remove_file(tree.0.join("current")).unwrap();
+    std::os::unix::fs::symlink("two", tree.0.join("current")).unwrap();
+    assert!(!before.same_discovery(&tree.facts(), &permit).unwrap());
+    // The same text resolving differently is a change too.
+    std::fs::remove_file(tree.0.join("current")).unwrap();
+    std::os::unix::fs::symlink("one", tree.0.join("current")).unwrap();
+    std::fs::remove_dir_all(tree.0.join("one")).unwrap();
+    let broken = tree.facts();
+    assert_eq!(
+        broken.link(
+            (1..broken.len())
+                .find(|&entry| broken.label(entry) == "current")
+                .unwrap()
+        ),
+        Some(("one", LinkTarget::Broken))
+    );
+    assert!(!before.same_discovery(&broken, &permit).unwrap());
 }
 
 proptest::proptest! {

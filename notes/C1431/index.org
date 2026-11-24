@@ -407,6 +407,46 @@ the link entry; =same_discovery= sees a retargeted link; the scan's
 per-entry allocation test includes links. The startup measurement on a link
 farm goes with this commit.
 
+** Result
+:PROPERTIES:
+:ID: org:01a20fb7-825b-70e4-9a81-9b3829b204d6
+:ADDED: [2026-11-24 Tue 15:40]
+:END:
+The scanner reads each accepted link relative to one held =O_PATH=
+descriptor of its directory: =readlinkat= into a fixed 4 KiB buffer, then
+one =statx= with =AT_NO_AUTOMOUNT= for the resolved kind. Reading by
+descriptor instead of by full path cut the added cost on =sw/bin= by about
+half. A warm scan allocates nothing per link; the allocation test compares
+the per-entry slope of link directories with file directories.
+
+Startup on link farms, measured from launch to the first frame that shows
+the listing's rows (retained release builds of =4efab80ff= against this
+change, interleaved with an A/A null, 15 warm rounds per arm on a
+performance core; a PTY observer, so the times include its own overhead):
+
+| Farm                                   | Links | Control  | Candidate | Null     |
+|----------------------------------------+-------+----------+-----------+----------|
+| =/run/current-system/sw/bin=           |  1362 | 26.4 ms  | 29.0 ms   | 26.2 ms  |
+| home-manager =home-path/bin=           |   493 | 12.6 ms  | 13.7 ms   | 12.5 ms  |
+
+- The very first frame is unchanged: =sw/bin= is past the 1,024-entry
+  first-frame cap, so its first frame is the root row alone, and the
+  listing appears only when background discovery finishes. Its control
+  already misses the 16 ms budget; the links add about 2.6 ms (10%).
+- The 493-link farm lists on the first frame and stays inside the budget
+  (+1.1 ms, 9%). On an efficiency core (CPU 20) the same farm took 19.9 ms
+  on the control and 21.4 ms with links, both past budget; colder runs,
+  each on a home-manager generation not opened before, gave 19.2 against
+  22.2 ms.
+- System calls: one =readlinkat= and one =statx= per link on the discovery
+  worker, against a control that already makes about twelve =readlink=
+  calls per link elsewhere (a =realpath= walk over every entry, outside this
+  card).
+- The stated fallback (resolve only the links the first frame shows) was
+  not applied: it targets the first-frame scan, which this regression does
+  not reach past budget where the control met it. Whether 10% on the
+  over-cap =sw/bin= listing is acceptable is the user's call.
+
 * TODO Row form and faces
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5094ceee58d

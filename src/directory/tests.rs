@@ -5,7 +5,10 @@ use crate::tui::highlight_excerpt;
 use pere_test_support::FixtureDir;
 use std::{
     fs,
-    os::unix::{ffi::OsStringExt, fs::symlink},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::symlink,
+    },
 };
 
 #[test]
@@ -74,6 +77,69 @@ impl Tree {
         )
         .unwrap()
     }
+}
+
+/// Every kind of symbolic link the listing shows: to a directory, to a file,
+/// dangling, a two-link loop, absolute out of the tree, a `../` link with a
+/// trailing slash, a target with a control character, a non-UTF-8 target and
+/// one past the stored cap. Returns the tree and the expected records by
+/// relative label.
+pub(super) fn link_fixture() -> (Tree, Vec<(String, String, LinkTarget)>) {
+    let tree = Tree::new();
+    tree.file("docs/guide.md");
+    tree.file("README.md");
+    tree.file("nested/keep.rs");
+    let link = |target: &[u8], name: &str| {
+        symlink(std::ffi::OsStr::from_bytes(target), tree.0.join(name)).unwrap()
+    };
+    link(b"docs", "doclink");
+    link(b"README.md", "readme-link.md");
+    link(b"missing-target", "dangling");
+    link(b"loopb", "loopa");
+    link(b"loopa", "loopb");
+    let outside = tree.0.parent().unwrap().to_owned();
+    link(outside.as_os_str().as_bytes(), "outside");
+    link(b"../docs/", "nested/uplink");
+    link(b"a\x1bb", "ctl");
+    link(b"caf\xe9", "raw");
+    let long = vec![b'x'; 600];
+    link(&long, "long");
+    let expected = [
+        ("doclink", "docs".to_owned(), LinkTarget::Directory),
+        ("readme-link.md", "README.md".to_owned(), LinkTarget::File),
+        ("dangling", "missing-target".to_owned(), LinkTarget::Broken),
+        ("loopa", "loopb".to_owned(), LinkTarget::Broken),
+        ("loopb", "loopa".to_owned(), LinkTarget::Broken),
+        (
+            "outside",
+            outside.to_str().unwrap().to_owned(),
+            LinkTarget::Directory,
+        ),
+        (
+            "nested/uplink",
+            "../docs/".to_owned(),
+            LinkTarget::Directory,
+        ),
+        ("ctl", "a?b".to_owned(), LinkTarget::Broken),
+        ("raw", "caf\u{fffd}".to_owned(), LinkTarget::Broken),
+        ("long", "x".repeat(LINK_TARGET_BYTES), LinkTarget::Broken),
+    ]
+    .into_iter()
+    .map(|(name, text, resolved)| (name.to_owned(), text, resolved))
+    .collect();
+    (tree, expected)
+}
+
+/// Each link of `facts` by relative label, with its stored target and kind.
+pub(super) fn link_records(facts: &Facts) -> Vec<(String, String, LinkTarget)> {
+    let mut records: Vec<_> = (1..facts.len())
+        .filter_map(|entry| {
+            let (text, resolved) = facts.link(entry)?;
+            Some((facts.relative_label(entry), text.to_owned(), resolved))
+        })
+        .collect();
+    records.sort();
+    records
 }
 
 /// A changing directory enumeration can report a directory and file with the
@@ -1663,6 +1729,7 @@ fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
         rows: None,
         names: vec![b'b', 0xff, b'b', 0xfe],
         labels: "rootb�b�".to_owned(),
+        links: Vec::new(),
         nodes: vec![Node::new(
             None,
             0..0,

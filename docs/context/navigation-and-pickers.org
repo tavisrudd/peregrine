@@ -2679,6 +2679,21 @@ projection streams all nodes several times. The scanner refuses limits whose
 offsets, indexes or depth would not fit that record; the defaults sit far
 inside them.
 
+A symbolic link is recorded, not followed. The scanner reads each accepted
+link on its worker (=LinkReader= in =src/directory/scan.rs=): =readlinkat=
+and one non-automounting =statx=, both relative to one held =O_PATH=
+descriptor of the link's directory, so a link into an automount or a dead
+network mount cannot hang the scan. The sanitized target text, capped at 512
+bytes, is packed into the labels arena right after the link's label, and a
+side table (=Facts::links=, sorted by label offset) records its range and
+what it resolves to: a directory, a file, another kind of file, broken
+(missing or looping), denied, or unreadable. The byte budget charges the
+text and the record with the entry. A staged visit splits the table at the
+same label boundary as the arenas; a retained preview copies each record
+from its source. A root that is itself a link gets a record keyed at the
+root label. =same_discovery= compares each link's text and kind, so a
+retargeted link is a changed discovery.
+
 A scan compiles its ignore rules once (=src/directory/ignore_rules.rs=): the
 global Git excludes file and every directory above the scan root when the
 scanner is created, then each visited directory's own =.ignore=, =.gitignore=

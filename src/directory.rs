@@ -226,6 +226,37 @@ struct Node {
 
 const _: () = assert!(std::mem::size_of::<Node>() == 32);
 
+/// What a symbolic link resolves to, read once by the scanner on a worker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub(crate) enum LinkTarget {
+    Directory,
+    File,
+    /// A device, socket, pipe or other non-regular file.
+    Other,
+    /// The target is missing, or the chain loops.
+    Broken,
+    /// The scanner may not resolve the target (permission denied).
+    Denied,
+    /// The link's own text could not be read.
+    Unreadable,
+}
+
+/// One accepted symbolic link: its sanitized target text, packed in the
+/// labels arena right after the link's own label, and what it resolves to.
+/// Keyed by the link's label offset, which only grows as entries are packed
+/// and which sorting does not move, so the table stays sorted by it.
+#[derive(Clone, Debug)]
+pub(crate) struct Link {
+    label_start: u32,
+    target: Range<u32>,
+    resolved: LinkTarget,
+}
+
+/// The most bytes of a link's target text the facts store; the display
+/// narrows a target long before this.
+const LINK_TARGET_BYTES: usize = 512;
+
 /// Narrow one index or offset. The scanner's limit check makes a failure
 /// here a broken invariant, not an input the viewer can meet.
 fn narrow(value: usize) -> u32 {
@@ -295,6 +326,8 @@ pub(crate) struct Facts {
     nodes: Vec<Node>,
     names: Vec<u8>,
     labels: String,
+    /// Accepted symbolic links, sorted by [`Link::label_start`].
+    links: Vec<Link>,
 }
 
 impl Facts {
@@ -311,6 +344,7 @@ impl Facts {
             nodes: Vec::new(),
             names: Vec::new(),
             labels: String::new(),
+            links: Vec::new(),
         }
     }
 
@@ -334,6 +368,11 @@ impl Facts {
             )
             .saturating_add(self.names.capacity())
             .saturating_add(self.labels.capacity())
+            .saturating_add(
+                self.links
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<Link>()),
+            )
     }
 
     /// Compare accepted facts rather than arena offsets or discovery order.
@@ -364,12 +403,35 @@ impl Facts {
                     || a.depth != b.depth
                     || self.names[a.name()] != other.names[b.name()]
                     || self.labels[a.label()] != other.labels[b.label()]
+                    || (a.kind == EntryKind::Symlink && self.link_of(a) != other.link_of(b))
                 {
                     return Ok(false);
                 }
             }
         }
-        Ok(true)
+        // The root is a directory node, but may itself be a link.
+        Ok(self.link_of(&self.nodes[0]) == other.link_of(&other.nodes[0]))
+    }
+
+    fn link_of(&self, node: &Node) -> Option<(&str, LinkTarget)> {
+        let index = self
+            .links
+            .binary_search_by_key(&node.label.start, |link| link.label_start)
+            .ok()?;
+        let link = &self.links[index];
+        Some((
+            &self.labels[link.target.start as usize..link.target.end as usize],
+            link.resolved,
+        ))
+    }
+
+    /// The sanitized target text of `entry` and what it resolves to, when
+    /// the entry (or the root, entry 0) is a symbolic link.
+    pub(crate) fn link(&self, entry: usize) -> Option<(&str, LinkTarget)> {
+        let node = &self.nodes[entry];
+        (entry == 0 || node.kind == EntryKind::Symlink)
+            .then(|| self.link_of(node))
+            .flatten()
     }
     /// The initial directory row is useful before discovery finishes. It has
     /// the same root label and pending-child state as a full scan.
@@ -398,6 +460,7 @@ impl Facts {
             )],
             names: Vec::new(),
             labels: label,
+            links: Vec::new(),
         }
     }
 
