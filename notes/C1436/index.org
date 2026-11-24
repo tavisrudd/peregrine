@@ -9,6 +9,12 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fc7-4f3d-733e-9c48-100202b9d563
 :ADDED: [2026-11-24 Tue 15:57]
+:GROUPS: C1461
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1436 — Buffer mark state and region commands
 #+date: 2026-11-24

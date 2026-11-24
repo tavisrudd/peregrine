@@ -181,6 +181,7 @@ comes first in this group, in slice order.
 - [[file:../C1431/index.org][C1431]] — Symlink targets in directory listings (Tavis, 2026-11-24; display steps first, follow and click steps after C1432).
 - [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
 - [[file:../C1459/index.org][C1459]] — C-l selects the directory it came from (after C1432).
+- [[file:../C1461/index.org][C1461]] — Visible mark and region group (members C1436–C1442).
 - [[file:../C1436/index.org][C1436]] — Buffer mark state and region commands (Tavis, 2026-11-24; decision-region).
 - [[file:../C1437/index.org][C1437]] — Region face and drawing (after C1436).
 - [[file:../C1438/index.org][C1438]] — Generated card rows in display order (before C1439).

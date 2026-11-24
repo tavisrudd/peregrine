@@ -9,6 +9,16 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fc7-50bf-704a-8953-ed092d437d62
 :ADDED: [2026-11-24 Tue 15:57]
+:GROUPS: C1461
+:DEPENDS_ON: C1436 C1437 C1438
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- DEPENDS_ON (none) → C1436 C1437 C1438 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1439 — Copy the region as rendered with M-w
 #+date: 2026-11-24

@@ -1,0 +1,72 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1461
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Group for the C1434 region cards (Tavis, 2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fdd-9874-750f-9e31-584215467dfb
+:ADDED: [2026-11-24 Tue 16:21]
+:END:
+#+title: C1461 — Visible mark and region in every buffer
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fdd-c548-7225-baa0-a5f0a023ec46
+:ADDED: [2026-11-24 Tue 16:22]
+:END:
+
+Where: global; every buffer kind (Org, Markdown, source files, generated
+buffers) in every contents window.
+
+This group gathers the mark and region work that came out of the research
+in [[file:../C1434/index.org][C1434]]
+([[file:../C1434/report--region-design.org][its report]]) and the user
+decision =decision-region= in
+[[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window
+plan]]: an Emacs mark per buffer with a point per window, activated only by
+=C-SPC= (=v= on a phone) or another explicit command, the region drawn in
+the selected window, and =M-w= copying the region as rendered, in display
+order.
+
+Members are listed live under the members heading below, with their
+prerequisites; =c 1461 members= shows readiness and blockers. The mark
+state member needs nothing; drawing, copying, shift and mouse selection
+follow it.
+
+Rules for every member: one implementation for every buffer kind, written
+against the shared buffer and window interfaces, with no document versus
+source split; selection and copy follow what is rendered, never where the
+text came from in the file; no per-frame allocation on the drawing path.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fdd-c548-7225-baa0-a5ef0afdd34b
+:ADDED: [2026-11-24 Tue 16:22]
+:END:
+
+Gate for the group: every member DONE, CANCELLED or parked. The group stays
+NEXT while it runs, never STARTED, so its sequence entry keeps the members'
+position.
+
+* Members
+:PROPERTIES:
+:ID: org:01a20fdd-c548-7225-baa0-a5ee577023b0
+:ADDED: [2026-11-24 Tue 16:22]
+:END:
+
+#+BEGIN: pere-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE,DEPENDS_ON" :sort "CARD_ID" :limit 100
+#+END:
+
+* TODO Keep the members ordered and scoped
+:PROPERTIES:
+:ID: org:01a20fdd-c548-7225-baa0-a5ed22410245
+:ADDED: [2026-11-24 Tue 16:22]
+:END:
+
+Keep each member's prerequisites and the sequence current as members land
+or new ones are filed.

@@ -9,6 +9,12 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fc7-504c-7295-8e3a-f02d13977298
 :ADDED: [2026-11-24 Tue 15:57]
+:GROUPS: C1461
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1438 — Generated card rows in display order
 #+date: 2026-11-24

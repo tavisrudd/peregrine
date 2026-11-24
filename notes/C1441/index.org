@@ -9,6 +9,16 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fc7-519f-7376-b9fc-8d11001d6d65
 :ADDED: [2026-11-24 Tue 15:57]
+:GROUPS: C1461
+:DEPENDS_ON: C1437
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- DEPENDS_ON (none) → C1437 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1441 — Mouse selection with drag and multi-click
 #+date: 2026-11-24

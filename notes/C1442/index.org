@@ -9,9 +9,17 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fc7-522f-7324-9a58-290a594962f3
 :ADDED: [2026-11-24 Tue 15:57]
+:GROUPS: C1461
+:DEPENDS_ON: C1437 C1439
 :END:
 :LOGBOOK:
 - Card tag +parked [2026-11-24 Tue 15:58]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- DEPENDS_ON (none) → C1437 C1439 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
