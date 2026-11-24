@@ -1,0 +1,61 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1458
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1432 agent, tmux check 2026-11-24
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fd4-18b8-7417-836f-23ad200e337b
+:ADDED: [2026-11-24 Tue 16:11]
+:END:
+#+title: C1458 — Directory search match count wraps onto its own row at tiny sizes
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fd4-4459-76d4-a181-0360a9283258
+:ADDED: [2026-11-24 Tue 16:11]
+:END:
+
+Where: directory mode (=core/directory-mode=), the search prompt line at
+the top of the listing, at very small terminal sizes.
+
+Today, at 30 by 10 cells, typing a query such as =docs/$= puts the match
+count ("1 matches") on its own row under the =Search:= line instead of
+dropping it when the line is full. The extra row pushes the listing down
+by one row. The count ("1 matches") is also ungrammatical for one match.
+
+Why it matters: tiny windows (a phone split, a small tmux pane) lose a
+listing row, and the prompt line wraps where the rest of the viewer clips.
+
+Target: when the prompt and count do not fit on one row, the count is
+dropped (or shortened) and the prompt keeps one row; one match reads
+"1 match".
+
+Reuse: the prompt line layout that draws =directory-search-prompt= and
+=directory-search-count= (faces in
+[[file-rev:4cc0453a4:crates/pere-core/src/faces.rs][faces.rs]]).
+
+Origin: found by the C1432 agent's tmux check, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fd4-4459-76d4-a181-035f70cc2f40
+:ADDED: [2026-11-24 Tue 16:11]
+:END:
+
+Allowed paths: the directory search prompt layout and its tests,
+=docs/context/navigation-and-pickers.org=.
+
+Gate: a test at 30 columns with a query whose prompt and count overflow
+keeps the prompt to one row; "1 match" for one result; tmux at 30 by 10
+and 54 by 30 with screenshots opened.
+
+* TODO Prompt line stays one row
+:PROPERTIES:
+:ID: org:01a20fd4-4459-76d4-a181-035e147332d6
+:ADDED: [2026-11-24 Tue 16:11]
+:END:

@@ -165,6 +165,7 @@ lowest risk to highest.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
+- [[file:../C1458/index.org][C1458]] — Directory search match count wraps onto its own row at tiny sizes.
 
 ** 3. User requests and decided designs
 :PROPERTIES:
@@ -178,6 +179,7 @@ comes first in this group, in slice order.
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
 - [[file:../C1431/index.org][C1431]] — Symlink targets in directory listings (Tavis, 2026-11-24; display steps first, follow and click steps after C1432).
 - [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
+- [[file:../C1459/index.org][C1459]] — C-l selects the directory it came from (after C1432).
 - [[file:../C1436/index.org][C1436]] — Buffer mark state and region commands (Tavis, 2026-11-24; decision-region).
 - [[file:../C1437/index.org][C1437]] — Region face and drawing (after C1436).
 - [[file:../C1438/index.org][C1438]] — Generated card rows in display order (before C1439).

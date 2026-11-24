@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1459
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1432 agent, tmux check 2026-11-24
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fd4-1904-71ae-b6cf-bf660a205100
+:ADDED: [2026-11-24 Tue 16:11]
+:DEPENDS_ON: C1432
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1432 [2026-11-24 Tue 16:11]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1459 — C-l in directory mode selects the directory it came from
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fd4-446c-75f0-95ef-9beece110df0
+:ADDED: [2026-11-24 Tue 16:11]
+:END:
+
+Where: directory mode (=core/directory-mode=), after =C-l=
+(=core/directory-parent=) climbs to the parent directory.
+
+Today the parent listing selects its root row, not the directory the user
+just left. Emacs's =dired-up-directory= puts point on the directory you
+came from, so pressing =RET= returns and the context is kept.
+
+Why it matters: climbing out of a directory loses the user's place; in a
+large parent they must search for where they were.
+
+Target: after =C-l=, the parent listing selects the entry for the
+directory just left (when it is listed), and the query is handled as
+today.
+
+Reuse: the explicit preferred selection on the re-root opening that
+[[file:../C1432/index.org][C1432]] adds for directory history.
+
+Origin: found by the C1432 agent's tmux check, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fd4-446c-75f0-95ef-9beda5170695
+:ADDED: [2026-11-24 Tue 16:11]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its tests,
+=docs/guide/navigation.md=, =docs/context/navigation-and-pickers.org=.
+Depends on C1432.
+
+Gate: a test that =C-l= from =proj/src/= selects =src/= in =proj/=; a
+child hidden by the query falls back to today's root selection; tmux at
+both widths.
+
+* TODO Select the child after C-l
+:PROPERTIES:
+:ID: org:01a20fd4-446c-75f0-95ef-9becec685b37
+:ADDED: [2026-11-24 Tue 16:11]
+:END:
