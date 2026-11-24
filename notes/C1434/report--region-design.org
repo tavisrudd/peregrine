@@ -1,0 +1,936 @@
+#+title: C1434 — Explicit mark and region: design report
+
+Author: opus-5.5, 2026-11-24, read at main =ea0766536=. Research only: no code changed,
+nothing built. Emacs facts come from the Emacs 31.1 Lisp sources (=simple.el=, =mouse.el=,
+=rect.el=, =select.el=, =term/xterm.el=, =xt-mouse.el=, =faces.el=, =bindings.el=) and the
+Emacs and Emacs Lisp manuals installed on this host; the few statements taken from memory
+instead are marked as such.
+
+* Current state and recommendation
+:PROPERTIES:
+:ID: org:01a20fba-c8aa-70a1-8b46-b1d144962449
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+Peregrine has a point per window, a buffer-local ring of saved marks that jumps push and
+=b= pops, and copying only for fixed things (the Org link at point, session selections), all
+through one OSC 52 path. It has no active mark, no region and no region face. Point and saved
+marks already use one mark type in both views (=Mark=, after [[file:../C1411/index.org][C1411]]), and both views already
+feed every painted row's display runs to one canvas function that maps buffer bytes to cells.
+Those two facts make a uniform region cheap to add now, before the one-buffer-model work
+([[file:../C1351/index.org][C1351]]) finishes.
+
+Recommendation, in one paragraph: copy Emacs's model. The buffer owns one mark (a position),
+a flag saying whether it is active, and whether the activation is temporary (shift or mouse
+selection). Each window keeps its own point. The region of a window runs from that window's
+point to its buffer's mark. Transient Mark mode is always on. Store the mark state beside the
+buffer's fold state, as one shared handle every window interpretation of the buffer clones,
+so two windows on one buffer share the mark as in Emacs. Draw the region once, in the canvas
+function both views already call per row (the one that paints picker-preview search
+matches), with a new =region= face. Copy the buffer's text between the two positions (the
+mode's projected text, per [[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-buffer-text][the buffer-text decision]]), through a mode capability shaped like
+Emacs's =filter-buffer-substring-function= so Markdown can copy its own source instead of its
+Org projection. Activation keys go through named commands (=core/set-mark-command= on
+=C-SPC=, =core/exchange-point-and-mark= on =C-x C-x=, =core/kill-ring-save= on =M-w=) and a
+state-driven minor mode, =core/region-mode=, that is on while the region is active and takes
+=C-g= and =ESC= (deactivate) and a phone-friendly copy key without disturbing those keys'
+meanings elsewhere.
+
+The work needs no prerequisite beyond what has landed: it uses =SnapshotPosition= (both
+exact position kinds) through the shared =Mark=, so [[file:../C1377/index.org][C1377]] later only shrinks one adapter. It
+must not add arms to the two per-view command switches that [[file:../C1374/index.org][C1374]] merges; region commands are
+global commands written against traits. The card plan at the end orders the implementation
+cards and the optional later ones.
+
+The decisions that need Tavis are listed under the open questions below: whether non-selected
+windows draw their region, whether =M-w= copies folded text, how generated rows that sit
+after the body in buffer order take part in a region, and the single-letter keys for phone
+use.
+
+* Emacs model
+:PROPERTIES:
+:ID: org:01a20fba-c8aa-70a1-8b46-b1d0bb20c45c
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+** Point per window, mark per buffer
+:PROPERTIES:
+:ID: org:01a20fba-c8aa-70a1-8b46-b1cff2264fca
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Each buffer has a point, and each window showing it has its own =window-point=. Selecting a
+  window copies its window point into the buffer's point; deselecting copies it back. Two
+  windows on one buffer therefore move independently (Elisp manual, "Windows and Point").
+- A new window starts from the buffer's point, or from another window's point on that buffer.
+  A window that switches to a buffer it showed before restores its own earlier point and start
+  from =window-prev-buffers= (from memory: =switch-to-buffer-preserve-window-point=).
+- The mark is a buffer-local marker (=mark-marker=). =mark-active= is a buffer-local
+  variable. So every window showing the buffer shares one mark position and one active flag,
+  and each has its own region, from its own point to the shared mark. The Emacs manual says so
+  directly: "When multiple windows show the same buffer, they can have different values of
+  point, and thus different regions, but they all share one common mark position."
+- Leaving a buffer and coming back keeps its mark and its active flag: "When you return to a
+  buffer with an active mark, the mark is at the same place as before."
+
+** The mark and Transient Mark mode
+:PROPERTIES:
+:ID: org:01a20fba-c8aa-70a1-8b46-b1cead82bc05
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =transient-mark-mode= is a global minor mode, on by default. When on, the mark is either
+  active or inactive; the region is highlighted only while it is active, and region-aware
+  commands act on it only then (=region-active-p=, =use-region-p=; an empty region counts as
+  inactive unless =use-empty-active-region=).
+- An inactive mark is still a mark: =mark-even-if-inactive= (default =t=) lets commands read
+  it, =C-x C-x= reactivates it, and the mark ring keeps older marks.
+- Temporary activation is recorded in the buffer-local value of =transient-mark-mode=:
+  =(only . OLD)= for shift and mouse selection, =lambda= for a temporary activation when the
+  mode is off. =deactivate-mark= restores the old value.
+
+** Mark ring and global mark ring
+:PROPERTIES:
+:ID: org:01a20fba-c8aa-70a1-8b46-b1cde63e98c5
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =push-mark= moves the current mark onto the buffer-local =mark-ring= (bounded by
+  =mark-ring-max=), sets the mark to the new place, and, when the newest global entry is in
+  another buffer, also pushes onto the =global-mark-ring= (bounded by =global-mark-ring-max=).
+  It activates only when asked (its ACTIVATE argument) and says "Mark set".
+- So the mark is the newest saved position and the ring holds the older ones. Commands that
+  jump far (=beginning-of-buffer=, isearch exit, =xref=) push the mark at their origin without
+  activating it, and skip the push when the region is active (for example
+  =beginning-of-buffer= reads =(or (consp arg) (region-active-p) (push-mark))=),
+  so a jump extends an active region instead of moving its anchor.
+- =pop-to-mark-command= (=C-u C-SPC=) jumps to the mark and then =pop-mark= rotates: the old
+  mark goes to the end of the ring and the ring's newest entry becomes the mark; the mark is
+  deactivated.
+- =pop-global-mark= (=C-x C-SPC=) rotates the global ring and switches to that buffer.
+
+** Setting, exchanging and marking
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62eeade4d379
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =set-mark-command= (=C-SPC= and =C-@=): sets the mark at point and activates it. If the
+  mark is already at point it only activates ("Mark activated"). Typed twice in a row it
+  toggles activation ("Mark deactivated"), which is how to push a mark without a region. With
+  =C-u= it is =pop-to-mark-command=; with =C-u C-u= it always sets. =last-command= decides the
+  repeat cases.
+- =exchange-point-and-mark= (=C-x C-x=): swaps point and mark and activates the region (in
+  Emacs 31 controlled by =exchange-point-and-mark-highlight-region=, default on); with a prefix
+  argument it leaves the mark inactive. It errors "No mark set in this buffer" with no mark.
+- =mark-whole-buffer= (=C-x h=): mark at the end, point at the start, active.
+
+** Deactivation rules
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62ed045b8fc1
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- After every command the command loop deactivates the mark when the variable
+  =deactivate-mark= is non-nil. Every buffer-changing primitive sets it, as do
+  =copy-region-as-kill= and so =kill-ring-save=. Motion commands do not, so moving point
+  extends an active region.
+- =keyboard-quit= (=C-g=) deactivates directly. =keyboard-escape-quit= (=ESC ESC ESC=) also
+  clears an active region among its other exits.
+- A temporary (shift or mouse) activation also ends at the next unshifted motion command; see
+  the next section.
+- Nothing else deactivates: switching windows or buffers does not, and the flag stays with the
+  buffer.
+
+** Shift selection
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62ec562997c4
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- A motion command whose =interactive= spec starts with =^= (=forward-char=, =next-line=,
+  =forward-word=, =beginning-of-line=, =end-of-line=, =beginning-of-buffer=,
+  =scroll-up-command= and the rest) runs =handle-shift-selection= first.
+- Shift translation: when a shifted key such as =S-<down>= has no binding, Emacs looks up the
+  unshifted key and runs its command with =this-command-keys-shift-translated= set.
+- With =shift-select-mode= on (default) and the key shift-translated, the mark is pushed at
+  point and activated temporarily (=transient-mark-mode= becomes =(only . OLD)=), unless such
+  a temporary region is already active. An unshifted =^= command while the temporary region is
+  active deactivates it. A region set with =C-SPC= is not temporary, so shifted motion just
+  extends it and unshifted motion keeps it. The =permanent= setting keeps shift-started regions
+  through unshifted motion.
+
+** Mouse selection
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62eb728d268a
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =<down-mouse-1>= runs =mouse-drag-region=, which calls =mouse-drag-track=: it deactivates
+  the mark, puts point at the click, pushes a mark there and activates a temporary region, then
+  installs a transient keymap that extends the region on each =mouse-movement= and scrolls the
+  window when the pointer leaves it above or below.
+- The click count of the down event selects the unit (=mouse-start-end=): one click
+  characters, two words (or a balanced expression when on a bracket), three whole lines.
+- Release without motion: the transient map's exit deactivates the mark and pops it, so a
+  plain click leaves no mark behind and only moves point (=mouse-set-point= on =<mouse-1>=).
+- Release after a drag: =mouse-set-region= on =<drag-mouse-1>= leaves the temporary region
+  active, with the mark at the drag's start. It copies to the kill ring only when
+  =mouse-drag-copy-region= is set (default off).
+- =mouse-1-click-follows-link= (default 450 ms): on link text a quick click without motion
+  follows the link, while a drag starting on the link selects text.
+- In a terminal, =xterm-mouse-mode= enables button, motion and SGR reporting
+  (=\e[?1000h\e[?1003h\e[?1005h\e[?1006h=); while it is on the terminal's own selection needs
+  a modifier, and turning the mode off hands the mouse back to the terminal.
+
+** Region display
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62eab92ceea8
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- The region is drawn with the =region= face, whose default specs carry =:extend t=: when a
+  line's newline is in the region, the face fills the rest of that line to the window edge.
+- Only the selected window highlights its region unless =highlight-nonselected-windows=
+  (default nil) is set; then each window highlights its own region, from its own point to the
+  shared mark.
+- The mark itself is not drawn. Packages such as =visible-mark= add that (from memory).
+
+** Indirect buffers, narrowing and invisible text
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e97bb1002d
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- An indirect buffer shares its base buffer's text but has its own point, narrowing, markers
+  (so its own mark and mark ring), overlays, major mode and buffer-local variables (Elisp
+  manual, "Indirect Buffers").
+- Narrowing is buffer-local. The mark may lie outside the accessible portion; =buffer-substring=
+  then signals =args-out-of-range=, so =M-w= fails until the user widens (from memory).
+- Invisible text (=invisible= properties and overlays, which is how Org and outline folds hide
+  bodies) is still buffer text: =buffer-substring= copies it. Org offers =org-copy-visible=
+  for copying only what is shown. =display= properties and overlay strings are not buffer text
+  and are not copied.
+
+** Copying and the clipboard
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e8c35d08f5
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =kill-ring-save= (=M-w=) calls =copy-region-as-kill= on mark and point, then
+  =indicate-copied-region=. =copy-region-as-kill= takes =filter-buffer-substring= of the region
+  (modes transform copied text through =filter-buffer-substring-function=), calls =kill-new=,
+  and sets =deactivate-mark=.
+- =kill-new= puts the text at the head of the kill ring (skipping an equal head when
+  =kill-do-not-save-duplicates=) and calls =interprogram-cut-function= (=gui-select-text=).
+- =indicate-copied-region=: when the mark is visible and the region face cannot be told from
+  the default face, it blinks the cursor to the mark for =copy-region-blink-delay=; when the
+  mark is off screen it says =Copied text until "…"= or =Copied text from "…"= with a sample.
+- In a terminal, =gui-select-text= reaches the xterm backend, which writes
+  =ESC ] 52 ; c ; BASE64 BEL= when the terminal has the =setSelection= capability, up to
+  =xterm-max-cut-length= bytes. The =clipetty= package does the same from inside tmux and SSH
+  by wrapping the sequence for tmux (from memory).
+
+** Rectangle regions
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e7f7b0b56b
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+=rectangle-mark-mode= (=C-x SPC=) makes the active region a rectangle between the columns of
+point and mark; =M-w= then runs =copy-rectangle-as-kill= through =region-extract-function=,
+which copies each line's slice. It is a minor mode with its own keymap over the ordinary mark.
+
+* Peregrine today
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e6c629b772
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+** Window point and exact positions
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e5276cfc7b
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Each window owns its point; there is no buffer point. A document window holds
+  =App::point=, an =Option<PreparedPosition>= (byte and affinity in the prepared text,
+  retaining its preparation through =PreparedRevision=), see
+  [[file-rev:ea0766536:src/tui/document_view.rs][App]] and
+  [[file-rev:ea0766536:src/document/prepared_text.rs][PreparedPosition]]. A source window holds
+  =SourceView::point_position=, an =Option<LiteralPosition>= over the raw resource, see
+  [[file-rev:ea0766536:src/tui/source_view.rs][SourceView]] and
+  [[file-rev:ea0766536:src/position.rs][LiteralPosition]]. =SnapshotPosition= is the sum of the
+  two, and positions compare as proof only within one snapshot.
+- Rows, columns, screen offsets and the visual preferred column are hints. Motion moves by
+  displayed cells where the producer's correspondence proves the boundary
+  ([[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-viewport-cursor][the viewport cursor decision]]).
+- Buffer text is the mode's projection ([[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-buffer-text][the buffer-text decision]]). Org text is copied unchanged;
+  Markdown is projected to Org text; generated rows (a card's =Title:=, =Groups:=,
+  =Depends on:=) are the buffer's own text, stored after the file's bytes in the prepared
+  text, see [[file-rev:ea0766536:src/document/generated.rs][the generated region]]. Each run of
+  prepared text records where it came from as an origin (=Copied=, =Substituted=, =Marker=,
+  =Anchor=), see [[file-rev:ea0766536:src/document/origins.rs][Origins]].
+
+** Mark ring and saved marks
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e4d406f76f
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- One saved mark type, =Mark= in [[file-rev:ea0766536:src/tui.rs][src/tui.rs]]: an exact
+  =SnapshotPosition= when proven, with source line and column, heading offset, visual row and
+  screen offset as fallbacks. =Mark::same_location= compares exact byte and affinity within a
+  snapshot and physical coordinates otherwise.
+- The buffer-local ring is =MarkRing<Mark>=, an =Arc<Mutex<Vec<Mark>>>= that every window
+  interpretation of the buffer clones, so attached windows share it, see
+  [[file-rev:ea0766536:src/tui/mark_ring.rs][MarkRing]]. One insertion policy ([[file:../C1371/index.org][C1371]]) skips a
+  consecutive mark at the same place and bounds the ring.
+- Jumps push the position they leave ([[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-uniform-mark-pushing][the uniform mark-pushing decision]]); a document click
+  pushes the old point when it moves point. =b= is =core/pop-to-mark-command=: it jumps to the
+  newest ring entry and removes it. =r= lists the global ring and =g m= the buffer's marks.
+- Leaving a buffer moves its local ring's contents into the session-wide global ring
+  (=BufferMarks::clear_marks=, [[file-rev:ea0766536:src/tui/buffer.rs][buffer traits]]), so the
+  buffer's own ring is empty on return. This differs from Emacs, where the ring and the mark
+  stay with the buffer.
+- Reload restores buffer folds and marks once and each window's point separately
+  ([[file:../C1376/index.org][C1376]]);
+  marks whose snapshot is gone are carried by origin rebasing, and ambiguous ones are
+  dropped.
+
+** Folds, narrowing and rows
+:PROPERTIES:
+:ID: org:01a20fba-c8a9-74f9-89e1-62e3f9d7800f
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Folds belong to the buffer ([[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-folds][the folds decision]]): one =SharedFoldState= handle with a
+  generation counter, cloned into every window interpretation, see
+  [[file-rev:ea0766536:src/tui/fold_state.rs][SharedFoldState]]. Indirect buffers, the planned
+  source of a second fold state, do not exist yet.
+- Narrowing belongs to the window (=App::narrowed_to= and =narrow_range=, the source view's
+  zoom; window plan: "zoom belongs to the window"). This differs from Emacs, where narrowing is
+  buffer-local.
+- Rows are wrapped and decorated per window. Each painted row carries display runs
+  (=provenance::Run= with kinds =Copied=, =Replacement=, =Hidden=, =Decoration=,
+  =Appearance=, see [[file-rev:ea0766536:src/provenance.rs][provenance]]), which are Emacs's
+  plain text, =display=, =invisible=, overlay strings and =face=. Soft wraps add no buffer
+  text. Pure decoration (table borders, fold marks, gutters, anchor flags) has no buffer
+  position.
+
+** Faces and the body painter
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99bcc0799520
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Faces are declared once in [[file-rev:ea0766536:crates/pere-core/src/faces.rs][the face
+  table]] and read by index on the frame path. There is no =region= face; the nearest are
+  =hl-line=, =hl-line-inactive=, =lazy-highlight= and =isearch=.
+- The current line is one shared implementation (=CurrentLine=, =CurrentLineFrame=, see
+  [[file-rev:ea0766536:src/tui/current_line.rs][current_line]]). Search matches use shared
+  helpers but two call sites, one per view's row loop; [[file:../C1378/index.org][C1378]] (parked)
+  merges the two row loops.
+- Both row loops hand each row's runs to one canvas function,
+  =RowCanvas::capture_correspondence=, which records pointer positions (=capture_positions=)
+  and paints picker-preview search matches over buffer byte ranges (=paint_source_search=),
+  see [[file-rev:ea0766536:src/tui/canvas.rs][Canvas]]. Its snapshot argument is
+  =cell_map::Snapshot=, prepared or literal, so this one function already serves both views,
+  see [[file-rev:ea0766536:src/tui/cell_map.rs][cell_map]].
+- A frame keeps a window's body cells when its =BodyPaint= record (witness, current-line frame,
+  search, hover, revisions) equals the last one; only point's rows repaint. Anything that
+  changes many rows must be part of that record.
+- Each window draws itself, peers included, with its own point; =layout.active= picks the
+  active or inactive current-line face. Warm frames allocate nothing, guarded in
+  [[file-rev:ea0766536:src/tui/alloc_regression.rs][alloc_regression]].
+
+** Copy commands and the clipboard
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99bb3e8bb4d6
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Every copy goes through =kill::kill_new= ([[file-rev:ea0766536:src/tui/kill.rs][kill]]),
+  which writes OSC 52 through =ScreenPresenter::set_clipboard= and echoes what was copied with
+  control characters shown as =?=. =clipboard_sequence= refuses text whose base64 form passes
+  =CLIPBOARD_LIMIT= and the echo says so, see
+  [[file-rev:ea0766536:src/tui/presenter.rs][the presenter]]. Inside tmux the sequence goes to
+  tmux, which forwards it when its =set-clipboard= option allows.
+- =CopyKind= has =Link= (=c=, =core/store-link=) and =Selections= (the =*selections*= copy
+  commands). =CopyContext= already carries path, revision, buffer name, mode, line and heading
+  for the planned kill ring ([[file:../C391/index.org][C391]]);
+  [[file:../C392/index.org][C392]] is the existing placeholder card for =M-w=.
+- "Selection" already means session entry selections in peregrine (=S=,
+  =core/selection-dwim=, =*selections*=). This report says "region" throughout to avoid that
+  name.
+
+** Mouse and keys
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99ba7f3c67c0
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- The terminal reports button, drag and any motion in SGR form (=EnableMouseCapture= plus
+  =?1003h=, in [[file-rev:ea0766536:src/tui/external.rs][external]]). There is no toggle to
+  release capture for the terminal's own selection.
+- A body click moves point through direct code, not a binding: =selected_body_mouse= in
+  [[file-rev:ea0766536:src/tui.rs][src/tui.rs]] checks prepared actions, the preview host and
+  links (those are bindings: =<document-link> <down-mouse-1>= runs =core/mouse-follow-link= on
+  the press), then sets point. Drag and release events reach the views and are ignored.
+- The only drag is the window divider drag: =<mode-line> <down-mouse-1>= and
+  =<vertical-line> <down-mouse-1>= start a =DividerDrag= in the frame input state, later drag
+  events update it and release applies it, see
+  [[file-rev:ea0766536:src/tui/frame_state.rs][frame_state]]. Pointer chords exist only for
+  press, motion and wheel (=Keymap::pointer_keys=).
+- Double clicks are detected only by the outline tree (=OutlineTree::double_click=, same cell
+  within 400 ms, see [[file-rev:ea0766536:src/tui/outline_tree.rs][outline_tree]]).
+- Keys: =C-SPC= decodes as =Char(' ')= with Control, and a legacy NUL byte (=C-@=) decodes the
+  same way. =KeyCode::Null= is the viewer's synthetic deferred-command event and prints as
+  "C-@", so the key string ="C-@"= must not be used for a binding. =C-SPC=, =C-x C-x=,
+  =C-x h=, =M-w= and every =S-= arrow chord are unbound in contents windows; =C-u= exists only
+  in the minibuffer (kill input), and there is no universal argument. =ESC= and =C-g= run
+  =core/menu-cancel= in ordinary windows (it closes a preview or entry window, otherwise does
+  nothing) and =core/kill-buffer= in special buffers. =w= is =core/widen=, =SPC= scrolls, =b=
+  pops the mark, =c= stores a link, and =y= answers yes in the survey minor mode, see
+  [[file-rev:ea0766536:src/tui/keymap.rs][the keymap]],
+  [[file-rev:ea0766536:crates/pere-syntax/src/prog.rs][the window keys]] and
+  [[file-rev:ea0766536:src/mode.rs][special-buffer keys]].
+- State-driven minor modes already exist: the companion preview's map is pushed onto the
+  active modes while a companion shows (=active_minor_modes= in
+  [[file-rev:ea0766536:src/tui/input_orchestration.rs][input orchestration]]), and its =C-g=
+  takes precedence over the window keys.
+- The frame input keeps =last_admitted_command=, enough for Emacs's =last-command= checks.
+  Commands carry an =InteractiveSpec= (=requires=, =standalone_pick=) with no shift-selection
+  flag, see [[file-rev:ea0766536:crates/pere-core/src/command_name.rs][command_name]].
+
+** What the buffer-model cards change
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b9706a56e7
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- [[file:../C1411/index.org][C1411]] (done) made =Mark= the one saved mark type; the mark of
+  a region can be a =Mark= today.
+- [[file:../C1377/index.org][C1377]] folds =LiteralPosition= and =SnapshotPosition= into one
+  exact position over an identity prepared text for source files
+  ([[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-source-prepared-text][the source prepared-text decision]]). After it, region bounds and region text need no
+  prepared-or-literal branch.
+- [[file:../C1351/index.org][C1351]] ends in one buffer type
+  ([[file-rev:ea0766536:docs/window-and-position-plan-2026-09-28.org::decision-uniform-buffer-type][the uniform buffer-type decision]]) in the =pere-buffer=
+  crate ([[file:../C1358/index.org][C1358]]), with the view enum retired
+  ([[file:../C1368/index.org][C1368]]). The mark state then
+  becomes a field of that one buffer type instead of a field in each interpretation.
+- C1374 merges the two ordinary command switches; C1378 merges the two body-row loops. The
+  region design stays out of both: its commands are global commands over traits, and its
+  painting sits in the canvas function both loops already share.
+
+* Design
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b85165dd56
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+** Object model mapping
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b7b1ababf0
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+#+begin_example
+session ── frame ── window ──────────────── buffer (shared by its windows)
+                    point (exact position)  text: the mode's projection
+                    top, narrowing (zoom)   folds (SharedFoldState)
+                    region = point..mark    mark state (new, shared handle):
+                    draws its own region      mark, active, temporary kind
+                                            mark ring (MarkRing, shared)
+session: global mark ring, kill ring (C391), clipboard (OSC 52)
+#+end_example
+
+| Emacs                                | Peregrine                                                          |
+|--------------------------------------+--------------------------------------------------------------------|
+| =window-point=                       | the window's exact point (=App::point=, =point_position=)          |
+| =mark-marker= (buffer-local)         | =MarkState::mark= in the buffer's shared mark-state handle         |
+| =mark-active= (buffer-local)         | =MarkState::active=                                                |
+| =transient-mark-mode= =(only . OLD)= | =MarkState::temporary= (=Shift= or =Mouse=); the mode is always on |
+| =mark-ring=                          | =MarkRing<Mark>= (existing), older marks only                      |
+| =global-mark-ring=                   | the navigation's global ring (existing)                            |
+| =deactivate-mark= variable           | =CommandOutcome::deactivate= set by a command, applied after it    |
+| =region= face, =:extend t=           | =region= face in the face table, extended past the line end        |
+| =highlight-nonselected-windows=      | a declared variable, default per the open question                 |
+| =filter-buffer-substring-function=   | the mode's =RegionText= capability                                 |
+| =interprogram-cut-function=          | =kill::kill_new= and OSC 52 (existing)                             |
+| =handle-shift-selection= and =^=     | =InteractiveSpec::shift_select= and shift translation              |
+| =mouse-drag-track=                   | a region drag in the frame's drag tracker                          |
+
+** Buffer mark state
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b6d104c03d
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+Add a buffer-local mark state beside the fold state, shared by every window interpretation of
+the buffer the way =SharedFoldState= and =MarkRing= are:
+
+#+begin_example
+pub(in crate::tui) struct SharedMarkState {   // Arc-shared; one per buffer
+    generation: AtomicU64,                     // bumps on every change, for BodyPaint
+    state: Mutex<MarkState>,
+}
+pub(in crate::tui) struct MarkState {
+    mark: Option<Mark>,                        // the mark; None until set
+    active: bool,
+    temporary: Option<Temporary>,              // Shift or Mouse, as Emacs's (only . OLD)
+}
+#+end_example
+
+- Home: next to =SharedFoldState= in =src/tui= now, held by both =DocumentInterpretation= and
+  =SourceInterpretation= (share on attach, carry on reload like the fold state). It moves with
+  the buffer type into =pere-buffer= under C1358 and C1368; =Mark= moves with it.
+- The mark becomes a slot of its own, and the ring holds only older marks, as in Emacs:
+  =push_mark(at)= moves the old mark into the ring through C1371's insertion policy and sets
+  the new one. The existing jump pushes, =b= and the mark pickers keep their behaviour,
+  because today's "newest ring entry" is exactly the Emacs mark. Leaving a buffer still exports
+  the ring to the global ring, but the mark slot and its active flag stay with the buffer, so
+  returning to a buffer shows its region again, as Emacs does.
+- Automatic pushes (jumps, search exits, link landings in the same buffer, document clicks)
+  skip the push while the region is active, so they extend the region instead of moving its
+  anchor (Emacs's =(or (region-active-p) (push-mark))=). This rule goes into the one insertion
+  entry point, not into each caller.
+- Deactivation follows Emacs's =deactivate-mark= variable: a command that should end the
+  region (copy, quit, content replacement) says so in its outcome, and the shared executor
+  deactivates after the command, so no command clears the flag mid-way and no view decides it.
+- A trait over the buffer exposes it: =BufferMarkState= with =mark_state(&self) ->
+  &SharedMarkState=, implemented by both interpretations now and by the one buffer type later.
+
+** Region per window
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b5f77c62f8
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- The region of a window is =(window point, buffer mark)= when the mark is active and both
+  positions belong to the snapshot the window shows; otherwise the window has no region. It is
+  computed when needed, never stored per window, so two windows on one buffer each have their
+  own region from the shared mark, as in Emacs.
+- One window behaviour, =RegionWindow=, written once against the window's point accessor and
+  =BufferMarkState=: =region(&self) -> Option<Region>=, where =Region= is the paint snapshot
+  (=cell_map::Snapshot=) and a byte range in it, ordered by byte. With two exact position types
+  today the adapter reads =SnapshotPosition=; after C1377 it reads the one exact position.
+- Narrowing clamps the region to the window's narrowed byte range for drawing and copying (see
+  the copy section).
+
+** Drawing the region
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b49976a72a
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Add one face, =region=, to the face table, with a background that reads on the default
+  theme and stays distinct from =hl-line=, =lazy-highlight= and =isearch=. Themes set it like
+  any face.
+- Paint in the canvas, beside =paint_source_search=: the frame sets
+  =Canvas::region: Option<RegionPaint>= for each window before drawing it (as it sets
+  =source_search= for the selected window) and clears it after. In
+  =capture_correspondence= each row's runs are walked once: a =Copied= run patches the
+  columns of its bytes inside the region, a =Replacement= run whose source bytes overlap the
+  region patches its whole rendered span, =Hidden= and =Decoration= runs paint nothing. When
+  the byte after a row's last copied byte (its newline) lies inside the region, the rest of
+  the row to the body's right edge takes the face, Emacs's =:extend t=; an empty line inside
+  the region is filled the same way. Soft-wrapped continuation rows are covered by their own
+  runs.
+- Layering: syntax colours, then the region background, then search matches, then the current
+  line and the cursor, as Emacs layers =region= under =isearch= overlays.
+- =BodyPaint= gains the region (snapshot identity plus byte range) so a frame never keeps body
+  cells painted for an older region. Moving point with an active region changes the range and
+  repaints the body, as an active search does today; a later refinement can repaint only the
+  rows between the old and new point if measurement asks for it.
+- Every buffer kind is covered by construction: documents, Markdown, generated buffers and
+  source views all pass their runs through this function. Rows whose runs are not captured
+  (no pointer witness, such as a picker preview of another buffer) draw no region, which is
+  correct because such previews have no point of their own.
+- Non-selected windows: the window draw loop sets the region per window, so the choice is a
+  single condition, governed by a declared variable =highlight-nonselected-windows=.
+
+** What copy takes
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b367d89239
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =core/kill-ring-save= copies the text between point and mark in the buffer's text, then
+  deactivates. The text comes from a mode capability, =RegionText=, declared in =pere-core=
+  with the other typed capabilities and resolved through the mode stack like them. Its default
+  is the buffer text itself: =PreparedRevision::text(range)= for documents and the resource
+  text for source views (one call after C1377). Modes answer only "what text does this range
+  copy as"; the command, the deactivation, the echo and the clipboard write are written once.
+- Folds: the default copies folded text too, as Emacs copies invisible text. A second command,
+  =core/copy-region-visible= (Emacs's =org-copy-visible=, made generic), copies only what is
+  shown: it walks the region's rows and takes =Copied= and =Replacement= text, skips =Hidden=
+  and =Decoration=, joins rows at hard line ends and not at soft wraps. Which of the two =M-w=
+  runs is an open question.
+- Links and hidden markup: buffer text keeps Org link brackets and emphasis markers, as in an
+  Emacs Org buffer; the visible copy gives the link descriptions and text without markers.
+- Markdown: its buffer text is an Org projection, so the default would copy Org syntax.
+  Markdown's =RegionText= maps both ends through origins and, when both resolve into the one
+  source snapshot in order, copies the Markdown source between them; otherwise it falls back to
+  the buffer text. The same mapping gives the kill ring's optional =raw= field (C391).
+- Generated rows (=Title:=, =Groups:=, =Depends on:=) are buffer text and copy as shown. The
+  raw drawer shown by =d= is separate buffer text; a region over both copies both, per
+  =decision-buffer-text=.
+- Decorated rows and rows without positions: decoration has no buffer text and is never copied;
+  table borders do not appear in a copy, the Org table source does. Included files copy as
+  their prepared occurrence.
+- Control characters: copy the buffer text as prepared, with its sanitized substitutions, so
+  pasting into a terminal cannot replay escape sequences. Emacs copies raw bytes; this is a
+  deliberate difference, recorded under the open questions.
+- Narrowing: a region that extends outside the window's narrowing is clamped to it and the
+  echo says "Copied (clamped to the narrowed subtree)". Emacs refuses instead; clamping suits a
+  viewer where =z= toggles narrowing often and the narrowing belongs to the window.
+- Size: text whose base64 form exceeds =CLIPBOARD_LIMIT= is refused with the existing echo and
+  the region stays active. Emacs caps at =xterm-max-cut-length=; raising the limit is a
+  separate decision.
+- Feedback: =CopyKind::Region= echoes "Copied: <sample>" through =kill_new=. When the mark is
+  off screen, Emacs's sample wording (=Copied text until "…"=) is a cheap later refinement.
+
+** Reload, relayout and validity
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b277c556af
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Relayout (width, folds, wrap style, tree summoned, =d= when it changes visibility only) keeps
+  the snapshot, so mark and region stay exact and active.
+- Content replacement (reload by =C-l= or a file change, a mode change such as
+  =core/toggle-fundamental-mode=, a generated buffer refreshed) deactivates the mark, as a
+  buffer change sets =deactivate-mark= in Emacs, and carries the mark through the reload
+  restoration transaction (C1376) with the same origin rebasing as the ring. A mark that
+  cannot be rebased uniquely is dropped. =C-x C-x= reactivates a rebased mark.
+- Before drawing or copying, the region is valid only when point and mark name the window's
+  current snapshot; a stale mark never paints. This is the existing snapshot proof, with no new
+  bookkeeping.
+- Hidden point: when a fold hides point, the region still runs to the real point, and the copy
+  includes the folded text per the copy rule above; drawing shows the visible part.
+
+** Commands and keys
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b166faf5dd
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+| Command                        | Keys                                                            | Map                 | Conflict check                                                                               |
+|--------------------------------+-----------------------------------------------------------------+---------------------+----------------------------------------------------------------------------------------------|
+| =core/set-mark-command=        | =C-SPC= (also a legacy =C-@=)                                   | global              | unbound; bind ="C-SPC"= only, never ="C-@"= (the synthetic Null event)                       |
+| =core/pop-to-mark-command=     | =b= (exists), =C-u C-SPC=                                       | window, global      | =C-u= is unbound in contents windows and becomes a prefix key                                |
+| =core/exchange-point-and-mark= | =C-x C-x=, =x x=                                                | global              | both unbound; =x= mirrors =C-x= for window commands                                          |
+| =core/mark-whole-buffer=       | =C-x h=, =x h=                                                  | global              | both unbound                                                                                 |
+| =core/kill-ring-save=          | =M-w=; =w= and =y= in region mode                               | global, region mode | =M-w= unbound; =w= (widen) and =y= (survey yes) are shadowed only while the region is active |
+| =core/deactivate-mark=         | =C-g=, =ESC= in region mode                                     | region mode         | shadows =core/menu-cancel= and special buffers' =core/kill-buffer= only while active         |
+| =core/copy-region-visible=     | none at first; =M-x=                                            | global              | none                                                                                         |
+| =core/mouse-drag-region=       | =<down-mouse-1>= on body text                                   | global              | today a click is direct code; links keep their own bindings                                  |
+| shift selection                | =S-= arrows, =S-<home>=, =S-<end>=, =C-S-<left>=, =C-S-<right>= | translation         | all unbound; =S-<backtab>= stays bound, so it is never translated                            |
+
+Doc strings, in the house style:
+
+- =core/set-mark-command=: "Set the mark at point and activate the region, as Emacs's
+  set-mark-command; typed twice, deactivate it, leaving the mark set."
+- =core/exchange-point-and-mark=: "Put point where the mark is and the mark where point was,
+  and activate the region."
+- =core/mark-whole-buffer=: "Put point at the start of the buffer and the mark at its end, and
+  activate the region."
+- =core/kill-ring-save=: "Copy the region to the system clipboard and deactivate it, as Emacs's
+  kill-ring-save."
+- =core/copy-region-visible=: "Copy only the region's visible text to the system clipboard,
+  as Org's org-copy-visible."
+- =core/deactivate-mark=: "Deactivate the region, keeping the mark."
+- =core/mouse-drag-region=: "Move point to the click; drag to set the region; double-click
+  selects words and triple-click lines."
+
+=C-SPC C-SPC= toggles activation through =last_admitted_command=, the existing record of the
+previous command. Messages follow Emacs: "Mark set", "Mark activated", "Mark deactivated",
+"No mark set in this buffer".
+
+** Region minor mode
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99b049f17905
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+=core/region-mode= is a built-in minor mode pushed onto the selected window's active modes
+while that window's region is active, as the companion preview's map is pushed while a
+companion shows. Its map holds =C-g= and =ESC= (=core/deactivate-mark=) and the phone copy
+keys. This keeps the global =C-g= and =ESC= meanings untouched when no region is active, keeps
+=w= as widen then, and lists the region commands together in =*help*= and =M-x=. The precedent
+in Emacs is CUA's region keymap and =rectangle-mark-mode-map= (a minor-mode map over an active
+mark). The mode shows no lighter; the region face is the indicator.
+
+** Shift selection
+:PROPERTIES:
+:ID: org:01a20fba-c8a8-7478-a12c-99afc25a41e2
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Add =shift_select: bool= to =InteractiveSpec= (Emacs's =^=), set on the motion commands:
+  forward and backward character, word and paragraph, line down and up, beginning and end of
+  line and buffer, and the page commands.
+- Shift translation goes in key resolution, once: when a chord with Shift and a non-printable
+  key has no binding in the active maps, resolve it without Shift and mark the invocation as
+  shift-translated.
+- Before a =shift_select= command runs, apply Emacs's =handle-shift-selection=: translated and
+  no temporary region active, push the mark at point and activate it as =Temporary::Shift=;
+  not translated and a temporary region active, deactivate. A region set with =C-SPC= is never
+  temporary.
+
+** Mouse
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-704ee2212ecd
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Route the body press through the keymap: =<down-mouse-1>= on body text runs
+  =core/mouse-drag-region=, so the click becomes a named command as the architecture rules
+  require. It deactivates the mark, moves point to the cell (the existing cell-to-point path),
+  and starts a region drag in the frame input's drag state.
+- One drag tracker: generalize =DividerDrag= into a frame drag state with divider and region
+  variants, keeping its rules (drag events update, release applies, any other event ends the
+  drag, an overlay cancels it). A region drag sets the mark at the start as =Temporary::Mouse=
+  and moves point on each drag event; past the body's top or bottom edge it scrolls one row per
+  paced frame, as =mouse-drag-track= does.
+- Release without motion: deactivate and leave no mark, then behave as today's click (a
+  document click's mark push stays as it is today, an existing peregrine choice).
+- One click counter for the frame (same cell, within the tree's existing 400 ms window),
+  replacing =OutlineTree::double_click='s private copy: two clicks select by words through the
+  generic word motion, three by lines of buffer text (logical lines, as Emacs; a wrapped Org
+  paragraph's line is its source line). Dragging after a double or triple click extends by
+  that unit.
+- Links: today a link follows on the press. Emacs follows on a quick release without motion,
+  so a drag that starts on link text selects. Adopting that changes a visible behaviour; see the
+  open questions.
+- Terminal selection: an optional =core/xterm-mouse-mode= toggle that releases mouse capture
+  for the terminal's own selection, as Emacs's =xterm-mouse-mode= does, helps on terminals
+  where Shift-drag does not bypass capture.
+
+** Shared buffers across windows
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-704daf425bab
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Two windows on one buffer share the mark state handle and the mark ring, and keep their own
+  points: =C-SPC= in one window moves the mark both windows see; each window's region runs
+  from its own point.
+- Switching windows does not deactivate, and switching a window to another buffer leaves the
+  mark state with the buffer, as Emacs does.
+- An indirect buffer, when it arrives, gets a fresh mark state and ring, as Emacs's indirect
+  buffers have their own markers.
+
+** Phone over SSH
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-704c3ef06296
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- =C-SPC= needs a Control key; phone terminal apps provide one, but a single letter is easier.
+  The region-mode map makes letters safe while active (=w=, =y= copy); a letter to start a
+  region in contents windows is the open question (=v= is unbound everywhere).
+- Mouse drag works where the phone app reports touch drags as mouse drags; where it does not,
+  the keyboard path is complete on its own.
+- OSC 52 is the only clipboard path that reaches the phone's clipboard over SSH; inside tmux
+  it needs =set-clipboard on=, as the existing copy commands do.
+- Copy never depends on what is on screen, so wrapped rows, the header and decorated rows
+  never pollute the clipboard, which is the main gain over terminal selection on a narrow
+  screen.
+
+** Performance
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-704bd01a1872
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Drawing adds a byte-range comparison per run in a loop that already walks the runs, reusing
+  the canvas's run scratch; no allocation per row or frame. The allocation regressions for warm
+  document, source and current-line frames must stay at zero, with a new one for a warm frame
+  with an active region.
+- The region joins =BodyPaint=, so body reuse stays correct; frames with an active region and
+  a moving point repaint the body, as search frames do, within the frame budget of
+  =performance.org=.
+- Copy is a slice of retained text plus one base64 encoding, run once per command; the visible
+  copy walks rows of the region and may need off-thread layout for a region far larger than the
+  screen, which its card measures.
+- Changing an existing path (the canvas correspondence function, key resolution, the body
+  click) gets the fast-build instruction guard per =docs/context/measurement.org=.
+
+** Where peregrine differs from Emacs
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-704a4dcd65d6
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+| Topic                          | Emacs                                 | Recommendation for peregrine                                     |
+|--------------------------------+---------------------------------------+------------------------------------------------------------------|
+| Narrowing                      | buffer-local; =M-w= errors outside it | window-local (existing); copy clamps and says so                 |
+| Ring on leaving a buffer       | stays with the buffer                 | ring exported to the global ring (existing); the mark slot stays |
+| Control characters             | copied raw                            | copied as the sanitized buffer text                              |
+| Click pushes a mark            | no                                    | keep today's document behaviour                                  |
+| Transient Mark mode            | can be turned off                     | always on                                                        |
+| Buffer order of generated rows | display order = buffer order          | generated rows sit after the body; see the open question         |
+
+* Open questions
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-7049bafb69fc
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+1. Non-selected windows. Emacs draws only the selected window's region by default
+   (=highlight-nonselected-windows= nil). The card asks for the region "in each window that
+   shows it". Recommendation: follow the card, with the variable defaulting on, since split
+   windows on one buffer are the case where seeing both regions helps.
+2. What =M-w= copies over folds. Emacs copies folded text; =org-copy-visible= copies what is
+   shown. Recommendation: =M-w= copies buffer text including folded bodies (the Emacs rule and
+   the card's "buffer's text"), with =core/copy-region-visible= as a separate command; on a
+   phone the visible copy may be the more common need, so a key for it could follow.
+3. Generated rows in buffer order. The card's generated rows are shown at the top but stored
+   after the body, so a region from =Title:= into the first paragraph would cover the whole
+   body by byte order. Options: (a) keep byte order and accept the surprise; (b) order
+   generated text before the body in the prepared text, so buffer order equals display order,
+   as an Emacs mode that builds its buffer inserts its header first; (c) an ordering function
+   that ranks generated bytes before body bytes, used by the region alone. Recommendation: (b),
+   filed as its own card, with (c) refused as a special case.
+4. Phone keys. A single unbound letter to start a region in contents windows (=v=, from vi's
+   visual mode) and =w= or =y= to copy inside the region mode. Recommendation: =v= and both
+   =w= and =y=.
+5. Links under the mouse. Follow on release without motion (Emacs's
+   =mouse-1-click-follows-link=), so a drag can start on link text, or keep following on the
+   press. Recommendation: follow on release; the delay is one event.
+6. Control characters in copies. Recommendation above: copy the sanitized buffer text.
+   Confirm, or copy raw bytes as Emacs does.
+7. A visible inactive mark. Emacs does not draw it. Recommendation: no indicator by default;
+   a later =core/visible-mark-mode= if wanted.
+
+* Card plan
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-7048ce2ddcfe
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+Ordered; each card is one agent's work. None depends on an unfinished C1351 member: C1411 has
+landed, and the design uses =SnapshotPosition= through =Mark=. Each card stays out of the two
+ordinary command switches (C1374) and the two body-row loops (C1378), and records where C1377
+and C1368 later shrink its adapter.
+
+** Buffer mark state and region commands
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-7047e94db6f1
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Context: global, every buffer kind in contents windows. Today there is no active mark; the
+  newest ring entry acts as the mark for =b= only. Add the shared buffer mark state (mark slot,
+  active flag, temporary kind, generation), the mark-slot-plus-older-ring model, the skip rule
+  for automatic pushes while active, and the commands =core/set-mark-command= (=C-SPC=,
+  =C-SPC C-SPC= toggle), =core/exchange-point-and-mark= (=C-x C-x=, =x x=),
+  =core/mark-whole-buffer= (=C-x h=, =x h=), =core/deactivate-mark=, =C-u C-SPC= for
+  =core/pop-to-mark-command=, and the state-driven =core/region-mode= map with =C-g= and
+  =ESC=. Reuse =SharedFoldState='s sharing pattern, C1371's insertion policy, and
+  =last_admitted_command=.
+- Scope: =src/tui/mark_ring.rs=, a new =src/tui/mark_state.rs=, both interpretation modules,
+  the keymap, minor-mode records, input orchestration, =*help*= areas, navigation context doc,
+  =docs/guide/navigation.md=.
+- Gate: unit tests for activation, toggling, exchange, whole-buffer, deactivation by =C-g=,
+  shared mark across two windows on one buffer, mark kept across bury and return, skip of
+  automatic pushes while active, =b= and the mark pickers unchanged; keymap goldens updated;
+  warm dispatch allocation ceilings hold. No drawing yet; echo messages are the visible check.
+- Dependencies: none open.
+
+** Region face and drawing
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-7046d28b2e83
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Context: global. Draw each window's region with a new =region= face in the canvas function
+  both views share, with line-end extension, layering under search and the current line, and
+  the region in =BodyPaint=. Reuse =paint_source_search='s run walk and =patch_byte_span=.
+- Scope: =crates/pere-core/src/faces.rs=, =src/tui/canvas.rs=, =src/tui/cell_map.rs=, the
+  window draw loop that sets per-window paint state, the theme docs, drawing context doc.
+- Gate: region drawn in Org, Markdown, source, =*help*= and a card with generated rows, at 100
+  and 54 columns, wrapped and folded rows, in both windows of a split on one buffer (per open
+  question 1); a new zero-allocation test for a warm frame with an active region;
+  =scripts/frame_check.py= clean; fast-build instruction guard on the canvas path.
+- Dependencies: the mark state card.
+
+** Copy the region
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-704592d1aec7
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Context: global. =core/kill-ring-save= on =M-w= (and the region-mode letters) copies the
+  region's text through the new =RegionText= capability, deactivates, clamps to narrowing and
+  echoes through =kill_new= with =CopyKind::Region=; Markdown supplies its source-span answer.
+  Refines and replaces the placeholder C392; leaves the kill ring itself to C391.
+- Scope: =crates/pere-core= capability declaration, =src/tui/kill.rs=, a region command module,
+  Markdown's mode package, the keymap, user guide and navigation context doc.
+- Gate: copies checked for Org (links, emphasis, folded bodies, included files), Markdown
+  (source text), source files, generated rows, =d= raw drawer, narrowing clamp, the size
+  refusal; terminal check that the clipboard receives the text inside tmux at both widths.
+- Dependencies: the mark state card; the drawing card for the terminal check.
+
+** Shift selection
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-7044f3ec047c
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Context: global. Add =InteractiveSpec::shift_select=, shift translation in key resolution,
+  and Emacs's =handle-shift-selection= before flagged motion commands.
+- Scope: =crates/pere-core/src/command_name.rs=, key resolution in =src/tui/keymap.rs=, the
+  motion command declarations, drawing and input context doc.
+- Gate: =S-<down>= and friends start, extend and end a temporary region; =C-SPC= regions
+  survive unshifted motion; =S-<backtab>= unchanged; a terminal that reports Shift on arrows
+  (kitty protocol and legacy xterm) checked in tmux.
+- Dependencies: the mark state card.
+
+** Mouse selection
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-7043f7a8c360
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Context: global, body text of contents windows. Route the body press through the keymap
+  (=core/mouse-drag-region=), one frame drag tracker for dividers and regions, one click
+  counter shared with the tree, word and line units, drag scrolling at the body edges, and the
+  link rule decided in open question 5.
+- Scope: =src/tui.rs= body mouse path, =src/tui/frame_state.rs= drag state,
+  =src/tui/keymap.rs= pointer chords, =src/tui/outline_tree.rs= click counting, cursor
+  dispatch, drawing and input context doc.
+- Gate: drag, double and triple click in Org, Markdown and source at 100 and 54 columns;
+  divider drags and tree double clicks unchanged; link clicks per the decision; no allocation
+  in warm pointer motion.
+- Dependencies: the drawing card.
+
+** Generated rows in buffer order
+:PROPERTIES:
+:ID: org:01a20fba-c8a7-7034-8897-70423eedfee3
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Context: Org cards with generated rows. Store generated text before the body so buffer order
+  equals display order (open question 3, option b), updating origins, positions, saved marks,
+  search and plain output that assume the generated region follows the body.
+- Scope: the generated-text producer and prepared text, their consumers, render context doc.
+- Gate: positions, search, marks, reload and plain output unchanged in behaviour; a region from
+  =Title:= into the body covers only the rows between.
+- Dependencies: decision on open question 3; independent of the other cards, but the drawing
+  card's check of card files waits on it or records the known gap.
+
+** Later, optional
+:PROPERTIES:
+:ID: org:01a20fba-c8a6-7595-bb89-966a97f8927d
+:ADDED: [2026-11-24 Tue 15:43]
+:END:
+
+- Visible copy: =core/copy-region-visible= and its key, if open question 2 asks for it.
+- Rectangle regions: =core/rectangle-mark-mode= on =C-x SPC=, copying each row's column slice,
+  useful for table columns; a minor mode over the same mark state and painter.
+- Terminal mouse release: =core/xterm-mouse-mode= to hand the mouse back to the terminal.
