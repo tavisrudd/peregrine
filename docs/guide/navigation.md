@@ -609,8 +609,9 @@ A row with a content excerpt shows only `name -> …`, keeping the excerpt on
 screen.
 Search matches names only, never the target text. `RET` on a link enters or
 opens it at the link's own path; a broken link selects nothing. Links are not
-descended. The scan reads each link's target and kind once, so the listing
-reflects the links as they were when it was scanned.
+descended. A link's target and kind are read once, when its row is first
+drawn, so the listing shows each link as it was then. A target longer than
+512 bytes keeps its end and starts with `…`.
 
 For an opt-in startup experiment, launch with `PERE_DIRECTORY_PREFETCH=1 pere FILE`.
 After the first painted frame, it prepares one directory listing in the background.

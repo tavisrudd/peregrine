@@ -2679,20 +2679,25 @@ projection streams all nodes several times. The scanner refuses limits whose
 offsets, indexes or depth would not fit that record; the defaults sit far
 inside them.
 
-A symbolic link is recorded, not followed. The scanner reads each accepted
-link on its worker (=LinkReader= in =src/directory/scan.rs=): =readlinkat=
-and one non-automounting =statx=, both relative to one held =O_PATH=
-descriptor of the link's directory, so a link into an automount or a dead
-network mount cannot hang the scan. The sanitized target text, capped at 512
-bytes, is packed into the labels arena right after the link's label, and a
-side table (=Facts::links=, sorted by label offset) records its range and
-what it resolves to: a directory, a file, another kind of file, broken
-(missing or looping), denied, or unreadable. The byte budget charges the
-text and the record with the entry. A staged visit splits the table at the
-same label boundary as the arenas; a retained preview copies each record
-from its source. A root that is itself a link gets a record keyed at the
-root label. =same_discovery= compares each link's text and kind, so a
-retargeted link is a changed discovery.
+A symbolic link is recorded, not followed, and the scan does not read it.
+Links are read lazily, only for drawn rows (=src/directory/links.rs=): before
+writing rows, =summary::format= walks the plan's drawn entries and reads each
+link not read before with =readlinkat= and one =statx=
+(=AT_NO_AUTOMOUNT | AT_STATX_DONT_SYNC=: no automount of the final component,
+no network resynchronisation), both relative to an =O_PATH= descriptor held
+per parent directory, polling the permit per link. Results go into an
+append-only =LinkCache= keyed by the link's label offset (its own text arena
+and what the link resolves to: a directory, a file, another kind of file,
+broken, denied, or unreadable); clones of the facts share it, so the
+background discovery keeps what the first frame resolved. Only workers take
+its mutex, once per lookup or insert; the pre-pass copies the drawn links into
+a local table so rows format without it. Every projection runs on a worker,
+the first frame's included, so a second projection of the same rows reads
+nothing and links in folded directories are never read. The root's own link
+is the exception: =Scanner::new= reads it and keeps it as plain data
+(=root_link=), since the UI thread draws the root row. Stored target text
+keeps its last 512 bytes and records the cut. A retained preview copies the
+records its source resolved. =same_discovery= compares the root's link only.
 
 The row builder (=summary::format=) writes a link row as its icon and name
 in the =directory-entry-symlink= face, then =write_link_target= appends
@@ -2703,7 +2708,8 @@ for a broken or unreadable link. The icon is that of what the link resolves
 to (=link_icon=), with Nerd Font link-off and lock icons for broken and denied
 links. The target follows the name, so name match offsets are unchanged and
 search never matches target text. A row's selection target comes from the
-scanned kind (=project_directory=), so projection makes no file system call.
+kind its projection drew it with (=Row::link=); a drawn link row without a
+record is read on the projection's worker (=Facts::resolve_link=).
 Directory mode redraws its root row on the UI thread (=root_row_text=); a
 root that is itself a link gets its suffix from
 =EntrySnapshot::root_link_text=, computed once when the projection is
@@ -2713,9 +2719,11 @@ text: =write_link_target= gets the cells the prefix, icon and name leave
 rightmost cells after a =…= (=cut_start= moves the cut to a =/= or past a
 =-= within a few cells and drops a wide character it splits), =-> …= below
 eight cells or on a content-excerpt row, and =@= with no room for the arrow.
-The last-component face boundary is placed after the cut. A file link's target face takes one
-more catalog lookup per row, which allocates as a file row's own icon lookup
-does; the summary allocation test holds that ceiling (debt).
+The last-component face boundary is placed after the cut; a stored cut
+starts the target with =…=; an elided joined link row keeps one cell for its
+=@=. A denied link's target is plain. A file link whose name is its target's
+last component reuses its icon lookup's face. Warm link rows allocate no
+more than file rows apart from the pre-pass's two presized buffers.
 
 A scan compiles its ignore rules once (=src/directory/ignore_rules.rs=): the
 global Git excludes file and every directory above the scan root when the

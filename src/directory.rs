@@ -7,6 +7,7 @@ mod entry;
 #[cfg(test)]
 pub(crate) use entry::DirectoryQueryProjection;
 mod ignore_rules;
+mod links;
 #[cfg(test)]
 pub(crate) mod profile_harness;
 mod query;
@@ -29,6 +30,7 @@ use std::{
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
+use links::{LinkCache, ResolvedLink};
 pub(crate) use query::{
     Narrowing, QueryFacts, RetainedContent, candidate_for, directory_candidate_for,
 };
@@ -227,7 +229,8 @@ struct Node {
 
 const _: () = assert!(std::mem::size_of::<Node>() == 32);
 
-/// What a symbolic link resolves to, read once by the scanner on a worker.
+/// What a symbolic link resolves to, read on a worker when its row is first
+/// drawn (the root's own link when the scan starts).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub(crate) enum LinkTarget {
@@ -237,26 +240,11 @@ pub(crate) enum LinkTarget {
     Other,
     /// The target is missing, or the chain loops.
     Broken,
-    /// The scanner may not resolve the target (permission denied).
+    /// The target may not be resolved (permission denied).
     Denied,
     /// The link's own text could not be read.
     Unreadable,
 }
-
-/// One accepted symbolic link: its sanitized target text, packed in the
-/// labels arena right after the link's own label, and what it resolves to.
-/// Keyed by the link's label offset, which only grows as entries are packed
-/// and which sorting does not move, so the table stays sorted by it.
-#[derive(Clone, Debug)]
-pub(crate) struct Link {
-    label_start: u32,
-    target: Range<u32>,
-    resolved: LinkTarget,
-}
-
-/// The most bytes of a link's target text the facts store; the display
-/// narrows a target long before this.
-const LINK_TARGET_BYTES: usize = 512;
 
 /// Narrow one index or offset. The scanner's limit check makes a failure
 /// here a broken invariant, not an input the viewer can meet.
@@ -327,8 +315,12 @@ pub(crate) struct Facts {
     nodes: Vec<Node>,
     names: Vec<u8>,
     labels: String,
-    /// Accepted symbolic links, sorted by [`Link::label_start`].
-    links: Vec<Link>,
+    /// The root's own link, read when the scan starts, so threads that may
+    /// not take the link cache's lock (the UI thread) can draw it.
+    root_link: Option<ResolvedLink>,
+    /// Links resolved as their rows are drawn. Clones share it, so the
+    /// background discovery keeps what the first frame resolved.
+    links: Arc<LinkCache>,
 }
 
 impl Facts {
@@ -345,7 +337,8 @@ impl Facts {
             nodes: Vec::new(),
             names: Vec::new(),
             labels: String::new(),
-            links: Vec::new(),
+            root_link: None,
+            links: Arc::default(),
         }
     }
 
@@ -369,10 +362,11 @@ impl Facts {
             )
             .saturating_add(self.names.capacity())
             .saturating_add(self.labels.capacity())
+            .saturating_add(self.links.retained_bytes())
             .saturating_add(
-                self.links
-                    .capacity()
-                    .saturating_mul(std::mem::size_of::<Link>()),
+                self.root_link
+                    .as_ref()
+                    .map_or(0, |link| link.text.capacity()),
             )
     }
 
@@ -404,36 +398,46 @@ impl Facts {
                     || a.depth != b.depth
                     || self.names[a.name()] != other.names[b.name()]
                     || self.labels[a.label()] != other.labels[b.label()]
-                    || (a.kind == EntryKind::Symlink && self.link_of(a) != other.link_of(b))
                 {
                     return Ok(false);
                 }
             }
         }
-        // The root is a directory node, but may itself be a link.
-        Ok(self.link_of(&self.nodes[0]) == other.link_of(&other.nodes[0]))
+        // Links below the root are resolved lazily, as rows are drawn; the
+        // root's own link is read with the scan.
+        Ok(self.root_link == other.root_link)
     }
 
-    fn link_of(&self, node: &Node) -> Option<(&str, LinkTarget)> {
-        let index = self
-            .links
-            .binary_search_by_key(&node.label.start, |link| link.label_start)
-            .ok()?;
-        let link = &self.links[index];
-        Some((
-            &self.labels[link.target.start as usize..link.target.end as usize],
-            link.resolved,
-        ))
-    }
-
-    /// The sanitized target text of `entry` and what it resolves to, when
-    /// the entry (or the root, entry 0) is a symbolic link.
-    pub(crate) fn link(&self, entry: usize) -> Option<(&str, LinkTarget)> {
-        let node = &self.nodes[entry];
-        (entry == 0 || node.kind == EntryKind::Symlink)
-            .then(|| self.link_of(node))
+    /// The target of `entry` and what it resolves to, when it is the root's
+    /// own link or a link already resolved for a drawn row.
+    #[cfg(test)]
+    pub(crate) fn link(&self, entry: usize) -> Option<ResolvedLink> {
+        if entry == 0 {
+            return self.root_link.clone();
+        }
+        (self.nodes[entry].kind == EntryKind::Symlink)
+            .then(|| self.links.get(self.nodes[entry].label.start))
             .flatten()
     }
+
+    /// Read `entry`'s link now when it is one, on a worker: what it resolves to.
+    pub(crate) fn resolve_link(
+        &self,
+        entry: usize,
+        permit: &WorkerPermit,
+    ) -> Result<Option<LinkTarget>, String> {
+        Ok(
+            links::resolve_drawn(self, 1, std::iter::once(entry), permit)?
+                .get(entry)
+                .map(|link| link.resolved),
+        )
+    }
+
+    /// The root's own link, when the listed root is one.
+    pub(crate) fn root_link(&self) -> Option<&ResolvedLink> {
+        self.root_link.as_ref()
+    }
+
     /// The initial directory row is useful before discovery finishes. It has
     /// the same root label and pending-child state as a full scan.
     pub(crate) fn seed(root: &Path, policy: Policy, highlighter: ExcerptHighlighter) -> Self {
@@ -461,7 +465,8 @@ impl Facts {
             )],
             names: Vec::new(),
             labels: label,
-            links: Vec::new(),
+            root_link: None,
+            links: Arc::default(),
         }
     }
 

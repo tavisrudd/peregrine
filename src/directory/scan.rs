@@ -1,8 +1,5 @@
 use super::ignore_rules::{DirectoryMatcher, FrameRef, ListedNames, Rules, Verdict};
-use super::{
-    Children, EntryKind, ExcerptHighlighter, Facts, LINK_TARGET_BYTES, Limit, Limits, Link,
-    LinkTarget, Node, Policy, narrow, narrow_range,
-};
+use super::{Children, EntryKind, ExcerptHighlighter, Facts, Limit, Limits, Node, Policy};
 use crate::entry_source::{EntryLoad, OwnedSnapshot};
 use crate::event_trace::{self, AttributeValue};
 use crate::paths::excluded_listing_path;
@@ -37,8 +34,6 @@ struct Scanner {
     path: std::path::PathBuf,
     /// Entries read before the visit's ignore rules are known, reused.
     held: Vec<Option<Listed>>,
-    /// Reads each accepted symbolic link, with buffers reused across them.
-    links: LinkReader,
 }
 
 /// One directory enumeration in progress.
@@ -58,7 +53,6 @@ struct Tail {
     nodes: Vec<Node>,
     names: Vec<u8>,
     labels: String,
-    links: Vec<Link>,
 }
 
 /// How far one visit got.
@@ -85,14 +79,13 @@ impl Scanner {
         }
         check_limits(limits)?;
         let mut facts = Facts::seed(root, policy, highlighter);
-        // A root that is itself a link shows where it points on its row.
-        let mut links = LinkReader::default();
-        if let Some(resolved) = links.read_root(root) {
-            attach_root_link(&mut facts, links.text(), resolved);
-        }
+        // A root that is itself a link shows where it points on its row,
+        // which the UI thread draws, so it is read now. Other links are
+        // read as their rows are drawn.
+        facts.root_link = super::links::read_root(root);
         let used = facts.labels.len()
             + std::mem::size_of::<Node>()
-            + facts.links.len() * std::mem::size_of::<Link>();
+            + facts.root_link.as_ref().map_or(0, |link| link.text.len());
         if limits.nodes == 0 || used > limits.bytes {
             return Err("Directory limits cannot hold the root".to_owned());
         }
@@ -107,7 +100,6 @@ impl Scanner {
             suspended: None,
             path: std::path::PathBuf::new(),
             held: Vec::new(),
-            links,
         })
     }
 
@@ -137,16 +129,10 @@ impl Scanner {
                 .map_or((facts.names.len(), facts.labels.len()), |node| {
                     (node.name().start, node.label().start)
                 });
-            // Each link's target follows its label, so the links of the
-            // visit's entries are those keyed at or past the same boundary.
-            let links = facts
-                .links
-                .partition_point(|link| (link.label_start as usize) < labels);
             let tail = Tail {
                 nodes: facts.nodes.split_off(visit.start),
                 names: facts.names.split_off(names),
                 labels: facts.labels.split_off(labels),
-                links: facts.links.split_off(links),
             };
             self.suspended = Some((visit, tail));
             return Ok(Step::Suspended);
@@ -163,7 +149,6 @@ impl Scanner {
         self.facts.nodes.extend(tail.nodes);
         self.facts.names.extend_from_slice(&tail.names);
         self.facts.labels.push_str(&tail.labels);
-        self.facts.links.extend(tail.links);
         if self.read(&mut visit, None, permit)? {
             self.end(visit);
         }
@@ -239,7 +224,6 @@ impl Scanner {
             matcher,
             path,
             held,
-            links,
             ..
         } = self;
         let Visit {
@@ -277,9 +261,7 @@ impl Scanner {
                     permit.check()?;
                 }
                 read += 1;
-                if !accept(
-                    facts, *limits, rules, matcher, links, path, *parent, unreadable, entry,
-                ) {
+                if !accept(facts, *limits, rules, matcher, *parent, unreadable, entry) {
                     stopped = true;
                     break;
                 }
@@ -302,9 +284,7 @@ impl Scanner {
             let entry = entry
                 .ok()
                 .and_then(|entry| Some((entry.file_name(), entry.file_type().ok()?)));
-            if !accept(
-                facts, *limits, rules, matcher, links, path, *parent, unreadable, entry,
-            ) {
+            if !accept(facts, *limits, rules, matcher, *parent, unreadable, entry) {
                 break;
             }
             // Peeking reads the next entry only to learn whether one is left;
@@ -544,19 +524,15 @@ fn classify(
     (shown && !excluded).then_some(kind)
 }
 
-/// Match one directory entry of `directory` and record it under `parent`
-/// when it is shown; false when a node or byte limit stops discovery
-/// instead. `None` is an entry the enumeration or its type could not read.
-/// A shown link is read before it is packed, so a rejected one leaves no
-/// bytes behind.
-#[allow(clippy::too_many_arguments)] // The split borrows of one scanner visit.
+/// Match one directory entry and record it under `parent` when it is shown;
+/// false when a node or byte limit stops discovery instead. `None` is an
+/// entry the enumeration or its type could not read. A link is recorded
+/// without being read: its row reads it when first drawn.
 fn accept(
     facts: &mut Facts,
     limits: Limits,
     rules: &Rules,
     matcher: &mut DirectoryMatcher,
-    links: &mut LinkReader,
-    directory: &Path,
     parent: usize,
     unreadable: &mut bool,
     entry: Option<Listed>,
@@ -569,69 +545,24 @@ fn accept(
     let Some(kind) = classify(facts.policy, rules, matcher, name, file_type) else {
         return true;
     };
-    let link = (kind == EntryKind::Symlink).then(|| {
-        let resolved = links.read(directory, name);
-        (links.text(), resolved)
-    });
-    push_accepted(facts, limits, parent, name, kind, link)
+    push_accepted(facts, limits, parent, name, kind)
 }
 
-/// The stored form of a link's target text: decoded and sanitized like a
-/// label, and cut to [`LINK_TARGET_BYTES`] at a character boundary.
-fn link_text(raw: &[u8]) -> std::borrow::Cow<'_, str> {
-    let decoded = OsStr::from_bytes(raw).to_string_lossy();
-    let mut text = match decoded {
-        std::borrow::Cow::Borrowed(text) => pere_text::sanitize_label(text),
-        std::borrow::Cow::Owned(text) => {
-            std::borrow::Cow::Owned(pere_text::sanitize_label_owned(text))
-        }
-    };
-    if text.len() > LINK_TARGET_BYTES {
-        let end = text.floor_char_boundary(LINK_TARGET_BYTES);
-        match &mut text {
-            std::borrow::Cow::Borrowed(borrowed) => *borrowed = &borrowed[..end],
-            std::borrow::Cow::Owned(owned) => owned.truncate(end),
-        }
-    }
-    text
-}
-
-/// Record the root's own link, whose target follows the root label.
-fn attach_root_link(facts: &mut Facts, raw: &[u8], resolved: LinkTarget) {
-    debug_assert_eq!(facts.len(), 1, "the root link is attached before discovery");
-    let text = link_text(raw);
-    let start = facts.labels.len();
-    facts.labels.push_str(&text);
-    facts.links.push(Link {
-        label_start: facts.nodes[0].label.start,
-        target: narrow_range(start..facts.labels.len()),
-        resolved,
-    });
-}
-
-/// Pack one already classified identity under the same discovery bounds,
-/// with a link's raw target text and resolved kind when it is a link.
+/// Pack one already classified identity under the same discovery bounds.
 fn push_accepted(
     facts: &mut Facts,
     limits: Limits,
     parent: usize,
     name: &OsStr,
     kind: EntryKind,
-    link: Option<(&[u8], LinkTarget)>,
 ) -> bool {
     if facts.nodes.len() >= limits.nodes {
         facts.limit = Some(Limit::Nodes);
         return false;
     }
-    let target = link.map(|(raw, resolved)| (link_text(raw), resolved));
-    let link_bytes = target.as_ref().map_or(0, |(text, _)| {
-        text.len().saturating_add(std::mem::size_of::<Link>())
-    });
     let used = facts.names.len()
         + facts.labels.len()
-        + (facts.nodes.len() + 1) * std::mem::size_of::<Node>()
-        + facts.links.len() * std::mem::size_of::<Link>()
-        + link_bytes;
+        + (facts.nodes.len() + 1) * std::mem::size_of::<Node>();
     let Some((name, label)) = pack_name(
         &mut facts.names,
         &mut facts.labels,
@@ -641,17 +572,6 @@ fn push_accepted(
         facts.limit = Some(Limit::Bytes);
         return false;
     };
-    if let Some((text, resolved)) = target {
-        // The target follows its link's label, so a staged visit's split of
-        // the labels arena carries it with the entry.
-        let start = facts.labels.len();
-        facts.labels.push_str(&text);
-        facts.links.push(Link {
-            label_start: narrow(label.start),
-            target: narrow_range(start..facts.labels.len()),
-            resolved,
-        });
-    }
     let state = if kind == EntryKind::Directory {
         Children::Pending
     } else {
@@ -848,28 +768,18 @@ impl PreviewScan for RetainedPreview<'_> {
         let children = self.source.nodes[source].children();
         let mut bytes = self.facts.names.len()
             + self.facts.labels.len()
-            + self.facts.nodes.len() * std::mem::size_of::<Node>()
-            + self.facts.links.len() * std::mem::size_of::<Link>();
+            + self.facts.nodes.len() * std::mem::size_of::<Node>();
         let mut raw_bytes = 0usize;
         let mut label_bytes = 0usize;
-        let mut links = 0usize;
         for child in children.clone() {
             permit.check()?;
             let node = &self.source.nodes[child];
             // A link's target text and record are charged with it, as
             // discovery charges them.
-            let link = self.source.link(child);
-            let target = link.map_or(0, |(text, _)| text.len());
-            let record = usize::from(link.is_some()) * std::mem::size_of::<Link>();
-            links += usize::from(link.is_some());
             raw_bytes = raw_bytes.saturating_add(node.name().len());
-            label_bytes = label_bytes.saturating_add(node.label().len() + target);
+            label_bytes = label_bytes.saturating_add(node.label().len());
             bytes = bytes.saturating_add(
-                node.name().len()
-                    + node.label().len()
-                    + std::mem::size_of::<Node>()
-                    + target
-                    + record,
+                node.name().len() + node.label().len() + std::mem::size_of::<Node>(),
             );
         }
         let capped =
@@ -878,7 +788,6 @@ impl PreviewScan for RetainedPreview<'_> {
             self.facts.nodes.reserve(children.len());
             self.facts.names.reserve(raw_bytes);
             self.facts.labels.reserve(label_bytes);
-            self.facts.links.reserve(links);
         }
         // Discovery packs names in enumeration order before sorting nodes.
         // On a bound, restore that order so the same entries reach the cap.
@@ -896,19 +805,16 @@ impl PreviewScan for RetainedPreview<'_> {
             let original = &self.source.nodes[child];
             let name = OsStr::from_bytes(&self.source.names[original.name()]);
             let local = self.facts.nodes.len();
-            let link = self
-                .source
-                .link(child)
-                .map(|(text, resolved)| (text.as_bytes(), resolved));
-            if !push_accepted(
-                &mut self.facts,
-                self.limits,
-                directory,
-                name,
-                original.kind,
-                link,
-            ) {
+            if !push_accepted(&mut self.facts, self.limits, directory, name, original.kind) {
                 break;
+            }
+            if original.kind == EntryKind::Symlink {
+                // Reuse what the source resolved; anything else its rows
+                // read when drawn.
+                let copied = self.facts.nodes[local].label.start;
+                self.source
+                    .links
+                    .copy_to(original.label.start, &self.facts.links, copied);
             }
             if original.kind == EntryKind::Directory {
                 self.queue.push_back((local, child));
@@ -963,8 +869,8 @@ pub(super) fn retained_preview(
         return Ok(None);
     };
     let mut facts = Facts::seed(root, source.policy, source.highlighter);
-    if let Some((text, resolved)) = source.link(entry).filter(|_| entry == 0) {
-        attach_root_link(&mut facts, text.as_bytes(), resolved);
+    if entry == 0 {
+        facts.root_link.clone_from(&source.root_link);
     }
     let mut scanner = RetainedPreview {
         source,
@@ -976,90 +882,6 @@ pub(super) fn retained_preview(
         return Ok(None);
     }
     Ok(Some(scanner.facts))
-}
-
-/// Reads symbolic links on the scanner's worker, reusing its buffers so a
-/// warm scan allocates nothing per link. Links are read relative to one
-/// held descriptor of their directory, so the directory's own path is not
-/// walked again for each link.
-#[derive(Default)]
-struct LinkReader {
-    /// The path of the directory `directory` holds open.
-    path: std::path::PathBuf,
-    directory: Option<rustix::fd::OwnedFd>,
-    /// Room for the longest link text the kernel stores, allocated on the
-    /// first link read.
-    buffer: Vec<u8>,
-    /// The length of the last link's text in `buffer`; 0 when unreadable.
-    len: usize,
-}
-
-/// Linux stores at most `PATH_MAX` - 1 bytes of link text.
-const LINK_TEXT_BYTES: usize = 4096;
-
-impl LinkReader {
-    /// The raw target text of the last link read; empty when unreadable.
-    fn text(&self) -> &[u8] {
-        &self.buffer[..self.len]
-    }
-
-    /// Read the link `name` in `directory`.
-    fn read(&mut self, directory: &Path, name: &OsStr) -> LinkTarget {
-        if self.directory.is_none() || self.path != directory {
-            use rustix::fs::{Mode, OFlags};
-            self.path.as_mut_os_string().clear();
-            self.path.as_mut_os_string().push(directory.as_os_str());
-            self.directory = rustix::fs::open(
-                directory,
-                OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-                Mode::empty(),
-            )
-            .ok();
-        }
-        let Some(fd) = self.directory.take() else {
-            return LinkTarget::Unreadable;
-        };
-        let resolved = if self.read_text(&fd, name) {
-            Self::resolve(&fd, name)
-        } else {
-            LinkTarget::Unreadable
-        };
-        self.directory = Some(fd);
-        resolved
-    }
-
-    /// Read `root` when it is itself a link; `None` when it is not one.
-    fn read_root(&mut self, root: &Path) -> Option<LinkTarget> {
-        self.directory = None;
-        let root = root.as_os_str();
-        self.read_text(rustix::fs::CWD, root)
-            .then(|| Self::resolve(rustix::fs::CWD, root))
-    }
-
-    /// Read the link's text into the reused buffer.
-    fn read_text(&mut self, directory: impl rustix::fd::AsFd, name: &OsStr) -> bool {
-        if self.buffer.is_empty() {
-            self.buffer.resize(LINK_TEXT_BYTES, 0);
-        }
-        self.len = rustix::fs::readlinkat_raw(directory, name, &mut self.buffer[..]).unwrap_or(0);
-        self.len != 0
-    }
-
-    /// What the link resolves to. The one stat follows the whole chain but
-    /// never triggers an automount, so a link into an automount point or a
-    /// dead network mount cannot hang the scan.
-    fn resolve(directory: impl rustix::fd::AsFd, name: &OsStr) -> LinkTarget {
-        use rustix::fs::{AtFlags, FileType, StatxFlags};
-        match rustix::fs::statx(directory, name, AtFlags::NO_AUTOMOUNT, StatxFlags::TYPE) {
-            Ok(stat) => match FileType::from_raw_mode(u32::from(stat.stx_mode)) {
-                FileType::Directory => LinkTarget::Directory,
-                FileType::RegularFile => LinkTarget::File,
-                _ => LinkTarget::Other,
-            },
-            Err(rustix::io::Errno::ACCESS) => LinkTarget::Denied,
-            Err(_) => LinkTarget::Broken,
-        }
-    }
 }
 
 /// Check once per scan that every value a [`Node`] narrows stays in range.
@@ -1173,7 +995,7 @@ pub(super) fn start_navigation(
     )
 }
 
-fn start_navigation_capped(
+pub(super) fn start_navigation_capped(
     root: &Path,
     policy: Policy,
     limits: Limits,

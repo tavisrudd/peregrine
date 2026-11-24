@@ -282,13 +282,18 @@ fn selection_lookup_descends_without_allocating_for_other_entries() {
 /// The plain ` -> target` a link gets in `room` cells.
 fn link_text(target: &str, resolved: LinkTarget, room: usize, bare: bool) -> String {
     let mut text = String::new();
+    let link = super::super::links::LinkView {
+        text: target,
+        resolved,
+        cut: false,
+    };
     write_link_target(
         &mut text,
-        target,
-        resolved,
+        link,
         room,
         bare,
         &crate::test_fixtures::CATALOG,
+        None,
     );
     pere_text::strip_ansi(&text)
 }
@@ -361,11 +366,15 @@ fn a_cut_through_a_wide_character_drops_it_and_faces_follow_the_cut() {
     let mut styled = String::new();
     write_link_target(
         &mut styled,
-        "parent/a-very-long-last-component",
-        LinkTarget::Other,
+        super::super::links::LinkView {
+            text: "parent/a-very-long-last-component",
+            resolved: LinkTarget::Other,
+            cut: false,
+        },
         4 + 12,
         false,
         &crate::test_fixtures::CATALOG,
+        None,
     );
     assert!(
         !styled.contains(DIRECTORY_ENTRY_SYMLINK_TARGET.ansi),
@@ -405,4 +414,89 @@ fn a_phone_width_link_row_at_depth_two_fits_the_row() {
             "{row:?}"
         );
     }
+}
+
+#[test]
+fn an_elided_link_name_keeps_its_at_cue() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("README.md");
+    for directory in ["docs", "notes"] {
+        tree.file(&format!("{directory}/other.md"));
+        std::os::unix::fs::symlink(
+            "../README.md",
+            tree.0
+                .join(format!("{directory}/a-very-long-link-name-for-narrow.md")),
+        )
+        .unwrap();
+    }
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let query = facts
+        .prepare_query(&DirectoryQuery::parse("very"), ContentScope::Line, &permit)
+        .unwrap();
+    let mut elided = 0;
+    for columns in 30..60 {
+        for row in facts
+            .project(&query, 3, columns, None, &permit)
+            .unwrap()
+            .rows
+            .iter()
+            .map(|row| pere_text::strip_ansi(&row.text))
+            .filter(|row| row.contains("narrow") && row.contains('…'))
+        {
+            // Every elided link row still says it is a link.
+            elided += 1;
+            assert!(
+                row.ends_with("narrow.md@") || row.contains(" -> "),
+                "{columns}: {row:?}"
+            );
+            assert!(
+                crate::glyph_width::visible_width(&row) <= columns,
+                "{columns}: {row:?}"
+            );
+        }
+    }
+    assert!(elided > 0);
+}
+
+#[test]
+fn a_denied_target_is_plain_and_a_stored_cut_starts_with_an_ellipsis() {
+    let mut text = String::new();
+    write_link_target(
+        &mut text,
+        super::super::links::LinkView {
+            text: "locked/inner",
+            resolved: LinkTarget::Denied,
+            cut: false,
+        },
+        usize::MAX,
+        false,
+        &crate::test_fixtures::CATALOG,
+        None,
+    );
+    assert!(
+        !text.contains(DIRECTORY_ENTRY_SYMLINK_TARGET.ansi),
+        "{text:?}"
+    );
+    assert_eq!(pere_text::strip_ansi(&text), " -> locked/inner");
+    let cut = |room| {
+        let mut text = String::new();
+        write_link_target(
+            &mut text,
+            super::super::links::LinkView {
+                text: "tail/of/a/long/target",
+                resolved: LinkTarget::Directory,
+                cut: true,
+            },
+            room,
+            false,
+            &crate::test_fixtures::CATALOG,
+            None,
+        );
+        pere_text::strip_ansi(&text)
+    };
+    assert_eq!(cut(usize::MAX), " -> …tail/of/a/long/target/");
+    // The `…` takes a cell of its own when the whole stored text shows.
+    assert_eq!(cut(4 + 23), " -> …tail/of/a/long/target/");
+    assert_eq!(cut(4 + 22), " -> …/of/a/long/target/");
 }

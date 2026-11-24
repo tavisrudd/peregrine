@@ -64,9 +64,11 @@ impl EntrySnapshot for Facts {
         Some(&self.root)
     }
     fn root_link_text(&self, catalog: &Catalog, room: usize) -> Option<String> {
-        let (target, resolved) = self.link(0)?;
+        // The root's own link was read with the scan: no lock, no system
+        // call, so the UI thread may ask.
+        let link = self.root_link()?;
         let mut text = String::new();
-        write_link_target(&mut text, target, resolved, room, false, catalog);
+        write_link_target(&mut text, link.view(), room, false, catalog, None);
         Some(text)
     }
     fn prepare(
@@ -447,10 +449,15 @@ fn project_directory(
                 match facts.kind(id) {
                     EntryKind::Directory => Some((path, true)),
                     EntryKind::File => Some((path, false)),
-                    // The scanned resolved kind, so a row drawn as broken
-                    // never selects a file; opening acts on the file system
-                    // as it is then.
-                    EntryKind::Symlink => match facts.link(id).map(|(_, resolved)| resolved) {
+                    // The kind the row was drawn with, so a row drawn as
+                    // broken never selects a file; opening acts on the file
+                    // system as it is then. Every drawn link row is resolved
+                    // by its projection; should one not be, it is read here,
+                    // on this worker, rather than select nothing.
+                    EntryKind::Symlink => match row
+                        .link
+                        .or_else(|| facts.resolve_link(id, permit).ok().flatten())
+                    {
                         Some(LinkTarget::Directory) => Some((path, true)),
                         Some(LinkTarget::File) => Some((path, false)),
                         _ => None,

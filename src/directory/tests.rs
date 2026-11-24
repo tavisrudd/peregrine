@@ -102,8 +102,8 @@ pub(super) fn link_fixture() -> (Tree, Vec<(String, String, LinkTarget)>) {
     link(b"../docs/", "nested/uplink");
     link(b"a\x1bb", "ctl");
     link(b"caf\xe9", "raw");
-    let long = vec![b'x'; 600];
-    link(&long, "long");
+    let long = long_target();
+    link(long.as_bytes(), "long");
     let expected = [
         ("doclink", "docs".to_owned(), LinkTarget::Directory),
         ("readme-link.md", "README.md".to_owned(), LinkTarget::File),
@@ -122,7 +122,12 @@ pub(super) fn link_fixture() -> (Tree, Vec<(String, String, LinkTarget)>) {
         ),
         ("ctl", "a?b".to_owned(), LinkTarget::Broken),
         ("raw", "caf\u{fffd}".to_owned(), LinkTarget::Broken),
-        ("long", "x".repeat(LINK_TARGET_BYTES), LinkTarget::Broken),
+        // A target past the cap keeps its last bytes.
+        (
+            "long",
+            long[long.len() - links::LINK_TARGET_BYTES..].to_owned(),
+            LinkTarget::Broken,
+        ),
     ]
     .into_iter()
     .map(|(name, text, resolved)| (name.to_owned(), text, resolved))
@@ -130,12 +135,18 @@ pub(super) fn link_fixture() -> (Tree, Vec<(String, String, LinkTarget)>) {
     (tree, expected)
 }
 
-/// Each link of `facts` by relative label, with its stored target and kind.
+/// A dangling target past the stored cap, whose head and tail differ.
+pub(super) fn long_target() -> String {
+    format!("{}{}", "head-".repeat(40), "tail".repeat(100))
+}
+
+/// Each link of `facts` resolved so far, by relative label, with its
+/// stored target and kind.
 pub(super) fn link_records(facts: &Facts) -> Vec<(String, String, LinkTarget)> {
     let mut records: Vec<_> = (1..facts.len())
         .filter_map(|entry| {
-            let (text, resolved) = facts.link(entry)?;
-            Some((facts.relative_label(entry), text.to_owned(), resolved))
+            let link = facts.link(entry)?;
+            Some((facts.relative_label(entry), link.text, link.resolved))
         })
         .collect();
     records.sort();
@@ -1729,7 +1740,8 @@ fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
         rows: None,
         names: vec![b'b', 0xff, b'b', 0xfe],
         labels: "rootb�b�".to_owned(),
-        links: Vec::new(),
+        root_link: None,
+        links: Default::default(),
         nodes: vec![Node::new(
             None,
             0..0,
@@ -2773,12 +2785,14 @@ fn link_rows_show_the_name_an_arrow_and_the_target() {
     let markdown = crate::mode::listing_icon(Path::new("readme-link.md"), false).glyph;
     let broken = summary::LINK_BROKEN_GLYPH;
     let outside = tree.0.parent().unwrap().display().to_string();
-    let long = "x".repeat(LINK_TARGET_BYTES);
+    let long = long_target();
+    let long = &long[long.len() - links::LINK_TARGET_BYTES..];
     for expected in [
         format!("├─ {broken} ctl -> a?b"),
         format!("├─ {broken} dangling -> missing-target"),
         format!("├─ {directory} doclink -> docs/"),
-        format!("├─ {broken} long -> {long}"),
+        // A target stored without its leading bytes starts with `…`.
+        format!("├─ {broken} long -> …{long}"),
         format!("├─ {broken} loopa -> loopb"),
         format!("├─ {broken} loopb -> loopa"),
         format!("├─ {directory} outside -> {outside}/"),
@@ -2912,6 +2926,7 @@ fn link_rows_allocate_no_more_than_file_rows() {
     let files = Tree::new();
     for index in 0..12 {
         files.file(&format!("entry-{index:02}.rs"));
+        files.file(&format!("real/entry-{index:02}.rs"));
         links.file(&format!("real/entry-{index:02}.rs"));
         symlink(
             format!("real/entry-{index:02}.rs"),
@@ -2924,9 +2939,8 @@ fn link_rows_allocate_no_more_than_file_rows() {
         facts.summary("", 40, None, &permit).unwrap();
         crate::alloc_count::count_allocations(|| facts.summary("", 40, None, &permit).unwrap()).1
     };
+    // The first summary above warmed the link cache: no read repeats, and
+    // the drawn links' local copy costs its two presized buffers.
     let (links, files) = (count(&links.facts()), count(&files.facts()));
-    // The links tree has one more row (`real/ …`). A file link's target
-    // takes one more catalog lookup for its face, which allocates as a file
-    // row's own icon lookup does: a ceiling of one per link row (debt).
-    assert!(links <= files + 12 + 4, "links {links}, files {files}");
+    assert!(links <= files + 2, "links {links}, files {files}");
 }
