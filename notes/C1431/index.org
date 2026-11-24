@@ -520,3 +520,28 @@ tmux check of directory mode and each preview kind at desktop and phone
 width on the fixture and on a real Nix profile and =sw/bin=; the area doc
 =docs/context/navigation-and-pickers.org= updated where the earlier commits
 did not already.
+
+** Display check
+:PROPERTIES:
+:ID: org:01a20fcf-a5f7-7347-80d3-a7e10f10ca63
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+The display part is checked; the follow and segment-click parts wait for
+their tasks. Directory mode, its preview pane and a =pere pick --types
+directory= preview were driven at 100 and 54 columns (and 30 by 10) on a
+fixture with every case: links to a directory and a file, dangling, a
+two-link loop, absolute targets in and out of the tree, a =../= link, a Nix
+profile, =sw/bin=, a root that is itself a link, and =~/.nix-profile= and
+=/run/current-system/sw/bin= opened directly.
+
+- Rows, icons, faces and the trailing =/= read as designed; broken links show
+  the link-off icon in the broken face; targets narrow at phone width with
+  the =…= cut and never wrap.
+- A directory preview of a link draws its root as =doclink -> docs/=; =RET=
+  on =doclink= roots the listing at =proj/doclink -> docs/= and =C-l=
+  returns to =proj/=.
+- A directory-mode root that is a link shows its target only when the root
+  path itself fits: a root path wider than the row is cut by the existing
+  root elision, which leaves no cells for the target.
+- A broken link's row selects nothing, so the keyboard skips it, as it did
+  before; the follow task's echo for a broken link needs that row reachable.
