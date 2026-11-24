@@ -63,10 +63,10 @@ impl EntrySnapshot for Facts {
     fn initial_selection(&self) -> Option<&Path> {
         Some(&self.root)
     }
-    fn root_link_text(&self, catalog: &Catalog, _room: usize) -> Option<String> {
+    fn root_link_text(&self, catalog: &Catalog, room: usize) -> Option<String> {
         let (target, resolved) = self.link(0)?;
         let mut text = String::new();
-        write_link_target(&mut text, target, resolved, catalog);
+        write_link_target(&mut text, target, resolved, room, false, catalog);
         Some(text)
     }
     fn prepare(

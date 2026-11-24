@@ -478,6 +478,12 @@ and the content-excerpt limit. Tests at widths that hit each stage,
 including a phone width of about 40 columns at depth 2 and a wide
 character at the cut.
 
+The cut keeps a =/= it moves to and starts just after a =-=, so the design's
+examples read =…bat-0.24.0/bin/bat= and =…/vendor/base.toml= as written, and
+=result -> …hello-2.12/= without the leading =-= the mockup showed.
+=scripts/bench_fast.py= passed for the scan and row commits with no change
+past noise; its workloads hold no links, so it guards only the shared paths.
+
 * TODO Follow command
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5077fcd1da4

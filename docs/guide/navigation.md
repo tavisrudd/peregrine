@@ -601,6 +601,12 @@ component takes the face of what it resolves to, a directory's with a trailing
 and target in `directory-entry-symlink-broken`; a link the scanner may not
 resolve has a lock icon, and one whose text cannot be read shows
 `-> ⟨unreadable⟩`. A root that is itself a link reads `result -> /nix/store/…/`.
+On a narrow row the target gives way first: it keeps its rightmost cells after
+a `…`, starting at a nearby `/` or just after a nearby `-`, so a Nix store
+hash drops before the package name (`bat -> …bat-0.24.0/bin/bat`). With too
+little room the row reads `name -> …`, and with no room for the arrow, `name@`.
+A row with a content excerpt shows only `name -> …`, keeping the excerpt on
+screen.
 Search matches names only, never the target text. `RET` on a link enters or
 opens it at the link's own path; a broken link selects nothing. Links are not
 descended. The scan reads each link's target and kind once, so the listing

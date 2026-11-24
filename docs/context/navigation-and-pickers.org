@@ -2707,7 +2707,13 @@ scanned kind (=project_directory=), so projection makes no file system call.
 Directory mode redraws its root row on the UI thread (=root_row_text=); a
 root that is itself a link gets its suffix from
 =EntrySnapshot::root_link_text=, computed once when the projection is
-installed and kept for hover redraws. A file link's target face takes one
+installed and kept for hover redraws. The target is a row's lowest-priority
+text: =write_link_target= gets the cells the prefix, icon and name leave
+(unbounded on the prepare path) and narrows in stages: the whole target, its
+rightmost cells after a =…= (=cut_start= moves the cut to a =/= or past a
+=-= within a few cells and drops a wide character it splits), =-> …= below
+eight cells or on a content-excerpt row, and =@= with no room for the arrow.
+The last-component face boundary is placed after the cut. A file link's target face takes one
 more catalog lookup per row, which allocates as a file row's own icon lookup
 does; the summary allocation test holds that ceiling (debt).
 

@@ -598,8 +598,16 @@ pub(super) fn format(
         }
         text.push_str("\x1b[0m");
         if let Some((target, resolved)) = link {
-            // After the name, so match highlights keep their offsets.
-            write_link_target(&mut text, target, resolved, catalog);
+            // After the name, so match highlights keep their offsets. The
+            // target takes the cells the prefix, icon and name leave; a row
+            // with a content excerpt keeps them for the excerpt.
+            let room = if columns == usize::MAX {
+                usize::MAX
+            } else {
+                columns.saturating_sub(visible_width(&text))
+            };
+            let bare = query.content(tree.source(tail)).is_some();
+            write_link_target(&mut text, target, resolved, room, bare, catalog);
         }
         // Each segment's spans are sorted and unique within its label, and
         // the segments follow one another: the row's spans need no sort.
@@ -1152,54 +1160,121 @@ pub(crate) fn link_icon<'a>(
     }
 }
 
-/// Append a link's ` -> target` after its name. The target's leading part
-/// takes the symlink-target face and its last component the face of what
-/// it resolves to: a directory's, with one trailing `/`, the catalog's
-/// listing face for a file, the plain face otherwise. A broken or
-/// unreadable link's arrow and target take the broken face.
+/// The cells of the ` -> ` between a link's name and its target.
+const LINK_ARROW_CELLS: usize = 4;
+/// Fewer cells than this for a cut target show only ` -> …`.
+const LINK_TARGET_MIN_CELLS: usize = 8;
+/// How far past a cut a `/` or `-` may move it to a component boundary.
+const LINK_CUT_SLACK_CELLS: usize = 4;
+
+/// Append a link's ` -> target` after its name, in the `room` cells the
+/// row has left (`usize::MAX` when unbounded). The target is the row's
+/// lowest-priority text: the whole of it when it fits; otherwise its
+/// rightmost cells after a `…`, starting at a nearby `/` or just after a
+/// nearby `-`; with fewer than [`LINK_TARGET_MIN_CELLS`] cells for it, or
+/// when `bare` (a row whose content excerpt follows), just ` -> …`; with no
+/// room for the arrow, an `@` after the name, as `ls -F` marks links.
+///
+/// The target's leading part takes the symlink-target face and its last
+/// component the face of what it resolves to: a directory's, with one
+/// trailing `/`, the catalog's listing face for a file, the plain face
+/// otherwise. A broken or unreadable link's arrow and target take the
+/// broken face.
 pub(crate) fn write_link_target(
     text: &mut String,
     target: &str,
     resolved: LinkTarget,
+    room: usize,
+    bare: bool,
     catalog: &Catalog,
 ) {
-    match resolved {
-        LinkTarget::Broken | LinkTarget::Unreadable => {
-            let target = if resolved == LinkTarget::Unreadable {
-                UNREADABLE_TARGET
-            } else {
-                target
-            };
-            let _ = write!(
-                text,
-                " {DIRECTORY_ENTRY_SYMLINK_BROKEN}->\x1b[0m {DIRECTORY_ENTRY_SYMLINK_BROKEN}{target}\x1b[0m"
-            );
-            return;
-        }
-        _ => {}
+    let broken = matches!(resolved, LinkTarget::Broken | LinkTarget::Unreadable);
+    let target = if resolved == LinkTarget::Unreadable {
+        UNREADABLE_TARGET
+    } else {
+        target
+    };
+    let arrow = if broken {
+        DIRECTORY_ENTRY_SYMLINK_BROKEN.ansi
+    } else {
+        OUTLINE_FRONT_MATTER.ansi
+    };
+    let slash = usize::from(resolved == LinkTarget::Directory && !target.ends_with('/'));
+    let fits = room == usize::MAX
+        || room >= LINK_ARROW_CELLS + visible_width(target).saturating_add(slash);
+    let start = if !bare && fits {
+        0
+    } else if !bare && room >= LINK_ARROW_CELLS + LINK_TARGET_MIN_CELLS {
+        cut_start(target, room - LINK_ARROW_CELLS - 1 - slash)
+    } else if room > LINK_ARROW_CELLS {
+        let _ = write!(text, " {arrow}->\x1b[0m {OUTLINE_FRONT_MATTER}…\x1b[0m");
+        return;
+    } else {
+        let _ = write!(text, "{OUTLINE_FRONT_MATTER}@\x1b[0m");
+        return;
+    };
+    let _ = write!(text, " {arrow}->\x1b[0m ");
+    if start > 0 {
+        let _ = write!(text, "{OUTLINE_FRONT_MATTER}…\x1b[0m");
     }
-    let _ = write!(text, " {OUTLINE_FRONT_MATTER}->\x1b[0m ");
+    if broken {
+        let _ = write!(
+            text,
+            "{DIRECTORY_ENTRY_SYMLINK_BROKEN}{}\x1b[0m",
+            &target[start..]
+        );
+        return;
+    }
+    // The face boundary is placed after the cut.
     let last = last_component(target);
-    if last > 0 {
+    if start < last {
         let _ = write!(
             text,
             "{DIRECTORY_ENTRY_SYMLINK_TARGET}{}\x1b[0m",
-            &target[..last]
+            &target[start..last]
         );
     }
-    let name = &target[last..];
+    let name = &target[start.max(last)..];
     match resolved {
         LinkTarget::Directory => {
             let face = catalog.listing_icon(Path::new(""), true).face;
-            let slash = if name.ends_with('/') { "" } else { "/" };
+            let slash = if slash == 1 { "/" } else { "" };
             let _ = write!(text, "{face}{name}{slash}\x1b[0m");
         }
         LinkTarget::File => {
-            let face = catalog.listing_icon(Path::new(name), false).face;
+            // The face of the target's own name, not of its cut tail.
+            let face = catalog.listing_icon(Path::new(&target[last..]), false).face;
             let _ = write!(text, "{face}{name}\x1b[0m");
         }
         _ => text.push_str(name),
     }
+}
+
+/// The byte where the rightmost `keep` cells of `target` start, moved to a
+/// `/` (kept) or past a `-` within [`LINK_CUT_SLACK_CELLS`] cells after the
+/// cut when one is there. A wide character the cut splits is dropped.
+fn cut_start(target: &str, keep: usize) -> usize {
+    let mut cells = visible_width(target);
+    let mut start = target.len();
+    for (index, ch) in target.char_indices() {
+        if cells <= keep {
+            start = index;
+            break;
+        }
+        cells -= visible_width(ch.encode_utf8(&mut [0; 4]));
+    }
+    let mut slack = 0;
+    for (index, ch) in target[start..].char_indices() {
+        if slack > LINK_CUT_SLACK_CELLS {
+            break;
+        }
+        match ch {
+            '/' => return start + index,
+            '-' => return start + index + 1,
+            _ => slack += visible_width(ch.encode_utf8(&mut [0; 4])),
+        }
+    }
+    start
 }
 
 /// Where a link target's last component starts: after its last `/` that is

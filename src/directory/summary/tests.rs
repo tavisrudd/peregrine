@@ -278,3 +278,131 @@ fn selection_lookup_descends_without_allocating_for_other_entries() {
         );
     }
 }
+
+/// The plain ` -> target` a link gets in `room` cells.
+fn link_text(target: &str, resolved: LinkTarget, room: usize, bare: bool) -> String {
+    let mut text = String::new();
+    write_link_target(
+        &mut text,
+        target,
+        resolved,
+        room,
+        bare,
+        &crate::test_fixtures::CATALOG,
+    );
+    pere_text::strip_ansi(&text)
+}
+
+#[test]
+fn a_narrow_target_keeps_its_rightmost_cells_from_a_component_boundary() {
+    let bat = "/nix/store/8k2v3p0jwlcdk1xq0kmz7c3b4h0p4ffr-bat-0.24.0/bin/bat";
+    let hello = "/nix/store/8k2v3p0jwlcdk1xq0kmz7c3b4h0p4ffr-hello-2.12";
+    let vendor = "../../shared/configuration/vendor/base.toml";
+    // Unbounded and wide rows show the whole target.
+    assert_eq!(
+        link_text(bat, LinkTarget::File, usize::MAX, false),
+        format!(" -> {bat}")
+    );
+    assert_eq!(
+        link_text(hello, LinkTarget::Directory, 4 + hello.len() + 1, false),
+        format!(" -> {hello}/")
+    );
+    // One cell short cuts from the left. The Nix hash drops first; a `-`
+    // within a few cells moves the cut past it, a `/` to it.
+    assert_eq!(
+        link_text(bat, LinkTarget::File, 4 + 20, false),
+        " -> …bat-0.24.0/bin/bat"
+    );
+    assert_eq!(
+        link_text(hello, LinkTarget::Directory, 4 + 13, false),
+        " -> …hello-2.12/"
+    );
+    assert_eq!(
+        link_text(vendor, LinkTarget::File, 4 + 18, false),
+        " -> …/vendor/base.toml"
+    );
+    // Too few cells for a useful tail: the row still says "link".
+    for room in [5, 4 + LINK_TARGET_MIN_CELLS - 1] {
+        assert_eq!(link_text(bat, LinkTarget::File, room, false), " -> …");
+    }
+    // No room for the arrow: the colour-free `@` mark.
+    for room in [0, 4] {
+        assert_eq!(link_text(bat, LinkTarget::File, room, false), "@");
+    }
+    // A row with a content excerpt shows the bare arrow at most.
+    assert_eq!(
+        link_text("a.rs", LinkTarget::File, usize::MAX, true),
+        " -> …"
+    );
+    // Every cut fits its room.
+    for room in 0..80 {
+        for (target, resolved) in [(bat, LinkTarget::File), (hello, LinkTarget::Directory)] {
+            let text = link_text(target, resolved, room, false);
+            assert!(
+                crate::glyph_width::visible_width(&text) <= room.max(1),
+                "{room}: {text:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_cut_through_a_wide_character_drops_it_and_faces_follow_the_cut() {
+    let target = "共有/設定ファイル";
+    for room in 4 + LINK_TARGET_MIN_CELLS..4 + 20 {
+        let text = link_text(target, LinkTarget::Directory, room, false);
+        assert!(
+            crate::glyph_width::visible_width(&text) <= room,
+            "{room}: {text:?}"
+        );
+        assert!(text.ends_with("ル/"), "{text:?}");
+    }
+    // A cut inside the last component leaves no leading part to style.
+    let mut styled = String::new();
+    write_link_target(
+        &mut styled,
+        "parent/a-very-long-last-component",
+        LinkTarget::Other,
+        4 + 12,
+        false,
+        &crate::test_fixtures::CATALOG,
+    );
+    assert!(
+        !styled.contains(DIRECTORY_ENTRY_SYMLINK_TARGET.ansi),
+        "{styled:?}"
+    );
+    assert_eq!(pere_text::strip_ansi(&styled), " -> …component");
+}
+
+#[test]
+fn a_phone_width_link_row_at_depth_two_fits_the_row() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("deep/er/keep.rs");
+    std::os::unix::fs::symlink(
+        "/nix/store/8k2v3p0jwlcdk1xq0kmz7c3b4h0p4ffr-bat-0.24.0/bin/bat",
+        tree.0.join("deep/er/bat"),
+    )
+    .unwrap();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let query = facts
+        .prepare_query(&DirectoryQuery::parse(""), ContentScope::Line, &permit)
+        .unwrap();
+    for columns in [30, 40, 54] {
+        let summary = facts.project(&query, 20, columns, None, &permit).unwrap();
+        let row = summary
+            .rows
+            .iter()
+            .map(|row| pere_text::strip_ansi(&row.text))
+            .find(|row| row.contains(" bat"))
+            .unwrap();
+        assert!(
+            crate::glyph_width::visible_width(&row) <= columns,
+            "{columns}: {row:?}"
+        );
+        assert!(
+            row.contains(" bat -> …") || row.ends_with(" bat@"),
+            "{row:?}"
+        );
+    }
+}
