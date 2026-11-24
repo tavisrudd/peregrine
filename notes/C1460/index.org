@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1460
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1431 agent, startup measurement 2026-11-24
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fd6-31f6-7716-82a3-41463ec91289
+:ADDED: [2026-11-24 Tue 16:13]
+:END:
+#+title: C1460 — Opening a link farm makes a realpath walk per link
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fd6-5767-77a4-aa85-b6d77717bdfc
+:ADDED: [2026-11-24 Tue 16:13]
+:END:
+
+Where: global startup and directory mode, when the viewer opens a
+directory full of symlinks such as =/run/current-system/sw/bin= or a Nix
+profile's =bin=.
+
+Today, on main (before C1431's link reading), opening such a directory
+makes about twelve =readlink= calls per link from one thread, the pattern
+of a glibc-style =realpath= walk: a little over twenty thousand calls for
+the roughly fourteen hundred links of =sw/bin=. The caller is not yet
+identified; candidates are the content-listing child process and a
+=canonicalize= per entry somewhere in the opening or preview path.
+
+Why it matters: these calls are on the path to the first listing frame,
+which already misses the 16 ms budget on =sw/bin=; C1431 adds only two
+calls per link.
+
+Target: find the caller with =strace -f -k= (or =perf trace=) on a
+retained release build, and remove the per-link walk or make it one call
+per link, without changing what is listed.
+
+Origin: found by the C1431 agent's startup measurement, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fd6-5767-77a4-aa85-b6d68b5264a9
+:ADDED: [2026-11-24 Tue 16:13]
+:END:
+
+Investigation first; the fix's paths are set by the finding.
+
+Gate: the caller named on this card with a stack; a fix that cuts the
+calls per link, measured on =sw/bin= against main with an A/A null through
+=scripts/retain-bin.sh= and =scripts/bench_ab.py=, output parity kept.
+
+* TODO Find and remove the per-link realpath walk
+:PROPERTIES:
+:ID: org:01a20fd6-5767-77a4-aa85-b6d58257dbd1
+:ADDED: [2026-11-24 Tue 16:13]
+:END:

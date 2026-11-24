@@ -166,6 +166,7 @@ lowest risk to highest.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C1458/index.org][C1458]] — Directory search match count wraps onto its own row at tiny sizes.
+- [[file:../C1460/index.org][C1460]] — Opening a link farm makes a realpath walk per link.
 
 ** 3. User requests and decided designs
 :PROPERTIES:
