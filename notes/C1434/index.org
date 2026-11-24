@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1434
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24): research explicit visible marks and regions per buffer, Emacs's model as reference; first use is selecting what to copy; uniform across all buffer kinds; shared buffers across windows as Emacs does
 :CREATED_BY: opus-5.5-medium
@@ -16,6 +16,10 @@
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 - Card state STARTED → WAITING [2026-11-24 Tue 15:44]
   Note: Report delivered; open questions for Tavis before filing follow-up cards
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state WAITING → DONE [2026-11-24 Tue 15:58]
+  Note: Report and Tavis's answers recorded (decision-region); cards C1436-C1442
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
@@ -86,8 +90,13 @@ projected text without source positions, reload, and the mouse, names the
 key bindings with conflicts checked, and orders the work against C1351,
 C1377 and C1411.
 
-* TODO Research and design report
+* DONE Research and design report
 :PROPERTIES:
 :ID: org:01a20fb0-dcf1-7693-bcc5-c83194f13e50
 :ADDED: [2026-11-24 Tue 15:32]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 15:58] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:

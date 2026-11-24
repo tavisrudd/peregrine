@@ -1674,6 +1674,21 @@ and colour follow the source-view wrap sigil under card C895).
   establish patterns for native versus Wasm components
   ([[file:../notes/C1415/index.org][C1415]],
   [[file:../notes/C1281/index.org][C1281]]).
+- <<decision-region>> User decision, 2026-11-24: every buffer kind gets an
+  Emacs mark and region, first used to choose what to copy
+  ([[file:../notes/C1434/report--region-design.org][the region design]]).
+  The mark belongs to the buffer and point to the window, so windows on one
+  buffer have their own points and regions, drawn as Emacs draws them (in
+  the selected window). The mark is active only after =C-SPC= or another
+  explicit command; jumps that push the mark ring never activate it, and an
+  inactive mark is not shown. Selection and copy follow what is rendered,
+  in display order, not where the text came from in the file: generated
+  rows count where they are shown, and the copy is the rendered text, with
+  its sanitized substitutions, never raw control bytes. =M-w= also copies
+  the rendered text of folded bodies inside the region; a second command
+  copies only what is visible. On a phone, =v= starts a region and =w= or
+  =y= copies it. Links follow on button release, so a drag can start on a
+  link ([[file:../notes/C1436/index.org][C1436]] and its sequence).
 
 
 ** Compiled startup image

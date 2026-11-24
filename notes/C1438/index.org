@@ -1,0 +1,59 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1438
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fc7-504c-7295-8e3a-f02d13977298
+:ADDED: [2026-11-24 Tue 15:57]
+:END:
+#+title: C1438 — Generated card rows in display order
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fc8-05e7-710f-abc6-e669f76a9d4c
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Where: Org cards (=notes/C*/index.org=) and other buffers with generated
+rows, such as the =Title:=, =Groups:= and =Depends on:= rows shown at the top
+of a card.
+
+Today the generated rows are drawn at the top but stored after the body in
+the buffer's prepared text, so buffer order differs from display order. A
+region from =Title:= into the first paragraph would cover the whole body.
+
+Why it matters: per the user decision =decision-region= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]], selection and copy follow what is rendered,
+in display order, not where text came from.
+
+Target: store generated text before the body so buffer order equals
+display order, updating origins, positions, saved marks, search and plain
+output that assume the generated text follows the body.
+
+Design detail: [[id:org:01a20fba-c8a7-7034-8897-70423eedfee3][generated rows in buffer order]] in [[file:../C1434/report--region-design.org][the region design report]].
+
+Origin: C1434's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fc8-05e7-710f-abc6-e668ede9f171
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Allowed paths: the generated-text producer and the prepared text, their
+consumers, =docs/context/render.org=, their tests.
+
+Gate: positions, search, marks, reload and plain output unchanged in
+behaviour; a region from =Title:= into the body covers only the rows
+between, once C1436 and C1437 exist; the corpus tests pass.
+
+* TODO Generated rows before the body
+:PROPERTIES:
+:ID: org:01a20fc8-05e7-710f-abc6-e6676de6ad36
+:ADDED: [2026-11-24 Tue 15:58]
+:END:

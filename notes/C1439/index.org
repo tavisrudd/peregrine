@@ -1,0 +1,71 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1439
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fc7-50bf-704a-8953-ed092d437d62
+:ADDED: [2026-11-24 Tue 15:57]
+:END:
+#+title: C1439 — Copy the region as rendered with M-w
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fc8-05fa-73a8-8999-7414eb88dc7e
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Where: global; every buffer kind.
+
+Today the viewer copies only fixed things (an Org link, picker
+selections) to the clipboard; there is no way to copy a chosen span.
+
+Target, per the user decision =decision-region= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: =core/kill-ring-save= on =M-w= (and =w= / =y= in
+=core/region-mode=) copies the region as rendered, in display order: the
+text the user sees, with link descriptions rather than link syntax and
+without hidden markup, generated rows where they are shown, and the
+rendered text of folded bodies inside the region; decoration (table
+borders, connectors) is not copied; sanitized substitutions stay, never
+raw control bytes. A second command, =core/copy-region-visible=, copies
+only what is visible (folded bodies left out). Both deactivate the mark,
+clamp to the window's narrowing with an echo, and write the clipboard
+through the existing path (OSC 52) with its size limit. This replaces the
+placeholder C392 (which wanted raw source bytes) and leaves the kill ring
+itself to C391.
+
+Reuse: the existing copy and clipboard path
+([[file-rev:4cc0453a4:src/tui/kill.rs][kill.rs]]), the row run kinds
+(copied, replacement, hidden, decoration). Design detail:
+[[id:org:01a20fba-c8a8-7478-a12c-99b367d89239][what copy takes]] in [[file:../C1434/report--region-design.org][the region design report]] (its
+Markdown source mapping and Org-syntax default are superseded by the
+rendered-text decision).
+
+Origin: C1434's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fc8-05fa-73a8-8999-74136e8b0ed6
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Allowed paths: =src/tui/kill.rs=, a region command module, the mode
+capability if the rendered text needs one per mode, =src/tui/keymap.rs=,
+=src/tui/help.rs=, =docs/guide/navigation.md=,
+=docs/context/navigation-and-pickers.org=, their tests.
+
+Gate: copies checked for Org (links, emphasis, folded bodies, included
+files), Markdown, source files, generated rows, the =d= raw drawer,
+narrowing clamp and the size refusal; both commands; a tmux check that the
+clipboard receives the text at both widths. Depends on C1436, C1437 and
+C1438.
+
+* TODO Copy commands
+:PROPERTIES:
+:ID: org:01a20fc8-05fa-73a8-8999-7412026d6926
+:ADDED: [2026-11-24 Tue 15:58]
+:END:

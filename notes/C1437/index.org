@@ -1,0 +1,62 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1437
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fc7-4fcb-73cd-b0a4-30481f09f2a8
+:ADDED: [2026-11-24 Tue 15:57]
+:END:
+#+title: C1437 — Region face and drawing in the selected window
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fc8-05d3-7772-92f7-46b1de3dd417
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Where: global; the body of every contents window.
+
+Today nothing draws a region; C1436 adds the mark and region but they are
+invisible.
+
+Target, per the user decision =decision-region= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: draw the region with a new =region= face in the one
+canvas function every view already uses for body rows, extending to the
+line end when the region includes the newline, layered under search
+matches and the current line. As in Emacs, the region shows in the
+selected window; another window on the same buffer has its own point and
+shows no region while unselected. The region follows display order: it
+covers the rows between point and mark as rendered.
+
+Reuse: the source search painter's run walk and =patch_byte_span= in the
+canvas. Design detail: [[id:org:01a20fba-c8a8-7478-a12c-99b49976a72a][drawing the region]] and
+[[id:org:01a20fba-c8a8-7478-a12c-99b5f77c62f8][region per window]] in [[file:../C1434/report--region-design.org][the region design report]].
+
+Origin: C1434's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fc8-05d3-7772-92f7-46b0b52001b0
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Allowed paths: =crates/pere-core/src/faces.rs=, =src/tui/canvas.rs=,
+=src/tui/cell_map.rs=, the window draw loop's paint state, the theme and
+face docs, =docs/context/drawing-and-input.org=, their tests.
+
+Gate: region drawn in Org, Markdown, source, =*help*= and a card with
+generated rows (after C1438), at 100 and 54 columns, over wrapped and
+folded rows, and in a split on one buffer (selected window only); a
+zero-allocation test for a warm frame with an active region; fast-build
+instruction guard on the canvas path. Depends on C1436.
+
+* TODO Region face and drawing
+:PROPERTIES:
+:ID: org:01a20fc8-05d3-7772-92f7-46afa7d243fc
+:ADDED: [2026-11-24 Tue 15:58]
+:END:

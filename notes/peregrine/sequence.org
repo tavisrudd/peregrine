@@ -178,6 +178,12 @@ comes first in this group, in slice order.
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
 - [[file:../C1431/index.org][C1431]] — Symlink targets in directory listings (Tavis, 2026-11-24; display steps first, follow and click steps after C1432).
 - [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
+- [[file:../C1436/index.org][C1436]] — Buffer mark state and region commands (Tavis, 2026-11-24; decision-region).
+- [[file:../C1437/index.org][C1437]] — Region face and drawing (after C1436).
+- [[file:../C1438/index.org][C1438]] — Generated card rows in display order (before C1439).
+- [[file:../C1439/index.org][C1439]] — Copy the region as rendered with M-w (after C1436, C1437 and C1438).
+- [[file:../C1440/index.org][C1440]] — Shift selection (after C1436).
+- [[file:../C1441/index.org][C1441]] — Mouse selection, links follow on release (after C1437).
 - [[file:../C1160/index.org][C1160]] — Indicator glyphs as readable text or decoration.
 - [[file:../C1168/index.org][C1168]] — LaTeX environments carry source runs.
 - [[file:../C1192/index.org][C1192]] — Org round-tripping when the viewer writes back to files (after C1190; design).

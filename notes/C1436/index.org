@@ -1,0 +1,79 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1436
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fc7-4f3d-733e-9c48-100202b9d563
+:ADDED: [2026-11-24 Tue 15:57]
+:END:
+#+title: C1436 — Buffer mark state and region commands
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fc8-05c0-7005-b691-f71fcedb85d8
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Where: global; every buffer kind (Org, Markdown, source files, generated
+buffers) in every contents window.
+
+Today there is no active mark: point is per window and the mark ring only
+records positions to jump back to (the newest ring entry acts as the mark
+for =b=). The user cannot start a selection.
+
+Why it matters: every region feature (drawing, copying, shift and mouse
+selection) needs a mark the user activates.
+
+Target, per the user decision =decision-region= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: one mark state per buffer (mark position, active
+flag, temporary kind for shift and mouse selection, generation), shared by
+every window showing the buffer the way folds are, while each window keeps
+its own point, so each window's region runs from its own point to the
+buffer's mark, as in Emacs. The mark is active only after an explicit
+command: =core/set-mark-command= (=C-SPC=; =C-SPC C-SPC= toggles; on a
+phone =v=), =core/exchange-point-and-mark= (=C-x C-x=),
+=core/mark-whole-buffer= (=C-x h=), =core/deactivate-mark=, and =C-u C-SPC=
+for =core/pop-to-mark-command=. Jumps that push the mark ring never
+activate the mark, and while a region is active they do not move its
+anchor. A minor mode =core/region-mode=, on only while a region is active,
+binds =C-g= and =ESC= to deactivate (and later =w= / =y= to copy, from
+C1439). Bind the key string ="C-SPC"= only: ="C-@"= names the viewer's
+internal null-key event. Check =v=, =x x= and =x h= against every map.
+
+Reuse: the shared fold state's sharing pattern, the mark ring
+([[file-rev:4cc0453a4:src/tui/mark_ring.rs][mark_ring.rs]]) and the saved
+mark type from C1411. Design detail: [[id:org:01a20fba-c8a8-7478-a12c-99b6d104c03d][buffer mark state]],
+[[id:org:01a20fba-c8a8-7478-a12c-99b166faf5dd][commands and keys]],
+[[id:org:01a20fba-c8a8-7478-a12c-99b049f17905][region minor mode]] and
+[[id:org:01a20fba-c8a7-7034-8897-704daf425bab][shared buffers across windows]] in [[file:../C1434/report--region-design.org][the region design report]].
+
+Origin: C1434's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fc8-05c0-7005-b691-f71e17ef4d41
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Allowed paths: =src/tui/mark_ring.rs=, a new =src/tui/mark_state.rs=,
+the document and source command interpretation modules, =src/tui/keymap.rs=,
+minor-mode records, =src/tui/help.rs=, =docs/guide/navigation.md=,
+=docs/context/navigation-and-pickers.org=, their tests.
+
+Gate: tests for activation, toggling, exchange, whole buffer, =C-g=
+deactivation, one mark shared by two windows on a buffer with different
+points, the mark kept across bury and return, jumps not activating or
+moving an active mark, =b= and the mark pickers unchanged; keymap goldens
+updated; warm dispatch allocation ceilings hold. No drawing yet: echo
+messages are the visible check.
+
+* TODO Mark state and commands
+:PROPERTIES:
+:ID: org:01a20fc8-05c0-7005-b691-f71d14b9bf40
+:ADDED: [2026-11-24 Tue 15:58]
+:END:

@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1441
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fc7-519f-7376-b9fc-8d11001d6d65
+:ADDED: [2026-11-24 Tue 15:57]
+:END:
+#+title: C1441 — Mouse selection with drag and multi-click
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fc8-0626-760b-ab0d-102eb0d9e74e
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Where: global; the body text of contents windows.
+
+Today a body press follows a link on press and otherwise moves point;
+there is no mouse selection.
+
+Target, per the user decision =decision-region= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: drag selects a temporary region
+(=core/mouse-drag-region=), double click selects a word and triple click a
+line, the view scrolls when a drag reaches the body edge, and links follow
+on button release so a drag can start on link text. Body presses go
+through the keymap like every other input; one drag tracker serves window
+dividers and regions, and one click counter is shared with the tree.
+
+Design detail: [[id:org:01a20fba-c8a7-7034-8897-704ee2212ecd][mouse]] and
+[[id:org:01a20fba-c8a7-7034-8897-704c3ef06296][phone over SSH]] in [[file:../C1434/report--region-design.org][the region design report]].
+
+Origin: C1434's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fc8-0626-760b-ab0d-102dedf7d6d3
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
+
+Allowed paths: the body mouse path in =src/tui.rs=, frame drag state,
+pointer chords in =src/tui/keymap.rs=, click counting in
+=src/tui/outline_tree.rs=, =docs/context/drawing-and-input.org=,
+=docs/guide/navigation.md=, their tests.
+
+Gate: drag, double and triple click in Org, Markdown and source at 100 and
+54 columns; links follow on release and a drag from a link selects; divider
+drags and tree double clicks unchanged; no allocation in warm pointer
+motion. Depends on C1437.
+
+* TODO Mouse selection
+:PROPERTIES:
+:ID: org:01a20fc8-0626-760b-ab0d-102c44c7595a
+:ADDED: [2026-11-24 Tue 15:58]
+:END:
