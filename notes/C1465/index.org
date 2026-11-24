@@ -1,0 +1,57 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1465
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1431 review, 2026-11-24 (pre-existing on main)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fdf-d3a6-7422-8e6e-9ddfc0d25210
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+#+title: C1465 — Directory mode line names a linked root by its resolved store name at narrow widths
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fe0-1bd8-7562-9fe0-2498434ae1ce
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+
+Where: directory mode's mode line, when the listed root is itself a link
+(=pere ~/.nix-profile=).
+
+Today at 100 columns the mode line names the root =~/.nix-profile=, but at
+54 columns it shows the resolved store basename
+(=64qylg5ddm8z1j42qc1ay0g13zhb…=). Main does the same; it is not yet known
+whether the narrow form is meant to show the resolved path.
+
+Why it matters: the name the user typed is the one they recognise; a
+store hash on a phone tells them nothing.
+
+Target: the mode line keeps the root's spelled name (the link) at every
+width, shortened the same way at narrow widths; the target is shown by the
+root row (C1431).
+
+Origin: the C1431 review, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fe0-1bd8-7562-9fe0-249745d309e0
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+
+Allowed paths: the mode line's directory segment and its tests,
+=docs/context/drawing-and-input.org=.
+
+Gate: first confirm which code picks the resolved name at narrow widths
+and whether that was intended (record it here); then a test at 54 columns
+that keeps the link's name; tmux at both widths.
+
+* TODO Keep the linked root name
+:PROPERTIES:
+:ID: org:01a20fe0-1bd8-7562-9fe0-24969cabbe11
+:ADDED: [2026-11-24 Tue 16:24]
+:END:

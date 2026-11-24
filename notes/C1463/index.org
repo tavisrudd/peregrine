@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1463
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1431 review, 2026-11-24 (pre-existing on main)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fdf-d30d-7398-b218-a5d9f9b13fec
+:ADDED: [2026-11-24 Tue 16:24]
+:DEPENDS_ON: C1431
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1431 [2026-11-24 Tue 16:24]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1463 — Directory content search skips links to files
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fe0-1bb2-71f5-9081-c5e88600e86b
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+
+Where: directory mode (=core/directory-mode=) with a content search scope
+(=M-s=, a =#= term such as =md # hi=).
+
+Today content search reads regular files only: in a folder with
+=README.md= and =readme-link.md -> README.md=, the query =md # hi= matches
+=README.md= but not the link, although the link's row opens the same file.
+
+Why it matters: in dotfile farms and Nix profiles most files are links, so
+content search silently misses them.
+
+Target: a link that resolves to a regular file is searched like a file,
+under the same size and binary limits, with its excerpt shown on the
+link's row (C1431 limits such rows' targets to =-> …=). A link that
+resolves outside the listed tree is still searched; the same file reached
+twice is searched once per row.
+
+Reuse: the content scope in
+[[file-rev:4cc0453a4:src/directory/content.rs][content.rs]]; C1431's
+resolved link kind.
+
+Origin: the C1431 review, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fe0-1bb2-71f5-9081-c5e711da5252
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+
+Allowed paths: =src/directory/content.rs=, =src/directory/query.rs=,
+their tests, =docs/context/navigation-and-pickers.org=. Depends on C1431.
+
+Gate: a test that =md # hi= matches both the file and its link; a broken
+link is skipped without error; tmux at both widths.
+
+* TODO Search linked files
+:PROPERTIES:
+:ID: org:01a20fe0-1bb2-71f5-9081-c5e6fdc2b75b
+:ADDED: [2026-11-24 Tue 16:24]
+:END:

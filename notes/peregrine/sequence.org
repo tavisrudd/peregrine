@@ -180,6 +180,9 @@ comes first in this group, in slice order.
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
 - [[file:../C1431/index.org][C1431]] — Symlink targets in directory listings (Tavis, 2026-11-24; display steps first, follow and click steps after C1432).
 - [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
+- [[file:../C1463/index.org][C1463]] — Directory content search skips links to files (after C1431).
+- [[file:../C1464/index.org][C1464]] — A broken link counts as a match but selects nothing (after C1431).
+- [[file:../C1465/index.org][C1465]] — Mode line names a linked root by its store name at narrow widths.
 - [[file:../C1459/index.org][C1459]] — C-l selects the directory it came from (after C1432).
 - [[file:../C1461/index.org][C1461]] — Visible mark and region group (members C1436–C1442).
 - [[file:../C1436/index.org][C1436]] — Buffer mark state and region commands (Tavis, 2026-11-24; decision-region).

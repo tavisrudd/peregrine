@@ -1,0 +1,64 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1464
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1431 review, 2026-11-24 (pre-existing on main)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fdf-d355-77b9-8a10-ded14b89412f
+:ADDED: [2026-11-24 Tue 16:24]
+:DEPENDS_ON: C1431
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1431 [2026-11-24 Tue 16:24]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1464 — A broken link counts as a directory search match but selects nothing
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fe0-1bc7-77af-ad21-bcbe9914cf9f
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+
+Where: directory mode (=core/directory-mode=) search.
+
+Today a query that matches only a broken link (=dangling -> missing=)
+reports "1 matches", but =RET= echoes "No match" because a broken link's
+row selects nothing, and the keyboard skips the row.
+
+Why it matters: the count and the selection disagree, and once C1431's
+follow command exists, =C-j= on a broken link must be reachable to echo
+why it cannot follow.
+
+Target: a broken link row is selectable; =RET= on it echoes why it cannot
+open (target missing, loop, permission), and the match count and selection
+agree.
+
+Reuse: C1431's resolved link kinds (=Broken=, =Denied=, =Unreadable=).
+
+Origin: the C1431 review, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fe0-1bc7-77af-ad21-bcbd1c1b4c65
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
+
+Allowed paths: =src/directory/entry.rs=, =src/tui/entry_view.rs=, their
+tests, =docs/guide/navigation.md=. Depends on C1431.
+
+Gate: tests that a broken link can be selected and =RET= echoes the reason
+without changing the view; the count matches selectable rows; tmux at both
+widths.
+
+* TODO Make broken links selectable
+:PROPERTIES:
+:ID: org:01a20fe0-1bc7-77af-ad21-bcbc5f7e554c
+:ADDED: [2026-11-24 Tue 16:24]
+:END:
