@@ -1,0 +1,85 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1435
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-24): research integrating vc status, Git first but open ended, especially in directory mode; status indicators and filters as in ~/src/fzfx and broot's 'br -gc :gs'; toggle preview between contents and diff as fzfx does
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fb9-5137-70be-a88d-f9c9b23c320f
+:ADDED: [2026-11-24 Tue 15:42]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-24 Tue 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1435 — Research: version-control status in directory mode (indicators, filters, diff preview)
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fb9-833e-7486-bc05-8c726f327d39
+:ADDED: [2026-11-24 Tue 15:42]
+:END:
+
+Where: directory mode (=core/directory-mode=, the tree that =x d=, =x f=
+and =C-x C-f= open) and its preview pane first; later any listing or
+picker that shows files, and the modeline.
+
+Today the directory listing knows nothing about version control: it does
+not mark modified, added, untracked, ignored or conflicted files, cannot
+narrow to them, and its preview always shows a file's contents. Git is
+used elsewhere: Git revision resources and their providers (see
+[[file-rev:4cc0453a4:docs/context/resource-providers.org][the resource
+providers doc]], "Git resource execution"), and ignore rules in the
+directory scan.
+
+Why it matters: "what changed here" is the most common question when
+browsing a working tree. Tavis uses two tools that answer it, and wants the
+same in peregrine:
+- =~/src/fzfx= (Tavis's fzf front end, in Haskell): status indicators per
+  file, status filters, and a key that toggles the preview between the
+  file's contents and its diff;
+- broot's =br -gc :gs=: the tree narrowed to files with a Git status, each
+  marked with its status, with the tree's ancestors kept for context.
+
+Target: a researched design for version-control status in peregrine:
+indicators on directory rows (and directories summarizing their children),
+status filters that combine with the Orderless query, a preview toggle
+between contents and diff, Git first behind an interface open to other
+version-control systems (jj and others), with the costs of =git status= on
+large trees handled within the performance rules.
+
+Origin: Tavis, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fb9-833e-7486-bc05-8c710543ede2
+:ADDED: [2026-11-24 Tue 15:42]
+:END:
+
+Research only: no code changes. Output is
+=notes/C1435/report--vc-status-design.org= plus follow-up implementation
+cards proposed in it (the coordinator files them).
+
+Gate: the report describes fzfx's and broot's behaviour from their sources
+or docs (indicators, filter semantics, keys, preview toggle, how status is
+gathered and refreshed), surveys how Emacs (vc-dir, magit-status, dired
+with diff-hl or vc indicators) presents the same, maps it onto peregrine's
+directory scan, query, row builder, preview and worker model with the exact
+places to change, settles the status source (=git status --porcelain=v2=,
+libgit2 or gitoxide, a filesystem watch or refresh), its cost and
+cancellation on large and nested repositories and submodules, how status
+facts reach rows without blocking the first frame (no loading states), the
+query syntax for filters, the faces, the named commands and keys with
+conflicts checked, and the version-control interface for other systems, and
+orders the work.
+
+* TODO Research and design report
+:PROPERTIES:
+:ID: org:01a20fb9-833e-7486-bc05-8c708e9e458b
+:ADDED: [2026-11-24 Tue 15:42]
+:END:
