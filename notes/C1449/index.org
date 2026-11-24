@@ -9,6 +9,16 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fcc-470e-759e-8a35-463810c53c50
 :ADDED: [2026-11-24 Tue 16:02]
+:GROUPS: C1457
+:DEPENDS_ON: C1445 C1448
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1457 [2026-11-24 Tue 16:06]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- DEPENDS_ON (none) → C1445 C1448 [2026-11-24 Tue 16:06]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1449 — Preview kinds and the diff preview
 #+date: 2026-11-24

@@ -1,0 +1,74 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1457
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Group for the C1435 version-control cards (Tavis, 2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcf-af49-7064-9fc5-1ed16e36f63e
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+#+title: C1457 — Version-control status in directory mode
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcf-d4af-7394-950e-b6ec1f50717b
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+
+Where: directory mode (=core/directory-mode=) and its preview pane, the
+file picker, the modeline, and a new repository overview mode.
+
+This group gathers the version-control status work that came out of the
+research in [[file:../C1435/index.org][C1435]]
+([[file:../C1435/report--vc-status-design.org][its report]]) and the user
+decision =decision-vc-status= in
+[[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window
+plan]]: one status letter per row inside a repository (=M=, =S=, =?=, =C=,
+=I=), filter terms and =M-g= for changed entries, a preview that toggles
+between contents and a magit-style diff, the =C-x v d= changed-files
+listing, and a separate overview mode for folders that hold repositories.
+Git comes first behind an interface that other systems can fill later.
+
+Members are listed live under the members heading below, with their
+prerequisites; =c 1457 members= shows readiness and blockers. The first
+member (the interface and Git backend) needs nothing; the scan-facts member
+waits for [[file:../C1431/index.org][C1431]], which changes the same scan
+code.
+
+Rules for every member: status never delays a frame or shows a loading
+state; Git runs only through =WorkerPermit::run= with a deadline and never
+writes the repository; one implementation per behaviour, through the
+version-control interface, never Git-specific code in generic paths.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcf-d4af-7394-950e-b6eb1212219e
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+
+Gate for the group: every member DONE, CANCELLED or parked. The group stays
+NEXT while it runs, never STARTED, so its sequence entry keeps the members'
+position.
+
+* Members
+:PROPERTIES:
+:ID: org:01a20fcf-d4af-7394-950e-b6ea6ac272f2
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+
+#+BEGIN: pere-query :scope ".." :entries files :query "(contains GROUPS $CARD_ID)" :format table :columns "@title,CARD_ID,TODO_STATE,DEPENDS_ON" :sort "CARD_ID" :limit 100
+#+END:
+
+* TODO Keep the members ordered and scoped
+:PROPERTIES:
+:ID: org:01a20fcf-d4ae-7472-ac6e-f05e32317524
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+
+Keep each member's prerequisites and the sequence current as members land
+or new ones are filed.

@@ -9,6 +9,16 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fcc-486b-742f-96bc-f51b2367cfdc
 :ADDED: [2026-11-24 Tue 16:02]
+:GROUPS: C1457
+:DEPENDS_ON: C1445
+:END:
+:LOGBOOK:
+- GROUPS (none) → C1457 [2026-11-24 Tue 16:06]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- DEPENDS_ON (none) → C1445 [2026-11-24 Tue 16:06]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 #+title: C1453 — Modeline version-control lighter
 #+date: 2026-11-24
