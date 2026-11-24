@@ -17,7 +17,6 @@ use crate::org_scan::org_source_globs_in;
 pub(crate) use packages::TEST_TALLY;
 #[cfg(test)]
 use packages::VIEWER;
-#[cfg(test)]
 pub(crate) use packages::directory_faces;
 use packages::directory_faces::*;
 use pere_syntax::prog::prog_faces::*;

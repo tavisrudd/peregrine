@@ -32,6 +32,7 @@ pub(crate) use content::{ContentMatch, ContentScope};
 pub(crate) use query::{
     Narrowing, QueryFacts, RetainedContent, candidate_for, directory_candidate_for,
 };
+use summary::write_link_target;
 pub(crate) use summary::{ExcerptHighlighter, ExcerptSyntax, append_content_excerpt};
 pub(crate) use summary::{RowKind, Summary};
 
@@ -349,9 +350,9 @@ impl Facts {
     }
 
     pub(crate) fn reusable_retained_bytes(&self) -> Option<usize> {
-        // Projection resolves symlink target kinds from live metadata. Those
-        // facts are not retained here, so name/type equality cannot validate
-        // their cached target behavior.
+        // A link's scanned target kind may change without any change to the
+        // directory listing that retention compares, so facts with links are
+        // not retained.
         (!self
             .nodes
             .iter()

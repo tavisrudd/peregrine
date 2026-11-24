@@ -1,7 +1,8 @@
 use super::{
-    EntryKind, ExcerptSyntax, Facts, Narrowing, Policy, QueryFacts, RetainedContent, RowKind,
-    Summary, append_content_excerpt,
+    EntryKind, ExcerptSyntax, Facts, LinkTarget, Narrowing, Policy, QueryFacts, RetainedContent,
+    RowKind, Summary, append_content_excerpt,
     content::{Listing, listing},
+    write_link_target,
 };
 use crate::entry_source::{
     EntryPolicy, EntryPreviewPlacement, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
@@ -15,7 +16,6 @@ use crate::selection::{Candidate, Target};
 use crate::worker::{WorkerJob, WorkerPermit};
 use pere_core::mode::Catalog;
 use std::any::Any;
-use std::fs::metadata;
 use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -62,6 +62,12 @@ impl EntrySnapshot for Facts {
     }
     fn initial_selection(&self) -> Option<&Path> {
         Some(&self.root)
+    }
+    fn root_link_text(&self, catalog: &Catalog, _room: usize) -> Option<String> {
+        let (target, resolved) = self.link(0)?;
+        let mut text = String::new();
+        write_link_target(&mut text, target, resolved, catalog);
+        Some(text)
     }
     fn prepare(
         &self,
@@ -441,15 +447,14 @@ fn project_directory(
                 match facts.kind(id) {
                     EntryKind::Directory => Some((path, true)),
                     EntryKind::File => Some((path, false)),
-                    EntryKind::Symlink => metadata(&path).ok().and_then(|metadata| {
-                        if metadata.is_dir() {
-                            Some((path, true))
-                        } else if metadata.is_file() {
-                            Some((path, false))
-                        } else {
-                            None
-                        }
-                    }),
+                    // The scanned resolved kind, so a row drawn as broken
+                    // never selects a file; opening acts on the file system
+                    // as it is then.
+                    EntryKind::Symlink => match facts.link(id).map(|(_, resolved)| resolved) {
+                        Some(LinkTarget::Directory) => Some((path, true)),
+                        Some(LinkTarget::File) => Some((path, false)),
+                        _ => None,
+                    },
                     EntryKind::Other => None,
                 }
             }),

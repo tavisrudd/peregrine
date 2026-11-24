@@ -461,6 +461,12 @@ link name, and the summary allocation regression with links. The face
 table in =docs/guide/configuration.md= and the directory search section of
 =docs/guide/navigation.md= land in this commit.
 
+The root row's link text reaches directory mode's UI-thread root row through
+one new default method on the entry source interface,
+=EntrySnapshot::root_link_text= in =src/entry_source.rs=, a file outside the
+card's allowed paths; the directory facts implement it from the scanned
+record, so nothing is read on the UI thread.
+
 * TODO Narrow rows
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5088212ecc9

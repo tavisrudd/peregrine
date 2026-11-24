@@ -133,6 +133,12 @@ pub(crate) trait EntrySnapshot: Send + Sync + Any {
     fn narrows_directories(&self) -> bool {
         false
     }
+    /// When the listed root is itself a link: the styled ` -> target` its
+    /// root row shows after the name, given `room` cells after the name.
+    /// Read from facts a worker already gathered; no file system call.
+    fn root_link_text(&self, _catalog: &Catalog, _room: usize) -> Option<String> {
+        None
+    }
     fn prepare_scoped_query(
         self: Arc<Self>,
         query: &str,

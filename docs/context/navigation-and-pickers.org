@@ -2694,6 +2694,23 @@ from its source. A root that is itself a link gets a record keyed at the
 root label. =same_discovery= compares each link's text and kind, so a
 retargeted link is a changed discovery.
 
+The row builder (=summary::format=) writes a link row as its icon and name
+in the =directory-entry-symlink= face, then =write_link_target= appends
+=" -> "= and the target: the leading part in =directory-entry-symlink-target=,
+the last component in the face of what it resolves to (a directory's with one
+trailing =/=), or the whole arrow and target in =directory-entry-symlink-broken=
+for a broken or unreadable link. The icon is that of what the link resolves
+to (=link_icon=), with Nerd Font link-off and lock icons for broken and denied
+links. The target follows the name, so name match offsets are unchanged and
+search never matches target text. A row's selection target comes from the
+scanned kind (=project_directory=), so projection makes no file system call.
+Directory mode redraws its root row on the UI thread (=root_row_text=); a
+root that is itself a link gets its suffix from
+=EntrySnapshot::root_link_text=, computed once when the projection is
+installed and kept for hover redraws. A file link's target face takes one
+more catalog lookup per row, which allocates as a file row's own icon lookup
+does; the summary allocation test holds that ceiling (debt).
+
 A scan compiles its ignore rules once (=src/directory/ignore_rules.rs=): the
 global Git excludes file and every directory above the scan root when the
 scanner is created, then each visited directory's own =.ignore=, =.gitignore=

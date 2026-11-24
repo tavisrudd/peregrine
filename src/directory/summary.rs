@@ -1,9 +1,12 @@
-use super::{Children, ContentScope, Facts, QueryFacts};
+use super::{Children, ContentScope, Facts, LinkTarget, QueryFacts};
 use crate::event_trace;
 use crate::faces::{OUTLINE_FRONT_MATTER, OUTLINE_PATH, SEARCH_LINE, SyntaxColours, SyntaxTheme};
 use crate::glyph_width::visible_width;
+use crate::mode::directory_faces::{
+    DIRECTORY_ENTRY_SYMLINK, DIRECTORY_ENTRY_SYMLINK_BROKEN, DIRECTORY_ENTRY_SYMLINK_TARGET,
+};
 use crate::{search_pattern::syntax::DirectoryQuery, worker::WorkerPermit};
-use pere_core::mode::{Catalog, MajorMode};
+use pere_core::mode::{Catalog, Icon, MajorMode};
 use std::{
     collections::{HashSet, VecDeque},
     fmt::Write,
@@ -429,11 +432,17 @@ pub(super) fn format(
                 segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        let icon = if tree.is_dir(tail) {
-            catalog.listing_icon(Path::new(""), true)
-        } else {
-            facts.write_path(tree.source(tail), &mut entry_path);
-            catalog.listing_icon(&entry_path, false)
+        let link = facts.link(tree.source(tail));
+        let icon = match link {
+            Some((_, resolved)) => link_icon(resolved, catalog, || {
+                facts.write_path(tree.source(tail), &mut entry_path);
+                entry_path.as_path()
+            }),
+            None if tree.is_dir(tail) => catalog.listing_icon(Path::new(""), true),
+            None => {
+                facts.write_path(tree.source(tail), &mut entry_path);
+                catalog.listing_icon(&entry_path, false)
+            }
         };
         // UTF-8 byte lengths bound the prefix, labels and icon. Connector
         // cells are derived only when a joined row fails this quick fit check.
@@ -511,7 +520,8 @@ pub(super) fn format(
             None
         };
         // Faces, the icon, separators and the folded marker fit the slack.
-        let mut text = String::with_capacity(prefix.len() + label_bytes + 128);
+        let link_bytes = link.map_or(0, |(target, _)| target.len() + 64);
+        let mut text = String::with_capacity(prefix.len() + label_bytes + link_bytes + 128);
         let _ = write!(text, "{}{prefix}{}{} ", OUTLINE_PATH, icon.face, icon.glyph);
         let mut offset = prefix.chars().count() + icon.glyph.chars().count() + 1;
         let mut spans = Vec::new();
@@ -582,10 +592,15 @@ pub(super) fn format(
                 segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        if tree.is_dir(tail) && !tree.label(tail).ends_with('/') {
+        // A link's name is the link: never a trailing `/` (the root may be one).
+        if tree.is_dir(tail) && link.is_none() && !tree.label(tail).ends_with('/') {
             text.push('/');
         }
         text.push_str("\x1b[0m");
+        if let Some((target, resolved)) = link {
+            // After the name, so match highlights keep their offsets.
+            write_link_target(&mut text, target, resolved, catalog);
+        }
         // Each segment's spans are sorted and unique within its label, and
         // the segments follow one another: the row's spans need no sort.
         debug_assert!(spans.windows(2).all(|pair| pair[0] < pair[1]));
@@ -1106,6 +1121,95 @@ impl PreviewPlan {
             }
         }
     }
+}
+
+/// The broken-link icon (Nerd Font `md-link_off`).
+pub(crate) const LINK_BROKEN_GLYPH: &str = "\u{F0338}";
+/// The icon of a link the scanner may not resolve (Nerd Font `md-lock`).
+pub(crate) const LINK_DENIED_GLYPH: &str = "\u{F033E}";
+/// What an unreadable link's target reads as; a bare `?` would look like a
+/// sanitized control character.
+const UNREADABLE_TARGET: &str = "⟨unreadable⟩";
+
+/// A link row's icon: what the link resolves to, in the symlink face. A
+/// file's icon is the catalog's for the link's own path, the name the user
+/// opens, which `path` writes only when needed.
+pub(crate) fn link_icon<'a>(
+    resolved: LinkTarget,
+    catalog: &Catalog,
+    path: impl FnOnce() -> &'a Path,
+) -> Icon {
+    let glyph = match resolved {
+        LinkTarget::Directory => catalog.listing_icon(Path::new(""), true).glyph,
+        LinkTarget::File | LinkTarget::Other => catalog.listing_icon(path(), false).glyph,
+        LinkTarget::Broken | LinkTarget::Unreadable => LINK_BROKEN_GLYPH,
+        LinkTarget::Denied => LINK_DENIED_GLYPH,
+    };
+    Icon {
+        glyph,
+        face: DIRECTORY_ENTRY_SYMLINK,
+        listing: DIRECTORY_ENTRY_SYMLINK,
+    }
+}
+
+/// Append a link's ` -> target` after its name. The target's leading part
+/// takes the symlink-target face and its last component the face of what
+/// it resolves to: a directory's, with one trailing `/`, the catalog's
+/// listing face for a file, the plain face otherwise. A broken or
+/// unreadable link's arrow and target take the broken face.
+pub(crate) fn write_link_target(
+    text: &mut String,
+    target: &str,
+    resolved: LinkTarget,
+    catalog: &Catalog,
+) {
+    match resolved {
+        LinkTarget::Broken | LinkTarget::Unreadable => {
+            let target = if resolved == LinkTarget::Unreadable {
+                UNREADABLE_TARGET
+            } else {
+                target
+            };
+            let _ = write!(
+                text,
+                " {DIRECTORY_ENTRY_SYMLINK_BROKEN}->\x1b[0m {DIRECTORY_ENTRY_SYMLINK_BROKEN}{target}\x1b[0m"
+            );
+            return;
+        }
+        _ => {}
+    }
+    let _ = write!(text, " {OUTLINE_FRONT_MATTER}->\x1b[0m ");
+    let last = last_component(target);
+    if last > 0 {
+        let _ = write!(
+            text,
+            "{DIRECTORY_ENTRY_SYMLINK_TARGET}{}\x1b[0m",
+            &target[..last]
+        );
+    }
+    let name = &target[last..];
+    match resolved {
+        LinkTarget::Directory => {
+            let face = catalog.listing_icon(Path::new(""), true).face;
+            let slash = if name.ends_with('/') { "" } else { "/" };
+            let _ = write!(text, "{face}{name}{slash}\x1b[0m");
+        }
+        LinkTarget::File => {
+            let face = catalog.listing_icon(Path::new(name), false).face;
+            let _ = write!(text, "{face}{name}\x1b[0m");
+        }
+        _ => text.push_str(name),
+    }
+}
+
+/// Where a link target's last component starts: after its last `/` that is
+/// not a trailing one. `.`, `..` and `/` are their own last component.
+fn last_component(target: &str) -> usize {
+    let trimmed = target.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return 0;
+    }
+    trimmed.rfind('/').map_or(0, |slash| slash + 1)
 }
 
 /// Whether a shown entry shares its row with its only retained child, as

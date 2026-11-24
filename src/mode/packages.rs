@@ -19,6 +19,13 @@ pere_core::package_faces! {
             ..SAME
         },
     );
+    /// A symbolic link's icon and name in a directory-mode listing.
+    DIRECTORY_ENTRY_SYMLINK "directory-entry-symlink" = own(fg(137, 220, 235));
+    /// The leading part of a link's target text, before its last component.
+    DIRECTORY_ENTRY_SYMLINK_TARGET "directory-entry-symlink-target" = own(fg(95, 163, 173));
+    /// The arrow and target of a broken link: missing, looping or unreadable.
+    DIRECTORY_ENTRY_SYMLINK_BROKEN "directory-entry-symlink-broken" =
+        own(fg(243, 139, 168).with(Face::UNDERLINE));
 }
 
 /// The Org package: the outline, Org and Markdown modes.
