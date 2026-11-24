@@ -97,10 +97,15 @@ budget, the narrowing cut and the pointer rules; startup on a link farm is
 measured as the "Cost" section says, and the scan and row changes pass
 =scripts/bench_fast.py= against main.
 
-* TODO UX design and implementation plan
+* DONE UX design and implementation plan
 :PROPERTIES:
 :ID: org:01a20f95-a3be-712d-87f6-3950b392a828
 :ADDED: [2026-11-24 Tue 15:03]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 15:18] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 
 The design was reviewed on 2026-11-24; the findings and how each was
