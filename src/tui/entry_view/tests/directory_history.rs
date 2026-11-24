@@ -433,3 +433,31 @@ fn a_step_keeps_the_previous_preview_until_the_new_one_is_ready() {
     let target = entries(&mut nav).preview_target().unwrap();
     assert!(entries(&mut nav).preview_for_test().ready_for(&target));
 }
+
+/// A directory deleted after it was shown does not block the steps beyond it.
+#[test]
+fn a_step_to_a_removed_directory_drops_it_from_the_history() {
+    let (fixture, alpha, _) = tree();
+    let root = fixture.path.clone();
+    let beta = root.join("beta");
+    std::fs::create_dir(&beta).unwrap();
+    std::fs::write(beta.join("two.txt"), "two\n").unwrap();
+    let mut nav = directory_navigation(&root, SIZE);
+    for target in [alpha.clone(), beta.clone()] {
+        let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, target, None, SIZE);
+        install(&mut nav, opening);
+    }
+    assert_eq!(state(&mut nav).4, (2, 0));
+    std::fs::remove_dir_all(&alpha).unwrap();
+
+    let mut pending = None;
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    poll_opening(&mut nav, pending.as_ref().unwrap());
+    assert_eq!(state(&mut nav).0, beta, "the shown listing stays");
+    assert_eq!(state(&mut nav).4, (1, 0), "alpha left the history");
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, root);
+    assert_eq!(state(&mut nav).4, (0, 1));
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, beta);
+}

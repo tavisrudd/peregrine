@@ -5504,10 +5504,15 @@ impl Opening {
                 }
             }
             Err(error) => {
-                if let Some(entries) = &mut nav.app.entries
-                    && entries.opening_pending()
-                {
-                    entries.fail_opening(error.clone());
+                if let Some(entries) = &mut nav.app.entries {
+                    if entries.opening_pending() {
+                        entries.fail_opening(error.clone());
+                    }
+                    // A history step that cannot open drops that listing, so
+                    // the next step reaches the ones beyond it.
+                    if let Some(dead) = &self.destination {
+                        entries.history.forget(dead);
+                    }
                 }
                 nav.echo(error);
             }

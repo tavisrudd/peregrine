@@ -3021,7 +3021,10 @@ is applied at install. A
 step whose target is the listing on screen (a preview-click step, or going
 back while an ordinary re-root is pending) cancels the pending opening and
 restores the scope in place through =restore_scope=, the same method the
-zoxide menu's narrowing return uses.
+zoxide menu's narrowing return uses. A history step whose opening fails, such
+as a directory removed since it was shown, drops that listing from the shown
+window's history and echoes the error, so the next step reaches the
+listings beyond it.
 
 Lifetime: directory mode closes its buffer on departure
 (=close_on_departure=), and the history lives in that buffer's window state,

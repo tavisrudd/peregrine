@@ -77,6 +77,13 @@ impl DirectoryHistory {
         Some(target)
     }
 
+    /// Drop every location showing `dead`'s listing, so a directory that
+    /// can no longer open does not block the steps beyond it.
+    pub(super) fn forget(&mut self, dead: &Location) {
+        self.back.retain(|location| !location.same_listing(dead));
+        self.forward.retain(|location| !location.same_listing(dead));
+    }
+
     #[cfg(test)]
     pub(super) fn lengths(&self) -> (usize, usize) {
         (self.back.len(), self.forward.len())
