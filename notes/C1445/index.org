@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1445
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-45c3-7436-af5d-d8d77f13795a
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1445 — Version-control status overlay on directory listings
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f28-774c-97c8-6773096b7718
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: directory mode; each directory listing buffer.
+
+Today nothing joins status to listing entries.
+
+Why it matters: rows, filters and previews all read one per-entry status byte; it must arrive without delaying a frame or showing a loading state.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: each listing inside a repository owns a status job and a =VcMarks= overlay: one byte per entry with its own state and the strongest state below it, stamped with facts and status revisions and published whole. The job starts after the first frame (lazily), on re-root and on =directory-refresh=; a listing outside any repository runs nothing. A refresh keeps the previous overlay until the new one is ready; there is never a mixed revision. A session cache keeps the latest snapshot per repository.
+
+Reuse: the worker jobs and entry buffers in [[file-rev:4cc0453a4:src/tui/entry_view.rs][entry_view.rs]]. Design: [[id:org:01a20fc3-4400-73de-b7c7-a09fa80f1a8e][status facts and the join]] and [[id:org:01a20fc3-4400-73de-b7c7-a09ecc29c139][reaching rows without a loading state]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1443 and C1444.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f28-774c-97c8-6772c25b0186
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and a new module beside it, =src/directory/=, their tests, the navigation context doc.
+
+Gate: join tests (roll-up priority, untracked and ignored inheritance stopping at repository roots, renames); the first frame does not wait; the previous overlay is kept on refresh; cancellation on re-root; no run outside a repository; a startup measurement shows no first-frame cost.
+
+* TODO Status overlay
+:PROPERTIES:
+:ID: org:01a20fcd-1f28-774c-97c8-6771b23e9ff0
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

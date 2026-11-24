@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1452
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-480f-7194-9a27-a49054d47ded
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1452 — Deleted-file rows in the changed-files listing
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f9e-7560-b082-5932ff7a7dd8
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: the changed-files listing (=C-x v d=, C1451).
+
+Today a deleted file has no row because it is not on disk; it shows only in its parent's roll-up.
+
+Why it matters: reviewing changes should show deletions, as Emacs's =vc-dir= does.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: per the decision, in the changed-files listing only, deleted files get placeholder rows (=D=) under their directories; selecting one previews its diff. Elsewhere directory mode keeps showing only what is on disk.
+
+Reuse: the status overlay's deleted paths. Depends on C1451.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f9e-7560-b082-59316c71446b
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/directory/=, the status overlay, their tests, the docs.
+
+Gate: placeholder rows appear only in the changed-files listing, sort with their siblings, preview their diff, and vanish when the deletion is committed or restored; tmux at both widths.
+
+* TODO Deleted-file rows
+:PROPERTIES:
+:ID: org:01a20fcd-1f9e-7560-b082-593073daaf51
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

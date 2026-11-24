@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1456
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-4992-75da-b2f3-c88c85740477
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1456 — Repository overview mode for folders of repositories
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1fe0-7761-bf03-cc31bf3ab8df
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: a new mode for a folder that is not in a repository but holds repositories, such as =~/src=.
+
+Today directory mode shows no status there, by decision.
+
+Why it matters: Tavis uses =lg= (=eza -la --git --git-repos=) to see each repository's branch and whether it is clean.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: a repository overview mode (a major or minor mode over directory listings) that shows each repository row's branch and clean or dirty state, as =eza --git-repos= does, running one status per shown repository lazily, one at a time, under a budget, never delaying a frame.
+
+Reuse: the backend (C1443), the repository roots in facts (C1444) and the status column painter (C1446). Design notes on many repositories: [[id:org:01a20fc3-4400-73de-b7c7-a0a0e9bbea1c][repositories in and around the listing]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]].
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1fe0-7761-bf03-cc30e890dcee
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: set when designed; a short design pass comes first.
+
+Gate: a design agreed with Tavis (how the mode is entered, columns, keys), then tmux checks on =~/src= at both widths.
+
+* TODO Design the repository overview mode
+:PROPERTIES:
+:ID: org:01a20fcd-1fe0-7761-bf03-cc2f10172f4a
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

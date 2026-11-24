@@ -1226,6 +1226,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-23 Mon 16:05] [[file:../C1424/index.org][C1424]] — 76bca2868: favor ordered directory selection after trailing-slash positive terms
 - [2026-11-24 Tue 15:58] [[file:../C1434/index.org][C1434]] — Report and Tavis's answers recorded (decision-region); cards C1436-C1442
 - [2026-11-24 Tue 15:58] [[file:../C392/index.org][C392]] — CANCELLED: Superseded by C1439 (copy the region as rendered, decision-region)
+- [2026-11-24 Tue 16:03] [[file:../C1435/index.org][C1435]] — Report and Tavis's answers recorded (decision-vc-status); cards C1443-C1456
 * meta
 :PROPERTIES:
 :LANE:     peregrine

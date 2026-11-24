@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1443
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-44ea-771c-a4f1-19d2e600769c
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1443 — Version-control interface and Git status
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f07-75e7-9fc5-20cd3aa45fe2
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: global; no UI yet. A version-control package and the core interface it fills.
+
+Today peregrine has no version-control status anywhere; Git is used only for revision resources (=git show=, file revisions) through =git_command= in [[file-rev:4cc0453a4:src/git_resource.rs][git_resource.rs]].
+
+Why it matters: every status feature in directory mode needs status facts from a backend that never writes the repository and can be cancelled.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: a neutral interface in =pere-core= (=VcBackend=, =StatusSnapshot=, per-entry =State= flags, =ModePackage.vc_backends=) and a Git backend in a version-control package. The backend runs =git --no-optional-locks --literal-pathspecs status --porcelain=v2 -z --branch --untracked-files=normal -- ROOT= through =WorkerPermit::run= with a deadline and an output cap, and parses the =1=, =2=, =u=, =?=, =!= and =#= records from raw bytes. =--no-optional-locks= keeps viewing read-only.
+
+Reuse: =git_command=, the =git_resource= failure types, the package list in =crates/pere-bin/src/application_packages.rs=. Design: [[id:org:01a20fc3-4400-73de-b7c7-a0a1eec00bdb][status source]] and [[id:org:01a20fc3-4400-73de-b7c7-a09992399602][version-control interface and packages]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]].
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f07-75e7-9fc5-20cc49674581
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =crates/pere-core= (the interface), a new version-control package module or crate, =crates/pere-bin/src/application_packages.rs=, their tests.
+
+Gate: fixture repositories cover modified, staged, both, added, renamed, deleted, conflicted, an untracked directory, ignored files, a submodule, a nested repository, an unborn branch, and names with newlines and non-UTF-8 bytes; the index file is unchanged after status; deadline and cancellation tests kill the child.
+
+* TODO Interface and Git backend
+:PROPERTIES:
+:ID: org:01a20fcd-1f07-75e7-9fc5-20cb113d9c6b
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

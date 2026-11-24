@@ -1,0 +1,55 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1455
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-492f-771b-9244-c53f9cbb5a24
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+:LOGBOOK:
+- Card tag +parked [2026-11-24 Tue 16:03]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1455 — jj version-control backend
+#+filetags: :parked:
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1fd0-7653-9911-6d8f119cbb2a
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: version-control backends.
+
+Today only Git is planned; jj repositories that also hold =.git= work through Git.
+
+Why it matters: Tavis may want jj later.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: per the decision, later: a jj backend package mapping jj's change summary onto =State=; the working-copy snapshot question (jj commands write the repository) is settled when the card is unparked.
+
+Reuse: the =VcBackend= interface from C1443. Design: [[id:org:01a20fc3-43ff-74a2-bd31-eff321b1d373][jj card]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]].
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1fd0-7653-9911-6d8e6633e123
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: set when unparked.
+
+Gate: set with Tavis when unparked.
+
+* TODO jj backend
+:PROPERTIES:
+:ID: org:01a20fcd-1fd0-7653-9911-6d8d4a810fe5
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

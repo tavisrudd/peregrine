@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1447
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-466d-7073-909e-025160e830ae
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1447 — Version-control status filter terms and M-g
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f48-764d-a3ea-0d0ed8482314
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: directory mode search (the Orderless query).
+
+Today the =&= annotation term exists but is inert in directory mode: directory candidates carry no annotation.
+
+Why it matters: narrowing to changed files is the =br -gc :gs= and fzfx =alt-g= workflow.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: each candidate carries static state words, so =&changed=, =&staged=, =!&untracked= combine with path terms and the =C-t= kind cycle, keeping ancestors as context. A query with annotation terms waits for status (keeping the previous rows) and reruns only when the status revision moves. =M-g= (=core/directory-search-toggle-vc-changed=) toggles =&changed= in the query and, per the decision, switches the preview to the diff (once C1449 exists).
+
+Reuse: the annotation term in the query compiler. Design: [[id:org:01a20fc3-4400-73de-b7c7-a09c9ca2be59][filters]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1445.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f48-764d-a3ea-0d0df333f284
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/directory/query.rs=, =src/directory/entry.rs=, =src/search_pattern.rs= if needed, =src/tui/keymap.rs=, =src/tui/help.rs=, their tests, the docs.
+
+Gate: tests for each term with ancestors, with each =C-t= state, waiting for status with previous rows kept; tmux at both widths.
+
+* TODO Filter terms and M-g
+:PROPERTIES:
+:ID: org:01a20fcd-1f48-764d-a3ea-0d0cc12bfcc8
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

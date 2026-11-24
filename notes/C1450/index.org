@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1450
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-475e-771f-aa3c-8941cd2dd99f
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1450 — Version-control status refresh triggers
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f7b-75f3-a4ab-c73882faed08
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: directory mode listings inside a repository.
+
+Today after C1445, status runs only at opening, re-root and refresh.
+
+Why it matters: letters go stale when the user runs Git in another shell.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: rerun on stamp changes of =.git/index=, =HEAD= and =MERGE_HEAD= while a listing of that repository is shown (the file monitor's stamp-watch pattern), when a listing is shown again after the staleness window, and when =M-i= changes the ignored policy. Nothing is polled per frame.
+
+Reuse: [[file-rev:4cc0453a4:src/tui/file_monitor.rs][file_monitor.rs]]. Design: [[id:org:01a20fc3-4400-73de-b7c7-a098f22d7083][refresh]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1445.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f7b-75f3-a4ab-c7378baf8f0e
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/tui/file_monitor.rs= or a sibling, the status owner, their tests, the docs.
+
+Gate: =git add= in another process updates the letters; unrelated input does not enter the trigger path (idle allocation check); tmux with a second shell running Git.
+
+* TODO Refresh triggers
+:PROPERTIES:
+:ID: org:01a20fcd-1f7b-75f3-a4ab-c736f9989649
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

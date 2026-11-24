@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1444
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-4559-75e1-9add-b0bf899833ae
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1444 — Repository roots in directory scan facts
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f18-76ef-8c5b-15995932565b
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: directory mode (=core/directory-mode=); the scan facts behind every listing and directory preview.
+
+Today the scan learns per visited directory whether =.git= or =.jj= exists ([[file-rev:4cc0453a4:src/directory/ignore_rules.rs][ignore_rules.rs]]) and finds the enclosing repository, but the facts keep neither.
+
+Why it matters: status runs per repository and must know whether the listing is inside one; per the decision, a folder that only holds repositories (=~/src=) shows no status.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: facts record the enclosing repository root (or none) and a sorted side list of nested repository roots, filled during discovery and carried by retained preview copies; marker names come from the registered backends. =Node= stays 32 bytes.
+
+Reuse: the ignore-rule frames and the side-table pattern C1431 adds for links. Design: [[id:org:01a20fc3-4400-73de-b7c7-a0a0e9bbea1c][repositories in and around the listing]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1431 (same scan code) and C1443.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f18-76ef-8c5b-15981b159264
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/directory.rs=, =src/directory/scan.rs=, =src/directory/ignore_rules.rs=, their tests, =docs/context/navigation-and-pickers.org=.
+
+Gate: tests for the enclosing root, no root under a folder of repositories, nested roots, submodule =.git= files, a dangling =.git= link, staged first-frame discovery and retained copies; =bench_fast.py= against main.
+
+* TODO Repository roots in facts
+:PROPERTIES:
+:ID: org:01a20fcd-1f17-756e-a314-c7059f8b6373
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

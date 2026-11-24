@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1449
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-470e-759e-8a35-463810c53c50
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1449 — Preview kinds and the diff preview
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f6a-745a-9d9f-42de6d17e87d
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: the shared preview: directory mode's preview pane and the file picker.
+
+Today the preview always shows contents.
+
+Why it matters: fzfx's =ctrl-alt-g= contents/diff toggle is central to reviewing changes.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: a window-owned preview kind (contents, diff; later blame or log), the generic question "which kinds does this target offer", and =core/preview-cycle-kind= on =M-==. Per the decision, an untracked file's diff shows its contents, and clean or ignored entries fall back to contents. The previous preview stays until the diff is ready.
+
+Reuse: the shared preview (=AuxiliaryPreview=) and C1448's producer. Design: [[id:org:01a20fc3-43ff-74a2-bd31-eff826205ff7][preview kinds card]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1445 and C1448.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f6a-745a-9d9f-42dd7372f4d9
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/tui/preview.rs=, =src/tui/entry_view.rs=, =src/tui/file_picker.rs=, the keymap, help, their tests, the docs.
+
+Gate: the kind survives selection and query changes; fallback; a stale diff re-prepared after a status revision; =bench_ab.py --picker= latency against main.
+
+* TODO Preview kinds
+:PROPERTIES:
+:ID: org:01a20fcd-1f6a-745a-9d9f-42dc749e2c85
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

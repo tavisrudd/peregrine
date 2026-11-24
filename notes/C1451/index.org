@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1451
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-47b5-7041-a65b-a0da4f47aa29
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1451 — C-x v d changed-files listing
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f8c-742d-ad98-debd484cf83f
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: global; a command reachable from documents and listings.
+
+Today seeing what changed takes several steps.
+
+Why it matters: Tavis uses =br -gc :gs= for this.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: =core/vc-dir= (=C-x v d=) opens directory mode at the enclosing repository root with =&changed= in the query and the diff preview. No command-line flag (decision). Outside a repository the echo area says why it does nothing.
+
+Reuse: C1447 and C1449. Design: [[id:org:01a20fc3-43ff-74a2-bd31-eff6121b39ee][changed-files listing card]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1446, C1447 and C1449.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f8c-742d-ad98-debcfda965fe
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: the version-control package commands, the opening path, the keymap, help, their tests, the docs.
+
+Gate: tmux at both widths from a document, a listing and outside a repository.
+
+* TODO Changed-files listing
+:PROPERTIES:
+:ID: org:01a20fcd-1f8c-742d-ad98-debba854d3df
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

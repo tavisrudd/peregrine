@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1453
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-486b-742f-96bc-f51b2367cfdc
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1453 — Modeline version-control lighter
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1fad-77de-b9c0-5adbf499d840
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: the modeline of directory listings, later of file buffers.
+
+Today the modeline shows no branch or change counts.
+
+Why it matters: Emacs's =vc-mode= lighter answers "which branch, how dirty" at a glance.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: a lighter with the branch, ahead and behind arrows and per-state counts (including deletions), from the snapshot's =#= headers and the overlay, formatted only when the modeline is laid out.
+
+Reuse: =ModelineOptions=. Design: [[id:org:01a20fc3-43ff-74a2-bd31-eff5fb43efff][modeline card]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1445.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1fad-77de-b9c0-5adac54e9936
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: the modeline module, the version-control package, their tests, the docs.
+
+Gate: tmux at both widths; no allocation per frame when the counts have not changed.
+
+* TODO Modeline lighter
+:PROPERTIES:
+:ID: org:01a20fcd-1fad-77de-b9c0-5ad99ea3458b
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

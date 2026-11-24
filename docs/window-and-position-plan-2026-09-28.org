@@ -1689,6 +1689,22 @@ and colour follow the source-view wrap sigil under card C895).
   copies only what is visible. On a phone, =v= starts a region and =w= or
   =y= copies it. Links follow on button release, so a drag can start on a
   link ([[file:../notes/C1436/index.org][C1436]] and its sequence).
+- <<decision-vc-status>> User decision, 2026-11-24: directory mode shows
+  version-control status, Git first behind an interface open to other
+  systems ([[file:../notes/C1435/report--vc-status-design.org][the
+  version-control status design]]). Rows carry one status letter: =M=
+  unstaged, =S= staged, =?= untracked, =C= conflicted, =I= ignored (shown
+  while =M-i= lists ignored files). The column is on by default inside a
+  repository only if it costs no frame time; status arrives lazily and
+  never delays a frame. =M-g= narrows to changed entries and switches the
+  preview to the diff. A file both staged and modified shows staged and
+  unstaged sections, as magit does; an untracked file's diff preview shows
+  its contents. Deleted files get placeholder rows only in the
+  changed-files listing (=C-x v d=). A folder that is not in a repository
+  but holds repositories (=~/src=) shows no status in directory mode; a
+  separate repository overview mode, like =eza --git-repos=, covers it.
+  No command-line flag for the changed-files listing. jj waits for later
+  ([[file:../notes/C1443/index.org][C1443]] and its sequence).
 
 
 ** Compiled startup image

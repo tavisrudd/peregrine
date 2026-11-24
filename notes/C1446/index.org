@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1446
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-4617-7228-946c-1c6e885a3177
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1446 — Version-control status column in directory rows
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f38-7100-8be2-918a5c8e0bf1
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: directory mode rows, desktop and phone width.
+
+Today rows show no status.
+
+Why it matters: "what changed here" is the most common question when browsing a working tree.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: a one-cell status column painted at paint time the way selection marks are (=MarkedRows=), through a column capability on the shared tree painter: =M= unstaged, =S= staged, =?= untracked, =C= conflicted, =I= ignored (only while =M-i= lists ignored files). Directories show their children's strongest state dimmed, so folded directories still show changes. Whether the column exists is decided from facts before the first frame so names never shift; letters fill in when the overlay publishes. On by default inside a repository, provided measurement shows no frame cost; otherwise behind a toggle until it does.
+
+Reuse: the selection-mark painting and the tree painter. Design: [[id:org:01a20fc3-4400-73de-b7c7-a09da50dc4cc][indicators and faces]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1445.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f38-7100-8be2-918969dac805
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/tui/entry_view/selection.rs= or a sibling, =src/tui/outline_tree.rs=, the package faces, theme contrast tests, =docs/guide/navigation.md=, the context doc.
+
+Gate: tmux checks at both widths with screenshots opened on a fixture with every state, a nested repository and a folded changed directory; =frame_check.py= clean across a status publication; zero-allocation painter regression; =bench_fast.py= against main.
+
+* TODO Status column
+:PROPERTIES:
+:ID: org:01a20fcd-1f38-7100-8be2-91880670a9ac
+:ADDED: [2026-11-24 Tue 16:03]
+:END:

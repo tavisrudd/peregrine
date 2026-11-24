@@ -1,0 +1,49 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1448
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1435 version-control status report and Tavis's answers (2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a20fcc-46be-74e7-81e0-39ecab4bad1f
+:ADDED: [2026-11-24 Tue 16:02]
+:END:
+#+title: C1448 — Diff producer and vc-diff mode with staged and unstaged sections
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a20fcd-1f59-7788-8950-5c3bfe64780c
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Where: global; a new diff buffer mode beside =git-show-mode=.
+
+Today =git show= flows through =delta= in =git_resource.rs= into =git-show-mode=; there is no working-tree diff.
+
+Why it matters: the diff preview and =C-x v == need one diff producer.
+
+Target, per the user decision =decision-vc-status= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: the backend's =diff= for a path or directory, a shared =delta= step for commits and diffs, =core/vc-diff-mode=, and =core/vc-diff= on =C-x v ==. Per the decision, a file both staged and modified shows a staged section and an unstaged section, as magit does.
+
+Reuse: =git_resource.rs= and =git-show-mode=. Design: [[id:org:01a20fc3-4400-73de-b7c7-a09bec0dd8cc][preview kinds and the diff preview]] in [[file:../C1435/report--vc-status-design.org][the version-control status report]]. Depends on C1443.
+
+Origin: C1435's report and Tavis's answers, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a20fcd-1f59-7788-8950-5c3ac741b7ed
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
+
+Allowed paths: =src/git_resource.rs=, =src/mode.rs=, =crates/pere-core= rules (the virtual path), the version-control package, the keymap, help, their tests, the docs.
+
+Gate: fixture diffs for modified, staged, both (two sections), conflicted, binary, directory and unborn-branch cases; plain output without delta; a byte bound; tmux at both widths.
+
+* TODO Diff producer and mode
+:PROPERTIES:
+:ID: org:01a20fcd-1f59-7788-8950-5c39abd9e717
+:ADDED: [2026-11-24 Tue 16:03]
+:END:
