@@ -1,0 +1,1095 @@
+#+title: Version-control status in directory mode: design
+#+date: 2026-11-24
+
+* Recommendation
+:PROPERTIES:
+:ID: org:01a20fc3-4401-766d-87fa-0efb83c98bba
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+Peregrine should learn version-control status as facts that a backend
+package supplies and generic code consumes, the way Emacs VC splits
+=vc-dir= from =vc-git=. Git is the first backend; jj and others plug in as
+packages later. The work lands in directory mode (=core/directory-mode=,
+the listing that =x d=, =x f= and =C-x C-f= open) first.
+
+- Status source: the =git= command, not a library. Run
+  =git --no-optional-locks --literal-pathspecs status --porcelain=v2 -z --branch --untracked-files=normal -- <listing root>=
+  through =WorkerPermit::run= with a deadline and an output cap.
+  =--no-optional-locks= keeps the viewer from writing the index, so viewing
+  stays read-only. The Git command already honours the user's fsmonitor,
+  untracked cache, sparse checkout and submodule settings, and Git is
+  already a runtime dependency. libgit2 and gitoxide add a heavy build and
+  lack parts of that behaviour, so neither is worth it now.
+- Facts: one status snapshot per repository, keyed by path bytes relative to
+  the repository root. A per-listing overlay holds one byte per scanned
+  entry: its own state, a roll-up of its descendants and a repository-root
+  bit. The overlay is built on a worker by joining the snapshot with the
+  immutable scan facts. It never grows the 32-byte =Node= record and never
+  changes row text.
+- Indicators: a one-cell status gutter between the tree's first (focus and
+  selection) column and the tree prefix. It shows one letter per entry,
+  coloured by state. A directory shows the strongest state of its
+  descendants in a dimmed face, so folded (=…=) directories still say what
+  changed inside them. The gutter is painted from the overlay, as the
+  selection marks are, so status arriving or refreshing does not reproject
+  the rows.
+- No loading state: the first frame never waits for Git. Whether the gutter
+  exists is decided from facts known before the first frame, so names never
+  shift. Its cells stay blank, exactly as for an unchanged file, until the
+  first snapshot is joined. The whole listing's letters then arrive in one
+  publication. A refresh keeps the old letters until the new ones are
+  joined.
+- Filters: Orderless's existing annotation term (=&word=). Each directory
+  candidate gets a static annotation naming its state (=changed modified=,
+  =changed staged=, =changed untracked=, =changed conflicted=, =ignored=,
+  =clean=). So =&changed=, =&staged= and =!&untracked= combine with path
+  terms, negation and the =C-t= kind cycle without new syntax. Ancestors stay
+  as context rows, as broot keeps them, because the summary layout already
+  keeps them. =M-g= (=core/directory-search-toggle-vc-changed=) toggles
+  =&changed= in the query, as fzfx's =alt-g= and broot's =:gs= do.
+- Preview toggle: a window-owned preview kind (contents, then diff; later
+  blame or log) on the shared preview. =M-== (=core/preview-cycle-kind=)
+  cycles it. The diff comes from one producer, the backend's diff, shown in
+  one generated diff buffer mode. The same producer serves the preview, a
+  =C-x v == command (=core/vc-diff=) and later document views. A clean or
+  non-repository entry falls back to its contents.
+- Broot's =br -gc :gs= in one command: =C-x v d= (=core/vc-dir=) opens the
+  listing at the repository root with =&changed= and the diff preview.
+- Refresh: armed by triggers, never polled. Status runs on open, reroot and
+  =directory-refresh=. It runs again when the =.git/index= or =HEAD= stamps
+  change on the existing stamp-watch pattern, and when the listing is shown
+  again after the preview staleness window. There is no recursive file
+  watch.
+
+The work splits into the cards listed in [[card-plan][the card plan]].
+The status facts and the Git backend come first, then the scan's repository
+roots, the overlay, the gutter, the filter, the diff producer, the preview
+kind, refresh triggers and =C-x v d=. The modeline lighter, previews of
+directories, the file picker and jj follow later.
+
+* Open questions for Tavis
+:PROPERTIES:
+:ID: org:01a20fc3-4401-766d-87fa-0efa72caf55e
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+1. Letters. fzfx shows =U= for unstaged, =S= for staged and =?= for
+   untracked. Git's short format uses =M= for modified and =U= for unmerged
+   (conflicted). The proposal is =M= unstaged, =S= staged only, =?=
+   untracked, =C= conflicted and =I= ignored. Keep fzfx's =U= instead of =M=?
+2. Should turning on the changed filter (=M-g=) also switch the preview to
+   the diff, as fzfx's =alt-g= does? The proposal is yes. Turning it off
+   returns to contents, and =M-== stays an independent toggle.
+3. For a file with both staged and unstaged changes, which diff should the
+   preview show? The proposal is one diff, worktree against =HEAD=
+   (=git diff HEAD=), which covers both. The alternatives are
+   magit-style staged and unstaged sections, or a second cycle step.
+4. For an untracked file in the diff kind, the proposal is to show its
+   contents, as fzfx does, rather than an all-added diff.
+5. Deleted files have no row because they are not on disk. The proposal is
+   to count them only in the parent directory's roll-up and the modeline
+   counts. Should there instead be "ghost" rows, as =vc-dir= shows
+   =removed= and =missing= files?
+6. Should the gutter be on by default in every listing inside a repository,
+   or appear only after a toggle, as broot's =-g= works? The proposal is on
+   by default, with an =M-x= toggle.
+7. jj: every =jj= command snapshots the working copy, which writes to the
+   operation log. Viewing would then modify the repository.
+   =--ignore-working-copy= avoids the write but shows the last snapshot.
+   Colocated repositories (=.jj= beside =.git=) work through the Git
+   backend at no cost. Should pure jj repositories accept the snapshot,
+   accept stale state, or wait?
+8. When the listing root contains many repositories (=~/src=), the proposal
+   is to run status for each repository with rows on screen, nearest first,
+   one at a time, under a per-refresh budget. The rest get status when you
+   enter them. Is that the behaviour you want?
+9. Should the CLI get a flag equal to =br -gc :gs=, such as
+   =pere --changed [DIR]=, or is =C-x v d= inside the viewer enough?
+10. Ignored files are listed only after =M-i=. Should they show =I= then?
+    The proposal is yes, at the cost of =--ignored=matching= on those runs.
+
+* Prior art
+:PROPERTIES:
+:ID: org:01a20fc3-4401-766d-87fa-0ef95f3ee3ba
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+** fzfx
+:PROPERTIES:
+:ID: org:01a20fc3-4401-766d-87fa-0ef8011a3301
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+Read from its source (=src/Main.hs=, =src/Fzfx/Core.hs=,
+=shell/fzf-preview=) and notes. fzfx is Tavis's fzf front end in Haskell.
+
+- States: =Unstaged=, =Staged=, =Untracked= and =Clean=, shown as =U=, =S=,
+  =?= and a space. The letter is a tab-separated first column with no
+  colour.
+  - Classification takes the first match in the order unstaged, staged,
+    untracked. A file that is both staged and modified shows only =U=.
+  - Conflicted, renamed, deleted and ignored files have no state of their
+    own.
+- Roll-up: a directory takes the first of =U=, =S= and =?= found among the
+  paths below it. The check is a linear scan per directory.
+- Filters: two kinds.
+  - Query prefixes =^U=, =^S= and =^?= are ordinary fzf terms over the
+    status column, so they combine with the rest of the query. =alt-u=,
+    =alt-s= and =alt-?= insert, swap or remove them by rewriting the query.
+  - =alt-g= (or =--git-status=) keeps only entries whose state is not
+    clean.
+  - Neither filter keeps ancestor directories: matches appear as flat
+    paths.
+- Preview toggle: =ctrl-alt-g= switches between contents and diff, and
+  =alt-g= also selects the diff.
+  - Unstaged files show =git diff -- PATH=, worktree against the index.
+  - Staged files show =git diff --cached -- PATH=, the index against
+    =HEAD=.
+  - Untracked and clean files show their contents. The diff goes through
+    =delta=, with no fallback when it is missing.
+  - Directories with a status get =git diff= of the directory.
+  - =alt-/= opens the same preview full screen in =less=.
+- Gathering: on every reload, three blocking commands run: =git diff
+  --name-only=, =git diff --cached --name-only= and =git ls-files --others
+  --exclude-standard=.
+  - There is no =-z=, so quoted names can mismatch. There is no cache,
+    deadline or bound.
+  - =rev-parse --show-toplevel= finds the repository, and
+    =~/.fzfx-git-ignore= opts slow repositories out.
+  - Nested repositories and submodules get no special handling.
+- Lessons: the query-term filter feels natural and composes. Hiding staged
+  changes behind =U= loses information. Running status on every reload
+  without a bound is the cost that the opt-out file exists to escape.
+
+** broot
+:PROPERTIES:
+:ID: org:01a20fc3-4401-766d-87fa-0ef7f7b52199
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+Read from broot 1.56.4's source and help. =br -gc :gs= launches broot with
+=-g= (show Git info) and then runs =:gs= (=toggle_git_status=).
+
+- Indicators: a one-character Git column, second after the mark column.
+  - =N= new, =M= modified, =C= conflicted and =I= ignored. =?= means any
+    other combination, which includes a file both staged and modified.
+  - Unchanged files and staged-only files get a blank.
+  - Each state has a skin colour: modified green, new bold brown,
+    conflicted dark red, ignored grey.
+  - Directories get no roll-up. The root line shows the branch and
+    =+insertions-deletions= of the worktree against the index.
+- Filter: =:gs= keeps only files whose state is new, modified, conflicted
+  or ignored, and turns on hidden files.
+  - Staged-only, deleted and renamed files are not shown.
+  - It is ANDed with the pattern, and directories stay as ancestors of
+    matching files.
+  - Ignored files are still dropped unless =:gi= / =alt-i= turns ignore
+    rules off.
+  - =:gs= has no default key.
+- Preview: no diff. The only diff is the =gd= verb, which runs =git
+  difftool=.
+- Gathering: libgit2 =statuses()= with default options over the whole
+  repository.
+  - It runs synchronously on every tree build, uncached, from the
+    repository that encloses the root.
+  - Repositories nested inside the tree get no status.
+  - The root line's branch and line counts are computed in the background
+    and cached per repository until =:refresh=. Meanwhile the status line
+    says "computing git status", which is a loading state peregrine
+    forbids.
+  - There is no file watch.
+- Lessons: keeping ancestors as context makes the filtered tree readable.
+  The narrow state set (no staged files) and the missing roll-up are gaps
+  peregrine should not copy.
+
+** Emacs
+:PROPERTIES:
+:ID: org:01a20fc3-4401-766d-87fa-0ef6c8e5236a
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- =vc-dir= (=C-x v d=, =project-vc-dir= on =C-x p v=) lists a directory's
+  files with a VC state word (edited, added, removed, conflict,
+  unregistered, ignored, missing).
+  - =x= hides up-to-date files, so the buffer is a "what changed" view.
+    =g= refreshes, === diffs the marked files and =l= shows the log.
+  - Status is gathered asynchronously through the backend's
+    =dir-status-files=, while the mode line says it is updating.
+  - The Git backend first runs =git update-index --refresh=, which writes
+    the index.
+  - VC models one edited state, with no staging area.
+- =magit-status= shows untracked, unstaged, staged and unmerged sections.
+  =TAB= expands a file's diff in place. =d u=, =d s= and =d w= pick the
+  worktree-against-index, index-against-HEAD and worktree-against-HEAD
+  diffs.
+  - It refreshes after each of its own commands and on file save. It runs
+    many synchronous Git processes, which is slow on large repositories.
+  - It passes =--literal-pathspecs= so file names are never globs.
+- =diff-hl-dired-mode= adds a fringe mark per Dired line from the backend's
+  =dir-status-files=. It fills in asynchronously, without blocking Dired,
+  and marks directories that contain changes. It has its own faces for
+  inserted, changed, deleted, unknown and ignored files.
+- =vc-mode= puts =Git-main= (up to date) or =Git:main= (edited) in the mode
+  line. =vc-state= and the =vc-*-state= faces colour it.
+- =project.el='s VC backend finds the project root and lists files with
+  =git ls-files=.
+
+** What to borrow
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a0a4d62a6e32
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+| Source          | Borrow                                                                 |
+|-----------------+------------------------------------------------------------------------|
+| Emacs VC        | Backend functions behind a generic listing (=vc-handled-backends=,     |
+|                 | =dir-status-files=, =diff=); =C-x v= as the prefix; =C-x v == and      |
+|                 | =C-x v d=                                                              |
+| =vc-dir=        | Hide up-to-date entries as the main use; state words for the filter    |
+| magit           | Distinct staged and unstaged states; worktree, index and =HEAD= diffs; |
+|                 | =--literal-pathspecs=                                                  |
+| =diff-hl-dired= | Fill indicators in asynchronously without blocking the listing;        |
+|                 | directory roll-up                                                      |
+| =vc-mode=       | A modeline lighter with backend, branch and state                      |
+| fzfx            | Filters as editable query terms toggled by keys; diff preview toggle;  |
+|                 | filter on turns the diff preview on                                    |
+| broot           | Keep ancestors of filtered entries as context                          |
+
+Do not copy these: writing the index (=vc-git=), loading text while
+status runs (=vc-dir=, broot), unbounded status on every rebuild (fzfx,
+broot), the missing staged state (broot) and the hidden staged state
+(fzfx).
+
+* Peregrine today
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a0a34d7b1824
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- The scan:
+  [[file-rev:f7ebf2f42:src/directory/scan.rs][scan.rs]] (=Scanner=,
+  =classify=) walks breadth first into immutable
+  [[file-rev:f7ebf2f42:src/directory.rs][Facts]].
+  - Facts are 32-byte =Node= records (parent, name and label ranges,
+    children, depth, kind, child state) over packed name and label arenas,
+    with a path index (=Facts::entry_at=).
+  - The first frame reads only a breadth-first prefix (=FirstFramePlan=),
+    and discovery finishes on a worker and publishes a new revision.
+  - Facts are shared by the windows of an =EntryBuffer=
+    ([[file-rev:f7ebf2f42:src/tui/entry_view.rs][entry_view.rs]]).
+- Repository markers:
+  [[file-rev:f7ebf2f42:src/directory/ignore_rules.rs][ignore_rules.rs]]
+  already decides, for each visited directory, whether =.git= or =.jj=
+  exists. It reads the directory listing and probes only when the listing
+  is incomplete, and it walks the ancestors above the root when the
+  scanner is created.
+  - It keeps that knowledge only as ignore-rule frames. Facts do not record
+    repository roots.
+  - The marker names are hard-coded there, not supplied by a package.
+- The query:
+  [[file-rev:f7ebf2f42:src/search_pattern/syntax.rs][syntax.rs]] parses
+  Orderless terms. =&term= is =Term::Annotation=, matched against
+  =Candidate::annotation= in
+  [[file-rev:f7ebf2f42:src/search_pattern.rs][search_pattern.rs]].
+  - A candidate with no annotation passes every annotation term
+    (=is_none_or=). Directory candidates supply none today, so =&= terms are
+    inert in directory mode.
+  - =Facts::match_entries= in
+    [[file-rev:f7ebf2f42:src/directory/query.rs][query.rs]] applies the
+    =C-t= kind filter (=EntryKinds= in
+    [[file-rev:f7ebf2f42:src/entry_source.rs][entry_source.rs]]) per entry,
+    before building any label. An empty query over mixed kinds takes a
+    fast path.
+  - The summary layout keeps the ancestors of matches as context rows.
+- The rows: =summary::format= in
+  [[file-rev:f7ebf2f42:src/directory/summary.rs][summary.rs]] writes each
+  row's styled text: prefix, icon, joined names with highlight spans, and
+  the folded marker after the name.
+  - =EntryRow= text is fixed once projected.
+  - Per-entry marks that change independently (the collected selection,
+    =!=) are drawn at paint time instead. =SelectionMarks= and =MarkedRows=
+    in [[file-rev:f7ebf2f42:src/tui/entry_view/selection.rs][selection.rs]]
+    wrap the projection for the shared tree painter
+    ([[file-rev:f7ebf2f42:src/tui/outline_tree.rs][outline_tree.rs]]).
+    They are rebuilt only when the collection's revision moves, and they
+    draw without allocation.
+  - This is the model for status letters.
+  - C1431 adds link targets after the name. C1433 makes the kind filter
+    read resolved link kinds.
+- The preview: =AuxiliaryPreview= in
+  [[file-rev:f7ebf2f42:src/tui/preview.rs][preview.rs]] loads a =Target=
+  (a =BufferKey= of path and optional revision, a landing, optional
+  generated text, and an optional =TargetPreparation= that produces a
+  buffer on the preview worker).
+  - =preview_target_at= in
+    [[file-rev:f7ebf2f42:src/tui/entry_view.rs][entry_view.rs]] gives files
+    a plain path target and directories an =EntryPreparation=. There is no
+    notion of a preview kind.
+  - =RETAINED_PREVIEW_AGE= is the user's preview staleness window.
+- Git: every =git= child is built by =git_command= in
+  [[file-rev:f7ebf2f42:crates/pere-runtime/src/worker.rs][worker.rs]],
+  which strips the repository variables.
+  - [[file-rev:f7ebf2f42:src/git_resource.rs][git_resource.rs]] runs =git
+    show= under =WorkerPermit::run= with a 10-second deadline and colours
+    it through =delta= (=colorize_with_delta=), falling back to plain rows.
+  - =git-show-mode= (=GIT_SHOW_MODE=, =CommitBuffer= in
+    [[file-rev:f7ebf2f42:src/mode.rs][mode.rs]]) shows a commit through a
+    virtual path =<repo>/.git/peregrine-commit/<sha>= that =pere-core='s
+    =git_show_location= recognises.
+  - =diff-mode= exists in
+    [[file-rev:f7ebf2f42:crates/pere-modes/src/modes.rs][pere-modes]] for
+    =.diff= and =.patch= files.
+  - No status is cached anywhere.
+- Workers: =WorkerJob::spawn=. Dropping a job kills and reaps its children.
+  Results are adopted only when their generation still matches. The
+  [[file-rev:f7ebf2f42:src/tui/file_monitor.rs][file monitor]] polls the
+  stamps of shown resources every 500 ms for a bounded lifetime.
+- Faces: listing faces belong to the directory package (=directory_faces=
+  in [[file-rev:f7ebf2f42:src/mode/packages.rs][packages.rs]]). Packages
+  declare faces, commands and minor modes through =ModePackage=
+  ([[file-rev:f7ebf2f42:crates/pere-core/src/mode/package.rs][package.rs]]).
+  The binary lists the packages in
+  [[file-rev:f7ebf2f42:crates/pere-bin/src/application_packages.rs][application_packages.rs]].
+- Keys: in the directory search map (=Mode::EntrySearch= in
+  [[file-rev:f7ebf2f42:src/tui/keymap.rs][keymap.rs]]):
+  - These keys are taken: =M-h=, =M-i=, =M-s=, =M-t=, =C-t=, =M-.=, =C-l=,
+    =M-z=, =M-x=, =M-q= and =C-h=, plus =C-x C-f=, =C-x b= and =C-x 0= to
+    =C-x +=.
+  - The minibuffer editing keys are taken too (=M-b=, =M-f=, =M-d=, =M-u=,
+    =M-c=, =M-l=).
+  - The picker map takes =TAB=, =M-RET= and =M-p=. The zoxide map takes
+    =M-z=, =M-p=, =M-RET= and =TAB=.
+  - =C-M-g= is an override (quit quietly), so fzfx's =ctrl-alt-g= cannot be
+    reused.
+  - C1431 takes =C-j=. C1432 takes =M-,= and =C-M-,=.
+  - =M-g=, =M-== and the =C-x v= and =x v= prefixes are free in every map.
+
+* Design
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a0a2f3707bf8
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+** Status source
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a0a1eec00bdb
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+=git status --porcelain=v2 -z= gives one record per path, with raw path bytes
+and no quoting:
+- =1= ordinary changes, with the =XY= index and worktree codes;
+- =2= renames and copies, with the original path;
+- =u= unmerged paths;
+- =?= untracked and =!= ignored paths;
+- =#= headers for the branch name, upstream and ahead/behind counts.
+
+The command line is fixed:
+
+#+begin_src sh
+git --no-optional-locks --literal-pathspecs -C REPO_ROOT \
+    status --porcelain=v2 -z --branch \
+    --untracked-files=normal \
+    --ignored=no \
+    -- LISTING_ROOT_RELATIVE_TO_REPO
+# --no-optional-locks: never refresh or lock the index (viewing is read-only)
+# --literal-pathspecs: a directory named "*" or ":(top)" is only a name
+# --untracked-files=normal: untracked directories come collapsed as "dir/"
+# --ignored=matching replaces --ignored=no only while M-i lists ignored files
+#+end_src
+
+- Porcelain paths are always relative to the repository root, whatever
+  =status.relativePaths= says.
+- The pathspec limits both the index comparison and the untracked walk to
+  the listed subtree. On this host's repositories that cut a status run
+  from about 14 ms to 3 to 4 ms.
+- The user's =core.fsmonitor=, =core.untrackedCache=, sparse checkout,
+  =status.renames= and submodule =ignore= settings apply unchanged. That is
+  the main reason to use the CLI.
+- Untracked directories collapse under =normal=. The join marks the
+  directory, and its descendants inherit the state, so =--untracked-files=all=
+  (which lists every file) is never needed.
+
+Alternatives considered:
+
+| Source                  | For                                        | Against                                         |
+|-------------------------+--------------------------------------------+-------------------------------------------------|
+| =git= CLI, porcelain v2 | Exact Git semantics and config; fsmonitor; | One process spawn (about 1 ms here); parse      |
+|                         | no new crate; killable via =WorkerPermit=  | bytes                                           |
+| libgit2 (=git2=)        | In process; broot uses it                  | C build; no fsmonitor or untracked cache; known |
+|                         |                                            | slower on large trees; cancellation is coarse   |
+| gitoxide (=gix=)        | Pure Rust; growing status API              | Large compile on a RAM-limited host; status and |
+|                         |                                            | fsmonitor coverage still maturing               |
+
+Measured on 2026-11-24 with warm caches and Git 2.54 on this host, over
+repositories of a few thousand to about ten thousand tracked files:
+- Status without untracked files took 3 to 6 ms.
+- With =--untracked-files=normal= it took 13 to 17 ms, and one cold first
+  run took about 70 ms.
+- A pathspec limited to one subtree took 3 to 4 ms.
+
+The untracked walk dominates, and it scales with the number of directories.
+Large monorepos will take hundreds of milliseconds, which is why the
+indicators must never gate a frame and why each run has a deadline.
+
+** Repositories in and around the listing
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a0a0e9bbea1c
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- The tree inside a repository: the scanner's ancestor walk already finds
+  the nearest =.git= or =.jj= above the root when the scanner is created.
+  Facts record that enclosing repository root. Status for it runs with the
+  listing root as its pathspec.
+- Repositories inside the tree: =ignore_rules= already answers "does this
+  directory hold =.git= or =.jj=" for each visited directory.
+  - The scan records those answers as a sorted side list of
+    repository-root entry indices in Facts, not as a =Node= field.
+  - Discovery completion extends the list, and retained preview copies
+    carry it.
+  - Each nested repository gets its own status run with no pathspec.
+  - Its root row shows its own roll-up in the repository-root face. The
+    outer repository reports it as an untracked directory, and that
+    inheritance stops at the repository boundary.
+- Submodules: a submodule root holds a =.git= file, so the scan finds it as
+  a nested repository.
+  - The outer run's =S<c><m><u>= field marks the submodule's own row as
+    changed when its commit, tracked contents or untracked contents moved.
+  - Its contents get their own run when they have rows on screen.
+  - Recursing into submodules is the costly part of a default Git status,
+    so the run's deadline bounds it, and the user's =ignore= settings apply.
+- Worktrees: a linked worktree's =.git= file points at its gitdir, which
+  Git resolves itself. Nothing special is needed.
+- Many repositories (a root such as =~/src=): runs go one at a time. Those
+  with rows on screen go first, nearest the root first, under a
+  per-refresh budget. Repositories beyond the budget run when a row inside
+  them is shown or selected. Their entries stay blank until then, like
+  clean entries, with no text saying so.
+- Backend choice per repository: the catalog asks each registered backend
+  for its marker names, and the nearest marker wins. For a colocated jj
+  repository (=.jj= beside =.git=), Git wins for status because it does not
+  write. The marker list moves from =ignore_rules= into the catalog. The
+  ignore-rule frames keep their Git-only meaning.
+
+** Status facts and the join
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09fa80f1a8e
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+The backend is neutral. A snapshot is plain data:
+
+#+begin_example
+StatusSnapshot            (one repository, one run; immutable, shared)
+  repository: PathBuf     backend: Name ("core/git")
+  head: branch name or detached id; upstream; ahead, behind
+  paths: Vec<u8>          packed raw path bytes, relative to the repository
+  records: Vec<(Range<u32>, State)>   sorted by path bytes
+  deleted: Vec<Range<u32>>            paths gone from the worktree or index
+  complete: bool          false when the deadline or output cap stopped it
+
+State (bit flags)
+  INDEX_MODIFIED INDEX_ADDED INDEX_DELETED INDEX_RENAMED
+  WORKTREE_MODIFIED WORKTREE_DELETED UNTRACKED IGNORED CONFLICTED
+  SUBMODULE_CHANGED
+#+end_example
+
+The listing overlay belongs to the =EntryBuffer=, beside the discovery
+facts, so every attached window shares it:
+
+#+begin_example
+VcMarks   stamped (facts revision, status revision)
+  cells: Vec<u8>, one per facts entry
+    low bits:  display class  clean | modified | staged | untracked
+                              | conflicted | ignored
+    bit:       rolled up from descendants (directories)
+    bit:       repository root
+#+end_example
+
+The join runs on a worker:
+1. For each record, find the entry with =Facts::entry_at= after stripping
+   the repository's position below the listing root. Set the entry's own
+   class.
+2. Walk the parent indices, raising each ancestor's roll-up class until one
+   already holds an equal or stronger class. The priority is conflicted,
+   modified, staged, untracked.
+3. Only when an untracked or ignored directory was reported, make one pass
+   in breadth-first order, so a child inherits its parent's untracked or
+   ignored class. The pass stops at repository roots.
+4. Deleted paths raise their nearest existing ancestor's roll-up to
+   modified or staged.
+
+The cost is about O(changes × depth), plus one O(entries) pass when needed.
+That is well under a millisecond at the default 50,000-node scan limit, and
+it costs one byte per entry. Discovery completion re-joins the retained
+snapshot without running Git again.
+
+** Reaching rows without a loading state
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09ecc29c139
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+The precise contract, under the "never show a loading state" rule
+(=decision-no-loading-states=) and frame invariant 2 in =performance.org=:
+
+- The first frame never waits for status. The launcher starts the status
+  run for the enclosing repository on its opening worker, beside the root
+  read, so small repositories often have letters by the first or second
+  frame.
+- The gutter column exists from the first frame whenever facts known
+  before that frame place the listing in or around a repository: the
+  enclosing root from the ancestor walk, or a marker among the directories
+  the first frame reads. A repository found only later by discovery adds
+  the column with that discovery publication, which already re-lays out
+  the rows. So the column never appears under rows that are already
+  standing still.
+- Until the first snapshot for an entry's repository is joined, its gutter
+  cell is blank, exactly as for an unchanged entry. Nothing (glyph, text,
+  face or modeline word) says "pending".
+- All letters arrive in one publication. One status revision is joined with
+  one facts revision, and a frame never shows letters from two status
+  revisions. With several repositories, each joined result publishes the
+  overlay whole.
+- A refresh keeps the previous overlay until its replacement is joined. It
+  never clears the overlay first.
+- A query that contains an annotation term, while any listed repository
+  has no snapshot yet, waits for the status. The previous rows stay, as
+  they do while any query worker runs. Only when status passes its deadline
+  does the match-count notice say that Git status did not finish. That is
+  work past its deadline, which the rule allows.
+- The diff preview follows the ordinary preview rule: the previous preview
+  stays until the diff buffer is ready.
+- Frame-check risk: =scripts/frame_check.py= flags a row coloured
+  differently from another frame at the same offset. A status publication
+  is a state change, so the gutter card must confirm the checker treats it
+  as one and does not report it as a mixed frame.
+
+** Indicators and faces
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09da50dc4cc
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+The gutter sits after the tree's first column, which holds the focus =›=,
+the collected background and =!=. It sits before the tree prefix, so the
+letters form one vertical column at any depth, as in broot and =eza --git=.
+Desktop width (directories show the dimmed roll-up letter):
+
+#+begin_example
+   ■ peregrine/
+  M├─ ■ src/
+  M│  ├─ ■ directory/ …
+  M│  ├─ ◆ directory.rs
+  S│  ├─ ◆ entry_source.rs
+   │  └─ ◆ lib.rs
+  ?├─ ■ scratch/ …
+ ›M├─ ◆ README.md
+  C└─ ◆ flake.lock
+#+end_example
+
+The same gutter at phone width, with deep names clipped as today:
+
+#+begin_example
+  M├─ ■ src/
+  M│  ├─ ◆ directory.rs
+  S│  ├─ ◆ entry_sour…
+  ?├─ ■ scratch/ …
+#+end_example
+
+- One cell at every width, so phone and desktop layouts agree. The letter
+  always carries the meaning, which survives a colourless terminal.
+- A two-cell =XY= form (index and worktree codes, as =git status -s=) could
+  be a desktop option later. It is not in the first cards.
+- Faces belong to the version-control package. Their names follow Emacs
+  where Emacs has one:
+
+| Face                     | Letter                | Meaning                                  |
+|--------------------------+-----------------------+------------------------------------------|
+| =vc-edited-state=        | =M=                   | Worktree differs from the index          |
+| =vc-locally-added-state= | =S=                   | Staged only: index differs from =HEAD=   |
+| =vc-unregistered-state=  | =?=                   | Untracked                                |
+| =vc-conflict-state=      | =C=                   | Unmerged (bold)                          |
+| =vc-ignored-state=       | =I=                   | Ignored, shown only while =M-i= lists    |
+|                          |                       | ignored files                            |
+| =vc-rollup=              | (any, on directories) | Dim attribute laid over the state's face |
+| =vc-repository-root=     | (root rows)           | Marks a nested repository's own row      |
+
+  A file both staged and modified shows =M=, because unstaged work is what
+  a reviewer acts on next. The diff preview shows both parts. Colours join
+  the theme contrast test for the light and dark themes.
+- Root row and modeline: the branch, ahead/behind and counts per class
+  (=main ↑2 M4 S1 ?2=) belong in the modeline as a =vc-mode=-style lighter.
+  That is a later card. Counts make deleted files visible without ghost
+  rows.
+
+** Filters
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09c9ca2be59
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+The filter is a query term, not hidden window state, so it is visible,
+editable, kept in query history and combined by the existing query engine:
+
+- Each directory candidate gets a static annotation string chosen by its
+  class: =changed modified=, =changed staged=, =changed untracked=,
+  =changed conflicted=, =ignored= or =clean=.
+  - The words share no substrings across classes, so a prefix such as
+    =&mod= cannot match =clean=.
+  - Static strings mean no allocation per candidate.
+  - Directories carry only their own class, not their roll-up. A filtered
+    view therefore shows the changed files, with their directories as
+    context rows, as broot does. An untracked directory matches itself, and
+    its inherited children match.
+- =&changed= keeps every changed entry, which is fzfx's =alt-g= and
+  broot's =:gs=. =&staged=, =&untr= and =!&untracked= narrow further, and
+  =&staged src/= combines with a path. The =C-t= kinds still apply first,
+  per entry, before any label is built.
+- Ancestors are kept by the existing summary layout, which already retains
+  the ancestors of every match.
+- Matching: =Facts::match_entries= passes =Candidate { text, annotation }=.
+  - A query made only of annotation terms can test the status byte before
+    building a label, the way the kind filter does. That is an
+    optimisation for the filter card, not a new syntax.
+  - Query compilation records whether the query has annotation terms. Only
+    such queries rerun when a new status revision is joined. Other queries
+    only repaint the gutter.
+  - The status revision joins the reuse guards for refined base queries.
+- Keys: =M-g= runs =core/directory-search-toggle-vc-changed=, which adds or
+  removes the =&changed= term in the query text, as fzfx's =alt-g= rewrites
+  its query. Finer filters are typed. A cycle on =M-g= (changed, then
+  modified, staged, untracked, then off), like =C-t=, is possible if
+  Tavis prefers it.
+- A dedicated sigil such as =@m= was rejected: Orderless already defines
+  annotation matching, and a second syntax for metadata would be a second
+  implementation.
+
+** Preview kinds and the diff preview
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09bec0dd8cc
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- The kind is window state, like zoom: =PreviewKind= on the window's
+  =AuxiliaryPreview=, with the values =Contents=, =Diff=, and later =Blame=
+  and =Log=.
+  - =core/preview-cycle-kind= (=M-=) steps through the kinds the selected
+    target offers. With two kinds it is a toggle.
+  - The prompt line or preview header names the kind whenever it is not
+    contents.
+  - The kind survives selection moves, query edits and reroots in that
+    window.
+- What a target offers is a question the generic code asks. The entry
+  provider answers with its target, and the version-control overlay says
+  whether that target has a diff.
+  - =preview_target_at= builds a diff =Target= when the kind is =Diff= and
+    the entry's class is not clean, untracked or ignored. Otherwise it
+    builds today's contents target, with no message, as fzfx falls back.
+  - The diff target's =BufferKey= is a virtual path under the repository's
+    gitdir, as commit buffers already use. Its =TargetPreparation= runs the
+    backend's diff on the preview worker. The preparation identity includes
+    the status revision, so a refresh re-prepares a stale diff.
+- One diff producer: the backend's =diff(permit, repository, path, which)=.
+  - For Git it runs =git --no-optional-locks diff --no-ext-diff
+    --no-color HEAD -- PATH= by default. On an unborn branch it diffs
+    against the empty tree. It uses =--cached= or no revision when asked for
+    the index or worktree side.
+  - Conflicted files get Git's combined diff.
+  - The output passes through the same =delta= step as =git show=. The
+    card factors =colorize_with_delta= into one function both callers use,
+    with the preview's byte bound instead of the commit's 256 MiB budget.
+  - Binary files show Git's "Binary files differ" line.
+  - A directory row diffs its whole subtree, as fzfx does, within the same
+    byte bound.
+- One diff buffer mode, =core/vc-diff-mode=, a special mode beside
+  =git-show-mode= with the same delta rows and outline (one symbol per file
+  and hunk). The preview, =C-x v == (=core/vc-diff=, which opens the
+  selected entry's diff, or the current file's diff in a document) and any
+  later caller show this one buffer, never a copy.
+- =C-x v == and =M-== are the only new preview keys. =x p= stays the link
+  companion toggle.
+
+** Commands and keys
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09a71e64459
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+| Command                                   | Key               | Map               | Doc string                                      |
+|-------------------------------------------+-------------------+-------------------+-------------------------------------------------|
+| =core/directory-search-toggle-vc-changed= | =M-g=             | directory search  | Toggle the =&changed= query term, narrowing the |
+|                                           |                   |                   | listing to entries with uncommitted changes.    |
+| =core/preview-cycle-kind=                 | =M-==             | directory search, | Show the next kind of preview for the selected  |
+|                                           |                   | file picker       | entry: its contents, then its diff.             |
+| =core/vc-diff=                            | =C-x v ==         | directory search, | Show the uncommitted diff of the selected entry |
+|                                           | (=x v == in docs) | global            | or the current file.                            |
+| =core/vc-dir=                             | =C-x v d=         | global, directory | List the repository's changed files: directory  |
+|                                           | (=x v d=)         | search            | mode at its root with =&changed= and the diff   |
+|                                           |                   |                   | preview.                                        |
+| =core/vc-toggle-status-gutter=            | none (=M-x=)      | directory mode    | Show or hide version-control letters in this    |
+|                                           |                   |                   | listing.                                        |
+| =core/directory-refresh=                  | existing          | directory mode    | Also reruns status (doc string updated).        |
+
+Every key above was checked against the global, directory search, picker,
+zoxide, find-file and minibuffer maps at =f7ebf2f42=, and against the keys
+C1431 (=C-j=) and C1432 (=M-,=, =C-M-,=) claim. =M-g= is free everywhere.
+In Emacs it is the goto prefix, which peregrine does not use. =M-== echoes
+Emacs's === for =vc-diff= in =vc-dir=. Each command gets a =Command::doc=
+string and an area in =*help*=.
+
+** Version-control interface and packages
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a09992399602
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+The interface follows the mode rule: the backend answers questions about
+its repository, and the generic code owns the behaviour.
+
+#+begin_example
+pere-core (interface; names no backend)
+  trait VcBackend: Send + Sync
+    name() -> Name                        "core/git"
+    markers() -> &[&str]                  [".git"]
+    writes_on_status() -> bool            jj: true
+    status(permit, repository, scope, StatusOptions) -> StatusSnapshot
+    diff(permit, repository, path, DiffSide, width) -> DiffText
+  ModePackage.vc_backends: &[&dyn VcBackend]   catalog order = priority
+
+version-control package (application_packages.rs)
+  core/git backend, its faces, commands and vc-diff-mode
+
+generic (peregrine library)
+  status job and cache per repository, VcMarks join, gutter painter,
+  annotation words, preview kind, refresh triggers, modeline lighter
+#+end_example
+
+- A jj backend later maps =jj diff --summary= codes onto the same =State=
+  flags. jj has no index, so it never reports staged states. Its
+  =writes_on_status= answer lets the generic code apply Tavis's decision
+  about snapshots (open question 7).
+- Execution rules carry over from Git resources: every child is built by a
+  shared command constructor (=git_command= for Git), runs under
+  =WorkerPermit::run= with a deadline and a byte cap, and never runs on the
+  UI thread.
+
+** Refresh
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a098f22d7083
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+| Trigger                                          | Action                                     |
+|--------------------------------------------------+--------------------------------------------|
+| Listing opened, rerooted or followed (C1431)     | Run status for the visible repositories    |
+| =directory-refresh=                              | Rerun status with the rescan               |
+| Discovery completion                             | Re-join the retained snapshots; no Git run |
+| =.git/index=, =HEAD= or =MERGE_HEAD= stamp moves | Rerun that repository (stamp watch on the  |
+|                                                  | file-monitor pattern, while it is shown)   |
+| Listing shown again after =RETAINED_PREVIEW_AGE= | Rerun when the snapshot is older than that |
+| (window focus, return from editor handoff)       | window                                     |
+| =M-i= shows or hides ignored files               | Rerun with or without =--ignored=matching= |
+
+- A worktree edit made outside peregrine does not move the index stamp. It
+  is picked up when the listing is shown again or refreshed. A recursive
+  inotify watch was rejected: it costs a watch per directory, hits the
+  kernel's watch limit on large trees, and the stamp triggers cover the
+  usual flows (=git add=, commit, checkout, merge).
+- Each trigger arms one pending run on the =EntryBuffer='s status owner.
+  The event loop reads one generation field, so nothing is polled.
+- A new run cancels the previous one for that repository by dropping its
+  job, which kills the child.
+
+** Cost and cancellation
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a097443c0b5f
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Status runs never touch the UI thread or the first frame. Their cost is
+  worker time and one child process per repository and run.
+- Deadline: each run has its own deadline under the job's deadline, with
+  a proposed value of 5 seconds. An output cap, proposed at 16 MiB of
+  porcelain, bounds a pathological untracked tree.
+  - When either stops a run, the snapshot is marked incomplete. The
+    listing keeps the letters it has, and the modeline says the status is
+    partial.
+  - Status is not rerun automatically on that repository until an explicit
+    refresh, so a slow repository is not hammered.
+- Cancellation: reroot, refresh, closing the last window and replacing the
+  query all drop jobs, as today. The join polls cancellation between
+  records.
+- Memory: snapshots are bounded by the output cap. The overlay costs one
+  byte per scanned entry. A session cache keeps the latest snapshot per
+  repository, so previews and re-entry reuse it within the staleness
+  window. It is bounded by repository count and bytes.
+- The gutter painter adds one byte lookup and one face switch per painted
+  row. It ships with an allocation regression (zero on the warm path) and
+  a =bench_fast.py= guard against main, because it changes the existing
+  draw path.
+
+* Card plan
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a096e6010c43
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+<<card-plan>>
+
+Ordered. Each card is sized for one agent. The coordinator files them.
+
+| Order | Card                                     | Depends on              |
+|-------+------------------------------------------+-------------------------|
+|     1 | Version-control interface and Git status | none                    |
+|     2 | Repository roots in directory scan facts | C1431 lands             |
+|     3 | Status overlay on directory listings     | cards 1, 2              |
+|     4 | Status gutter in directory rows          | card 3                  |
+|     5 | Status filter query terms                | card 3                  |
+|     6 | Diff producer and diff buffer mode       | card 1                  |
+|     7 | Preview kinds and the diff preview       | cards 3, 6              |
+|     8 | Status refresh triggers                  | card 3                  |
+|     9 | =C-x v d= changed-files listing          | cards 4, 5, 7           |
+|    10 | Modeline version-control lighter         | card 3                  |
+|    11 | Status in directory previews and picker  | card 4                  |
+|    12 | jj backend package                       | card 1, open question 7 |
+
+** Version-control interface and Git status
+:PROPERTIES:
+:ID: org:01a20fc3-4400-73de-b7c7-a095bff8550c
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: peregrine has no version-control status anywhere. This card
+  adds the neutral interface (=VcBackend=, =StatusSnapshot=, =State= in
+  =pere-core=, and =ModePackage.vc_backends=) and the Git backend in a
+  version-control package. The backend runs the porcelain v2 command above
+  through =git_command= and =WorkerPermit::run=, and parses =1=, =2=, =u=,
+  =?=, =!= and =#= records from raw =-z= bytes. There is no UI yet. Reuse
+  =git_command=, the =git_resource= failure types, and the package listing
+  in =application_packages.rs=.
+- Scope: =crates/pere-core= (the interface), a new package module or crate
+  for Git, =application_packages.rs=, and the tests.
+- Gate: fixture repositories (built by the existing Git test helpers) cover
+  modified, staged, both, added, renamed, deleted, conflicted, an untracked
+  directory, ignored files, a submodule, a nested repository, an unborn
+  branch, and names with newlines and non-UTF-8 bytes. A test proves the
+  index file's stamp is unchanged after status (=--no-optional-locks=).
+  Deadline and cancellation tests kill the child. fmt, clippy and the
+  covering tests pass.
+
+** Repository roots in directory scan facts
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-effdba891b59
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: directory mode's scan already learns, per visited directory,
+  whether =.git= or =.jj= exists (=ignore_rules.rs=), and the scanner
+  finds the enclosing repository when it is created. Facts keep neither.
+  This card records the enclosing repository root and a sorted side list of
+  repository-root entries in =Facts=, filled during discovery. Retained
+  preview copies carry it. The marker names come from the catalog's
+  backends instead of being hard-coded. =Node= stays 32 bytes.
+- Scope: =src/directory.rs=, =src/directory/scan.rs=,
+  =src/directory/ignore_rules.rs=, the tests, and
+  =docs/context/navigation-and-pickers.org=.
+- Gate: tests for the enclosing root, nested roots, submodule =.git=
+  files, a dangling =.git= link, staged first-frame discovery and retained
+  copies. =bench_fast.py= shows the scan guard against main.
+
+** Status overlay on directory listings
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-effc77fdc2ac
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: with snapshots (card 1) and repository roots (card 2), each
+  directory =EntryBuffer= owns a status job and a =VcMarks= overlay: one
+  byte per entry, with the roll-up and inheritance rules in this report. It
+  is stamped with facts and status revisions and published whole. The job
+  starts at opening (on the launcher's worker, beside the root read), on
+  reroot and on =directory-refresh=. It orders repositories by visibility
+  under a budget, and it re-joins on discovery completion without
+  rerunning Git. A session cache keeps the latest snapshot per repository.
+- Scope: =src/tui/entry_view.rs= and a new module beside it,
+  =src/directory/=, the tests, and the navigation context doc.
+- Gate: join tests (roll-up priority, untracked and ignored inheritance
+  stopping at repository roots, deleted paths, renames, the many-repository
+  budget). The no-loading tests: the first frame does not wait, the
+  previous overlay is kept on refresh, and there is never a mixed revision.
+  Cancellation on reroot is tested.
+
+** Status gutter in directory rows
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-effb079ec043
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: directory mode draws per-entry selection marks at paint time
+  through =MarkedRows=. This card adds a one-cell version-control gutter
+  the same way. It goes through a gutter capability on the shared tree
+  painter's entry interface, which the directory listing answers from
+  =VcMarks=. The card adds the faces in the version-control package and
+  the rule that decides from pre-first-frame facts whether the column
+  exists.
+- Scope: =src/tui/entry_view/selection.rs= or a sibling,
+  =src/tui/outline_tree.rs=, the package faces, the theme contrast tests,
+  =docs/guide/navigation.md= and the context doc.
+- Gate: tmux checks at desktop and phone width with screenshots opened, on
+  a fixture repository with every state, a nested repository and a folded
+  changed directory. =frame_check.py= is clean across a status
+  publication. The painter has an allocation regression at zero, and
+  =bench_fast.py= runs against main.
+
+** Status filter query terms
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-effa3567ce3a
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: Orderless's =&= annotation term exists but is inert in directory
+  mode, because directory candidates carry no annotation. This card gives
+  each candidate the static state words above. It makes a query with
+  annotation terms depend on the status revision: it waits for status, and
+  it reruns only when that revision moves. It adds the status-byte fast
+  path and =M-g= (=core/directory-search-toggle-vc-changed=), which edits
+  =&changed= in the query.
+- Scope: =src/directory/query.rs=, =src/directory/entry.rs=,
+  =src/search_pattern.rs= (if a compile-time "uses annotation" flag is
+  needed), =src/tui/keymap.rs=, =src/tui/help.rs=, the tests and the docs.
+- Gate: tests that =&changed=, =&staged=, =!&untracked= and =&changed src/=
+  select the right entries with ancestors as context. Further tests cover
+  combining with each =C-t= state, waiting for status with the previous
+  rows kept, the past-deadline notice and refined-query reuse guards. tmux
+  checks run at both widths.
+
+** Diff producer and diff buffer mode
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff9751fae38
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: =git show= already flows through =delta= in =git_resource.rs=
+  into =git-show-mode=. This card adds the backend's =diff= for one path or
+  directory (worktree against =HEAD= by default, with index and worktree
+  sides available). It factors the =delta= step so commits and diffs share
+  it, adds =core/vc-diff-mode= beside =git-show-mode=, and adds
+  =core/vc-diff= on =C-x v == in directory search and in documents.
+- Scope: =src/git_resource.rs=, =src/mode.rs=, =crates/pere-core= rules (the
+  virtual path), the version-control package, the keymap, help, tests and
+  docs.
+- Gate: fixture diffs for modified, staged, both, conflicted, binary,
+  directory and unborn-branch cases. Plain output is checked without delta.
+  A byte-bound test is included. tmux shows the diff buffer at both widths.
+
+** Preview kinds and the diff preview
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff826205ff7
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: the shared preview (=AuxiliaryPreview=) always previews
+  contents. This card adds a window-owned =PreviewKind=, the generic
+  "which kinds does this target offer" question, =core/preview-cycle-kind=
+  on =M-== in directory search and the file picker, and the diff target
+  through card 6's producer. Clean, untracked and ignored entries fall back
+  to contents. If Tavis agrees (open question 2), turning the changed
+  filter on selects the diff kind.
+- Scope: =src/tui/preview.rs=, =src/tui/entry_view.rs=,
+  =src/tui/file_picker.rs=, the keymap, help, tests and docs.
+- Gate: tests for the kind surviving selection and query changes, for the
+  fallback, and for a stale diff being re-prepared after a status revision.
+  The previous preview is kept while the diff prepares. =bench_ab.py
+  --picker= checks preview latency against main.
+
+** Status refresh triggers
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff7dc9e6cdd
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: after card 3, status runs only at opening, reroot and refresh.
+  This card arms reruns from stamp changes of =.git/index=, =HEAD= and
+  =MERGE_HEAD= while a listing of that repository is shown, using the file
+  monitor's stamp-watch pattern. It also reruns when the listing is shown
+  again after the staleness window, and when =M-i= changes the ignored
+  policy. Nothing is polled per frame.
+- Scope: =src/tui/file_monitor.rs= or a sibling, the status owner, tests
+  and docs.
+- Gate: tests that =git add= in another process updates the letters, and
+  that unrelated input does not enter the trigger path (idle allocation
+  check). A tmux check runs with a second shell running Git.
+
+** =C-x v d= changed-files listing
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff6121b39ee
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: Tavis uses =br -gc :gs= to see what changed. This card adds
+  =core/vc-dir= (=C-x v d=, =x v d=), which opens directory mode at the
+  enclosing repository's root with =&changed= in the query and the diff
+  preview. It adds a CLI flag if Tavis wants one (open question 9).
+- Scope: the version-control package commands, the opening path, the
+  keymap, help, the CLI (optional) and docs.
+- Gate: tmux at both widths from a document, from a listing and from
+  outside a repository, where an echo explains why it does nothing.
+
+** Modeline version-control lighter
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff5fb43efff
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: the snapshot's =#= headers carry the branch and ahead/behind
+  counts, and the overlay has class counts. This card shows a =vc-mode=
+  style lighter in the modeline of directory listings, and later of file
+  buffers, through =ModelineOptions=. It shows the branch, the arrows and
+  per-class counts, including deleted files.
+- Gate: tmux at both widths. The lighter is formatted only when the
+  modeline is laid out.
+
+** Status in directory previews and picker
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff4ba4aec45
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: directory previews (directory mode's preview pane, the file
+  picker's directory candidates and link previews) build rows from their
+  own facts. The flat file picker has no tree. This card joins cached
+  snapshots into those rows, never running Git just for a preview, and
+  gives file picker candidates the same annotation words.
+- Gate: tmux checks at both widths. A test proves a preview never starts a
+  status run.
+
+** jj backend package
+:PROPERTIES:
+:ID: org:01a20fc3-43ff-74a2-bd31-eff321b1d373
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Context: jj repositories need their own backend. The design depends on
+  Tavis's answer about working-copy snapshots (open question 7). The
+  backend maps jj's change summary onto =State= flags, with no staged
+  states, and its diff onto the diff producer.
+- Gate: fixture repositories when =jj= is available. Tests skip with a
+  reason otherwise.
+
+* Risks
+:PROPERTIES:
+:ID: org:01a20fc3-43fe-705c-98c9-3ffbdfc23c61
+:ADDED: [2026-11-24 Tue 15:53]
+:END:
+
+- Repositories with very many untracked files can still make status slow.
+  The pathspec, deadline, output cap and partial marker bound the damage,
+  and the letters are an aid, never a gate.
+- =frame_check.py= may need to recognise a status publication as a state
+  change (the gutter card checks this).
+- =--no-optional-locks= means Git cannot refresh stale stat data in the
+  index. In a repository where the user rarely runs Git, status re-reads
+  files whose timestamps moved. The deadline bounds this.
+- C1431 (link targets after names) and C1433 (resolved kinds) change the
+  same scan and rows. Cards 2, 4 and 5 should start after C1431 lands, to
+  avoid conflicting edits in =scan.rs= and =summary.rs=.
