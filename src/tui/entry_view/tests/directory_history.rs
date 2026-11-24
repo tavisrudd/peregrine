@@ -392,3 +392,44 @@ fn saved_queries_install_over_the_complete_tree() {
     assert_eq!(shown.selected_target().unwrap().0, root);
     assert_eq!(shown.projection.matched, 40);
 }
+
+fn preview_shown(nav: &mut Navigation) -> bool {
+    let snapshot = entries(nav).preview_for_test().work_snapshot_for_test();
+    snapshot
+        .iter()
+        .any(|(name, value)| *name == "shown" && *value)
+}
+
+/// A step that lands on a previewable selection keeps the previous complete
+/// preview in the pane until the restored selection's preview is ready.
+#[test]
+fn a_step_keeps_the_previous_preview_until_the_new_one_is_ready() {
+    let (fixture, alpha, one) = tree();
+    let root = fixture.path.clone();
+    let zeta = root.join("zeta.txt");
+    let mut nav = directory_navigation(&root, SIZE);
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    select(&mut nav, &zeta);
+    assert!(preview_shown(&mut nav));
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, alpha, None, SIZE);
+    install(&mut nav, opening);
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    select(&mut nav, &one);
+    assert!(preview_shown(&mut nav), "one.txt's preview is shown");
+
+    let mut pending = None;
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    poll_opening(&mut nav, pending.as_ref().unwrap());
+    assert_eq!(entries(&mut nav).selected_target().unwrap().0, zeta);
+    assert!(
+        preview_shown(&mut nav),
+        "the pane keeps one.txt's preview instead of an empty first fill"
+    );
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    settle(entries(&mut nav));
+    let target = entries(&mut nav).preview_target().unwrap();
+    assert!(entries(&mut nav).preview_for_test().ready_for(&target));
+}

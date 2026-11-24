@@ -933,6 +933,31 @@ impl AuxiliaryPreview {
         self.load_started = None;
     }
 
+    /// Keep showing `previous`'s complete provider in this pane, which shows
+    /// nothing yet: a listing that replaces another in the same window keeps
+    /// the old preview until its own selection's preview is ready, instead of
+    /// publishing an empty first fill. `previous` is left showing nothing.
+    pub(super) fn carry_shown_from(&mut self, previous: &mut Self) {
+        let Placement::Auxiliary {
+            shown: from,
+            ready: from_ready,
+            ..
+        } = &mut previous.engine.placement
+        else {
+            return;
+        };
+        let Placement::Auxiliary { shown, ready, .. } = &mut self.engine.placement else {
+            return;
+        };
+        if shown.is_some() || !*from_ready || from.is_none() {
+            return;
+        }
+        *shown = from.take();
+        *ready = true;
+        *from_ready = false;
+        self.first_fill = false;
+    }
+
     /// An asynchronous load started within [`ASYNCHRONOUS_POLL_GRACE`] of `now`
     /// and is still pending.
     pub(super) fn in_asynchronous_poll_grace(&self, now: Instant) -> bool {

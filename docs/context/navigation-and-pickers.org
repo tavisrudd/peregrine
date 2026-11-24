@@ -3031,10 +3031,12 @@ back a history of views that no longer exist; a window-level store would
 also need =WindowState=, outside the entry controller. =EntryWindow::attached=
 copies the history to a split's new window, which then keeps its own.
 
-Debt: the first preview of a restored file selection uses the shared
-asynchronous preview's first fill, so the preview pane is empty for a frame
-or two before its content arrives, as when Down first leaves the root row of
-a fresh listing.
+Every re-root install moves the shown listing's complete preview provider
+into the new listing's empty pane (=AuxiliaryPreview::carry_shown_from=), so
+the asynchronous preview keeps that preview until the new selection's one is
+ready instead of publishing an empty first fill. A listing whose root row was
+selected has no preview to keep; its first preview behaves as when Down
+first leaves the root row.
 
 * Invariants this area leans on
 :PROPERTIES:

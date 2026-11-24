@@ -5439,6 +5439,11 @@ impl Opening {
                     if let Some(history) = &self.history {
                         entries.history = history.clone();
                     }
+                    // The pane keeps the previous complete preview until the
+                    // new selection's preview is ready.
+                    if let Some(previous) = nav.app.entries.as_mut() {
+                        entries.preview.carry_shown_from(&mut previous.preview);
+                    }
                     entries.root_zoomed = if self.selected_initial {
                         entries
                             .root_policy()
@@ -5485,10 +5490,14 @@ impl Opening {
                         )
                     });
                 if !nav.switch_buffer(key, buffer, leave) {
-                    if let Some(entries) = &mut nav.app.entries
-                        && entries.opening_pending()
-                    {
-                        entries.fail_opening("Could not install the directory view".to_owned());
+                    if let Some(entries) = &mut nav.app.entries {
+                        if entries.opening_pending() {
+                            entries.fail_opening("Could not install the directory view".to_owned());
+                        } else {
+                            // Its preview moved to the rejected listing.
+                            entries.preview.clear();
+                            entries.select_preview();
+                        }
                     }
                 } else if let Some(record) = destination {
                     crate::event_trace::emit(record);
