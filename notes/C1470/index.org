@@ -1,0 +1,67 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1470
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1437 worker observation, 2026-11-25
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:ID: org:01a214ab-e6c4-726d-af7f-b7cb62efc6c5
+:ADDED: [2026-11-25 Wed 14:45]
+:END:
+#+title: C1470 — mark-whole-buffer leaves the last content row outside the region
+#+date: 2026-11-25
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a214ab-e6c4-726d-af7f-b7ca9c290184
+:ADDED: [2026-11-25 Wed 14:45]
+:END:
+
+Where: global; =core/mark-whole-buffer= (=C-x h=, phone =x h=) in Org,
+Markdown and source windows.
+
+Today the command moves to the buffer end with the row-oriented end-of-buffer
+motion and captures the mark there, so the mark lands at the start of the
+last content row rather than after its text. With region drawing (C1437),
+the last paragraph of an Org or Markdown file, or the closing brace of a
+Rust file, shows unselected.
+
+Why it matters: Emacs's =mark-whole-buffer= puts the mark at
+=point-max=; a whole-buffer region that misses the last line copies an
+incomplete buffer once region copy (C1439) lands.
+
+Target: the mark sits at the end of the buffer's last content (after the
+final character, before any trailing newline handling Emacs would include),
+in every buffer kind, through the same shared buffer-end position the other
+mark commands use; no per-view case.
+
+Reuse: the C1436 mark commands in =src/tui/mark_state.rs= and the shared
+buffer-end motion.
+
+Origin: observed by the C1437 worker while checking region drawing in a
+terminal, 2026-11-25.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a214ab-e6c4-726d-af7f-b7c92782a794
+:ADDED: [2026-11-25 Wed 14:45]
+:END:
+
+Allowed paths: =src/tui/mark_state.rs=, the shared buffer-end position
+owner if it needs an exact-end query, their tests, =docs/guide/navigation.md=.
+
+Gate: a test in an Org note, a Markdown file and a Rust file that =C-x h=
+puts the mark after the last character (fails on main); region drawing
+covers the last row in a terminal check at 100 and 54 columns.
+
+* TODO Mark at the buffer's true end
+:PROPERTIES:
+:ID: org:01a214ab-e6c4-726d-af7f-b7c8429e8ba5
+:ADDED: [2026-11-25 Wed 14:45]
+:END:
+
+Reproduce, record the failing regression on main, then fix through the
+shared end position.

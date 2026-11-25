@@ -180,6 +180,7 @@ comes first in this group, in slice order.
 - [[file:../C1464/index.org][C1464]] — A broken link counts as a match but selects nothing (after C1431).
 - [[file:../C1459/index.org][C1459]] — C-l selects the directory it came from (after C1432).
 - [[file:../C1461/index.org][C1461]] — Visible mark and region group (members C1436–C1442).
+- [[file:../C1470/index.org][C1470]] — mark-whole-buffer leaves the last content row outside the region (C1436 defect; before C1439).
 - [[file:../C1438/index.org][C1438]] — Generated card rows in display order (before C1439).
 - [[file:../C1439/index.org][C1439]] — Copy the region as rendered with M-w (after C1436, C1437 and C1438).
 - [[file:../C1440/index.org][C1440]] — Shift selection (after C1436).
