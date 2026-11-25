@@ -2,7 +2,7 @@ use super::super::mark_picker::spawn_full_mark_view;
 use crate::document::mode::{Document, MARKDOWN_MODE};
 use crate::document::{Escapes, MarkdownDocument, prepared_text::Projection};
 use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
-use crate::tui::buffer::{BufferMarks, SelectedView};
+use crate::tui::buffer::{BufferMarks, CommandEffects, SelectedView};
 use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::file_link;
@@ -6934,4 +6934,90 @@ fn resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing() {
             assert_eq!(view.mark().source_line, 83);
         }
     }
+}
+
+impl Navigation {
+    pub(in crate::tui) fn assert_live_mark_writers_bound(&self) {
+        let assert_view = |view: &dyn CommandEffects| {
+            if let Some(marks) = view.region_marks() {
+                assert!(
+                    marks.publication_bound(),
+                    "live window lost its mark writer"
+                );
+            }
+        };
+        assert_view(self.selected_view());
+        for window in self.attached_windows.values() {
+            if self.store.window_applicable(&window.attachment) {
+                assert_view(window.view.view());
+            }
+        }
+    }
+}
+
+#[test]
+fn mode_switch_in_a_split_keeps_the_peer_global_mark_writer() {
+    for switch_mode in [false, true] {
+        let files = Files::new("peer-mark-mode-switch");
+        let mut nav = navigation_at(&files.a);
+        let reference = super::super::window::WindowRef {
+            frame: FrameId(0),
+            window: WindowId::at(2),
+        };
+        nav.attach_window(reference, 54, HEIGHT).unwrap();
+        nav.assert_live_mark_writers_bound();
+        nav.global_marks.push(FileMark::source(
+            &files.b,
+            None,
+            nav.app.current_mark().unwrap(),
+        ));
+        if switch_mode {
+            let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
+            finish_pending_visit(&mut nav, visit);
+        }
+        assert!(nav.select_parked(reference));
+        assert_eq!(nav.global_marks.snapshot().len(), 1);
+        let origin = nav.selected_view().command_mark().unwrap();
+        nav.selected_view_mut().push_mark(origin);
+        assert_eq!(
+            nav.global_marks.snapshot().len(),
+            2,
+            "peer push after mode switch={switch_mode}"
+        );
+        assert_eq!(nav.global_marks.snapshot().last().unwrap().path, files.a);
+        nav.assert_live_mark_writers_bound();
+    }
+}
+
+#[test]
+fn live_mark_writers_survive_window_installation_operations() {
+    let files = Files::new("live-mark-writer-windows");
+    let mut nav = navigation_at(&files.a);
+    let left = nav.selected_window_ref();
+    let right = super::super::window::WindowRef {
+        frame: FrameId(0),
+        window: WindowId::at(2),
+    };
+    nav.assert_live_mark_writers_bound();
+    nav.attach_window(right, 54, HEIGHT).unwrap();
+    nav.assert_live_mark_writers_bound();
+    let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
+    finish_pending_visit(&mut nav, visit);
+    nav.assert_live_mark_writers_bound();
+    assert!(nav.select_parked(right));
+    nav.assert_live_mark_writers_bound();
+    for _ in 0..2 {
+        let visit = nav.toggle_fundamental_mode(WIDTH, HEIGHT);
+        finish_pending_visit(&mut nav, visit);
+        nav.assert_live_mark_writers_bound();
+    }
+    let visit = nav.reload(WIDTH, HEIGHT).unwrap();
+    nav.finish_visit_for_test(visit, WIDTH, HEIGHT);
+    nav.assert_live_mark_writers_bound();
+    assert!(nav.select_parked(left));
+    nav.assert_live_mark_writers_bound();
+    nav.follow_now(&file_link(files.b.clone())).unwrap();
+    nav.assert_live_mark_writers_bound();
+    assert!(nav.select_parked(right));
+    nav.assert_live_mark_writers_bound();
 }

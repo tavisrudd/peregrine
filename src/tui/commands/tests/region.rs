@@ -50,6 +50,20 @@ fn region_commands_share_behavior_in_document_and_source_windows() {
             )
             .unwrap();
         assert!(marks.active());
+        assert!(
+            runtime
+                .navigation
+                .selected_view_mut()
+                .selected_named_command(Command::LineDown)
+        );
+        assert!(
+            !runtime
+                .navigation
+                .selected_view()
+                .command_mark()
+                .unwrap()
+                .same_location(&initial)
+        );
         locals.run(&mut runtime, Command::End, named()).unwrap();
         let end = runtime.navigation.selected_view().command_mark().unwrap();
         assert!(!end.same_location(&initial));
@@ -201,11 +215,13 @@ fn split_windows_keep_independent_points_and_one_region_anchor() {
     locals
         .run(&mut runtime, Command::SplitWindowRight, named())
         .unwrap();
+    runtime.navigation.assert_live_mark_writers_bound();
     locals.run(&mut runtime, Command::End, named()).unwrap();
     let first = runtime.navigation.selected_view().command_mark();
     locals
         .run(&mut runtime, Command::OtherWindow, named())
         .unwrap();
+    runtime.navigation.assert_live_mark_writers_bound();
     let peer = runtime.navigation.selected_view().region_marks().unwrap();
     assert!(peer.shares_storage(&marks));
     assert_eq!(peer.last(), anchor);
@@ -306,9 +322,16 @@ fn global_mark_command_rotates_without_changing_local_marks() {
     let local_before = local.capture();
     show(&mut runtime, &fixture, "b.org");
     locals.run(&mut runtime, Command::SetMark, named()).unwrap();
+    fs::write(
+        fixture.path("c.org"),
+        "* Release checklist\nConfirm parser review and publish the release notes.\n",
+    )
+    .unwrap();
+    show(&mut runtime, &fixture, "c.org");
+    locals.run(&mut runtime, Command::SetMark, named()).unwrap();
     let global = runtime.navigation.global_marks.snapshot();
-    assert_eq!(global.len(), 2);
-    for expected in [&global[1], &global[0], &global[1]] {
+    assert_eq!(global.len(), 3);
+    for expected in [&global[2], &global[1], &global[0], &global[2]] {
         locals
             .run(&mut runtime, Command::PopGlobalMark, named())
             .unwrap();
@@ -329,7 +352,7 @@ fn global_mark_command_rotates_without_changing_local_marks() {
                 .unwrap()
                 .same_location(&expected.mark)
         );
-        assert_eq!(runtime.navigation.global_marks.snapshot().len(), 2);
+        assert_eq!(runtime.navigation.global_marks.snapshot().len(), 3);
         assert_eq!(local.capture(), local_before);
         assert!(local.active());
     }

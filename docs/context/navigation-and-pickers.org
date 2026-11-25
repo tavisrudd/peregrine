@@ -740,8 +740,12 @@ window owners.
   Global publication adds an entry only when the newest buffer differs.
   Lock order is local ring, handle binding, global ring, never reversed.
   Global readers release their guard before any local-state access.
-  Navigation binds real installations and peer attachments; prepared
-  geometry carries the previous UI binding at installation. Source worker
+  Navigation binds selected installations and facade swaps. Its real peer
+  factory binds every attached clone before insertion, including mode rebind
+  and orphan adoption; reload binds fresh peer installations. A test-only
+  invariant checks every applicable live window after split/focus, mode
+  switch, reload, parked interpretation restoration and preview return.
+  Prepared geometry carries the previous UI binding at installation. Source worker
   preparation detaches it. Preview retains only binding metadata while
   suspending same-buffer and retained-provider writers, restoring permission
   on cancellation; acceptance binds through real installation.

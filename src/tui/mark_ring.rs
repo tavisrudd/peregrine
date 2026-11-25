@@ -114,6 +114,15 @@ impl<M> MarkRing<M> {
     pub(super) fn replace_mark(&self, mark: M) {
         self.state().mark = Some(mark);
     }
+    #[cfg(test)]
+    pub(super) fn publication_bound(&self) -> bool {
+        self.binding
+            .lock()
+            .expect("mark binding is not poisoned")
+            .as_ref()
+            .is_some_and(|binding| binding.global.upgrade().is_some())
+    }
+
     pub(super) fn suspend_publication(&self) -> Option<MarkBinding> {
         self.binding
             .lock()

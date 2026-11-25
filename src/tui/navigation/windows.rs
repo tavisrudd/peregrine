@@ -118,7 +118,7 @@ impl AttachedWindow {
 }
 impl Navigation {
     fn build_window_view(&self, reference: WindowRef, width: usize, height: usize) -> Buffer {
-        if let Some(source) = &self.source_view {
+        let view = if let Some(source) = &self.source_view {
             let mut view = source.attached_view(width, height);
             view.window_id = reference.window;
             view.frame_id = reference.frame;
@@ -131,7 +131,9 @@ impl Navigation {
                 app,
                 self.app.buffer.prepared_document().clone(),
             )))
-        }
+        };
+        self.bind_mark_writer(view.view());
+        view
     }
     /// Attach a real view to the selected active interpretation. The primary
     /// window already holds its unique provider, so it needs only a witness.
@@ -156,7 +158,6 @@ impl Navigation {
         let attachment = self.store.attach_window(runtime)?;
         self.optional_dirty |= super::super::frame_state::FILE_SUBSCRIPTION_DIRTY;
         let view = self.build_window_view(reference, width, height);
-        self.bind_mark_writer(view.view());
         self.attached_windows.insert(
             reference,
             AttachedWindow {
@@ -635,6 +636,7 @@ impl Navigation {
             }
         }
         self.refresh_buffer_state();
+        self.bind_mark_writer(self.selected_view());
     }
 
     /// Make parked window `target` the selected window, parking the selected

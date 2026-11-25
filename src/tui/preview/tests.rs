@@ -3179,6 +3179,7 @@ fn same_buffer_mark_preview_cannot_publish_global_marks() {
     nav.window_mut().push_mark(mark);
     assert!(nav.global_marks.snapshot().is_empty());
     preview.restore(&mut nav);
+    nav.assert_live_mark_writers_bound();
     let origin = nav.window().command_mark().unwrap();
     nav.window_mut().push_mark(origin);
     assert_eq!(
@@ -3209,6 +3210,7 @@ fn retained_provider_preview_cannot_publish_global_marks() {
     nav.window_mut().push_mark(mark);
     assert!(nav.global_marks.snapshot().is_empty());
     preview.restore(&mut nav);
+    nav.assert_live_mark_writers_bound();
     let origin = nav.window().command_mark().unwrap();
     nav.window_mut().push_mark(origin);
     assert_eq!(nav.global_marks.snapshot().len(), 1);
@@ -3223,6 +3225,7 @@ fn cancelling_a_mark_preview_restores_only_publication_permission() {
     nav.window_mut().push_mark(mark);
     let retained = nav.window().own_marks();
     preview.restore(&mut nav);
+    nav.assert_live_mark_writers_bound();
     assert_eq!(
         nav.window().own_marks(),
         retained,
@@ -3254,6 +3257,7 @@ fn accepting_a_retained_preview_binds_only_at_real_installation() {
         "preview acceptance publishes no mark"
     );
     assert!(nav.accept_picked(accepted, buffer));
+    nav.assert_live_mark_writers_bound();
     let before = nav.window().own_marks().len();
     let mark = nav.window().command_mark().unwrap();
     nav.window_mut().push_mark(mark.clone());
