@@ -349,6 +349,17 @@ fn clicked_prefixes_resolve_raw_components_and_keep_history() {
             expected.canonicalize().unwrap()
         );
     }
+    symlink("README.md", project.join("file-link")).unwrap();
+    symlink("file-link/x", project.join("file-prefix")).unwrap();
+    let mut nav = directory_navigation(&project, SIZE);
+    let before = state(&mut nav);
+    let opening = follow_segment(&mut nav, project.join("file-prefix"), 1);
+    install(&mut nav, Some(opening));
+    assert_eq!(state(&mut nav), before);
+    assert_eq!(
+        nav.echo_message().unwrap().0,
+        "Link segment is not a directory"
+    );
 }
 
 #[test]

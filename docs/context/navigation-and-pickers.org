@@ -2753,7 +2753,9 @@ Directory mode's listing and own preview pane resolve those cells through
 pointer arm also requires the complete =Presentation= witness, including
 generation, owner, geometry and terminal serial. Named segment commands
 precede row/double-click behavior, clear both click detectors, and patch
-hover in the existing row painter. The root out-parameter routes a click
+hover in the existing row painter. Motion within the same target segment
+keeps its hover without requesting another redraw; leaving it clears the
+retained highlight. The root out-parameter routes a click
 through =Opening::follow_link=; an earlier component extends its typed
 request, while the last component uses ordinary whole-link following.
 Passive and file-picker preview routing is outside this implementation.

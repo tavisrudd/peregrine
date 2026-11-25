@@ -161,7 +161,10 @@ pub(super) fn clear_root_hover_outside(
     let Some(entries) = nav.app.entries.as_mut() else {
         return false;
     };
-    let cleared = entries.clear_preview_row_hover()
+    let cleared = (entries
+        .segment_target((mouse.row as usize, mouse.column as usize), layout, serial)
+        .is_none()
+        && entries.clear_preview_row_hover())
         | if !entries.preview_contains(layout, mouse.row as usize, mouse.column as usize) {
             entries.hover_preview_row(mouse, serial)
         } else {

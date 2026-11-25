@@ -124,6 +124,22 @@ fn segment_press_rejects_a_changed_pointer_generation() {
 }
 
 #[test]
+fn moving_within_a_hovered_segment_does_not_request_a_redraw() {
+    for width in [100, 54] {
+        let mut scene = Scene::new(width);
+        scene.hover();
+        let mouse = MouseEvent {
+            column: scene.press.column + 1,
+            ..scene.motion()
+        };
+        let cleared = clear_root_hover_outside(&mut scene.nav, scene.layout, mouse, Some(7));
+        let (changed, _) =
+            dispatch_with_root(&mut scene.nav, &mut scene.map, scene.layout, Some(7), mouse);
+        assert!(!cleared && !changed, "the same segment remains highlighted");
+    }
+}
+
+#[test]
 fn segment_hover_clears_on_an_ordinary_row_cell() {
     let mut scene = Scene::new(100);
     scene.hover();
@@ -176,24 +192,79 @@ fn segment_press_is_not_a_row_acceptance_or_a_double_click() {
             .unwrap()
             .allocations(scene.layout)
             .entries;
-        let cell = (scene.press.column as usize, scene.press.row as usize);
         let viewport = TreeViewport {
             body_start: rect.y,
             height: rect.height,
             width: rect.width,
         };
-        // A previous ordinary row press can predate the target's new painted cells.
-        let entries = scene.nav.app.entries.as_mut().unwrap();
-        let end = entries.tree.range_end;
-        assert!(
-            entries
-                .tree
-                .click(cell, viewport, end, Instant::now(), true)
-                .is_none()
-        );
+        // Select the row first, allowing its preview to change the allocation.
+        assert!(scene.nav.app.entries.as_mut().unwrap().pointer_select(
+            (0, scene.press.row as usize),
+            viewport,
+            Instant::now() - Duration::from_secs(1),
+        ));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while scene.nav.app.entries.as_ref().unwrap().waiting() {
+            scene.nav.app.entries.as_mut().unwrap().poll();
+            assert!(Instant::now() < deadline);
+            sleep(Duration::from_millis(1));
+        }
+        scene.paint();
+        let rect = scene
+            .nav
+            .app
+            .entries
+            .as_ref()
+            .unwrap()
+            .allocations(scene.layout)
+            .entries;
+        let row = (rect.y..rect.y + rect.height)
+            .find(|&row| {
+                scene
+                    .canvas
+                    .row_text(row)
+                    .chars()
+                    .skip(rect.x)
+                    .take(rect.width)
+                    .collect::<String>()
+                    .contains(" docs -> ")
+            })
+            .unwrap();
+        let text: String = scene
+            .canvas
+            .row_text(row)
+            .chars()
+            .skip(rect.x)
+            .take(rect.width)
+            .collect();
+        let column = rect.x + visible_width(&text[..text.find("dotfiles/").unwrap()]);
+        scene.press = click(column, row);
+        let cell = (column, row);
+        // A real row press retains both the cell and its path for double-click admission.
+        assert!(scene.nav.app.entries.as_mut().unwrap().pointer_select(
+            cell,
+            TreeViewport {
+                body_start: rect.y,
+                height: rect.height,
+                width: rect.width
+            },
+            Instant::now(),
+        ));
         scene.paint();
         stage(&mut scene.nav, scene.layout);
         commit(&mut scene.nav, Some(7));
+        assert!(
+            scene
+                .nav
+                .app
+                .entries
+                .as_ref()
+                .unwrap()
+                .segment_target((row, column), scene.layout, Some(7))
+                .is_some(),
+            "width {width}, row {row}, column {column}: {:?}",
+            scene.canvas.row_text(row)
+        );
         let (_, change) = dispatch_with_root(
             &mut scene.nav,
             &mut scene.map,
