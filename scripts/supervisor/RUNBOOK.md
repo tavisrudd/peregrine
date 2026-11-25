@@ -942,3 +942,9 @@ commit card notes only when no worker's fast-forward is pending.
   hunting for cuts; have it finish to green, split the delta (accessors,
   caller imports, other) and set the card WAITING as a gate exception for
   Tavis, keeping its branch and worktree.
+- Staffing (Tavis, 2026-11-25): implementation by Codex (Terra high for bounded
+  fixes, Sol medium for larger or design-heavy tasks); every review, plan or
+  branch, is a skeptical Opus sub-agent that reads the code itself
+  (`claude-briefs/hostile-review.md`), not the codex-3 review worker. Expect
+  Codex to cheat (tests that pass on main, claims without evidence) and to
+  duplicate code; check both on every branch. C1329 stays parked.
