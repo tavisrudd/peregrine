@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1436
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -10,7 +10,6 @@
 :ID: org:01a20fc7-4f3d-733e-9c48-100202b9d563
 :ADDED: [2026-11-24 Tue 15:57]
 :GROUPS: C1461
-:CLOCK_SESSION_ID: 01a213b7-8d16-7450-9589-aba016471771
 :END:
 :CLOCK:
 CLOCK: [2026-11-25 Wed 10:19]--[2026-11-25 Wed 10:21] => 0:02
@@ -19,7 +18,10 @@ CLOCK: [2026-11-25 Wed 10:26]--[2026-11-25 Wed 10:36] => 0:10
 CLOCK: [2026-11-25 Wed 10:36]--[2026-11-25 Wed 10:39] => 0:03
 CLOCK: [2026-11-25 Wed 10:40]--[2026-11-25 Wed 10:44] => 0:04
 CLOCK: [2026-11-25 Wed 10:44]--[2026-11-25 Wed 11:17] => 0:33
-CLOCK: [2026-11-25 Wed 11:22]
+CLOCK: [2026-11-25 Wed 11:22]--[2026-11-25 Wed 11:25] => 0:03
+CLOCK: [2026-11-25 Wed 11:26]--[2026-11-25 Wed 12:48] => 1:22
+CLOCK: [2026-11-25 Wed 12:48]--[2026-11-25 Wed 13:01] => 0:13
+CLOCK: [2026-11-25 Wed 13:12]--[2026-11-25 Wed 13:49] => 0:37
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -67,6 +69,31 @@ CLOCK: [2026-11-25 Wed 11:22]
 - Clock-in [2026-11-25 Wed 11:22]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 11:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 11:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 12:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 12:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 13:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 13:12]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 13:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Card state STARTED → DONE [2026-11-25 Wed 13:52]
+  Note: 7efb99d92 d9a933a60 0f7287645; Opus plan and branch reviews; guard +31.75 ins/key Org54 (0.02%) accepted as the region-fact read
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1436 — Buffer mark state and region commands
 #+date: 2026-11-24
@@ -130,11 +157,224 @@ moving an active mark, =b= and the mark pickers unchanged; keymap goldens
 updated; warm dispatch allocation ceilings hold. No drawing yet: echo
 messages are the visible check.
 
-* TODO Mark state and commands
+* DONE Mark state and commands
 :PROPERTIES:
 :ID: org:01a213eb-eb54-7676-870b-165594afd6a9
 :ADDED: [2026-11-25 Wed 11:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 13:00] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- State "STARTED"       from "DONE" [2026-11-25 Wed 13:15] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- State "DONE"       from "STARTED" [2026-11-25 Wed 13:46] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+:END:
+** First review delivery
+:PROPERTIES:
+:ID: org:01a21475-ae72-74c7-a166-d536a371bf74
+:ADDED: [2026-11-25 Wed 13:46]
+:END:
+Fix round 1 is ready for review at 0f7287645 on main 2b5a3c77c. History now
+contains three Emacs-model commits, with measured production deltas +44,
++2 and -7: scripts/loc_split.py reports +39 net production code lines.
+No membership-bit or WIP commit remains in the branch history.
+
+The peer factory binds every real attached clone, and selected facade
+installation binds the view actually kept. The approved fallback invariant
+checks every applicable live window after split, focus, mode changes,
+reload, parked interpretation restoration and preview return. The actual
+peer-publication probe fails before the fix and passes after it, as do the
+active-anchor guard and three-buffer direction mutation checks. The alias
+is removed, source landing uses the shared jump, exchange/pop share local
+landing, and the resize-stage regression has its accurate new name.
+
+Every final commit tree is green: the baseline reuses its identical full
+pass and passes updated corpus checks; the admission commit passes its own
+full workspace ledger; the final tree passes its finished-tree workspace
+ledger at 0f7287645. Formatting and normal/ext all-target workspace clippy
+pass. No test ran under a rebase exec instruction. Cargo.lock and the
+denied buffer-store/shared-state/projection files remain untouched.
+The assigned url 2.5.8 advisory baseline is unchanged.
+
+At 100 and 54 columns the real terminal restores the original viewport on
+exchange and shows Mark activated feedback. After split, M-x text-mode,
+other-window and a new peer mark, r shows all three expected global entries:
+the new peer position, the other file and the older origin. Both text-mode
+panes remain complete and legible. Four screenshots were opened; the
+private viewer and tmux server are stopped.
+
+The required guard reports a measured Org-phone instruction regression,
+about 32 instructions per key, consistent with the required activation
+fact read identified in the review. Five cases pass. The exact result and
+justification follow; this is not a performance-pass claim.
+
+** First review fast guard
+:PROPERTIES:
+:ID: org:01a21475-ae72-74c7-a166-d535e5e7f37a
+:ADDED: [2026-11-25 Wed 13:46]
+:END:
+The final comparison uses 2b5a3c77c and 0f7287645, Rust 1.100.0, bench-fast,
+core 18, and the prescribed interleaved A/A null. All cases complete with
+valid nulls; the largest null deviation is 0.124%. Org at 54x30 reports
+regress: paired geometric ratio 1.000218833, Holm-corrected p=0.000007152.
+The other five cases pass. Row-write distributions match in every case.
+
+The table gives per-run median UI-thread user instructions per key and
+median differences. It makes no latency or improvement claim.
+
+| Surface | Size   | Control   | Candidate | Difference | Verdict |
+|---------+--------+-----------+-----------+------------+---------|
+| Org     | 170x48 | 120483.88 | 120501.03 |     +17.16 | pass    |
+| Rust    | 170x48 |  93888.34 |  93916.38 |     +28.03 | pass    |
+| Stats   | 170x48 | 111447.38 | 111466.03 |     +18.66 | pass    |
+| Org     | 54x30  | 142117.31 | 142149.06 |     +31.75 | regress |
+| Rust    | 54x30  | 139478.69 | 139504.75 |     +26.06 | pass    |
+| Stats   | 54x30  | 123430.81 | 123459.88 |     +29.06 | pass    |
+
+This comparison measures the full region feature against main, which lacks
+its activation fact. Retain that required fact read: the review verified
+one capability call and one relaxed load per key, within the original
+20–40 instruction estimate. There is no per-frame ring rebuild, side-table
+lookup or allocation. The peer/facade binding fix runs only on installation
+and selection, not ordinary motion. This is a justified feature cost,
+not a passed guard or a claim that the increase is noise. No extra rounds
+or comparisons were added. The earlier invalid-null result remains history.
+
+#+begin_src sh
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py 2b5a3c77c 0f7287645 --cpu 18 --label C1436-r1
+#+end_src
+
+** Supervisor's first branch review
+:PROPERTIES:
+:ID: org:01a21459-af98-749a-980f-ec317b2fe961
+:ADDED: [2026-11-25 Wed 13:15]
+:END:
+The supervisor's 2026-11-25 skeptical review found one missed live-window
+publisher binding after a split/major-mode switch, a vacuous active-anchor
+jump assertion, and a two-entry rotation test that cannot prove direction.
+The requested cleanup removes the link-jump alias, uses the shared jump
+for same-file source landing, unifies local exchange/pop landing, and
+renames the resize-stage regression. Superseded membership/WIP history
+will be squashed into green Emacs-model commits. Every final message will
+record its production-code delta from scripts/loc_split.py.
+
+There is no single existing installation boundary spanning selected
+providers, attached prepared views, facade swaps and standalone geometry
+adoption. Use the approved fallback: retain explicit publication admission,
+centralize all real peer construction in build_window_view and selected
+facade admission in put_facade, and assert that every applicable live
+window is bound after split, selection, mode switch, reload, park/unpark
+and preview cancellation/acceptance. Provisional previews and worker clones
+remain unbound. The reviewer's count probe is a separate regression, so
+its failure proves lost publication rather than only missing metadata.
+
+** First review regression evidence
+:PROPERTIES:
+:ID: org:01a21465-0728-71ee-bf5e-d6065f032d5d
+:ADDED: [2026-11-25 Wed 13:28]
+:END:
+The split/mode-switch probe fails on the reviewed implementation with the
+peer push staying at one global entry instead of two; its no-switch control
+passes. The live-window invariant also fails before admission is fixed.
+After moving peer binding into the real-window factory and binding the
+selected facade actually installed, the probe and the operation matrix pass.
+The matrix covers mode park/unpark, reload and cross-buffer focus as well
+as construction, and preview return tests call the same invariant.
+
+The active-anchor test now completes a named LineDown before End and
+asserts that the origin differs from the anchor. Deleting the shared insert
+guard fails its actual anchor-preservation assertion. Three buffers prove
+global order C, B, A; reversing the global rotation fails at destination B.
+The source-link regression also checks that following a target already at
+point adds no mark; restoring the unconditional source push fails that new
+assertion while existing fold and point assertions remain unchanged.
+
+The first review admission commit is 945d299c5, with +2 production lines
+from scripts/loc_split.py. Cleanup removes seven production lines; the
+squashed Emacs baseline contributes 44, giving 39 net production lines over
+main. History will contain that green Emacs baseline and these two review
+changes, with no membership/WIP commits. Each final message carries its
+measured delta. Validate final commit trees directly, never through a
+rebase exec instruction.
+
+** Emacs history
+:PROPERTIES:
+:ID: org:01a21469-d557-76f6-a7d9-6999319a2d8a
+:ADDED: [2026-11-25 Wed 13:33]
+:END:
+The prepared interactive rebase is complete. It ran no tests or exec
+instructions. The membership-bit commits and WIP have been folded into
+one Emacs-model implementation, followed by the two review changes.
+Production contents match the pre-rewrite tree; the incoming main change
+only adds the C1469 card. Each final message records its measured delta.
+
+| Commit    | Production code delta | Purpose                         |
+|-----------+-----------------------+---------------------------------|
+| 7efb99d92 |                   +44 | Emacs state and region commands |
+| d9a933a60 |                    +2 | Live-window publication         |
+| 0f7287645 |                    -7 | Shared local landing and jumps  |
+| Total     |                   +39 |                                 |
+
+scripts/loc_split.py reports production code growing from 177694 to
+177733 lines, with test code growing by 1043 lines. This classifies test-only
+items inside production files correctly; the earlier rough file-diff
+estimate is superseded. Reproduce with:
+
+#+begin_src sh
+python3 scripts/loc_split.py --rev 2b5a3c77c 7efb99d92 d9a933a60 0f7287645
+#+end_src
+
+Commit trees were checked directly after the rebase. The first tree matches
+its prior full pass and passed updated corpus checks; the admission tree
+passed its own full workspace ledger, formatting and all-target clippy.
+The final tree's formatting, normal/ext all-target clippy and finished-tree
+workspace ledger pass. Its guard outcome and cost justification are recorded
+in the first review delivery above.
+
+** Delivered mark state
+:PROPERTIES:
+:ID: org:01a2144c-0b72-7447-b7d2-d0598b66462f
+:ADDED: [2026-11-25 Wed 13:00]
+:END:
+The previous review checkpoint was cc98427a3, rebased onto
+C1431 at f771bc57f. One shared MarkRing owner holds the current buffer mark,
+sixteen older marks and activation. One generic writer preserves active
+anchors and publishes the existing FileMark type to global history only
+when a push changes buffers. Burial retains local state; reload maps current
+and older entries independently and installs the current mark inactive.
+Killed file entries reopen by path; expired generated entries disappear.
+Worker captures and previews cannot publish to the session's global ring.
+
+Document and source windows share set/toggle, exchange, whole-buffer,
+deactivate and rotating local pop commands through existing capabilities.
+b and C-u C-SPC rotate locally; C-x C-SPC and x SPC rotate globally.
+The r picker lists global history only, while g m browses current and older
+local marks without consuming or reordering either ring. Directory views
+use the capability default and report that no mark is set.
+
+The finished-tree workspace ledger records a full pass at cc98427a3,
+including the existing hover, staged landing, picker, window sharing and
+terminal dispatch checks. Normal and ext workspace all-target clippy,
+formatting, binding golden and documentation checks pass. Regression
+negative controls are recorded in the writer and command validation notes. Cargo deny retains the assigned
+C1420 url 2.5.8 advisory failure; Cargo.lock is unchanged.
+
+The real-terminal check was repeated on the final production code at 100
+and 54 columns. Org and Rust stayed complete and legible; activation,
+exchange, deactivation, local pop and whole-buffer commands showed their
+echo feedback. Minibuffer C-u cleared its query; isearch and link following,
+both global-pop aliases and cross-buffer return worked. Both screenshots
+were opened, and the private viewer and tmux server are stopped.
+
+The required fast guard completed with five passing cases and one invalid
+Org phone null, leaving the overall result inconclusive. Its per-key costs
+and limits are recorded below; this is not a performance-pass claim.
+No drawing, copying, temporary mark kind or generation work was started.
+
 ** Tavis's decision
 :PROPERTIES:
 :ID: org:01a213eb-eb54-7676-870b-1654976e1e4a
@@ -474,6 +714,324 @@ Green commit order, net production estimates relative to the WIP:
 Rebase after C1431 lands, regenerate golden then, run final ledger and both
 clippy configurations, and rerun fast guard with per-key cost recorded.
 No redesign implementation-ready claim is made by this approved plan.
+
+** Jump-writer preservation
+:PROPERTIES:
+:ID: org:01a213f4-d16d-74f9-aaf3-079a16e21437
+:ADDED: [2026-11-25 Wed 11:25]
+:END:
+Tavis's decision on 2026-11-25: links, outline clicks and isearch jumps
+keep pushing inactive origin marks, with b returning there. All go through
+one writer and skip pushes while a region is active. Tavis clarified that
+these are preservation guards, which may pass main; add a push only for an
+audited missing case, and report any gap.
+
+Audit of existing production callers (before redesign):
+- Same-file document links: link_activation.rs:796 and
+  navigation.rs:4339 call App::record_link_jump, which records origin
+  through push_mark_if_point_changed and also creates a synthetic landing
+  marker. Keep the origin push, remove the landing history.
+- Cross-file links: Navigation::switch_buffer/leave_marks exports local
+  history and adds origin point; source has parallel leave_source_with.
+  Replace this publication with one origin push in its own buffer before
+  departure, not a push in the destination. Keep pulse-only landing.
+- Document outline click and RET: tui.rs:796 and :2164 use before/after
+  origin capture; tree/outline navigation also calls jump_with_mark.
+  Source outline accept uses source_view.rs:5514; tree click/RET and
+  symbol jumps use :4400 and :7064. Preserve these writers through the
+  shared generic push interface, without adding a second origin push.
+- Document isearch acceptance: document_view/search.rs:458 records its
+  origin when point changed. Source acceptance: source_view.rs:5465.
+  Cancellation restores without a push. Preserve this distinction.
+- xref/source symbols enter Navigation::follow_source_link or the source
+  symbol acceptance path; g s / g e and Home/End use the parallel
+  edge_with_mark adapters. Migrate their recording policy to the one
+  generic writer; retain the mode's existing coordinate/motion answers.
+- Extension effects already return marks for UI publication through
+  commands/effects.rs:130; prepared effects publish only after installation
+  at preparation/geometry.rs:190. Both must use the same writer.
+- Plain scroll, wheel and ordinary cursor motion have no mark push; keep
+  them that way. The audit found no missing push among the three requested
+  jump kinds. Their current export/landing implementation needs migration,
+  not another push at each caller.
+
+Four preservation guards use the realistic Org/Rust fixtures: same-file
+link, cross-file link, outline click, and isearch accept. Each checks exact
+origin, inactive flag, unchanged active anchor when appropriate and local
+b return. For the cross-file case, [ first returns to the origin buffer;
+b then uses that buffer's local mark. Global publication is checked at
+push time independently. Cancel and scrolling controls assert no push.
+These four guards may pass main, as Tavis explicitly clarified.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a213f4-d16d-74f9-aaf3-0799efbd5273
+:ADDED: [2026-11-25 Wed 11:25]
+:END:
+One scope boundary surfaced in the required structural isolation audit.
+The old explicit denial of document_view.rs and the current allowed paths
+do not cover all owners that must change to remove the duplicates and
+make previews/preparations incapable of publishing. May this exact scope
+extension be granted before source edits?
+
+- document_view.rs:210 and :674: delete the document link_landing field and
+  initializer. The approved removal of destination history leaves these
+  otherwise unused; the file was explicitly denied earlier.
+- document_view/adoption.rs:84: remove the copied landing field; carry the
+  previous UI publication binding when the prepared stage is installed.
+- visibility_dispatch.rs:179–185: remove b's fold-return reclassification.
+  This is the actual caller enforcing the now-rejected fold-undo behavior,
+  outside the earlier list of pop implementation paths.
+- preview.rs:1700, :3138–3142, :3163 and :3188: suspend publication for
+  same-buffer previews as well as retained-provider previews, restore the
+  original binding on cancel/restore, and bind accepted views only through
+  real installation. Changing only Navigation::show cannot isolate these
+  paths: preview admission also calls admit_provider, and same-buffer
+  preview operates on the original live view without calling show.
+- source_view/visibility.rs:11: prepare_worker_view must detach the UI
+  publication binding when a live source provider moves to a worker;
+  commit_worker_view remains a listed UI rebind site.
+
+Minimal design: the local position authority stays shared in MarkRing's
+inner; a publication binding belongs to the handle, and Clone makes an
+unbound handle. Preview suspension retains only binding metadata for
+restoration, never a second mark position. The shared writer locks local
+then global. This avoids binding worker or preview handles through the
+shared inner and avoids any per-frame publication scan.
+preparation/geometry.rs and commands/effects.rs are already explicitly
+required by the latest call. No buffer_store.rs edit is requested.
+No source edits have been made since the WIP; approved plan corrections,
+threading rule, install inventory and jump audit are recorded above.
+
+** Supervisor's scope call
+:PROPERTIES:
+:ID: org:01a213f6-23a0-7425-a962-6606015f751a
+:ADDED: [2026-11-25 Wed 11:27]
+:END:
+On 2026-11-25 the supervisor granted exactly the requested additions:
+document_view.rs field/initializer removal; document_view/adoption.rs
+landing-copy removal and UI binding carry; visibility_dispatch.rs fold
+reclassification removal; preview.rs publication suspension/restoration;
+source_view/visibility.rs worker detachment, and their tests. Handle-owned
+binding with unbound Clone is approved. Add separate coverage for
+same-buffer preview, retained-provider preview, cancel restoring binding,
+and acceptance binding once. Restore only binding metadata, not positions.
+No buffer_store.rs edits and no broader scope are authorized.
+
+** Local-pop implementation
+:PROPERTIES:
+:ID: org:01a213fa-42ca-72d3-8fe8-8460593acf38
+:ADDED: [2026-11-25 Wed 11:31]
+:END:
+The first redesign change routes document, source, b and C-u C-SPC through
+one generic local pop: read current, land through the coordinate capability,
+then rotate/deactivate. Failed landing leaves history untouched. Destination
+mark fields, landing-skip operations and b fold reclassification are removed.
+No global writer has been added yet; export removal is the next commit.
+
+The mark suite passes (283 cases), as does region coverage (35 cases),
+and normal all-target workspace clippy. The staged-resize case now runs the
+local mark after the existing barrier, without a synthetic fold-undo stage.
+The obsolete fold-eligibility helper and its tests are replaced by local b
+and TAB restoration. Exact-point, viewport and peer-fold checks remain.
+No ready claim is made at this intermediate point.
+
+** Emacs writer checkpoint
+:PROPERTIES:
+:ID: org:01a21429-d0c0-7134-ad66-1a7f6d303214
+:ADDED: [2026-11-25 Wed 12:23]
+:END:
+Commit bcb50a5b8 completes the first ordered step: one generic local rotating
+pop for b and C-u C-SPC, without destination skips or fold-undo dispatch.
+The next change is implemented and passes normal workspace all-target
+clippy, mark coverage and region coverage. It keeps current and older marks
+separate, retains complete local history on burial, and publishes global
+entries only at the shared push writer. Both rings use a shared bounded
+insertion primitive. Same-buffer pushes avoid cloning global-entry paths;
+a warm bound-writer allocation regression checks this.
+
+The handle-owned publisher is absent from Clone and fresh captures.
+Document installation carries the previous UI binding; source preparation
+detaches it. Same-buffer preview, retained-provider preview, cancel restoring
+permission, acceptance binding at installation, prepared-stage isolation and
+source-worker isolation have behavioral guards. Preview retains only
+binding metadata, not another mark snapshot. The generic movement gate now
+records both document and source origins; per-view edge/jump policy copies
+are removed. The four requested existing jump guards explicitly check
+inactive origin marks and local b return, with [ first for cross-buffer
+return. The audit found no missing original jump push to add.
+
+r now reads only the global ring, including live generated buffers; g m
+reads current plus older local marks. Presentation-only fixtures supply
+explicit global marker lists where they used to depend on implicit merging.
+Their label/query assertions remain coverage; behavioral history tests use
+the shared writer. Generated label text uses the existing retained-source
+worker rather than reopening a generated name. File kill/reopen assertions
+remain intact. Global reload remapping remains deferred.
+
+Disabling the new global publication owner made all seven publication
+guards fail; restoring it returns to the positive implementation. The
+mark suite passes 288 cases, region coverage passes, and normal all-target
+workspace clippy has no warnings. The four preview paths and prepared-stage
+behavior also pass their focused runs.
+
+This checkpoint is not ready for landing: the ordered writer commit,
+final global command/command refinements, the
+C1431 rebase, full ledger, ext checks, terminal checks and final guard remain.
+
+** Command completion checkpoint
+:PROPERTIES:
+:ID: org:01a21437-2db2-74ef-bb4f-6a8c0395d2da
+:ADDED: [2026-11-25 Wed 12:38]
+:END:
+Commit 1f0c84f5d completes the push-time writer step. The final command step
+adds core/pop-global-mark on C-x C-SPC and x SPC, with failed/cancelled
+visits restoring rotation. Local marks and region activity remain separate.
+The redundant core/rotate-mark identity is removed; b and C-u C-SPC share
+core/pop-to-mark-command. Setting an existing mark at point activates it
+without pushing; whole-buffer marking pushes origin and end exactly once
+each while composing the existing motions.
+
+New command regressions check global rotation and local independence,
+rollback/singleton retention, and exact set/whole-buffer history. Warm
+region-on/off dispatch remains allocation-free. Focused workspace command,
+region and golden coverage passes. The real reload regression also fails
+when mapped current/older positions are flattened and incorrectly promoted.
+
+Two preexisting documentation descriptions of b fold-return dispatch now
+contradict the approved local-pop behavior: drawing-and-input.org's
+visibility_dispatch module entry and background-work.org's visibility
+staging entry. These files are outside the enumerated allowed paths;
+recording that contradiction here follows AGENTS.md's docs-check rule.
+The allowed navigation context and user guide describe the new behavior.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21440-8eb9-748c-a35a-9aea28653016
+:ADDED: [2026-11-25 Wed 12:48]
+:END:
+The Emacs rewrite is committed through 14c1a09d1, rebased onto C1431 at
+f771bc57f. Normal and ext workspace all-target clippy pass. The regenerated
+binding golden and focused workspace region/command/reload tests pass.
+Three new command regressions fail with their production changes disabled;
+repeated setting after an unprovable reload also fails before its fix.
+Production Rust growth is approximately 81 lines over current main.
+
+The first full ledger run is not green: 4586 passed and 12 failed. One
+failure needs a file outside the allowed paths, so implementation stops
+here under the protocol's scope rule. May the following exact edits enter
+scope?
+
+- src/import_guard/view_branches.rs:17, :42 and :55: tighten only the three
+  existing CEILINGS rows for tui.rs, navigation.rs and visibility_dispatch.rs.
+  The mandatory ratchet rejects stale ceilings after removing duplicate
+  branches. It requires tui S/Q/B/A/N =22/18/20/62/22=, navigation E/S/B
+  =44/29/24=, and visibility A =21=. No ceiling increases or audit logic
+  changes are needed.
+- docs/context/drawing-and-input.org:1894 and
+  docs/context/background-work.org:670: replace their obsolete descriptions
+  of b resolving fold undo and skipping destination marks. Describe the
+  already approved local rotating pop and explicit TAB restoration. These
+  contradictions were recorded above because the files are outside scope.
+
+The other failures stay within authorized paths and need no new behavior
+choice. Three hover regressions expose a lost explicit-motion notification
+when replacing App::jump_with_mark: the shared jump must call the existing
+PointMotion::point_motion_started capability. Keep all hover assertions.
+Three navigation expectations still assume merged/unbounded pickers,
+coalesced repeated origins, or exclusion of live generated global entries;
+update them to the approved independent bounded rings and push-time model,
+naming each changed assertion in the next commit. The named-entry-fold
+regression should invoke explicit UnfoldEntry (TAB), preserving its fold,
+point and staged-replay assertions. Four scripted UI watchdogs still use b
+for cross-buffer return; use [ and preserve their destination and dispatch
+checks. No SIGUSR1 poll failure was observed in this run.
+
+Private-terminal checks at 100 and 54 columns exercised activation,
+exchange, deactivation, local pop, whole-buffer marking, isearch/link
+following into Rust, and the x SPC global rotation back to Org. Both
+screenshots were opened: Org and Rust remained complete and legible, with
+Mark set feedback and no region drawing. The private server is stopped.
+The required final fast guard and passing ledger remain outstanding; this
+is a scope question, not an implementation-ready report.
+
+** Supervisor's validation scope call
+:PROPERTIES:
+:ID: org:01a21441-c45c-7569-b8d7-8f1e53c969e1
+:ADDED: [2026-11-25 Wed 12:49]
+:END:
+On 2026-11-25 the supervisor granted exactly the three lower-only
+CEILINGS row updates and the two stale context-document fixes requested
+above. The supervisor also approved preserving explicit-motion notification
+through the existing PointMotion capability, the three named navigation
+expectation changes to the Emacs model, explicit UnfoldEntry in the fold
+regression, and [ in the four cross-buffer UI scripts. Keep hover, point,
+destination and dispatch assertions. Run the fast guard and a green full
+ledger before reporting ready.
+
+** Final validation checkpoint
+:PROPERTIES:
+:ID: org:01a21444-fd88-76e8-9812-ca876895ae73
+:ADDED: [2026-11-25 Wed 12:53]
+:END:
+Commits 4fefc51eb and 750a04751 resolve the first ledger's twelve failures.
+The shared jump calls PointMotion::point_motion_started, preserving all
+three hover regressions without assertion changes. The ratchet tightens
+only its three authorized rows, and the two context descriptions now match
+local rotating pop and explicit TAB restoration.
+
+The migration commit names each changed existing assertion and its Emacs
+behavior: both managed-window local counts retain explicit and departure
+origins, live generated entries remain globally reachable, and g m lists
+seventeen local positions with two matching alpha entries. The fold test
+uses UnfoldEntry; four scripts use [ for cross-buffer return. Their point,
+label, filtering, staging, destination and dispatch checks remain coverage.
+All twelve previously failing cases pass focused workspace coverage;
+normal and ext workspace all-target clippy pass without warnings.
+The branch is rebased on current main, C1431 at f771bc57f, with a clean
+worktree. The final fast guard compares that main with 750a04751 on core
+18; the final ledger will run on the same finished tree.
+
+** Final fast guard
+:PROPERTIES:
+:ID: org:01a21449-7810-73ac-acdb-159bc137c5b5
+:ADDED: [2026-11-25 Wed 12:58]
+:END:
+The required fast comparison used f771bc57f against 750a04751, Rust
+1.100.0, the bench-fast profile, core 18 and the standard interleaved A/A
+null. All cases completed. Five passed; Org at 54x30 was inconclusive
+because its identical-control null deviated by 0.623%, exceeding the
+0.5% validity limit. This is not a passed overall guard or a regression
+verdict, and no extra rounds or comparison were added.
+
+These are per-run median user instructions per key, with median differences
+reported descriptively rather than as paired improvement claims.
+
+| Surface | Size   | Control   | Candidate | Difference | Verdict      |
+|---------+--------+-----------+-----------+------------+--------------|
+| Org     | 170x48 | 120472.03 | 120501.72 |     +29.69 | pass         |
+| Rust    | 170x48 |  93891.31 |  93916.34 |     +25.03 | pass         |
+| Stats   | 170x48 | 111435.72 | 111470.19 |     +34.47 | pass         |
+| Org     | 54x30  |         — |         — |          — | invalid null |
+| Rust    | 54x30  | 139472.75 | 139501.81 |     +29.06 | pass         |
+| Stats   | 54x30  | 123477.81 | 123459.94 |     -17.88 | pass         |
+
+Among the five valid cases, paired geometric ratios range from 1.000113
+to 1.000330; they do not establish an improvement. The Org phone candidate
+effect is not interpreted because its null failed. Row-write distributions
+match in every case. The small instruction cost is consistent with the required
+stored region fact and mode admission, not a profiled attribution. The
+fact reads only the stored active flag; warm dispatch is allocation-free
+with the region on and off. No wall-time or latency claim is made.
+
+Reproduce the prescribed comparison with the committed revisions:
+
+#+begin_src sh
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py f771bc57f 750a04751 --cpu 18 --label C1436
+#+end_src
+
+The final documentation cleanup changes no production code or benchmark
+inputs. The finished-tree full ledger remains the final validation step.
 
 ** Superseded outcome
 :PROPERTIES:
