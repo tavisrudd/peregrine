@@ -2395,16 +2395,17 @@ windows; the latter keep frame focus and the active keyboard maps. Parked
 background readiness includes their shared preview requests, so replacement
 previews finish without another input event. The mode supplies a keyboard row
 boundary that excludes the cwd root from fallback after admission, arrows, pages
-and endpoints. First admission explicitly selects the root. Its preview remains
-blank and tree geometry uses the full body until selection moves to a child.
-Its pointer target remains available, and an explicit root selection survives
+and endpoints. First admission explicitly selects the root. Its preview pane
+stays hidden and tree geometry uses the full body until selection moves to
+a child. Its pointer target remains available, and an explicit root
+selection survives
 refitting with an empty query. Returning to the first keyboard-selectable child
 reveals the preceding root when both rows fit. Clearing a textual query prefers
 the snapshot capability for initial selection, restoring root focus, top zero
-and blank preview. This preference survives attachment and discovery publication;
-a later selection or query supersedes it before projection publication. An empty directory retains its initial root
-selection and has no preview. Named document search commands reuse
-the entry interaction. A buffer-wide refresh generation prevents an older window's request
+and no preview pane. This preference survives attachment and discovery
+publication; a later selection or query supersedes it before projection
+publication. An empty directory retains its initial root selection and has
+no preview. Named document search commands reuse the entry interaction. A buffer-wide refresh generation prevents an older window's request
 from replacing newer facts or source feedback. Refresh failure normally clears
 the listing; zoxide opts in to keeping its last complete installed snapshot,
 selection, metadata and preview. Its initial empty seed is not an installed
@@ -3138,6 +3139,21 @@ The existing opening worker rereads the raw link for an indexed prefix,
 preserves dots and the absolute root, and canonicalizes that prefix before
 loading. Indexed prefixes must resolve to directories; whole-target follows
 also select regular files through the shared preferred-selection path.
+
+=core/directory-follow-link= (=C-j=) uses that same resolving opening and
+keeps the query and its editing cursor. The worker computes fresh navigation
+roots at the resolved destination. For a file target, it checks membership
+in the loaded snapshot separately from query visibility: a hidden listed
+file reports =Query hides NAME=, while a genuinely unlisted file reports
+that it is absent. Broken links and loops name the link in their refusal;
+non-link rows refuse too. These failures leave directory history unchanged,
+and root toggling refuses while a resolving follow is pending.
+
+The shared allocation owner preserves preview space while selection is
+still unresolved, including a streamed scan with no match yet. Once the
+listing settles on a row with nothing to preview, it takes the full body.
+Preview failures retain the match count; they reach prompt feedback only
+when there is no count to show.
 
 =core/directory-history-back= and =-forward= return =Action::History=;
 =Opening::travel= steps from the shown listing, or from a pending opening's
