@@ -1737,12 +1737,12 @@ pub(super) fn patch_byte_span(
     row: usize,
     start: usize,
     end: usize,
-    selected: bool,
+    patch: Patch,
 ) {
     if let Some((from, to)) = canvas.byte_columns(start, end)
         && from < to
     {
-        canvas.patch(row, from, to, match_patch(selected));
+        canvas.patch(row, from, to, patch);
     }
 }
 
@@ -1762,7 +1762,13 @@ pub(super) fn patch_byte_spans(
             )
         });
         if from < to {
-            patch_byte_span(canvas, row, from + offset, to + offset, selected);
+            patch_byte_span(
+                canvas,
+                row,
+                from + offset,
+                to + offset,
+                match_patch(selected),
+            );
         }
     }
 }
@@ -1780,7 +1786,7 @@ pub(super) fn patch_byte_span_iter(
             row,
             start.saturating_add(offset),
             end.saturating_add(offset),
-            selected,
+            match_patch(selected),
         );
     }
 }

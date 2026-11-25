@@ -1,10 +1,13 @@
 //! Complete-frame drawing, presentation and producer-witness publication.
 //! The runner retains pacing, readiness and navigation effects after success.
+use super::canvas::Patch;
 use super::presenter::FrameOutput;
+use super::window::RegionWindow;
 use super::{
     MessageLog, Navigation, Overlay, ScreenSize, bootstrap::DeferredExtras, buffer, entry_pointer,
     frame_echo, frame_report, frame_state, header_line, key_input, navigation, window,
 };
+use crate::faces;
 use std::{io, path::Path, time::Instant};
 
 /// Existing owners lent for one frame; no session, worker registry or input
@@ -491,10 +494,15 @@ fn compose_once(
             .overlay
             .preview_mut()
             .and_then(|preview| preview.window_highlights());
+        frame.display.canvas.region_paint = navigation
+            .selected_view()
+            .region_paint(layout, frame.display.canvas.positions.buffer)
+            .map(|region| (region, Patch::face(&faces::REGION)));
         let drawn = navigation
             .selected_view_mut()
             .draw_window(&mut frame.display.canvas, layout);
         frame.display.canvas.source_search = None;
+        frame.display.canvas.region_paint = None;
         drawn?;
         frame.draw_planned_other_windows(navigation, layout)?;
         frame

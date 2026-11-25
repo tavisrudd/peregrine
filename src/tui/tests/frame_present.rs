@@ -6,6 +6,11 @@ use super::super::frame_present::{self, PresentFacets};
 use std::{io, time::Instant};
 
 use crate::tui::tests::support::TestOutput;
+use crate::tui::{mark_state, canvas::Rect};
+use crate::tui::cursor_tests::document as document_navigation;
+use crate::mode::{HELP_PATH, INSPECTION_MODE};
+use crate::document::prepared_text::SourceFace;
+use crate::org_node::{OrgBlock, StyledLine, write_blocks};
 
 fn present(
     session: &mut SessionRuntime,
@@ -328,23 +333,29 @@ fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
 
 #[test]
 fn warm_complete_frame_presentation_allocates_nothing() {
-    for width in [100, 54] {
-        let fixture = Fixture::new(&format!("frame-present-alloc-{width}"));
-        let mut session = session(&fixture, width);
-        let mut output = TestOutput::new();
-        for _ in 0..5 {
-            present(&mut session, &mut output).unwrap();
-        }
-        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+    for create in [session, rust_session] {
+        for width in [100, 54] {
+            let fixture = Fixture::new(&format!("frame-present-alloc-{width}"));
+            let mut session = create(&fixture, width);
+            settle_highlighting(&mut session);
+            mark_state::run(session.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+            let mut output = TestOutput::new();
             for _ in 0..5 {
                 present(&mut session, &mut output).unwrap();
             }
-        });
-        assert_eq!(
-            allocations, 0,
-            "warm complete presentation at width {width}"
-        );
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..5 {
+                    present(&mut session, &mut output).unwrap();
+                }
+            });
+            assert_eq!(
+                allocations, 0,
+                "warm complete presentation at width {width}"
+            );
+            assert!(region_cell_count(&session, session.frame.display.presented.rects.body) > 0);
+        }
     }
+
 
     let fixture = Fixture::new("frame-present-alloc-split");
     let mut session = session(&fixture, 100);
@@ -3712,5 +3723,184 @@ fn presented_hover_selects_hand_pointer_for_document_and_source() {
         session.navigation.selected_view_mut().clear_link_hover();
         publish_checked(&mut session, "cleared pointer frame");
         assert!(!session.frame.display.presenter.pointer_is_hand(), "source={source}");
+    }
+}
+
+/// Count actual region cells, keeping the allocation assertion tied to shading.
+fn region_cell_count(session: &SessionRuntime, rect: Rect) -> usize {
+    let canvas = &session.frame.display.canvas;
+    (rect.y..rect.y + rect.height).map(|row| {
+        canvas.row(row)[rect.x..rect.x + rect.width].iter()
+            .filter(|cell| canvas.palette.rgb_of(cell.bg) == crate::faces::REGION.bg).count()
+    }).sum()
+}
+
+#[test]
+fn region_frames_follow_point_mark_focus_and_deactivation() {
+    for width in [100, 54] {
+        for create in [session, rust_session] {
+            let fixture = Fixture::new("region-frame");
+            let mut runtime = create(&fixture, width);
+            settle_highlighting(&mut runtime);
+            stable_echo(&mut runtime);
+            mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+            publish_checked(&mut runtime, "active byte region");
+            let body = runtime.frame.display.presented.rects.body;
+            assert!(region_cell_count(&runtime, body) > 0);
+            mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::ExchangePointAndMark, false);
+            publish_checked(&mut runtime, "reversed region endpoints");
+            assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 0);
+            mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::ExchangePointAndMark, false);
+            for command in [ViewCommand::ForwardChar, ViewCommand::LineDown, ViewCommand::BackwardChar] {
+                run_cursor_fixture(&mut runtime, command, None);
+                publish_checked(&mut runtime, "changed region bounds");
+                assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 0);
+            }
+            assert_eq!(runtime.run_window_command(ViewCommand::SplitWindowBelow), WindowChange::Refit);
+            settle_highlighting(&mut runtime);
+            publish_checked(&mut runtime, "region split");
+            let peer = runtime.frame.display.others[0];
+            assert_eq!(region_cell_count(&runtime, peer.rects.body), 0);
+            assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 0);
+            assert!(runtime.select_window(peer.window));
+            settle_highlighting(&mut runtime);
+            publish_checked(&mut runtime, "region focus transfer");
+            assert_eq!(region_cell_count(&runtime, runtime.frame.display.others[0].rects.body), 0);
+            assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 0);
+            mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::DeactivateMark, false);
+            publish_checked(&mut runtime, "inactive region clears retained rows");
+            assert_eq!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body), 0);
+        }
+    }
+}
+
+#[test]
+fn region_same_revision_heading_preview_has_no_region() {
+    for width in [100, 54] {
+        let fixture = Fixture::new("region-heading-preview");
+        fs::write(fixture.path("a.org"), "#+STARTUP: showall\n* Origin\n[[*Beta][internal beta]]\nplain row\n* Beta\nBeta body\n").unwrap();
+        let mut runtime = session(&fixture, width);
+        let app = &mut runtime.navigation.app;
+        app.set_point_row(app.link_hits()[0].row);
+        app.toggle_link_preview();
+        settle_shown_link_preview(&mut runtime);
+        settle_highlighting(&mut runtime);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        publish_checked(&mut runtime, "same revision region preview");
+        assert!(preview_shows(&runtime, "Beta body"));
+        assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 0);
+        assert_eq!(region_cell_count(&runtime, runtime.frame.display.presented.link_preview.unwrap()), 0);
+    }
+}
+
+#[test]
+fn region_search_matches_and_full_current_line_take_precedence() {
+    for width in [100, 54] {
+        for source in [false, true] {
+            let fixture = Fixture::new("region-search-layer");
+            let mut runtime = if source { rust_session(&fixture, width) } else { session(&fixture, width) };
+            settle_highlighting(&mut runtime);
+            mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+            runtime.navigation.selected_view_mut().selected_named_command(ViewCommand::IsearchForward);
+            for ch in if source { "item" } else { "Alpha" }.chars() {
+                runtime.navigation.selected_view_mut().selected_search_command(
+                    Some(ViewCommand::InputSelfInsert), Some(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)), None);
+            }
+            if let Some(view) = runtime.navigation.source_view.as_mut() { view.wait_for_search_work(); }
+            else { runtime.navigation.app.wait_for_search_work(); }
+            publish_checked(&mut runtime, "region during native search");
+            let layout = runtime.frame.display.presented;
+            let canvas = &runtime.frame.display.canvas;
+            let point_row = runtime.navigation.selected_view().projected_cursor(layout, canvas.positions.buffer).unwrap().row;
+            let cells = &canvas.row(point_row)[layout.rects.body.x..layout.rects.body.x + layout.rects.body.width - 1];
+            assert!(cells.iter().all(|cell| canvas.palette.rgb_of(cell.bg) != faces::REGION.bg), "search current line covers region, source={source} width={width}");
+            assert!(cells.iter().any(|cell| canvas.palette.rgb_of(cell.bg) == faces::SEARCH_SELECTED_RESULT.bg));
+            assert!((layout.rects.body.y..layout.rects.body.y + layout.rects.body.height).any(|row| canvas.row(row).iter().any(|cell| canvas.palette.rgb_of(cell.bg) == faces::SEARCH_MATCH.bg)), "other native matches cover the region");
+            assert!(region_cell_count(&runtime, layout.rects.body) > 0);
+        }
+    }
+}
+
+#[test]
+fn region_markdown_help_and_comment_link_rows_use_proved_cells() {
+    for width in [100, 54] {
+        let fixture = Fixture::new("region-providers");
+        let mut runtime = session_around(
+            document_navigation("# Heading\n\nParagraph with **emphasis**, [label](target.md), and enough ordinary words to wrap over the narrow viewport while the region stays on the visible text.\n\n## Next\nOther paragraph.\n", "region.md", width), fixture.path(""), width, TEST_MINIMUM);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        publish_checked(&mut runtime, "Markdown region");
+        assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 30);
+        let (data, navigation, _, display) = runtime.session_data();
+        navigation.open_generated(Path::new(HELP_PATH), &data, display.requested.width, display.requested.height);
+        runtime.navigation.finish_generated_for_test(width, 30);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        // Help's generated title is stored after its body; byte order for a
+        // whole-buffer mark across that title is C1438. Exercise body bytes here.
+        runtime.navigation.selected_view_mut().command_move(0, false);
+        publish_checked(&mut runtime, "help region");
+        assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 30);
+
+        let path = fixture.path("linked.rs");
+        fs::write(&path, "// [[https://example.com][linked label]] with surrounding words\nfn main() { let value = 42; }\n").unwrap();
+        let mut runtime = rust_session_from_path(&fixture, width, path);
+        settle_highlighting(&mut runtime);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        publish_checked(&mut runtime, "source comment link region");
+        let canvas = &runtime.frame.display.canvas;
+        let row = (0..canvas.height()).find(|row| canvas.row_text(*row).contains("linked label")).unwrap();
+        let body = runtime.frame.display.presented.rects.body;
+        assert!(region_cell_count(&runtime, Rect { y: row, height: 1, ..body }) > 10, "comment-link literal runs shade their copied label");
+    }
+}
+
+#[test]
+fn region_folded_and_narrowed_rows_keep_their_projection_bounds() {
+    for width in [100, 54] {
+        let fixture = Fixture::new("region-fold-narrow");
+        fs::write(fixture.path("a.org"), "#+STARTUP: showall\n* Top\nOpening paragraph.\n** Hidden\nSecret body not on a folded screen.\n** Visible\nVisible paragraph.\n* Outside\nOutside paragraph.\n").unwrap();
+        let mut runtime = session(&fixture, width);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        let app = &mut runtime.navigation.app;
+        let row = app.view.plain_rows().position(|row| row.contains("Hidden")).unwrap();
+        app.set_point_row(row);
+        app.set_fold(Some(true));
+        publish_checked(&mut runtime, "region across a fold");
+        let body = runtime.frame.display.presented.rects.body;
+        assert!(region_cell_count(&runtime, body) > 0);
+        assert!((body.y..body.y + body.height).all(|row| !runtime.frame.display.canvas.row_text(row).contains("Secret body")));
+        let startup = runtime.navigation.app.buffer.prepared_document().whole();
+        super::super::run_narrowing(&mut runtime.navigation, &startup, None,
+            ViewCommand::NarrowToSubtree, runtime.frame.display.requested);
+        if runtime.navigation.staging() { land_stage(&mut runtime); }
+        publish_checked(&mut runtime, "region inside narrowing");
+        let body = runtime.frame.display.presented.rects.body;
+        assert!(region_cell_count(&runtime, body) > 0);
+        assert!((body.y..body.y + body.height).all(|row| !runtime.frame.display.canvas.row_text(row).contains("Outside")));
+    }
+}
+
+#[test]
+fn region_covers_generated_appearance_background_and_keeps_foreground() {
+    for width in [100, 54] {
+        let fixture = Fixture::new("region-appearance");
+        let projection = write_blocks(&[OrgBlock::StyledLiteral(vec![
+            StyledLine { text: "chart heading".into(), faces: vec![], actions: vec![] },
+            StyledLine { text: "appearance target".into(), faces: vec![SourceFace {
+                start: 0, end: 17, face: faces::LINK, background: Some(faces::SEARCH_SELECTED_RESULT),
+            }], actions: vec![] },
+            StyledLine { text: "chart footer".into(), faces: vec![], actions: vec![] },
+        ])], width);
+        let document = OutlineDocument::from_projection(&INSPECTION_MODE, projection).unwrap();
+        let path = fixture.path("chart.org");
+        let navigation = Navigation::new(App::from_document(&document, &path, width, 30), None, false, path);
+        let mut runtime = session_around(navigation, fixture.path(""), width, TEST_MINIMUM);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        publish_checked(&mut runtime, "region over producer appearance");
+        let canvas = &runtime.frame.display.canvas;
+        let (row, col) = (0..canvas.height()).find_map(|row| canvas.row_text(row).find("appearance target").map(|col| (row, col))).unwrap();
+        for cell in &canvas.row(row)[col..col + 17] {
+            assert_eq!(canvas.palette.rgb_of(cell.bg), faces::REGION.bg);
+            assert_eq!(canvas.palette.rgb_of(cell.fg), faces::LINK.fg);
+        }
     }
 }

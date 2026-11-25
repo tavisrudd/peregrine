@@ -1,6 +1,11 @@
 use super::*;
 use crate::glyph_width::visible_width;
+use crate::mode::{LOG_PATH, SessionData};
 use crate::provenance;
+use crate::resource::ResourceData;
+use crate::tui::window::WindowId;
+use crate::tui::{MessageLog, canvas::Patch, search_ui::SourceHighlights};
+use std::path::Path;
 
 use crate::tui::{
     Navigation,
@@ -40,6 +45,7 @@ fn body_overlap_requires_the_same_projection_and_maps_both_directions() {
         generation: 0,
         point_row: None,
         chrome_hot: false,
+        region: None,
     };
     let mut new = old.clone();
     let Paint::Body(ref mut body) = new.paint else {
@@ -111,6 +117,7 @@ fn ordered_paint_reuse_still_handles_reordering_changed_keys_and_failed_output()
             generation: 0,
             point_row: None,
             chrome_hot: false,
+            region: None,
         })
         .collect();
     let mut cells = PresentedCells::default();
@@ -1500,4 +1507,122 @@ fn selected_window_witness_keeps_the_supplied_layout_and_snapshot() {
                 .unwrap()
                 .position_witness(id, layout)
     );
+}
+
+#[test]
+fn region_witness_gates_cells_and_extends_only_physical_newlines() {
+    let nav = navigation("* H\nbody\n");
+    let resource = ResourceData::new("éabc\n\nxyz\n".as_bytes().to_vec(), None);
+    let mut witness = nav
+        .app
+        .position_witness(buffer(&nav), nav.app.frame_layout());
+    witness.snapshot = Snapshot::Literal {
+        display: resource.bytes.clone(),
+        raw: resource.clone(),
+    };
+    witness.body = Rect {
+        x: 2,
+        y: 1,
+        width: 12,
+        height: 8,
+    };
+    let mut canvas = Canvas::new(20, 12);
+    canvas.region_paint = Some((
+        RegionPaint {
+            witness: witness.clone(),
+            bytes: 2..10,
+        },
+        Patch::face(&crate::faces::REGION),
+    ));
+    let region = canvas.palette.rgb(crate::faces::REGION.bg.unwrap());
+    let row = |canvas: &mut Canvas, y, text, source, rendered| {
+        canvas.region(witness.body).text_mapped(y, 0, text, 12);
+        canvas.capture_positions(y + 1, &witness, |runs| {
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
+                source,
+                rendered,
+            })
+        });
+    };
+    // A soft wrap shades its copied bytes but never extends to the right.
+    row(&mut canvas, 0, "éa", 0..3, 0..3);
+    assert_ne!(canvas.row(1)[2].bg, region);
+    assert_eq!(canvas.row(1)[3].bg, region);
+    assert_ne!(canvas.row(1)[4].bg, region);
+    // The final physical fragment includes its newline; empty lines extend too.
+    row(&mut canvas, 1, "bc", 3..5, 0..2);
+    row(&mut canvas, 2, "", 6..6, 0..0);
+    assert!(canvas.row(2)[2..14].iter().all(|cell| cell.bg == region));
+    assert!(canvas.row(3)[2..14].iter().all(|cell| cell.bg == region));
+    assert_ne!(canvas.row(2)[14].bg, region);
+    // A range ending before the newline has no extension, including at EOF.
+    row(&mut canvas, 3, "xyz", 7..10, 0..3);
+    assert!(canvas.row(4)[2..5].iter().all(|cell| cell.bg == region));
+    assert_ne!(canvas.row(4)[5].bg, region);
+    // Replacement coverage is whole-span; hidden bytes and decoration have no cells.
+    canvas.region(witness.body).text_mapped(4, 0, "…-", 12);
+    canvas.capture_positions(5, &witness, |runs| {
+        runs.extend([
+            provenance::Run {
+                kind: provenance::Kind::Replacement,
+                source: 1..4,
+                rendered: 0..3,
+            },
+            provenance::Run {
+                kind: provenance::Kind::Decoration,
+                source: 0..0,
+                rendered: 3..4,
+            },
+        ])
+    });
+    assert_eq!(canvas.row(5)[2].bg, region);
+    assert_ne!(canvas.row(5)[3].bg, region);
+    // Window, buffer and snapshot are independently authoritative.
+    let mut foreign = navigation("other");
+    foreign.open_generated(
+        Path::new(LOG_PATH),
+        &SessionData::with_log(&MessageLog::default()),
+        54,
+        30,
+    );
+    foreign.finish_generated_for_test(54, 30);
+    let foreign_buffer = buffer(&foreign);
+    assert_ne!(foreign_buffer, witness.buffer);
+    for change in 0..3 {
+        let mut other = witness.clone();
+        match change {
+            0 => other.window.window = WindowId::new(99, 0),
+            1 => other.buffer = foreign_buffer,
+            _ => {
+                other.snapshot = Snapshot::Literal {
+                    display: resource.bytes.clone(),
+                    raw: ResourceData::new(resource.bytes.to_vec(), None),
+                }
+            }
+        }
+        canvas.region(witness.body).text_mapped(5, 0, "éabc", 12);
+        canvas.capture_positions(6, &other, |runs| {
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
+                source: 0..5,
+                rendered: 0..5,
+            })
+        });
+        assert!(canvas.row(6).iter().all(|cell| cell.bg != region));
+    }
+    // Search-only capture from an auxiliary sharing the same snapshot cannot shade.
+    canvas.source_search = Some(Arc::new(SourceHighlights {
+        resource,
+        spans: vec![(2, 3, true)],
+    }));
+    canvas.region(witness.body).text_mapped(6, 0, "éabc", 12);
+    canvas.capture_search(7, &witness.snapshot, |runs| {
+        runs.push(provenance::Run {
+            kind: provenance::Kind::Copied,
+            source: 0..5,
+            rendered: 0..5,
+        })
+    });
+    assert!(canvas.row(7).iter().all(|cell| cell.bg != region));
 }

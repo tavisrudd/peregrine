@@ -6,9 +6,12 @@ use std::{io, time::Instant};
 
 use super::{
     Mark,
-    buffer::SelectedView,
+    buffer::{CommandEffects, SelectedView},
+    buffer_store::BufferId,
     canvas::Canvas,
+    cell_map::RegionPaint,
     keymap::Command,
+    motion::CursorWindow,
     motion::{Moved, OutlineMotion, PointMotion},
     outline_tree::Companion,
 };
@@ -1490,6 +1493,25 @@ pub(super) trait WindowPaint {
         Some((paint, row))
     }
 }
+
+/// Region behavior is shared by every text window through existing capabilities.
+pub(super) trait RegionWindow: CommandEffects + CursorWindow {
+    fn region_paint(&self, layout: FrameLayout, buffer: Option<BufferId>) -> Option<RegionPaint> {
+        let marks = self.region_marks()?;
+        if !marks.active() || !layout.active || layout.tree {
+            return None;
+        }
+        let witness = self.position_witness(buffer?, layout)?;
+        let point = self.underlying_point()?.byte;
+        let mark = marks.last()?;
+        let mark = witness.snapshot.position_byte(mark.exact.as_ref()?)?;
+        (point != mark).then_some(RegionPaint {
+            witness,
+            bytes: point.min(mark)..point.max(mark),
+        })
+    }
+}
+impl<T: CommandEffects + CursorWindow + ?Sized> RegionWindow for T {}
 
 pub(super) fn draw_windows(
     view: &mut impl WindowPaint,

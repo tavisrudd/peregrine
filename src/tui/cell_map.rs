@@ -1,6 +1,6 @@
 //! Bounded byte authority for the successfully presented body cells.
 use super::{buffer_store::BufferId, canvas::Rect, window::WindowRef};
-use crate::position::Affinity;
+use crate::position::{Affinity, SnapshotPosition};
 use crate::provenance;
 
 use crate::{document::prepared_text::PreparedRevision, resource::ResourceBytes};
@@ -19,6 +19,27 @@ pub(super) enum Snapshot {
     },
 }
 impl Snapshot {
+    pub(super) fn position_byte(&self, position: &SnapshotPosition) -> Option<usize> {
+        match (self, position) {
+            (Self::Prepared(revision), SnapshotPosition::Prepared(point))
+                if revision == point.revision() =>
+            {
+                Some(point.byte())
+            }
+            (Self::Literal { raw, .. }, SnapshotPosition::Literal(point))
+                if point.belongs_to(raw) =>
+            {
+                Some(point.byte())
+            }
+            _ => None,
+        }
+    }
+    pub(super) fn text(&self, range: Range<usize>) -> Option<&str> {
+        match self {
+            Self::Prepared(revision) => revision.text(range),
+            Self::Literal { raw, .. } => raw.text().ok()?.get(range),
+        }
+    }
     pub(super) fn copied_range(
         &self,
         range: Range<usize>,
@@ -60,6 +81,12 @@ pub(super) struct Witness {
     pub layout: u64,
     pub folds: u64,
     pub scope: Option<usize>,
+}
+/// A frame captures this once from the selected window, never from a row.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct RegionPaint {
+    pub witness: Witness,
+    pub bytes: Range<usize>,
 }
 /// Pixel identity also serves provisional previews, without granting source
 /// authority until a real buffer owner is present.
@@ -206,6 +233,7 @@ pub(super) struct PaintRecord {
     /// Point's frame row, painted again by the next frame that keeps the body.
     pub point_row: Option<usize>,
     pub chrome_hot: bool,
+    pub region: Option<Range<usize>>,
 }
 impl PaintRecord {
     pub fn body(&self) -> Option<&BodyPaint> {
@@ -258,6 +286,7 @@ impl PaintRecord {
             self.layout == other.layout
         }) && self.theme == other.theme
             && self.generation == other.generation
+            && self.region == other.region
     }
 }
 

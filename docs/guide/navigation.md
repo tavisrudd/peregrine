@@ -1500,7 +1500,13 @@ and activates the region. `C-x h` or `x h` (`core/mark-whole-buffer`) puts
 point at the beginning and mark at the end. While `core/region-mode` is active,
 `C-g` and `Esc` run `core/deactivate-mark`, retaining the mark. Search and
 minibuffer cancellation keep their own precedence. Feedback appears in the echo
-row; region highlighting and copying are not available yet.
+row. The `region` face shades the active byte range in the selected contents
+window, beneath search matches and the current-line marker. Including a physical
+newline extends the shading to the body edge; wrapped fragments and folded gaps
+follow their producer correspondence. Other windows and auxiliary previews show
+no region. During search the current line takes its full-row search background.
+Generated rows that repeat hidden raw text still await display-order selection;
+copying is not available yet.
 
 Directory windows and other views without text marks report "No mark set in
 this buffer" for these commands. `b` and `C-u C-SPC`

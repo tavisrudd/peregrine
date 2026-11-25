@@ -10,6 +10,8 @@
 //! search matches, link hover, the landing pulse, picker backgrounds) are
 //! style patches over cell ranges, applied after the text is written.
 
+use super::cell_map::{RegionPaint, Snapshot};
+use super::search_ui::{match_patch, patch_byte_span};
 #[cfg(test)]
 use super::window::FrameLayout;
 use crate::faces::FaceSpec;
@@ -22,6 +24,7 @@ use pere_render::{Face, GlyphArenaId, StyledCell, WindowSurface};
 use pere_text::escape_end;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::Arc;
 use unicode_width::UnicodeWidthChar;
 
 /// Cell flag: `glyph` is a byte offset into the canvas cluster arena, and
@@ -253,6 +256,7 @@ pub(super) enum CursorBoundary {
 }
 
 pub(super) struct Canvas {
+    pub(super) region_paint: Option<(RegionPaint, Patch)>,
     /// Optional draw-local attribute suppression, inherited by nested regions.
     suppressed_attrs: u16,
     pub(super) positions: super::cell_map::PresentedCells,
@@ -846,6 +850,7 @@ impl Canvas {
             suppressed_attrs: 0,
             positions: Default::default(),
             source_search: None,
+            region_paint: None,
             cursor: None,
             hot_line: None,
             accepted_layout: None,
@@ -926,6 +931,7 @@ impl Canvas {
 
     fn start_frame(&mut self, width: usize, height: usize) {
         self.positions.begin(width, height);
+        self.region_paint = None;
         self.damage.clear();
         let required =
             height.saturating_mul(self.positions.accepted_paints().len().saturating_add(1));
@@ -1464,6 +1470,7 @@ impl Canvas {
                 theme: crate::faces::generation(),
                 generation: self.generation(),
                 point_row: None,
+                region: None,
                 chrome_hot: role == super::cell_map::PaintRole::Modeline
                     && self.hot_line
                         == Some(super::window::MouseTarget::HorizontalLine(layout.window)),
@@ -1603,12 +1610,18 @@ impl Canvas {
             return;
         };
         let body = layout.rects.body;
+        let region = self
+            .region_paint
+            .as_ref()
+            .filter(|(region, _)| paint.witness.proven().as_ref() == Some(&region.witness))
+            .map(|(region, _)| region.bytes.clone());
         let record = super::cell_map::PaintRecord {
             paint: super::cell_map::Paint::Body(paint),
             layout,
             theme: crate::faces::generation(),
             generation: self.generation(),
             point_row: point_row.map(|row| body.y + row),
+            region,
             chrome_hot: false,
         };
         // Frame rows drawn after the window (echo, prompt, candidates,
@@ -2596,7 +2609,12 @@ impl Canvas {
                 }
             }
         }
-        self.paint_source_search(row, &witness.snapshot, &runs);
+        let region = self
+            .region_paint
+            .as_ref()
+            .filter(|(region, _)| region.witness == *witness)
+            .cloned();
+        self.paint_source_effects(row, &witness.snapshot, &runs, region.as_ref());
         self.positions.scratch = runs;
         if let Some(cursor) = cursor {
             self.set_cursor(Some(cursor));
@@ -2617,27 +2635,70 @@ impl Canvas {
         let mut runs = std::mem::take(&mut self.positions.scratch);
         runs.clear();
         fill(&mut runs);
-        self.paint_source_search(row, snapshot, &runs);
+        self.paint_source_effects(row, snapshot, &runs, None);
         self.positions.scratch = runs;
     }
 
-    fn paint_source_search(
+    fn paint_source_effects(
         &mut self,
         row: usize,
-        snapshot: &super::cell_map::Snapshot,
+        snapshot: &Snapshot,
         runs: &[provenance::Run],
+        region: Option<&(RegionPaint, Patch)>,
     ) {
-        let Some(search) = self.source_search.clone() else {
+        let search = self.source_search.clone();
+        if region.is_none() && search.is_none() {
             return;
-        };
+        }
         for run in runs {
-            if !matches!(run.kind, Kind::Copied | Kind::Replacement) || run.rendered.is_empty() {
+            if !matches!(run.kind, Kind::Copied | Kind::Replacement) {
                 continue;
             }
+            if let Some((region, patch)) = region {
+                let start = run.source.start.max(region.bytes.start);
+                let end = run.source.end.min(region.bytes.end);
+                if start < end {
+                    let rendered = if run.kind == Kind::Copied {
+                        run.rendered.start + start - run.source.start
+                            ..run.rendered.start + end - run.source.start
+                    } else {
+                        run.rendered.clone()
+                    };
+                    patch_byte_span(self, row, rendered.start, rendered.end, *patch);
+                }
+                // Only a producer-proved physical line ending extends a row;
+                // a soft wrap or clipped prefix cannot establish one.
+                let byte = run.source.end;
+                let newline = snapshot.text(byte..byte.saturating_add(1)) == Some("\n")
+                    || snapshot.text(byte..byte.saturating_add(2)) == Some("\r\n");
+                if run.kind == Kind::Copied
+                    && newline
+                    && region.bytes.contains(&byte)
+                    && run.rendered.end <= self.plain.len()
+                {
+                    let column = self
+                        .byte_columns(run.rendered.end, run.rendered.end + 1)
+                        .map(|(from, _)| from)
+                        .unwrap_or_else(|| {
+                            self.columns
+                                .last()
+                                .map_or(region.witness.body.x, |ch| usize::from(ch.end))
+                        });
+                    self.patch(
+                        row,
+                        column,
+                        region.witness.body.x + region.witness.body.width,
+                        *patch,
+                    );
+                }
+            }
+            let Some(search) = search.as_ref().filter(|_| !run.rendered.is_empty()) else {
+                continue;
+            };
             let Some((resource, source)) = snapshot.copied_range(run.source.clone()) else {
                 continue;
             };
-            if !std::sync::Arc::ptr_eq(resource, &search.resource) {
+            if !Arc::ptr_eq(resource, &search.resource) {
                 continue;
             }
             let first = search.spans.partition_point(|span| span.1 <= source.start);
@@ -2653,7 +2714,7 @@ impl Canvas {
                 } else {
                     (run.rendered.start, run.rendered.end)
                 };
-                super::search_ui::patch_byte_span(self, row, from, to, current);
+                patch_byte_span(self, row, from, to, match_patch(current));
             }
         }
     }
@@ -2780,16 +2841,21 @@ impl Canvas {
         }
     }
 
-    /// Give every cell in columns `from..to` of row `y` that has the
-    /// default background the background `rgb`.
+    /// Fill the ordinary background under overlays. The draw-local region
+    /// is an underlay too; search and other nondefault backgrounds survive.
     pub(super) fn fill_background(&mut self, y: usize, from: usize, to: usize, rgb: [u8; 3]) {
         if y >= self.height() {
             return;
         }
         let to = to.min(self.width());
         let bg = self.palette.rgb(rgb);
+        let underlay = self
+            .region_paint
+            .as_ref()
+            .and_then(|(_, patch)| patch.bg)
+            .map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb));
         for cell in &mut self.row_mut(y)[from.min(to)..to] {
-            if cell.bg == DEFAULT_COLOR {
+            if cell.bg == DEFAULT_COLOR || cell.bg == underlay {
                 cell.bg = bg;
             }
         }

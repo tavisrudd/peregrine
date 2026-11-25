@@ -737,6 +737,8 @@ faces! {
     SELECTED_LINE_INACTIVE "hl-line-inactive" = bg(30, 30, 30);
     /// The background under a hovered link; the link keeps its foreground.
     LINK_HOVER "link-hover" = bg(64, 61, 57);
+    /// The active region in the selected contents window.
+    REGION "region" = bg(66, 54, 92);
     /// Search matches.
     SEARCH_MATCH "lazy-highlight" = fg(223, 223, 223).bg(56, 122, 167).bold();
     /// The current search match.

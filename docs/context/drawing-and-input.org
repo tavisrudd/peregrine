@@ -1377,7 +1377,7 @@ Tree-only views and viewport previews answer with their selected position.
   descriptors. No live activation command or warm input hook is installed.
 - =src/tui/canvas.rs=: =Canvas=, the frame's cells. Every view, menu and panel draws
   into it; styled text is decoded into cells once (SGR only; other escapes and
-  controls dropped), using the neutral =text::escape_end= sequence grammar. Row effects (current line, matches, hover, pulse) are
+  controls dropped), using the neutral =text::escape_end= sequence grammar. Row effects (region, current line, matches, hover, pulse) are
   style patches over cell ranges. =Canvas::region(Rect)= borrows a frame
   rectangle with local coordinates and clips text, row reads and effects
   to its intersection with the frame. =CanvasRegion= shares the decoder,
@@ -3276,3 +3276,30 @@ probes but require worker wakes for every blocking wait until the effect frame;
 they never feed a fallback timeout turn to the loop. A memory transport shares
 size and output state across clones. The successful frame transaction exposes its composed
 canvas to that transport only in test builds, after a successful flush.
+
+* Region painting
+The generic =RegionWindow= behavior reads the buffer mark's stored atomic
+activity before locking its current mark, then pairs it with
+=CursorWindow::underlying_point= and the window's snapshot witness once at
+frame composition. It never formats a saved mark. The frame installs the byte
+range and resolved =region= patch only around selected-window drawing.
+
+=Canvas::capture_positions= admits that effect only for its exact window,
+buffer and snapshot witness. The shared =paint_source_effects= run walk shades
+Copied intersections and whole overlapping Replacement spans before search.
+The shared =patch_byte_span= accepts an explicit patch and maps bytes through
+the canvas's existing glyph geometry. Empty copied rows and proved physical
+newlines extend to the body edge; soft wraps do not. Hidden and decorative
+runs grant no shaded cells. Search-only auxiliary capture never paints region,
+even when a heading preview shares the prepared revision.
+
+The frame-owned =PaintRecord= retains the region range beside the existing
+body identity. Changed bounds or deactivation repaint the body; unchanged
+bounds keep the ordinary retention rules. Source native search follows
+correspondence capture, and document appearance precedes it. Current-line
+composition remains last; its shared background fill treats the active region
+background as an underlay while preserving search backgrounds. While searching,
+its full-row face hides region on point's row. Warm complete-frame coverage
+asserts both zero allocations and actual shaded cells. A region is a byte range:
+generated rows repeating hidden raw text still require C1438's display-order
+correspondence.

@@ -397,6 +397,7 @@ keeps its own colour and weight; the selected row's match stays `isearch`.
 | `hl-line`                        | on #262626                               | The current-line marker and selected tree row background.              |
 | `hl-line-inactive`               | on #1e1e1e                               | The current-line marker and tree selection of every unselected window. |
 | `link-hover`                     | on #403d39                               | The background under a hovered link; the link keeps its foreground.    |
+| `region`                         | on #42365c                               | The active region in the selected contents window.                     |
 | `lazy-highlight`                 | #dfdfdf on #387aa7 bold                  | Search matches.                                                        |
 | `isearch`                        | #ffffff on #8b0000                       | The current search match.                                              |
 | `search-line-number`             | #7d8088                                  | Line numbers of search results.                                        |
