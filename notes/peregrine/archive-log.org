@@ -1228,6 +1228,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-24 Tue 15:58] [[file:../C392/index.org][C392]] — CANCELLED: Superseded by C1439 (copy the region as rendered, decision-region)
 - [2026-11-24 Tue 16:03] [[file:../C1435/index.org][C1435]] — Report and Tavis's answers recorded (decision-vc-status); cards C1443-C1456
 - [2026-11-24 Tue 17:47] [[file:../C1432/index.org][C1432]] — Merged ddf5f89eb; review fixes included
+- [2026-11-25 Wed 10:16] [[file:../C1465/index.org][C1465]] — 041e6829b; supervisor diff check and screenshot (two-line production change)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

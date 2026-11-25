@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1465
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1431 review, 2026-11-24 (pre-existing on main)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a20fdf-d3a6-7422-8e6e-9ddfc0d25210
 :ADDED: [2026-11-24 Tue 16:24]
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 09:58]--[2026-11-25 Wed 09:59] => 0:01
+CLOCK: [2026-11-25 Wed 10:00]--[2026-11-25 Wed 10:16] => 0:16
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-25 Wed 09:57]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 09:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a213a4-1f6c-7953-b578-308febd64330
+- Clock-out [2026-11-25 Wed 09:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a213a4-1f6c-7953-b578-308febd64330
+- Clock-in [2026-11-25 Wed 10:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a213a4-1f6c-7953-b578-308febd64330
+- Clock-out [2026-11-25 Wed 10:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a213a4-1f6c-7953-b578-308febd64330
+- Card state STARTED → DONE [2026-11-25 Wed 10:16]
+  Note: 041e6829b; supervisor diff check and screenshot (two-line production change)
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
@@ -55,8 +75,65 @@ Gate: first confirm which code picks the resolved name at narrow widths
 and whether that was intended (record it here); then a test at 54 columns
 that keeps the link's name; tmux at both widths.
 
-* TODO Keep the linked root name
+* DONE Keep the linked root name
 :PROPERTIES:
 :ID: org:01a20fe0-1bd8-7562-9fe0-24969cabbe11
 :ADDED: [2026-11-24 Tue 16:24]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 10:15] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a213a4-1f6c-7953-b578-308febd64330
+:END:
+
+The supervisor approved preserving the shared 54-column choice and using
+the root row's existing spelling for its selection label. Child labels keep
+their current behaviour. At 54 columns, selecting the =app= child under
+=~/.nix-profile= showed =app=, not the store name.
+
+The existing =EntryWindow::select_metadata= selects the prepared chrome
+label for the modeline; it can use its retained =root_path= for the root
+selection. The shared =modeline_file_label= and =shorten_label= remain
+the sole owners of modeline shortening.
+
+
+The 54-column regression passed with the change and failed with the
+production change reverted, showing the shortened store basename.
+
+Private terminal checks and opened screenshots show =~/.nix-profile= in
+the root mode line at both 100 and 54 columns; selecting =app= still
+shows its child label. The directory-view tests pass serially. Two
+query scheduling tests failed in the parallel group and passed serially.
+
+Commit =041e6829b= passes formatting, both clippy configurations, the
+focused regression and the full test ledger on the rebased tree. The
+known =url= advisory remains the only =cargo deny= failure.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a213a6-353e-7794-8edf-ff670692a7a1
+:ADDED: [2026-11-25 Wed 09:59]
+:END:
+
+At 100 columns, the mode line shows =~/.nix-profile=; at 54 it shows
+the shortened resolved Nix store basename. Both screenshots were opened.
+
+The shared =modeline_parts_for= in =src/tui/modeline.rs= deliberately
+chooses the resource spelling only when the available columns exceed 54
+and it fits; otherwise it chooses the prepared path label. Commit
+=6c2efe385= introduced that threshold when making path segments interactive.
+The directory selection's prepared label comes from =EntryChrome::prepare=,
+which calls =display_path=; that function canonicalizes before choosing a
+project-relative or home-relative name. The selected root is a row, so
+its resolved selection label takes precedence over the root fallback.
+
+The existing shared shortener is =modeline_file_label=, which delegates
+to =shorten_label=. The root row already holds a spelled =root_path= label.
+Changing the generic width choice would affect other views; changing the
+prepared selection or selecting the root spelling before the shared
+formatter reaches outside the mode line's directory segment. The width
+choice appears deliberate and the assigned stop condition applies.
+
+Should this card allow changing that shared choice or the directory
+selection-label preparation, and which behaviour should other selected
+paths retain?
