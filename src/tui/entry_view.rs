@@ -1548,7 +1548,11 @@ impl EntryWindow {
         }
     }
     fn feedback(&self) -> (&str, bool) {
-        if let Some(error) = self.collection_error.as_deref().or(self.preview.error()) {
+        if let Some(error) = self
+            .collection_error
+            .as_deref()
+            .or(self.preview.error().filter(|_| !self.notice_is_match_count))
+        {
             (error, false)
         } else if let Some(SourceFeedback::RefreshError(error)) = self.source_feedback.as_deref() {
             (error, false)
@@ -2235,7 +2239,7 @@ impl EntryWindow {
             body: layout.rects.body,
             navigation: self.presentation == EntryPresentation::Navigation,
             show_root_preview: self.show_root_preview,
-            awaiting_selection: self.query_facts.is_none()
+            awaiting_selection: (self.query_facts.is_none() || self.discovery_pending())
                 && (self.show_root_preview
                     || !(self.query.is_empty() && self.snapshot.initial_selection().is_some())),
         }
@@ -3923,16 +3927,17 @@ impl EntryWindow {
     fn draw_inner(&mut self, canvas: &mut Canvas, layout: FrameLayout) -> io::Result<()> {
         let pair = self.allocations(layout);
         let mut header = canvas.region(layout.rects.header);
+        let (feedback, is_match_count) = self.feedback();
         header.text(
             0,
             0,
             // Ordinary headerless feedback belongs to the prompt; an allocated
             // header still reports preview and collection failures.
             if !self.headerless()
-                || self.collection_error.is_some()
-                || self.preview.error().is_some()
+                || (!is_match_count
+                    && (self.collection_error.is_some() || self.preview.error().is_some()))
             {
-                self.feedback().0
+                feedback
             } else {
                 ""
             },
@@ -4449,6 +4454,10 @@ fn prepare_loaded_entry_provider(
     })?;
     let layout = buffer.frame_layout();
     let entries = buffer.entry_window().expect("assembled entry window");
+    // A completed load has no continuation reserving discovery geometry.
+    if load.discovery.is_none() {
+        entries.dirty &= !ENTRY_DISCOVERY;
+    }
     let options = entries.search_options;
     let query_text = entries.query.clone();
     if !query_text.is_empty() {
@@ -4578,7 +4587,6 @@ fn prepare_loaded_entry_provider(
         .lock()
         .map_err(|_| "Entry state unavailable")?
         .discovery = load.discovery;
-    entries.dirty |= ENTRY_DISCOVERY;
     Ok((key, buffer))
 }
 

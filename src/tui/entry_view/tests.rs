@@ -1,4 +1,5 @@
 use crate::directory::DirectorySource;
+use crate::faces::DIRECTORY_SEARCH_COUNT;
 use crate::tui::highlight_excerpt;
 
 use super::super::modeline::{ModelineCache, ModelineOptions};
@@ -1272,6 +1273,34 @@ fn failed_replacement_keeps_preview_and_reports_error() {
             .contains("Preview failed")
     );
     assert!(!canvas.row_text(layout.rects.header.y).contains("matches"));
+}
+
+#[test]
+fn failed_preview_preserves_the_match_count() {
+    for width in [100, 54] {
+        let fixture = FileFixture::new();
+        let chosen = fixture.join("chosen.org");
+        let mut entries = fixture.entries();
+        // The captured listing outlives this file; preview must read it afresh.
+        fs::remove_file(&chosen).unwrap();
+        let layout =
+            FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+        entries.fit(layout);
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert_eq!(entries.selected_target(), Some(&(chosen, false)));
+        assert!(
+            entries.preview.error().is_some(),
+            "wait for the preview failure"
+        );
+        let notice = entries.minibuffer_notice().unwrap();
+        assert_eq!(notice.text, "1 matches");
+        assert_eq!(notice.face, DIRECTORY_SEARCH_COUNT);
+        let mut canvas = Canvas::new(width, 30);
+        entries.draw(&mut canvas, layout).unwrap();
+        assert!(!canvas.row_text(layout.rects.header.y).contains("matches"));
+    }
 }
 
 #[test]
@@ -2684,6 +2713,31 @@ fn incomplete_window(fixture: &FileFixture) -> EntryWindow {
     entries.schedule();
     settle(&mut entries);
     entries
+}
+
+#[test]
+fn pending_discovery_without_matches_keeps_the_preview_allocation() {
+    let fixture = FileFixture::new();
+    for width in [100, 54] {
+        let mut entries = incomplete_window(&fixture);
+        let _sender = hold_discovery(&mut entries);
+        let layout =
+            FrameLayout::single(ScreenSize { width, height: 30 }, PanelRequest::default(), 1);
+        entries.fit(layout);
+        entries.query = "chosen".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        let shown = entries.allocations(layout);
+        assert!(shown.preview.width > 0 && shown.preview.height > 0);
+        entries.query = "later".to_owned();
+        entries.schedule();
+        settle(&mut entries);
+        assert!(entries.query_facts.is_some());
+        assert!(entries.discovery_pending());
+        assert!(entries.selected_target().is_none());
+        assert_eq!(entries.allocations(layout).entries, shown.entries);
+        assert_eq!(entries.allocations(layout).preview, shown.preview);
+    }
 }
 
 #[test]

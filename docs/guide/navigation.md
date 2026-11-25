@@ -797,7 +797,7 @@ The `Search:` prompt is always live and uses the usual minibuffer editing keys.
 Its `directory-search-prompt` face has the M-x prompt defaults. Directory-mode
 suppresses underlines throughout its window, including the contents preview.
 There is no separate document isearch or browsing state; `/` is query text.
-If the selected row cannot be previewed, its error appears with the search prompt.
+Preview errors appear with the search prompt when no match count is shown.
 Preview uses the same selection, retained-buffer cache, readiness and publication
 pipeline as the named project file picker; moving selection keeps the previous preview until its replacement
 is ready. Files and directories preview above the tree on phone widths and to its right
