@@ -1,0 +1,98 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1466
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-24: read links only for what is visible or about to be; split from C1431 at landing per the C1431 re-review design
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a2100d-ed6e-75bd-ae52-c1b0847274b5
+:ADDED: [2026-11-24 Tue 17:14]
+:DEPENDS_ON: C1431
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1431 [2026-11-24 Tue 17:14]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:END:
+#+title: C1466 — Read symlink targets only for rows on screen, with a scroll hold
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2100e-1ec6-73d6-8496-a9e935c65187
+:ADDED: [2026-11-24 Tue 17:14]
+:END:
+
+Where: directory mode (=core/directory-mode=) listings and directory
+previews, on folders with many symlinks such as
+=/run/current-system/sw/bin= or a Nix profile's =bin=.
+
+Today, after [[file:../C1431/index.org][C1431]], the scan reads no child
+links; a pre-pass in the row builder (=summary::format=) reads the links of
+the rows it builds, and caches them per scan. But the row layout always
+builds every top-level entry (the overflow policy keeps all of the root's
+entries visible), and the entry view installs that whole row list and
+scrolls it on the UI thread without rebuilding rows. So on a flat link
+farm every top-level link is read before the listing appears: about 1,400
+on =sw/bin=, while about thirty rows are on screen. Measured on the C1431
+branch, the listing frame is 4 to 6 ms slower than before links were shown.
+
+Why it matters: Tavis's ruling (2026-11-24): the time cost of showing link
+targets is accepted, but the viewer should read links only for what is
+visible or about to be, reusing the existing first-viewport machinery.
+
+Target: read links only for the display rows from one page above the
+anchor (the selected row, or the top) to one page past the window.
+- Rows outside that range are built unresolved and flagged on the row;
+  the summary returns the resolved row range. An unresolved row is never
+  painted, because its icon depends on what the link resolves to.
+- When the window's top plus two pages passes the resolved range, the
+  entry view starts a projection job with the new anchor, reusing the
+  existing projection job and install path; the layout plan is already
+  cached by budget and selection, so the job costs one pass of the row
+  builder.
+- A motion that would show unresolved rows (selection steps and the
+  wheel) is held until that job lands, keeping the previous complete
+  frame, which the no-loading-state rule allows. Selection steps need the
+  hold condition in the entry view extended; the wheel needs a hold it
+  does not have today.
+
+Reuse: the link cache and pre-pass from C1431
+([[file-rev:4cc0453a4:src/directory/summary.rs][summary.rs]],
+=src/directory/links.rs= after C1431), the projection job and its
+generation check, and the selection hold in
+[[file-rev:4cc0453a4:src/tui/entry_view.rs][entry_view.rs]].
+
+Parallel fan-out of link reads is deferred (C1431's "Cost" section): it
+pays only on cold or network file systems, and would use at most three
+worker-pool jobs, never scoped threads.
+
+Origin: Tavis, 2026-11-24; design from the C1431 re-review.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2100e-1ec6-73d6-8496-a9e8dbbf8ef8
+:ADDED: [2026-11-24 Tue 17:14]
+:END:
+
+Allowed paths: =src/directory/summary.rs=, =src/directory/links.rs=,
+=src/directory/entry.rs=, =src/tui/entry_view.rs=,
+=src/tui/outline_tree.rs= (the hold for wheel and steps), their tests,
+=docs/context/navigation-and-pickers.org=. Depends on C1431.
+
+Gate: a test that a 2,000-link flat farm reads at most the window plus two
+pages of links before the first listing; a scroll test over that farm
+checks every frame: no row ever drawn unresolved, no blank or loading
+frame, and holds only when the look-ahead runs out; startup on =sw/bin=
+and a 500-link farm measured against the C1431 tip and main with an A/A
+null; scroll latency through the =source_scroll_harness= style comparison
+for listings; =bench_fast.py=.
+
+* TODO Read links only for rows on screen
+:PROPERTIES:
+:ID: org:01a2100e-1ec6-73d6-8496-a9e786fbcd01
+:ADDED: [2026-11-24 Tue 17:14]
+:END:

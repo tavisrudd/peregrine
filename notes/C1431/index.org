@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1431
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24): indicate symlinks and targets in directory-mode and directory previews; eza's symlink display is the model; start with UX design + implementation plan, then a review
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:21]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state STARTED → TODO [2026-11-24 Tue 17:19]
+  Note: Display steps landed (db081febf); follow and segment clicks wait for C1432; on-screen-only reading split to C1466
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
@@ -419,10 +423,15 @@ listing-face contrast test in =src/tui/theme/tests.rs=:
 
 The arrow reuses =OUTLINE_FRONT_MATTER=.
 
-* TODO Scan facts for links
+* DONE Scan facts for links
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b50ae1e1f6c3
 :ADDED: [2026-11-24 Tue 15:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 17:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 
 The =Link= table, target packing and byte charge, the non-automounting
@@ -476,10 +485,15 @@ average about 7, CPU 2, 15 rounds) showed no difference and is not reliable:
   is unchanged, since the resolving =statx= replaces the control's per-row
   =metadata=. The control already makes about twelve =readlink= calls per
   link elsewhere (a =realpath= walk over every entry, outside this card).
-* TODO Row form and faces
+* DONE Row form and faces
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5094ceee58d
 :ADDED: [2026-11-24 Tue 15:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 17:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 
 Icon, name, arrow and target in =summary::format=, the root link form in
@@ -501,10 +515,15 @@ which the architecture rules forbid. The directory facts implement it from
 the root link read with the scan, so it takes no lock and makes no system
 call on the UI thread.
 
-* TODO Narrow rows
+* DONE Narrow rows
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5088212ecc9
 :ADDED: [2026-11-24 Tue 15:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 17:19] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 
 The cut by cells with its boundary preference, the stage 3 and 4 forms,
