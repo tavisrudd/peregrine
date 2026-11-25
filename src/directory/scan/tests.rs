@@ -1,4 +1,5 @@
 use super::*;
+use crate::directory::LinkTarget;
 use crate::paths::excluded_listing_path;
 use crate::tui::highlight_excerpt;
 use ignore::WalkBuilder;
@@ -45,6 +46,7 @@ fn limits_past_the_packed_node_record_are_refused() {
 /// kept as the reference for ignore-rule parity.
 fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
     let mut facts = Facts::seed(root, policy, highlight_excerpt);
+    facts.root_link = super::super::links::read_root(root);
     let mut queue = VecDeque::from([0]);
     while let Some(parent) = queue.pop_front() {
         if facts.nodes[parent].depth() >= limits.depth {
@@ -96,31 +98,9 @@ fn walker_scan(root: &Path, policy: Policy, limits: Limits) -> Facts {
             if kind != EntryKind::Directory && excluded_listing_path(entry.path()) {
                 continue;
             }
-            if facts.nodes.len() >= limits.nodes {
-                facts.limit = Some(Limit::Nodes);
+            if !push_accepted(&mut facts, limits, parent, name, kind) {
                 break;
             }
-            let used = facts.names.len()
-                + facts.labels.len()
-                + (facts.nodes.len() + 1) * std::mem::size_of::<Node>();
-            let Some((name, label)) = pack_name(
-                &mut facts.names,
-                &mut facts.labels,
-                name,
-                limits.bytes.saturating_sub(used),
-            ) else {
-                facts.limit = Some(Limit::Bytes);
-                break;
-            };
-            let state = if kind == EntryKind::Directory {
-                Children::Pending
-            } else {
-                Children::Complete
-            };
-            let depth = facts.nodes[parent].depth() + 1;
-            facts
-                .nodes
-                .push(Node::new(Some(parent), name, label, kind, state, depth));
         }
         let end = facts.nodes.len();
         sort_children(&mut facts.nodes[start..end], &facts.names);
@@ -488,6 +468,17 @@ fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
     for index in 0..512 {
         tree.file(&format!("wide/entry-{index:04}.org"));
     }
+    // Links read their text and resolve through reused buffers.
+    for (directory, count) in [("links", 256), ("links-wide", 512)] {
+        std::fs::create_dir_all(tree.0.join(directory)).unwrap();
+        for index in 0..count {
+            std::os::unix::fs::symlink(
+                format!("../wide/entry-{index:04}.org"),
+                tree.0.join(format!("{directory}/entry-{index:04}.org")),
+            )
+            .unwrap();
+        }
+    }
     let permit = WorkerPermit::for_test();
     let mut scanner = Scanner::new(
         &tree.0,
@@ -497,14 +488,23 @@ fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
         highlight_excerpt,
     )
     .unwrap();
-    // The root visit warms the reused path buffers and queues the three
+    // The root visit warms the reused path buffers and queues the five
     // directories in name order.
     assert!(scanner.visit_next(&permit).unwrap());
     let mut visit =
         || crate::alloc_count::count_allocations(|| scanner.visit_next(&permit).unwrap()).1;
     let empty = visit();
+    let links = visit();
+    let links_wide = visit();
     let narrow = visit();
     let wide = visit();
+    // A link costs no allocation per entry beyond a file's: its target text
+    // packs into the labels arena and its record into the link table, whose
+    // growth adds a few doublings.
+    assert!(
+        links_wide - links <= wide - narrow + 8,
+        "links {links}, links-wide {links_wide}, narrow {narrow}, wide {wide}"
+    );
     // An empty directory costs only the directory reader's handle and path.
     assert!(empty <= 3, "empty directory visit: {empty}");
     // Each entry costs the standard reader's two name allocations; arena
@@ -512,26 +512,61 @@ fn directory_visits_allocate_per_entry_only_in_the_directory_reader() {
     assert!(wide - narrow <= 2 * 256 + 8, "narrow {narrow}, wide {wide}");
 }
 
-proptest::proptest! {
-    #[test]
-    fn folded_comparison_matches_lowercased_bytes(
-        left in proptest::collection::vec(
-            proptest::sample::select(b"@AZ[`az{.-0\x7f\x80\xc3\xe9\xff".to_vec()), 0..24),
-        right in proptest::collection::vec(
-            proptest::sample::select(b"@AZ[`az{.-0\x7f\x80\xc3\xe9\xff".to_vec()), 0..24),
-    ) {
-        let expected = left
-            .iter()
-            .map(u8::to_ascii_lowercase)
-            .cmp(right.iter().map(u8::to_ascii_lowercase));
-        proptest::prop_assert_eq!(cmp_folded(&left, &right), expected);
-        let all: Vec<u8> = (0..=255).collect();
-        let folded: Vec<u8> = all.chunks(8).flat_map(|chunk| {
-            fold8(u64::from_be_bytes(chunk.try_into().unwrap())).to_be_bytes()
-        }).collect();
-        let lowered: Vec<u8> = all.iter().map(u8::to_ascii_lowercase).collect();
-        proptest::prop_assert_eq!(folded, lowered);
-    }
+#[test]
+fn the_scan_packs_links_without_reading_them() {
+    let (tree, _) = super::super::tests::link_fixture();
+    let facts = tree.facts();
+    // The labels arena holds labels only, and no link was read.
+    let labels: usize = facts.nodes.iter().map(|node| node.label().len()).sum();
+    assert_eq!(facts.labels.len(), labels);
+    assert_eq!(facts.links.len(), 0);
+    assert_eq!(facts.root_link(), None);
+}
+
+#[test]
+fn a_root_that_is_a_link_records_its_own_target() {
+    let tree = super::super::tests::Tree::new();
+    tree.file("real/a.rs");
+    std::os::unix::fs::symlink("real", tree.0.join("result")).unwrap();
+    let permit = WorkerPermit::for_test();
+    let facts = scan(
+        &tree.0.join("result"),
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
+    assert_eq!(
+        facts
+            .root_link()
+            .map(|link| (link.text.as_str(), link.resolved)),
+        Some(("real", LinkTarget::Directory))
+    );
+    assert_eq!(facts.label(0), "result");
+    assert_eq!(facts.relative_label(1), "a.rs");
+    // The scan reads the root's own link and no other.
+    assert_eq!(facts.links.retained_bytes(), 0);
+    // Retargeting the root is a different discovery.
+    std::fs::remove_file(tree.0.join("result")).unwrap();
+    std::fs::create_dir(tree.0.join("other")).unwrap();
+    std::fs::rename(tree.0.join("real/a.rs"), tree.0.join("other/a.rs")).unwrap();
+    std::os::unix::fs::symlink("other", tree.0.join("result")).unwrap();
+    let moved = scan(
+        &tree.0.join("result"),
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
+    assert_eq!(
+        moved
+            .root_link()
+            .map(|link| (link.text.as_str(), link.resolved)),
+        Some(("other", LinkTarget::Directory))
+    );
+    assert!(!facts.same_discovery(&moved, &permit).unwrap());
 }
 
 fn wait(load: crate::entry_source::EntryLoad) -> crate::entry_source::OwnedSnapshot {

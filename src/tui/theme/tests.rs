@@ -353,6 +353,9 @@ fn directory_matches_shade_names_and_follow_lazy_highlight() {
     let shade = luminance([60, 60, 60]);
     for face in [
         DIRECTORY_ENTRY_DIRECTORY,
+        DIRECTORY_ENTRY_SYMLINK,
+        DIRECTORY_ENTRY_SYMLINK_TARGET,
+        DIRECTORY_ENTRY_SYMLINK_BROKEN,
         DIRECTORY_ENTRY_ORG,
         DIRECTORY_ENTRY_MARKDOWN,
         DIRECTORY_ENTRY_RUST,

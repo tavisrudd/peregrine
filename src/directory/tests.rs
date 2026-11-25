@@ -5,7 +5,10 @@ use crate::tui::highlight_excerpt;
 use pere_test_support::FixtureDir;
 use std::{
     fs,
-    os::unix::{ffi::OsStringExt, fs::symlink},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::symlink,
+    },
 };
 
 #[test]
@@ -74,6 +77,80 @@ impl Tree {
         )
         .unwrap()
     }
+}
+
+/// Every kind of symbolic link the listing shows: to a directory, to a file,
+/// dangling, a two-link loop, absolute out of the tree, a `../` link with a
+/// trailing slash, a target with a control character, a non-UTF-8 target and
+/// one past the stored cap. Returns the tree and the expected records by
+/// relative label.
+pub(super) fn link_fixture() -> (Tree, Vec<(String, String, LinkTarget)>) {
+    let tree = Tree::new();
+    tree.file("docs/guide.md");
+    tree.file("README.md");
+    tree.file("nested/keep.rs");
+    let link = |target: &[u8], name: &str| {
+        symlink(std::ffi::OsStr::from_bytes(target), tree.0.join(name)).unwrap()
+    };
+    link(b"docs", "doclink");
+    link(b"README.md", "readme-link.md");
+    link(b"missing-target", "dangling");
+    link(b"loopb", "loopa");
+    link(b"loopa", "loopb");
+    let outside = tree.0.parent().unwrap().to_owned();
+    link(outside.as_os_str().as_bytes(), "outside");
+    link(b"../docs/", "nested/uplink");
+    link(b"a\x1bb", "ctl");
+    link(b"caf\xe9", "raw");
+    let long = long_target();
+    link(long.as_bytes(), "long");
+    let expected = [
+        ("doclink", "docs".to_owned(), LinkTarget::Directory),
+        ("readme-link.md", "README.md".to_owned(), LinkTarget::File),
+        ("dangling", "missing-target".to_owned(), LinkTarget::Broken),
+        ("loopa", "loopb".to_owned(), LinkTarget::Broken),
+        ("loopb", "loopa".to_owned(), LinkTarget::Broken),
+        (
+            "outside",
+            outside.to_str().unwrap().to_owned(),
+            LinkTarget::Directory,
+        ),
+        (
+            "nested/uplink",
+            "../docs/".to_owned(),
+            LinkTarget::Directory,
+        ),
+        ("ctl", "a?b".to_owned(), LinkTarget::Broken),
+        ("raw", "caf\u{fffd}".to_owned(), LinkTarget::Broken),
+        // A target past the cap keeps its last bytes.
+        (
+            "long",
+            long[long.len() - links::LINK_TARGET_BYTES..].to_owned(),
+            LinkTarget::Broken,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, text, resolved)| (name.to_owned(), text, resolved))
+    .collect();
+    (tree, expected)
+}
+
+/// A dangling target past the stored cap, whose head and tail differ.
+pub(super) fn long_target() -> String {
+    format!("{}{}", "head-".repeat(40), "tail".repeat(100))
+}
+
+/// Each link of `facts` resolved so far, by relative label, with its
+/// stored target and kind.
+pub(super) fn link_records(facts: &Facts) -> Vec<(String, String, LinkTarget)> {
+    let mut records: Vec<_> = (1..facts.len())
+        .filter_map(|entry| {
+            let link = facts.link(entry)?;
+            Some((facts.relative_label(entry), link.text, link.resolved))
+        })
+        .collect();
+    records.sort();
+    records
 }
 
 /// A changing directory enumeration can report a directory and file with the
@@ -1663,6 +1740,8 @@ fn packed_invalid_names_remain_distinct_when_display_labels_collide() {
         rows: None,
         names: vec![b'b', 0xff, b'b', 0xfe],
         labels: "rootb�b�".to_owned(),
+        root_link: None,
+        links: Default::default(),
         nodes: vec![Node::new(
             None,
             0..0,
@@ -2692,4 +2771,192 @@ fn root_summary_does_not_duplicate_a_trailing_slash() {
     let root = pere_text::strip_ansi(&summary.rows[0].text);
     assert!(root.ends_with(" /"), "{root}");
     assert!(!root.ends_with(" //"), "{root}");
+}
+
+#[test]
+fn link_rows_show_the_name_an_arrow_and_the_target() {
+    use crate::mode::directory_faces::{DIRECTORY_ENTRY_SYMLINK, DIRECTORY_ENTRY_SYMLINK_BROKEN};
+    let (tree, _) = link_fixture();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let summary = facts.summary("", 40, None, &permit).unwrap();
+    let rows = plain_rows(&summary);
+    let directory = crate::mode::listing_icon(Path::new(""), true).glyph;
+    let markdown = crate::mode::listing_icon(Path::new("readme-link.md"), false).glyph;
+    let broken = summary::LINK_BROKEN_GLYPH;
+    let outside = tree.0.parent().unwrap().display().to_string();
+    let long = long_target();
+    let long = &long[long.len() - links::LINK_TARGET_BYTES..];
+    for expected in [
+        format!("├─ {broken} ctl -> a?b"),
+        format!("├─ {broken} dangling -> missing-target"),
+        format!("├─ {directory} doclink -> docs/"),
+        // A target stored without its leading bytes starts with `…`.
+        format!("├─ {broken} long -> …{long}"),
+        format!("├─ {broken} loopa -> loopb"),
+        format!("├─ {broken} loopb -> loopa"),
+        format!("├─ {directory} outside -> {outside}/"),
+        format!("├─ {broken} raw -> caf\u{fffd}"),
+        format!("├─ {markdown} readme-link.md -> README.md"),
+        // A target that already ends in `/` gets no second one.
+        format!("{directory} uplink -> ../docs/"),
+    ] {
+        assert!(
+            rows.iter().any(|row| row.ends_with(&expected)),
+            "{expected:?} in {rows:#?}"
+        );
+    }
+    // Links sort among the other entries by name and are never descended.
+    let names: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.split(" -> ").next())
+        .filter_map(|row| row.rsplit(' ').next())
+        .collect();
+    let doclink = names.iter().position(|name| *name == "doclink").unwrap();
+    let docs = names.iter().position(|name| *name == "docs/").unwrap();
+    assert!(doclink < docs, "{names:?}");
+    assert!(!rows.iter().any(|row| row.contains("doclink/")));
+    // The name and icon take the symlink face; a broken link's arrow and
+    // target take the broken face.
+    let row = |name: &str| {
+        &summary
+            .rows
+            .iter()
+            .find(|row| pere_text::strip_ansi(&row.text).contains(&format!(" {name} -> ")))
+            .unwrap()
+            .text
+    };
+    assert!(row("doclink").contains(&format!("{DIRECTORY_ENTRY_SYMLINK}{directory} doclink")));
+    assert!(row("dangling").contains(&format!(
+        " {DIRECTORY_ENTRY_SYMLINK_BROKEN}->\x1b[0m {DIRECTORY_ENTRY_SYMLINK_BROKEN}missing-target"
+    )));
+}
+
+#[test]
+fn a_root_that_is_a_link_reads_name_arrow_target() {
+    let tree = Tree::new();
+    tree.file("real/a.rs");
+    symlink("real", tree.0.join("result")).unwrap();
+    let permit = WorkerPermit::for_test();
+    let facts = Facts::scan(
+        &tree.0.join("result"),
+        Policy::default(),
+        Limits::default(),
+        &permit,
+        highlight_excerpt,
+    )
+    .unwrap();
+    let rows = plain_rows(&facts.summary("", 10, None, &permit).unwrap());
+    let directory = crate::mode::listing_icon(Path::new(""), true).glyph;
+    assert_eq!(rows[0], format!(" {directory} result -> real/"));
+    let catalog = &crate::test_fixtures::CATALOG;
+    assert_eq!(
+        facts
+            .root_link_text(catalog, usize::MAX)
+            .map(|text| pere_text::strip_ansi(&text)),
+        Some(" -> real/".to_owned())
+    );
+    assert_eq!(tree.facts().root_link_text(catalog, usize::MAX), None);
+}
+
+#[test]
+fn a_matched_link_name_keeps_its_highlight_offsets() {
+    let (tree, _) = link_fixture();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let summary = facts.summary("doclink", 40, None, &permit).unwrap();
+    let row = summary
+        .rows
+        .iter()
+        .find(|row| row.kind == RowKind::Match)
+        .unwrap();
+    let plain = pere_text::strip_ansi(&row.text);
+    assert!(plain.ends_with("doclink -> docs/"), "{plain:?}");
+    let chars: Vec<char> = plain.chars().collect();
+    let matched: String = row
+        .highlights
+        .iter()
+        .flat_map(|&(start, end)| chars[start..end].iter())
+        .collect();
+    assert_eq!(matched, "doclink");
+}
+
+#[test]
+fn a_link_row_selects_by_its_scanned_kind() {
+    let (tree, _) = link_fixture();
+    let facts = tree.facts();
+    let permit = WorkerPermit::for_test();
+    let projection = facts
+        .prepare("", 40, None, Some(&crate::test_fixtures::CATALOG), &permit)
+        .unwrap();
+    let target = |name: &str| {
+        projection
+            .rows
+            .iter()
+            .find(|row| {
+                row.entry
+                    .is_some_and(|entry| facts.relative_label(entry) == name)
+            })
+            .unwrap()
+            .target
+            .clone()
+    };
+    assert_eq!(target("doclink"), Some((tree.0.join("doclink"), true)));
+    assert_eq!(
+        target("readme-link.md"),
+        Some((tree.0.join("readme-link.md"), false))
+    );
+    assert_eq!(target("dangling"), None);
+    // A link retargeted since the scan still selects as it was drawn.
+    fs::remove_file(tree.0.join("dangling")).unwrap();
+    symlink("docs", tree.0.join("dangling")).unwrap();
+    let projection = facts
+        .prepare("", 40, None, Some(&crate::test_fixtures::CATALOG), &permit)
+        .unwrap();
+    assert!(projection.rows.iter().any(|row| {
+        row.entry
+            .is_some_and(|entry| facts.relative_label(entry) == "dangling")
+            && row.target.is_none()
+    }));
+}
+
+#[test]
+fn link_rows_allocate_no_more_than_file_rows() {
+    let links = Tree::new();
+    let files = Tree::new();
+    let long = Tree::new();
+    for index in 0..12 {
+        files.file(&format!("entry-{index:02}.rs"));
+        files.file(&format!("real/entry-{index:02}.rs"));
+        links.file(&format!("real/entry-{index:02}.rs"));
+        symlink(
+            format!("real/entry-{index:02}.rs"),
+            links.0.join(format!("entry-{index:02}.rs")),
+        )
+        .unwrap();
+        // Nix-store-like targets, longer than the pre-pass presizes for.
+        long.file(&format!("real/entry-{index:02}.rs"));
+        symlink(
+            format!("real/{}entry-{index:02}.rs", "x/../".repeat(30)),
+            long.0.join(format!("entry-{index:02}.rs")),
+        )
+        .unwrap();
+        fs::create_dir_all(long.0.join("real/x")).unwrap();
+    }
+    let permit = WorkerPermit::for_test();
+    let count = |facts: &Facts| {
+        facts.summary("", 40, None, &permit).unwrap();
+        crate::alloc_count::count_allocations(|| facts.summary("", 40, None, &permit).unwrap()).1
+    };
+    // The first summary above warmed the link cache: no read repeats. The
+    // drawn links' local copy costs its two buffers, presized from the
+    // cache's mean target length, so long targets add no growth.
+    let (links, long, files) = (
+        count(&links.facts()),
+        count(&long.facts()),
+        count(&files.facts()),
+    );
+    assert!(links <= files + 2, "links {links}, files {files}");
+    // `real/x/` adds one row to the long tree.
+    assert!(long <= links + 3, "long {long}, links {links}");
 }

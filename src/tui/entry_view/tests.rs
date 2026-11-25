@@ -1798,7 +1798,11 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
             .rows
             .iter()
             .find(|row| {
+                // A link row reads `name -> target`; match the name.
                 pere_text::strip_ansi(&row.text)
+                    .split(" -> ")
+                    .next()
+                    .unwrap()
                     .trim_end_matches('/')
                     .ends_with(name)
             })
@@ -7486,4 +7490,27 @@ fn query_refinement_upgrades_to_disjoint_match_and_resize_keeps_manual_cursor() 
             fixture.join("dot_config/sway/bar-select")
         );
     }
+}
+
+#[test]
+fn a_root_that_is_a_link_draws_its_target_after_the_path() {
+    let label = crate::paths::DirectoryPathLabel::new(Path::new("/proj/result"), None);
+    let icon = crate::mode::listing_icon(Path::new(""), true);
+    let segments = super::super::segment_targets::PathTargets::default();
+    let plain = |link: &str| {
+        pere_text::strip_ansi(&EntryWindow::root_row_text(&label, icon, &segments, link))
+    };
+    assert_eq!(
+        plain(""),
+        format!("{} {}/", icon.glyph, label.text.trim_end_matches('/'))
+    );
+    // The name is the link: no trailing `/` before the arrow.
+    assert_eq!(
+        plain(" -> /nix/store/hello/"),
+        format!(
+            "{} {} -> /nix/store/hello/",
+            icon.glyph,
+            label.text.trim_end_matches('/')
+        )
+    );
 }

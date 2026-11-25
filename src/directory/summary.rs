@@ -1,9 +1,14 @@
-use super::{Children, ContentScope, Facts, QueryFacts};
+use super::links::{LinkView, resolve_drawn};
+use super::{Children, ContentScope, EntryKind, Facts, LinkTarget, QueryFacts};
 use crate::event_trace;
 use crate::faces::{OUTLINE_FRONT_MATTER, OUTLINE_PATH, SEARCH_LINE, SyntaxColours, SyntaxTheme};
 use crate::glyph_width::visible_width;
+use crate::mode::directory_faces::{
+    DIRECTORY_ENTRY_SYMLINK, DIRECTORY_ENTRY_SYMLINK_BROKEN, DIRECTORY_ENTRY_SYMLINK_TARGET,
+};
 use crate::{search_pattern::syntax::DirectoryQuery, worker::WorkerPermit};
-use pere_core::mode::{Catalog, MajorMode};
+use pere_core::faces::FaceRef;
+use pere_core::mode::{Catalog, Icon, MajorMode};
 use std::{
     collections::{HashSet, VecDeque},
     fmt::Write,
@@ -30,6 +35,8 @@ pub(crate) struct Row {
     pub(crate) text: String,
     /// Character offsets in the complete displayed row, as Orderless uses.
     pub(crate) highlights: Vec<(usize, usize)>,
+    /// What the row's entry resolves to, when it is a link.
+    pub(crate) link: Option<LinkTarget>,
 }
 
 #[derive(Debug)]
@@ -322,6 +329,16 @@ pub(super) fn format(
         facts,
         indices: indices.as_deref(),
     };
+    // Read the drawn rows' links not read before, so the rows format from
+    // a local copy without the link cache's lock. Only drawn rows read
+    // theirs, so resolution grows with what is listed.
+    let link_stage = event_trace::stage("directory summary links");
+    let drawn_links = (1..tree.len())
+        .filter(|&entry| visible[entry])
+        .map(|entry| tree.source(entry))
+        .filter(|&source| facts.kind(source) == EntryKind::Symlink);
+    let drawn = resolve_drawn(facts, drawn_links.clone().count(), drawn_links, permit)?;
+    drop(link_stage);
     let _rows_stage = event_trace::stage("directory summary rows");
     let mut rows = Vec::with_capacity(*used);
     // Each item carries the displayed level of its row: a compacted chain
@@ -364,6 +381,7 @@ pub(super) fn format(
                         OUTLINE_PATH, OUTLINE_FRONT_MATTER, omitted[entry]
                     ),
                     highlights: Vec::new(),
+                    link: None,
                 });
             }
             if unexplored {
@@ -387,6 +405,7 @@ pub(super) fn format(
                         OUTLINE_PATH, OUTLINE_FRONT_MATTER
                     ),
                     highlights: Vec::new(),
+                    link: None,
                 });
             }
             continue;
@@ -429,11 +448,30 @@ pub(super) fn format(
                 segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        let icon = if tree.is_dir(tail) {
-            catalog.listing_icon(Path::new(""), true)
+        let link = if tail == 0 {
+            facts.root_link().map(|link| link.view())
         } else {
-            facts.write_path(tree.source(tail), &mut entry_path);
-            catalog.listing_icon(&entry_path, false)
+            drawn.get(tree.source(tail))
+        };
+        let mut file_face = None;
+        let icon = match link {
+            Some(link) => {
+                let (icon, face) = link_icon(link.resolved, catalog, || {
+                    facts.write_path(tree.source(tail), &mut entry_path);
+                    entry_path.as_path()
+                });
+                // A file link usually names its target: its own face is
+                // then the target's, with no second catalog lookup.
+                if names_its_target(link.text, tree.label(tail)) {
+                    file_face = face;
+                }
+                icon
+            }
+            None if tree.is_dir(tail) => catalog.listing_icon(Path::new(""), true),
+            None => {
+                facts.write_path(tree.source(tail), &mut entry_path);
+                catalog.listing_icon(&entry_path, false)
+            }
         };
         // UTF-8 byte lengths bound the prefix, labels and icon. Connector
         // cells are derived only when a joined row fails this quick fit check.
@@ -478,6 +516,13 @@ pub(super) fn format(
                 }
                 (full_label_cells, basename_cells)
             };
+            // An elided link row keeps one cell past its name for the `@`
+            // cue, when its name fits without it.
+            let label_budget = if link.is_some() && basename_cells < label_budget {
+                label_budget - 1
+            } else {
+                label_budget
+            };
             if full_label_cells <= label_budget || basename_cells > label_budget {
                 None
             } else {
@@ -511,7 +556,9 @@ pub(super) fn format(
             None
         };
         // Faces, the icon, separators and the folded marker fit the slack.
-        let mut text = String::with_capacity(prefix.len() + label_bytes + 128);
+        // The target and up to six face sequences around it.
+        let link_bytes = link.map_or(0, |link| link.text.len() + 192);
+        let mut text = String::with_capacity(prefix.len() + label_bytes + link_bytes + 128);
         let _ = write!(text, "{}{prefix}{}{} ", OUTLINE_PATH, icon.face, icon.glyph);
         let mut offset = prefix.chars().count() + icon.glyph.chars().count() + 1;
         let mut spans = Vec::new();
@@ -582,10 +629,23 @@ pub(super) fn format(
                 segment = next_segment(&tree, visible, joined, segment, entry);
             }
         }
-        if tree.is_dir(tail) && !tree.label(tail).ends_with('/') {
+        // A link's name is the link: never a trailing `/` (the root may be one).
+        if tree.is_dir(tail) && link.is_none() && !tree.label(tail).ends_with('/') {
             text.push('/');
         }
         text.push_str("\x1b[0m");
+        if let Some(link) = link {
+            // After the name, so match highlights keep their offsets. The
+            // target takes the cells the prefix, icon and name leave; a row
+            // with a content excerpt keeps them for the excerpt.
+            let room = if columns == usize::MAX {
+                usize::MAX
+            } else {
+                columns.saturating_sub(visible_width(&text))
+            };
+            let bare = query.content(tree.source(tail)).is_some();
+            write_link_target(&mut text, link, room, bare, catalog, file_face);
+        }
         // Each segment's spans are sorted and unique within its label, and
         // the segments follow one another: the row's spans need no sort.
         debug_assert!(spans.windows(2).all(|pair| pair[0] < pair[1]));
@@ -605,6 +665,7 @@ pub(super) fn format(
             },
             text,
             highlights: spans,
+            link: link.map(|link| link.resolved),
         });
         stack.push((tail, true, level, tail));
         for child in tree.children(tail).rev() {
@@ -1106,6 +1167,185 @@ impl PreviewPlan {
             }
         }
     }
+}
+
+/// The broken-link icon (Nerd Font `md-link_off`).
+pub(crate) const LINK_BROKEN_GLYPH: &str = "\u{F0338}";
+/// The icon of a link the scanner may not resolve (Nerd Font `md-lock`).
+pub(crate) const LINK_DENIED_GLYPH: &str = "\u{F033E}";
+/// What an unreadable link's target reads as; a bare `?` would look like a
+/// sanitized control character.
+const UNREADABLE_TARGET: &str = "⟨unreadable⟩";
+
+/// A link row's icon: what the link resolves to, in the symlink face. A
+/// file's icon is the catalog's for the link's own path, the name the user
+/// opens, which `path` writes only when needed; that lookup's listing face
+/// is returned too.
+pub(crate) fn link_icon<'a>(
+    resolved: LinkTarget,
+    catalog: &Catalog,
+    path: impl FnOnce() -> &'a Path,
+) -> (Icon, Option<FaceRef>) {
+    let (glyph, face) = match resolved {
+        LinkTarget::Directory => (catalog.listing_icon(Path::new(""), true).glyph, None),
+        LinkTarget::File | LinkTarget::Other => {
+            let icon = catalog.listing_icon(path(), false);
+            (icon.glyph, Some(icon.face))
+        }
+        LinkTarget::Broken | LinkTarget::Unreadable => (LINK_BROKEN_GLYPH, None),
+        LinkTarget::Denied => (LINK_DENIED_GLYPH, None),
+    };
+    let icon = Icon {
+        glyph,
+        face: DIRECTORY_ENTRY_SYMLINK,
+        listing: DIRECTORY_ENTRY_SYMLINK,
+    };
+    (icon, face)
+}
+
+/// The cells of the ` -> ` between a link's name and its target.
+const LINK_ARROW_CELLS: usize = 4;
+/// Fewer cells than this for a cut target show only ` -> …`.
+const LINK_TARGET_MIN_CELLS: usize = 8;
+/// How far past a cut a `/` or `-` may move it to a component boundary.
+const LINK_CUT_SLACK_CELLS: usize = 4;
+
+/// Append a link's ` -> target` after its name, in the `room` cells the
+/// row has left (`usize::MAX` when unbounded). The target is the row's
+/// lowest-priority text: the whole of it when it fits; otherwise its
+/// rightmost cells after a `…`, starting at a nearby `/` or just after a
+/// nearby `-`; with fewer than [`LINK_TARGET_MIN_CELLS`] cells for it, or
+/// when `bare` (a row whose content excerpt follows), just ` -> …`; with no
+/// room for the arrow, an `@` after the name, as `ls -F` marks links. A
+/// target stored without its leading bytes always starts with `…`.
+///
+/// The target's leading part takes the symlink-target face and its last
+/// component the face of what it resolves to: a directory's, with one
+/// trailing `/`, the
+/// listing face for a file (`file_face` when the caller already has it),
+/// the plain face otherwise. A denied link's target is plain throughout; a
+/// broken or unreadable link's arrow and target take the broken face.
+pub(crate) fn write_link_target(
+    text: &mut String,
+    link: LinkView<'_>,
+    room: usize,
+    bare: bool,
+    catalog: &Catalog,
+    file_face: Option<FaceRef>,
+) {
+    let resolved = link.resolved;
+    let broken = matches!(resolved, LinkTarget::Broken | LinkTarget::Unreadable);
+    let (target, stored_cut) = if resolved == LinkTarget::Unreadable {
+        (UNREADABLE_TARGET, false)
+    } else {
+        (link.text, link.cut)
+    };
+    let arrow = if broken {
+        DIRECTORY_ENTRY_SYMLINK_BROKEN.ansi
+    } else {
+        OUTLINE_FRONT_MATTER.ansi
+    };
+    let slash = usize::from(resolved == LinkTarget::Directory && !target.ends_with('/'));
+    let fits = room == usize::MAX
+        || room
+            >= LINK_ARROW_CELLS
+                + visible_width(target)
+                    .saturating_add(slash)
+                    .saturating_add(usize::from(stored_cut));
+    let start = if !bare && fits {
+        0
+    } else if !bare && room >= LINK_ARROW_CELLS + LINK_TARGET_MIN_CELLS {
+        cut_start(target, room - LINK_ARROW_CELLS - 1 - slash)
+    } else if room > LINK_ARROW_CELLS {
+        let _ = write!(text, " {arrow}->\x1b[0m {OUTLINE_FRONT_MATTER}…\x1b[0m");
+        return;
+    } else {
+        let _ = write!(text, "{OUTLINE_FRONT_MATTER}@\x1b[0m");
+        return;
+    };
+    let _ = write!(text, " {arrow}->\x1b[0m ");
+    if start > 0 || stored_cut {
+        let _ = write!(text, "{OUTLINE_FRONT_MATTER}…\x1b[0m");
+    }
+    if broken {
+        let _ = write!(
+            text,
+            "{DIRECTORY_ENTRY_SYMLINK_BROKEN}{}\x1b[0m",
+            &target[start..]
+        );
+        return;
+    }
+    if resolved == LinkTarget::Denied {
+        text.push_str(&target[start..]);
+        return;
+    }
+    // The face boundary is placed after the cut.
+    let last = last_component(target);
+    if start < last {
+        let _ = write!(
+            text,
+            "{DIRECTORY_ENTRY_SYMLINK_TARGET}{}\x1b[0m",
+            &target[start..last]
+        );
+    }
+    let name = &target[start.max(last)..];
+    match resolved {
+        LinkTarget::Directory => {
+            let face = catalog.listing_icon(Path::new(""), true).face;
+            let slash = if slash == 1 { "/" } else { "" };
+            let _ = write!(text, "{face}{name}{slash}\x1b[0m");
+        }
+        LinkTarget::File => {
+            // The face of the target's own name, not of its cut tail.
+            let face = file_face
+                .unwrap_or_else(|| catalog.listing_icon(Path::new(&target[last..]), false).face);
+            let _ = write!(text, "{face}{name}\x1b[0m");
+        }
+        _ => text.push_str(name),
+    }
+}
+
+/// The byte where the rightmost `keep` cells of `target` start, moved to a
+/// `/` (kept) or past a `-` within [`LINK_CUT_SLACK_CELLS`] cells after the
+/// cut when one is there. A wide character the cut splits is dropped.
+fn cut_start(target: &str, keep: usize) -> usize {
+    let mut cells = visible_width(target);
+    let mut start = target.len();
+    for (index, ch) in target.char_indices() {
+        if cells <= keep {
+            start = index;
+            break;
+        }
+        cells -= visible_width(ch.encode_utf8(&mut [0; 4]));
+    }
+    let mut slack = 0;
+    for (index, ch) in target[start..].char_indices() {
+        if slack > LINK_CUT_SLACK_CELLS {
+            break;
+        }
+        match ch {
+            '/' => return start + index,
+            '-' => return start + index + 1,
+            _ => slack += visible_width(ch.encode_utf8(&mut [0; 4])),
+        }
+    }
+    start
+}
+
+/// Whether a link's own file name is its target's last component, so both
+/// select the same listing face.
+fn names_its_target(target: &str, file_name: &str) -> bool {
+    target.len() - last_component(target) == file_name.len() && target.ends_with(file_name)
+}
+
+/// Where a link target's last component starts: after its last `/` that is
+/// not a trailing one. `.`, `..` and `/` are their own last component.
+fn last_component(target: &str) -> usize {
+    let trimmed = target.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return 0;
+    }
+    trimmed.rfind('/').map_or(0, |slash| slash + 1)
 }
 
 /// Whether a shown entry shares its row with its only retained child, as

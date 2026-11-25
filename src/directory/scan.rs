@@ -78,9 +78,15 @@ impl Scanner {
             return Err("Directory root is unavailable".to_owned());
         }
         check_limits(limits)?;
-        let facts = Facts::seed(root, policy, highlighter);
-        let label = facts.label(0).len();
-        if limits.nodes == 0 || label + std::mem::size_of::<Node>() > limits.bytes {
+        let mut facts = Facts::seed(root, policy, highlighter);
+        // A root that is itself a link shows where it points on its row,
+        // which the UI thread draws, so it is read now. Other links are
+        // read as their rows are drawn.
+        facts.root_link = super::links::read_root(root);
+        let used = facts.labels.len()
+            + std::mem::size_of::<Node>()
+            + facts.root_link.as_ref().map_or(0, |link| link.text.len());
+        if limits.nodes == 0 || used > limits.bytes {
             return Err("Directory limits cannot hold the root".to_owned());
         }
         let rules = Rules::load(root, policy.no_ignore, permit);
@@ -520,7 +526,8 @@ fn classify(
 
 /// Match one directory entry and record it under `parent` when it is shown;
 /// false when a node or byte limit stops discovery instead. `None` is an
-/// entry the enumeration or its type could not read.
+/// entry the enumeration or its type could not read. A link is recorded
+/// without being read: its row reads it when first drawn.
 fn accept(
     facts: &mut Facts,
     limits: Limits,
@@ -767,6 +774,8 @@ impl PreviewScan for RetainedPreview<'_> {
         for child in children.clone() {
             permit.check()?;
             let node = &self.source.nodes[child];
+            // A link's target text and record are charged with it, as
+            // discovery charges them.
             raw_bytes = raw_bytes.saturating_add(node.name().len());
             label_bytes = label_bytes.saturating_add(node.label().len());
             bytes = bytes.saturating_add(
@@ -798,6 +807,14 @@ impl PreviewScan for RetainedPreview<'_> {
             let local = self.facts.nodes.len();
             if !push_accepted(&mut self.facts, self.limits, directory, name, original.kind) {
                 break;
+            }
+            if original.kind == EntryKind::Symlink {
+                // Reuse what the source resolved; anything else its rows
+                // read when drawn.
+                let copied = self.facts.nodes[local].label.start;
+                self.source
+                    .links
+                    .copy_to(original.label.start, &self.facts.links, copied);
             }
             if original.kind == EntryKind::Directory {
                 self.queue.push_back((local, child));
@@ -851,9 +868,13 @@ pub(super) fn retained_preview(
     else {
         return Ok(None);
     };
+    let mut facts = Facts::seed(root, source.policy, source.highlighter);
+    if entry == 0 {
+        facts.root_link.clone_from(&source.root_link);
+    }
     let mut scanner = RetainedPreview {
         source,
-        facts: Facts::seed(root, source.policy, source.highlighter),
+        facts,
         queue: VecDeque::from([(0, entry)]),
         limits: super::PREVIEW_LIMITS,
     };
@@ -974,7 +995,7 @@ pub(super) fn start_navigation(
     )
 }
 
-fn start_navigation_capped(
+pub(super) fn start_navigation_capped(
     root: &Path,
     policy: Policy,
     limits: Limits,

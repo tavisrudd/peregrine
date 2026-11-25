@@ -310,8 +310,8 @@ not show.
 - Retained facts that contain links stay non-reusable
   (=Facts::reusable_retained_bytes=).
 
-The row's selection target now comes from the scanned resolved kind, so a
-row drawn as broken never selects a file, and the live =metadata= per
+The row's selection target now comes from the kind the row was drawn with,
+so a row drawn as broken never selects a file, and the live =metadata= per
 visible link row on every projection (=project_directory=) goes away;
 opening a row still acts on the file system as it is at that moment.
 
@@ -321,40 +321,55 @@ opening a row still acts on the file system as it is at that moment.
 :ADDED: [2026-11-24 Tue 15:05]
 :END:
 
-The scanner reads each accepted link on the worker: =readlink= for the
-text, then one non-automounting =statx= (=AT_NO_AUTOMOUNT= through
-=rustix=, already a dependency) for the resolved kind, so a link into an
-automount or a dead network mount cannot hang the scan. The row builder
-and the UI thread make no file system calls; =Facts::seed= stays free of
-them.
+Links are read lazily, only for rows that are drawn (Tavis, 2026-11-24): the
+startup cost is accepted, but a link is read when a projection first draws
+its row, never by the scan. Resolution reuses the existing first-viewport
+machinery; there is no separate look-ahead.
 
-- =Node= stays 32 bytes (no spare room). The target text goes into the
-  =labels= arena right after the link's label, so the staged visit's
-  =split_off= / =push_str= carries it.
-- A side table =links: Vec<Link>= holds one record per accepted link:
-  =label_start: u32= (the key: the label offset only grows and sorting moves
-  nodes, not arena bytes), =target: Range<u32>=, and =resolved=
-  (=Directory=, =File=, =Other=, =Broken=, =Denied=, =Unreadable=). Lookup is
-  a binary search; the staged transfer splits the table at the same
-  =label_start= boundary as the arenas.
-- =push_accepted= takes an optional link record. Discovery's =accept=
-  fills it from the file system, reading the link before packing so a
-  rejected entry leaves no orphan bytes, and reusing the scanner's path and
-  link buffers so no allocation is added per entry. The retained preview
-  (=RetainedPreview::list=, which builds a subdirectory's preview from the
-  parent's facts without rescanning) copies the record from its source
-  table and charges it in its byte precomputation.
-- The byte charge in =push_accepted= adds the record and the target bytes.
-  Stored target text is capped (512 bytes; display narrows it anyway) so a
-  store-heavy tree does not halve the node budget.
-- =same_discovery= compares, for each link node, the target bytes and
-  resolved kind looked up in both facts, not the tables directly, since
-  arena offsets differ between equal scans. =retained_bytes= includes the
-  table.
+- The scan packs a link like any entry and reads nothing for it, so the
+  labels arena holds labels only and the staged visit's split is unchanged.
+  The one exception is the root's own link, read in =Scanner::new= on the
+  scan's worker (two system calls) and kept as plain data on the facts
+  (=root_link=), because the UI thread draws the root row and must never
+  take the cache's lock.
+- Resolved links live in an append-only =LinkCache= (=src/directory/links.rs=):
+  records keyed by the link's label offset (sorting moves nodes, not arena
+  bytes, and a staged scan restores a suspended visit at the same offsets),
+  with their own text arena and =LinkTarget= (=Directory=, =File=, =Other=,
+  =Broken=, =Denied=, =Unreadable=). Published facts are an immutable =Arc=,
+  so the cache is interior-mutable behind a mutex; clones share it, so the
+  background discovery's copy of the first frame's prefix keeps what that
+  frame resolved. Only workers take the lock, once per lookup or insert; the
+  retained byte count is an atomic read without it.
+- =summary::format= runs a pre-pass before writing rows: it walks the plan's
+  drawn entries, reads each uncached link (=readlinkat=, then one =statx=
+  with =AT_NO_AUTOMOUNT= and =AT_STATX_DONT_SYNC=, both relative to an
+  =O_PATH= descriptor held per parent directory, a reused 4 KiB buffer, the
+  permit polled per link), inserts it, and copies every drawn link into a
+  local table, so the rows format without the lock. Every projection (the
+  first frame's, each keystroke's, every preview's) runs on a worker, so
+  resolution grows with the drawn set exactly as entries become listed, and
+  a second projection of the same rows reads nothing.
+- The first frame's projection runs on the same worker as the started scan,
+  before the buffer is installed, so the first viewport's links are read
+  before publication and no row draws as a plain name and then changes.
+- Stored target text keeps its last 512 bytes at a character boundary, the
+  end that names what it points to, and records that it was cut; the row
+  then starts the target with =…=.
+- A retained preview (=RetainedPreview::list=) copies the records its source
+  already resolved and leaves the rest for its own pre-pass; its byte
+  precomputation charges names and labels only.
+- =same_discovery= compares the root's link and no other: links below the
+  root are not scan facts any more. Facts with links still refuse retained
+  reuse (=reusable_retained_bytes=).
+- A row's selection comes from the kind its projection drew it with; should a
+  drawn link row lack a record, =project_directory= reads it on its worker
+  (=Facts::resolve_link=) rather than select nothing.
 
-The rejected alternative read links lazily in the row builder: it repeats
-system calls on every keystroke's re-summary and hides link changes from
-the facts' equality check.
+=AT_NO_AUTOMOUNT= keeps the stat from triggering an automount of the final
+component, and =AT_STATX_DONT_SYNC= asks no network file system to
+resynchronise; a hung mounted file system can still block the stat, on a
+worker, never on the UI thread.
 
 ** Cost
 :PROPERTIES:
@@ -362,14 +377,28 @@ the facts' equality check.
 :ADDED: [2026-11-24 Tue 15:17]
 :END:
 
-Two path-resolving system calls per link cost far more than the batched
-directory reads, and =/run/current-system/sw/bin= holds over a thousand
-links, more than the first-frame scan cap, so this lands on the startup
-path that =performance.org= budgets. Measure warm and cold startup and
-first frame on a link farm (time and system call count) against main,
-beside the =bench_fast.py= guard, whose fixtures hold no links. If the
-first frame regresses past budget, the first-frame scan resolves only the
-links it will show and resolves the rest after the first paint.
+Each drawn link costs one =readlinkat= and one =statx=, read once per facts
+lineage. Lazy reading does not make a flat link farm cheaper: the summary
+builds a row for every top-level entry (the layout always shows the root's
+entries, =summary.rs= visible policy), and nothing projects again on scroll,
+so the first projection of =sw/bin= or a profile's =bin= reads every
+top-level link, as the eager scan did. Only links inside folded directories
+are spared until their rows are drawn. The reviewer's interleaved
+measurement with an A/A null puts lazy reading 4 to 6 ms behind main on the
+listing frame, the same as the eager build; the measurements are under the
+scan task's result. Reading only the viewport's links is Tavis's decision
+and is not started.
+
+Parallel reading is deferred. Scoped threads would break the rule that
+background work goes through the one worker pool. If a measurement on a
+slow file system later justifies it: at most three =WorkerJob::spawn= jobs
+on the pool's I/O lane, only above about 64 uncached links, each taking a
+contiguous chunk of entries and polling its own permit, with results
+inserted in entry order under one lock.
+
+A joined link row whose ASCII text exactly fills the row skips name elision
+and loses its =@= cue to the painter's clip; Tavis accepted this clip, as
+for any ordinary row whose name is wider than the row.
 
 ** Faces
 :PROPERTIES:
@@ -407,6 +436,46 @@ the link entry; =same_discovery= sees a retargeted link; the scan's
 per-entry allocation test includes links. The startup measurement on a link
 farm goes with this commit.
 
+** Result
+:PROPERTIES:
+:ID: org:01a20fb7-825b-70e4-9a81-9b3829b204d6
+:ADDED: [2026-11-24 Tue 15:40]
+:END:
+Links are read lazily for drawn rows (see "Data: link targets in the scan
+facts"); the scan reads only the root's own link. Tests at projection level
+cover the fixture's records after drawing, a denied link, links inside a
+folded directory that are never read, a second projection that repeats no
+read, staged scans whose continuation keeps the first frame's records,
+retained previews that draw from copied records without a read, the stored
+cut, and selection's inline read.
+
+Launch to the first frame that shows listing rows: the review's measurement
+(retained release builds of =4efab80ff= against this change, interleaved
+with an A/A null; two runs per farm) gives
+
+| Farm                         | Links | Main            | Lazy (this)     |
+|------------------------------+-------+-----------------+-----------------|
+| =/run/current-system/sw/bin= |  1362 | 29.8 / 33.5 ms  | 35.9 / 39.8 ms  |
+| home-manager =home-path/bin= |   493 | 17.3 / 20.7 ms  | 21.5 / 23.3 ms  |
+
+so lazy reading costs about 4 to 6 ms on these flat farms, the same as the
+eager scan of the first version, because every top-level row is built (see
+"Cost"). An earlier run of this agent's on a heavily loaded host (load
+average about 7, CPU 2, 15 rounds) showed no difference and is not reliable:
+
+| Farm                         | Links | Control (=4efab80ff=) | Eager scan | Lazy (this) | Null     |
+|------------------------------+-------+-----------------------+------------+-------------+----------|
+| =/run/current-system/sw/bin= |  1362 | 29.4 ms               | 33.6 ms    | 29.6 ms     | 29.7 ms  |
+| home-manager =home-path/bin= |   493 | 15.9 ms               | 17.7 ms    | 16.1 ms     | 15.8 ms  |
+
+- That loaded run is superseded by the review's numbers above.
+- =sw/bin= is past the 1,024-entry first-frame cap, so its first frame is
+  the root row alone and the listing follows discovery, as on the control.
+- System calls to the listing frame (=strace -f=): =readlinkat= rises by
+  about one per drawn link (5,808 to 6,477 on the 493-link farm) and =statx=
+  is unchanged, since the resolving =statx= replaces the control's per-row
+  =metadata=. The control already makes about twelve =readlink= calls per
+  link elsewhere (a =realpath= walk over every entry, outside this card).
 * TODO Row form and faces
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5094ceee58d
@@ -421,6 +490,17 @@ link name, and the summary allocation regression with links. The face
 table in =docs/guide/configuration.md= and the directory search section of
 =docs/guide/navigation.md= land in this commit.
 
+The root row's link text reaches directory mode's UI-thread root row through
+one new default method on the entry source interface,
+=EntrySnapshot::root_link_text= in =src/entry_source.rs=, a file outside the
+card's allowed paths. It is the right seam: directory mode's root row is
+drawn by the generic entry view, which knows only the =EntrySnapshot=
+interface; a default method lets any source say its root is a link without
+the view downcasting to the directory facts or branching on the source,
+which the architecture rules forbid. The directory facts implement it from
+the root link read with the scan, so it takes no lock and makes no system
+call on the UI thread.
+
 * TODO Narrow rows
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5088212ecc9
@@ -431,6 +511,12 @@ The cut by cells with its boundary preference, the stage 3 and 4 forms,
 and the content-excerpt limit. Tests at widths that hit each stage,
 including a phone width of about 40 columns at depth 2 and a wide
 character at the cut.
+
+The cut keeps a =/= it moves to and starts just after a =-=, so the design's
+examples read =…bat-0.24.0/bin/bat= and =…/vendor/base.toml= as written, and
+=result -> …hello-2.12/= without the leading =-= the mockup showed.
+=scripts/bench_fast.py= passed for the scan and row commits with no change
+past noise; its workloads hold no links, so it guards only the shared paths.
 
 * TODO Follow command
 :PROPERTIES:
@@ -468,3 +554,28 @@ tmux check of directory mode and each preview kind at desktop and phone
 width on the fixture and on a real Nix profile and =sw/bin=; the area doc
 =docs/context/navigation-and-pickers.org= updated where the earlier commits
 did not already.
+
+** Display check
+:PROPERTIES:
+:ID: org:01a20fcf-a5f7-7347-80d3-a7e10f10ca63
+:ADDED: [2026-11-24 Tue 16:06]
+:END:
+The display part is checked; the follow and segment-click parts wait for
+their tasks. Directory mode, its preview pane and a =pere pick --types
+directory= preview were driven at 100 and 54 columns (and 30 by 10) on a
+fixture with every case: links to a directory and a file, dangling, a
+two-link loop, absolute targets in and out of the tree, a =../= link, a Nix
+profile, =sw/bin=, a root that is itself a link, and =~/.nix-profile= and
+=/run/current-system/sw/bin= opened directly.
+
+- Rows, icons, faces and the trailing =/= read as designed; broken links show
+  the link-off icon in the broken face; targets narrow at phone width with
+  the =…= cut and never wrap.
+- A directory preview of a link draws its root as =doclink -> docs/=; =RET=
+  on =doclink= roots the listing at =proj/doclink -> docs/= and =C-l=
+  returns to =proj/=.
+- A directory-mode root that is a link shows its target only when the root
+  path itself fits: a root path wider than the row is cut by the existing
+  root elision, which leaves no cells for the target.
+- A broken link's row selects nothing, so the keyboard skips it, as it did
+  before; the follow task's echo for a broken link needs that row reachable.

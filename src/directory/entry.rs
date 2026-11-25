@@ -1,7 +1,8 @@
 use super::{
-    EntryKind, ExcerptSyntax, Facts, Narrowing, Policy, QueryFacts, RetainedContent, RowKind,
-    Summary, append_content_excerpt,
+    EntryKind, ExcerptSyntax, Facts, LinkTarget, Narrowing, Policy, QueryFacts, RetainedContent,
+    RowKind, Summary, append_content_excerpt,
     content::{Listing, listing},
+    write_link_target,
 };
 use crate::entry_source::{
     EntryPolicy, EntryPreviewPlacement, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
@@ -15,7 +16,6 @@ use crate::selection::{Candidate, Target};
 use crate::worker::{WorkerJob, WorkerPermit};
 use pere_core::mode::Catalog;
 use std::any::Any;
-use std::fs::metadata;
 use std::mem::size_of;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -62,6 +62,14 @@ impl EntrySnapshot for Facts {
     }
     fn initial_selection(&self) -> Option<&Path> {
         Some(&self.root)
+    }
+    fn root_link_text(&self, catalog: &Catalog, room: usize) -> Option<String> {
+        // The root's own link was read with the scan: no lock, no system
+        // call, so the UI thread may ask.
+        let link = self.root_link()?;
+        let mut text = String::new();
+        write_link_target(&mut text, link.view(), room, false, catalog, None);
+        Some(text)
     }
     fn prepare(
         &self,
@@ -441,15 +449,19 @@ fn project_directory(
                 match facts.kind(id) {
                     EntryKind::Directory => Some((path, true)),
                     EntryKind::File => Some((path, false)),
-                    EntryKind::Symlink => metadata(&path).ok().and_then(|metadata| {
-                        if metadata.is_dir() {
-                            Some((path, true))
-                        } else if metadata.is_file() {
-                            Some((path, false))
-                        } else {
-                            None
-                        }
-                    }),
+                    // The kind the row was drawn with, so a row drawn as
+                    // broken never selects a file; opening acts on the file
+                    // system as it is then. Every drawn link row is resolved
+                    // by its projection; should one not be, it is read here,
+                    // on this worker, rather than select nothing.
+                    EntryKind::Symlink => match row
+                        .link
+                        .or_else(|| facts.resolve_link(id, permit).ok().flatten())
+                    {
+                        Some(LinkTarget::Directory) => Some((path, true)),
+                        Some(LinkTarget::File) => Some((path, false)),
+                        _ => None,
+                    },
                     EntryKind::Other => None,
                 }
             }),

@@ -592,6 +592,27 @@ A root path wider than the tree ends with `…`, which is not a segment.
 The selected path in the directory modeline has the same segment hover; clicking
 a directory segment browses it in the current picker. Its basename does nothing.
 
+A symbolic link shows as its name, an arrow and its target text, as `eza -T` and
+`ls -l` show it: `doclink -> docs/`. The name and icon take the
+`directory-entry-symlink` face, and the icon is that of what the link resolves to.
+The target's leading part takes `directory-entry-symlink-target`; its last
+component takes the face of what it resolves to, a directory's with a trailing
+`/`. A broken link (missing target or a loop) has a link-off icon and its arrow
+and target in `directory-entry-symlink-broken`; a link the scanner may not
+resolve has a lock icon, and one whose text cannot be read shows
+`-> ⟨unreadable⟩`. A root that is itself a link reads `result -> /nix/store/…/`.
+On a narrow row the target gives way first: it keeps its rightmost cells after
+a `…`, starting at a nearby `/` or just after a nearby `-`, so a Nix store
+hash drops before the package name (`bat -> …bat-0.24.0/bin/bat`). With too
+little room the row reads `name -> …`, and with no room for the arrow, `name@`.
+A row with a content excerpt shows only `name -> …`, keeping the excerpt on
+screen.
+Search matches names only, never the target text. `RET` on a link enters or
+opens it at the link's own path; a broken link selects nothing. Links are not
+descended. A link's target and kind are read once, when its row is first
+drawn, so the listing shows each link as it was then. A target longer than
+512 bytes keeps its end and starts with `…`.
+
 For an opt-in startup experiment, launch with `PERE_DIRECTORY_PREFETCH=1 pere FILE`.
 After the first painted frame, it prepares one directory listing in the background.
 Opening directory mode still rescans under the current ignore rules before reusing

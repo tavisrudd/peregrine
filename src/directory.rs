@@ -7,6 +7,7 @@ mod entry;
 #[cfg(test)]
 pub(crate) use entry::DirectoryQueryProjection;
 mod ignore_rules;
+mod links;
 #[cfg(test)]
 pub(crate) mod profile_harness;
 mod query;
@@ -29,9 +30,11 @@ use std::{
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
+use links::{LinkCache, ResolvedLink};
 pub(crate) use query::{
     Narrowing, QueryFacts, RetainedContent, candidate_for, directory_candidate_for,
 };
+use summary::write_link_target;
 pub(crate) use summary::{ExcerptHighlighter, ExcerptSyntax, append_content_excerpt};
 pub(crate) use summary::{RowKind, Summary};
 
@@ -226,6 +229,23 @@ struct Node {
 
 const _: () = assert!(std::mem::size_of::<Node>() == 32);
 
+/// What a symbolic link resolves to, read on a worker when its row is first
+/// drawn (the root's own link when the scan starts).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub(crate) enum LinkTarget {
+    Directory,
+    File,
+    /// A device, socket, pipe or other non-regular file.
+    Other,
+    /// The target is missing, or the chain loops.
+    Broken,
+    /// The target may not be resolved (permission denied).
+    Denied,
+    /// The link's own text could not be read.
+    Unreadable,
+}
+
 /// Narrow one index or offset. The scanner's limit check makes a failure
 /// here a broken invariant, not an input the viewer can meet.
 fn narrow(value: usize) -> u32 {
@@ -295,6 +315,12 @@ pub(crate) struct Facts {
     nodes: Vec<Node>,
     names: Vec<u8>,
     labels: String,
+    /// The root's own link, read when the scan starts, so threads that may
+    /// not take the link cache's lock (the UI thread) can draw it.
+    root_link: Option<ResolvedLink>,
+    /// Links resolved as their rows are drawn. Clones share it, so the
+    /// background discovery keeps what the first frame resolved.
+    links: Arc<LinkCache>,
 }
 
 impl Facts {
@@ -311,13 +337,15 @@ impl Facts {
             nodes: Vec::new(),
             names: Vec::new(),
             labels: String::new(),
+            root_link: None,
+            links: Arc::default(),
         }
     }
 
     pub(crate) fn reusable_retained_bytes(&self) -> Option<usize> {
-        // Projection resolves symlink target kinds from live metadata. Those
-        // facts are not retained here, so name/type equality cannot validate
-        // their cached target behavior.
+        // A link's scanned target kind may change without any change to the
+        // directory listing that retention compares, so facts with links are
+        // not retained.
         (!self
             .nodes
             .iter()
@@ -334,6 +362,12 @@ impl Facts {
             )
             .saturating_add(self.names.capacity())
             .saturating_add(self.labels.capacity())
+            .saturating_add(self.links.retained_bytes())
+            .saturating_add(
+                self.root_link
+                    .as_ref()
+                    .map_or(0, |link| link.text.capacity()),
+            )
     }
 
     /// Compare accepted facts rather than arena offsets or discovery order.
@@ -369,8 +403,41 @@ impl Facts {
                 }
             }
         }
-        Ok(true)
+        // Links below the root are resolved lazily, as rows are drawn; the
+        // root's own link is read with the scan.
+        Ok(self.root_link == other.root_link)
     }
+
+    /// The target of `entry` and what it resolves to, when it is the root's
+    /// own link or a link already resolved for a drawn row.
+    #[cfg(test)]
+    pub(crate) fn link(&self, entry: usize) -> Option<ResolvedLink> {
+        if entry == 0 {
+            return self.root_link.clone();
+        }
+        (self.nodes[entry].kind == EntryKind::Symlink)
+            .then(|| self.links.get(self.nodes[entry].label.start))
+            .flatten()
+    }
+
+    /// Read `entry`'s link now when it is one, on a worker: what it resolves to.
+    pub(crate) fn resolve_link(
+        &self,
+        entry: usize,
+        permit: &WorkerPermit,
+    ) -> Result<Option<LinkTarget>, String> {
+        Ok(
+            links::resolve_drawn(self, 1, std::iter::once(entry), permit)?
+                .get(entry)
+                .map(|link| link.resolved),
+        )
+    }
+
+    /// The root's own link, when the listed root is one.
+    pub(crate) fn root_link(&self) -> Option<&ResolvedLink> {
+        self.root_link.as_ref()
+    }
+
     /// The initial directory row is useful before discovery finishes. It has
     /// the same root label and pending-child state as a full scan.
     pub(crate) fn seed(root: &Path, policy: Policy, highlighter: ExcerptHighlighter) -> Self {
@@ -398,6 +465,8 @@ impl Facts {
             )],
             names: Vec::new(),
             labels: label,
+            root_link: None,
+            links: Arc::default(),
         }
     }
 

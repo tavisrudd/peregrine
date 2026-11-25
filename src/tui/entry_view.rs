@@ -1075,6 +1075,9 @@ pub(super) struct EntryWindow {
     selection_work: Box<EntrySelection>,
     root_path: crate::paths::DirectoryPathLabel,
     root_segments: super::segment_targets::PathTargets,
+    /// The styled ` -> target` of a root that is itself a link, written
+    /// after the root's path; empty otherwise.
+    root_link: String,
     root_painted_end: usize,
     selection_label: String,
     metadata_path: Option<PathBuf>,
@@ -1305,6 +1308,7 @@ impl EntryWindow {
             pointer_generation: 0,
             pointer_presentation: Default::default(),
             root_segments: Default::default(),
+            root_link: String::new(),
             root_painted_end: 0,
             publication: publication::Evidence::new(crate::event_trace::current()),
             opening_pending: false,
@@ -2216,6 +2220,7 @@ impl EntryWindow {
         path: &crate::paths::DirectoryPathLabel,
         icon: pere_core::mode::Icon,
         segments: &super::segment_targets::PathTargets,
+        link: &str,
     ) -> String {
         let mut row = format!(
             "{}{}{} \x1b[22m",
@@ -2253,10 +2258,13 @@ impl EntryWindow {
         } else {
             append(text, start, &mut row);
         }
-        if !text.ends_with('/') {
+        // A root that is a link reads `name -> target`: the name is the
+        // link, so it takes no trailing `/`.
+        if link.is_empty() && !text.ends_with('/') {
             row.push('/');
         }
         row.push_str("\x1b[0m");
+        row.push_str(link);
         row
     }
 
@@ -2266,7 +2274,8 @@ impl EntryWindow {
         }
         let icon = self.buffer.mode.icon().in_listing();
         if let Some(row) = self.projection.rows.first_mut() {
-            row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
+            row.text =
+                Self::root_row_text(&self.root_path, icon, &self.root_segments, &self.root_link);
         }
         true
     }
@@ -2327,6 +2336,7 @@ impl EntryWindow {
             .resize(prepared.projection.rows.len(), 0);
         self.root_segments.targets.clear();
         self.root_segments.hover = None;
+        self.root_link.clear();
         if self.presentation == EntryPresentation::Navigation
             && !self.snapshot.narrows_directories()
             && let Some(row) = prepared.projection.rows.first_mut().filter(|row| {
@@ -2355,7 +2365,15 @@ impl EntryWindow {
                 true,
                 &mut self.root_segments.targets,
             );
-            row.text = Self::root_row_text(&self.root_path, icon, &self.root_segments);
+            // The target takes the cells the path leaves on the listing.
+            let columns = prepared.size.map_or(self.size.0, |size| size.0);
+            let room = columns.saturating_sub(start + visible_width(&self.root_path.text));
+            self.root_link = self
+                .registry()
+                .and_then(|registry| self.snapshot.root_link_text(&registry.modes, room))
+                .unwrap_or_default();
+            row.text =
+                Self::root_row_text(&self.root_path, icon, &self.root_segments, &self.root_link);
         }
         self.notice_is_error = false;
         self.notice_is_match_count = false;
