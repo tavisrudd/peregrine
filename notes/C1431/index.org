@@ -16,6 +16,13 @@ CLOCK: [2026-11-25 Wed 10:00]--[2026-11-25 Wed 10:51] => 0:51
 CLOCK: [2026-11-25 Wed 11:00]--[2026-11-25 Wed 11:18] => 0:18
 CLOCK: [2026-11-25 Wed 11:21]--[2026-11-25 Wed 11:43] => 0:22
 CLOCK: [2026-11-25 Wed 11:48]--[2026-11-25 Wed 12:15] => 0:27
+CLOCK: [2026-11-25 Wed 12:20]--[2026-11-25 Wed 12:30] => 0:10
+CLOCK: [2026-11-25 Wed 12:34]--[2026-11-25 Wed 12:39] => 0:05
+CLOCK: [2026-11-25 Wed 12:39]--[2026-11-25 Wed 12:56] => 0:17
+CLOCK: [2026-11-25 Wed 12:56]--[2026-11-25 Wed 13:06] => 0:10
+CLOCK: [2026-11-25 Wed 13:07]--[2026-11-25 Wed 13:19] => 0:12
+CLOCK: [2026-11-25 Wed 13:20]--[2026-11-25 Wed 13:52] => 0:32
+CLOCK: [2026-11-25 Wed 13:54]--[2026-11-25 Wed 14:01] => 0:07
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:21]
@@ -56,6 +63,48 @@ CLOCK: [2026-11-25 Wed 11:48]--[2026-11-25 Wed 12:15] => 0:27
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 - Clock-out [2026-11-25 Wed 12:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 12:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 12:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 12:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 12:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 12:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 12:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 12:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 13:06]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 13:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 13:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 13:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 13:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 13:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 14:01]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 :END:
@@ -291,8 +340,9 @@ path.
 :END:
 
 Each shown component of a link's target is a click target (Tavis,
-2026-11-24), in directory mode's listing and in every directory preview.
-Clicking one re-roots the main listing at that directory and keeps the
+2026-11-24), in directory mode's listing and its own preview pane.
+Passive and file-picker directory preview routing follows on C1469
+(supervisor's split). Clicking one re-roots the main listing at that directory and keeps the
 query, through the follow-link opening:
 
 #+begin_example
@@ -336,8 +386,8 @@ context name and a named command (with doc string and help entry) handles
 the click; only the hit-testing and hover are shared with the root path,
 since the root click re-roots under the current root policy without the
 query. Clicks are admitted only within each row's painted extent: the
-per-row extents (today =preview_painted_ends=, renamed for rows in
-general) are staged and committed with the painted witness, so a frame
+per-row extents reuse OutlineTree staging and commit with the painted
+witness, so a frame
 drawn but never written cannot admit a click on cells the terminal does
 not show.
 
@@ -939,10 +989,15 @@ and the frame's pending opening slot. The implementation extends that
 owner rather than adding keyboard handling to the pointer-only allowance
 for =src/tui.rs=.
 
-* TODO Target segment clicks
+* DONE Target segment clicks
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b50642ed2416
 :ADDED: [2026-11-24 Tue 15:17]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 13:51] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 :END:
 
 The projection's segment side list, =PointerArea::DirectoryLinkSegment=
@@ -952,6 +1007,398 @@ and cut target resolves to the right directory, non-UTF-8 and control
 character targets, that the =…= and arrow are not hit, the single and
 double click rules, clicks in a directory preview, and a clipped target at
 phone width.
+
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21437-fb18-71c0-9449-303f4ada2803
+:ADDED: [2026-11-25 Wed 12:39]
+:END:
+The supervisor approved the plan with the changes below. These supersede
+its original scope and estimate. Expected net growth for target clicks is
+about 180–240 production lines; stop and report above 280.
+
+1. Swap entry extents to =OutlineTree= as its own first commit. Reuse
+   =take_paint_extents=, =stage_paint_extents=, =commit_paint_extents= and
+   =painted_end=; remove =preview_painted_ends= and its projection-sized
+   resize. Commit beside =Presentation::commit= in =entry_pointer::commit=
+   and =commit_window=. Keep =Witness= Copy, with no Vec. Test unwritten
+   frame admission; distinguish a new contract test from a proved main
+   regression. Expected net production change: roughly -10 to +5 lines.
+2. Extend the existing follow request/worker and pending history with the
+   index from the end. Put the small shared component splitter in
+   =directory::links=. Last-component clicks send the plain unindexed
+   follow request; indexed prefixes must resolve to directories. Reuse
+   existing canonicalization, errors, roots, preferred selection, query
+   preservation and =Opening::poll= installation. Expected +35–50 lines.
+   Tests cover relative/absolute prefixes, root, dots, broken ancestors,
+   retargeting, raw/control names and pending/back/forward replay.
+3. Extend =summary::write_link_target= and =EntryProjection= with the one
+   sorted segment side list. Derive indices from the end after display
+   cuts; keep =Record=, =DrawnLinks= and =ResolvedLink= unchanged. Root
+   rebuilding shifts/replaces its segment extents with the same formatter.
+   Expected +75–100 lines. Test sanitization, the stored/viewport cuts,
+   partly shown components, root prefix shifts and empty non-link data.
+4. Wire named click/hover commands and the new pointer area through the
+   existing dispatch and root out-parameter in =tui.rs= to
+   =Opening::follow_link=. Reuse =hit/hit_painted/update=; root segment
+   code and hover stay unchanged. Link hover is one =rows.patch= beside
+   preview-row hover. Add one default =PreviewPoint::segment_target=
+   method, its App implementation and the adjacent auxiliary passthrough;
+   preserve =pointer_target='s return type. Clear both =click_target= and
+   =tree.last_click= on a segment press. Expected +70–90 lines including
+   help/guide text. Tests cover priority over row/double-click handling,
+   same-cell presses, parked no-op, preview routing, hover leave, failed
+   or unwritten frames, stale owner/geometry and clipped blank cells.
+
+Record reverted-production red checks for the new behavior groups. Warm
+hit/hover/draw allocation checks cover the new loops. Each commit gets
+fmt, both clippy configurations and covering tests; the rebased finished
+tip gets the full ledger and the core-17 fast guard. Check click/hover and
+history in private tmux at 100/54 columns with screenshots opened.
+
+*** Supervisor's call
+:PROPERTIES:
+:ID: org:01a21437-fb18-71c0-9449-303ec68c4062
+:ADDED: [2026-11-25 Wed 12:39]
+:END:
+The supervisor approved with changes after a skeptical plan review:
+- Reuse OutlineTree's extent owner, not the whole-projection vector, and
+  land that swap first. No extent Vec in Witness and no
+  =WindowPaint::commit_tree_paint= route.
+- The existing generic segment primitives suffice; do not generalize the
+  root-segment implementation. Root hover stays as it is.
+- Sanitization preserves slashes. Cuts need only an index from the end;
+  no retained per-link field and no helper in =paths.rs=.
+- The final component uses the ordinary unindexed follow path. Indexed
+  prefixes resolve directories only.
+- Add only the default preview segment query/App implementation and its
+  auxiliary passthrough; do not change the old row-target reply type.
+- Clear both click detectors and test segment press followed by a same-cell
+  press within the double-click interval without row acceptance.
+- Route through the existing =tui.rs= pointer out-parameter, not
+  =commands.rs=. A parked window with =root: None= does nothing on a
+  segment press, matching root-segment behavior.
+- Target about 180–240 net production lines and stop above 280.
+
+Additional allowed paths: =src/entry_source.rs= (projection field and
+root-link default), =src/tui/entry_view/path_tree.rs= and =selection.rs=
+(one empty-field line each), =src/tui/entry_view/history.rs= (indexed
+follow), =src/tui/preview_point.rs= (default query and App impl), and
+=src/tui/preview.rs= (segment passthrough and approved paint-commit
+forwarding only). =src/paths.rs= and
+=src/tui/document_view/paint.rs= are denied. Coordinate any rebase around
+codex-2's edits to preview, keymap and help; preserve its work.
+
+** Committed extent owner
+:PROPERTIES:
+:ID: org:01a21442-e477-71b7-b96a-2d4003010505
+:ADDED: [2026-11-25 Wed 12:50]
+:END:
+Commit =9e29e4dfd= swaps entry rows to OutlineTree's staged and committed
+extent buffers with zero net production growth. The entry-pointer commit
+owner publishes them; auxiliary previews forward their accepted serial.
+The unwritten-frame admission assertion fails before this change. This
+is a new internal contract test, not a claim of an end-to-end main bug:
+the outer preview stamp already guards initial unpublished frames.
+Covering entry, pointer and preview tests, the warm draw allocation check,
+fmt and default/ext clippy pass. The segment-specific directory-preview
+commit test follows when the segment data exists.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21437-fb18-71c0-9449-303da549b912
+:ADDED: [2026-11-25 Wed 12:39]
+:END:
+The first extent swap needs one additional preview paint notification.
+=entry_pointer::commit/commit_window= currently visit selected, parked and
+menu entry windows. A directory provider inside =AuxiliaryPreview= is not
+visited: =AuxiliaryPreview::commit_paint_at= only commits its engine's
+stamp, and =PreviewPoint::pointer_target= subsequently reads the child's
+entry rows. After swapping to =OutlineTree::painted_end=, that child would
+have staged extents but no committed extents, so existing preview clicks
+would stop working.
+
+May =src/tui/preview.rs= also forward its accepted paint serial (or None
+on failed/unstaged output) from =AuxiliaryPreview::commit_paint_at= into
+=entry_pointer::commit_window= for the shown provider's existing
+=SelectedView::entry_window= capability? This is a small forwarding call
+after the engine's current commit; the extent swap still occurs in the
+one entry-pointer commit owner. Loading, retention and the denied
+=WindowPaint= route are untouched. The current allowance, "the
+passthrough only", excludes this paint-commit forwarding call.
+
+The supervisor approved this forwarding call. It belongs beside the
+existing =AuxiliaryPreview::commit_paint_at= commit and forwards to
+=entry_pointer::commit_window= for the shown entry provider. A directory
+preview segment must be admitted only after its frame is committed; add
+that test with the segment path. No other =preview.rs= edits are allowed
+beyond this forwarding and the segment-query passthrough.
+
+** Question for supervisor: passive companion query
+:PROPERTIES:
+:ID: org:01a21445-5c4a-7553-bca1-874094a99d35
+:ADDED: [2026-11-25 Wed 12:53]
+:END:
+The approved segment query reaches directory-mode and picker previews,
+but passive link companions keep their AuxiliaryPreview private in
+=src/tui/link_preview.rs= (=Companion::preview=). Existing public queries
+there expose hover, source-point proof and open-at-point, not the entry
+provider's segment identity. None can forward the new query without
+opening the preview or replacing the shared pointer behavior.
+
+May that file add one =Companion::segment_target= passthrough beside its
+existing =hover= method, gated by visibility and the existing painted
+owner check? It would delegate to the approved AuxiliaryPreview segment
+query, letting the App capability route a passive directory companion
+through the same follow opening. Add a passive-companion regression in
+that module's tests. No other companion behavior or field changes are
+needed. This path is outside the card's allowed paths, so work stops for
+the scope decision.
+
+The separate extent swap is committed as =9e29e4dfd=. The worker prefix
+extension is committed as =b86fe6133= with +45 production lines, reusing
+the same follow job and history replay. Fmt, covering directory-history
+tests and default/ext clippy pass. Its three new prefix groups fail with the
+resolution behavior reverted, retaining only the new typed request/history
+scaffolding so those tests compile. The fixture filesystem rejects an
+invalid-UTF-8 directory name with EILSEQ; worker coverage uses a control
+character name instead. Raw-byte splitting still needs separate coverage.
+No segment projection, hit-testing or command dispatch has been added.
+
+The supervisor approved =src/tui/link_preview.rs= for one
+=Companion::segment_target= passthrough beside the existing pointer
+passthrough, plus a passive directory-preview test. Nothing else in that
+file is allowed to change.
+
+** Production size stop
+:PROPERTIES:
+:ID: org:01a21450-a12a-7697-a82c-c083b6d312b0
+:ADDED: [2026-11-25 Wed 13:05]
+:END:
+The binding size stop has been reached. =scripts/loc_split.py --rev
+f771bc57f WORKTREE= reports +317 production lines for target clicks,
+against the +280 stop limit. No further implementation or source checks ran
+after that measurement. The task remains incomplete.
+
+| Piece                                    | Net production lines |
+|------------------------------------------+----------------------|
+| Committed extent swap                    |                    0 |
+| Committed indexed follow worker/history   |                   45 |
+| Projection spans, formatter, root rebuild |                  108 |
+| Shared query, hover, preview passthroughs |                   77 |
+| Named bindings, pointer/root dispatch    |                   87 |
+| Total                                    |                  317 |
+
+The green commits remain =9e29e4dfd= and =b86fe6133=. The working-tree
+changes after them are uncommitted and are not ready to land. The shared
+query was consolidated with hover to remove an intermediate hit helper;
+this reduced its measured growth before the pointer dispatch extension.
+Record, DrawnLinks and ResolvedLink remain unchanged. Segment spans are
+one projection side list, with raw component indices counted from the end.
+The formatter presizes that list from the drawn links; ordinary listings
+allocate no list buffer. Root rebuilding shifts the same formatter's spans.
+
+The last directory-only test run passed its existing cases and new side-list
+coverage, but the new explicit cut-cell case had an incorrect expected
+string. That expectation is corrected to the existing painter's
+=…/docs/= cut and has not been rerun. The subsequent shared-query and
+pointer work is unbuilt. Fmt and diff whitespace checks pass.
+
+Remaining work includes passive/picker segment routing into the root
+out-parameter, full committed-witness admission before main-row segment
+dispatch, hover leave handling and preview hover routing, adapting pointer
+tests to the typed root reply, and the requested segment, double-click,
+preview-commit and allocation regressions. Reverted-production checks for
+these new groups, terminal checks, fast guard, final rebase and ledger have
+not run. The directory-preview and passive-preview tests approved by the
+supervisor are still required. No later task was started.
+
+** Supervisor's size review
+:PROPERTIES:
+:ID: org:01a21453-945c-71da-baef-928dea112666
+:ADDED: [2026-11-25 Wed 13:09]
+:END:
+The supervisor directed these cuts and retained the +280 production cap:
+remove the unused Companion query (withdrawing its earlier scope approval
+unless a real caller is shown); remove the segment presizing pass; collect
+and order segments once in the formatter; identify links by row alone;
+remove provider modes from segment/follow transport; and pass the rebuilt
+root's base cell to the formatter, splicing over its old row-zero spans.
+Every shown root target remains covered. The expected result is +265–275.
+
+The supervisor also requires regressions for committed-witness admission
+before the main segment arm and hover clearing on non-segment cells and
+window exit. These extend the existing pointer presentation and shared
+hover owners, respectively.
+
+** Question for supervisor: passive caller and mode
+:PROPERTIES:
+:ID: org:01a2145d-03e9-701a-8aad-204b35143f7a
+:ADDED: [2026-11-25 Wed 13:19]
+:END:
+The requested cuts are applied, including removal of the Companion
+passthrough; =src/tui/link_preview.rs= has no remaining diff. The current
+net growth is +277 production lines against =f771bc57f=. The formatter
+collects and orders spans once, the root passes its base cell and splices
+row-zero spans, and no entry ID or provider mode is carried by segments.
+
+The stale-witness regression and both hover-clearing regressions fail on
+the pre-fix pointer behavior and pass after their fixes. The stale test
+changes the search generation while its previously painted cells remain:
+it proves that painted width/top alone cannot admit the press. The hover
+cases assert the painted bold cells clear on an ordinary row cell and
+outside the entry body. This is verified through the named pointer map.
+
+There is a real missing passive caller. In =src/tui.rs=, immediately before
+=runtime.auxiliary_input(mouse)=, the selected passive companion's query
+would need to produce the existing root out-parameter:
+
+#+begin_src rust
+let owner = runtime.navigation.displayed_identity.as_ref()?.runtime()?;
+let companion = runtime.navigation.app.link_preview.as_ref()?;
+let (link, segment) = companion.segment_target(owner.buffer, at, serial)?;
+let root = RootChange::Follow(link.to_owned(), segment.from_end);
+#+end_src
+
+This is the proposed caller, not implemented code. The actual existing
+caller at that point is =SessionRuntime::auxiliary_input= in
+=src/tui/frame_state.rs=: it consumes a passive companion press and calls
+=open_link_preview_point= before the later entry dispatch can see it.
+Moving the segment query ahead of that call can stay in the allowed
+=tui.rs= pointer area and feed the shared root handling, but the companion
+keeps its AuxiliaryPreview private. Its existing public pointer APIs
+return source-point proof or open the provider, not a component identity.
+The withdrawn passthrough therefore needs a real consumer to support the
+design's passive directory previews.
+
+The same example exposes a mode issue with the requested transport cut:
+for an Org host previewing a directory, =nav.major_mode()= is Org mode.
+=Opening::follow_link= passes that mode into =open_root=, whose
+=mode.entries()?= returns None, so no follow opening is constructed. A
+fallback to the registered launcher when the host has no entry capability
+would keep mode selection in the existing opening owner without carrying
+a provider mode through the pointer reply.
+
+May the used Companion query and that opening fallback be added for this
+caller? Their caller/routing also needs room under the unchanged cap:
+only three production lines remain, and these paths are not yet wired.
+Please direct the intended shared routing or additional cuts rather than
+silently dropping passive-preview coverage. Picker-preview routing also
+remains to be connected. No source edits or validation of those dependent
+paths have been attempted after identifying this scope conflict.
+
+The uncommitted projection/pointer work is not ready to land. The three
+pointer regressions pass; fmt and diff whitespace checks pass. The earlier
+covering directory/pointer run passed before those final pointer fixes.
+New full-branch clippy, reverted-production span tests, terminal checks,
+fast guard, rebase and ledger remain. The two earlier green commits are
+unchanged. No later task was started.
+
+** Supervisor's preview split
+:PROPERTIES:
+:ID: org:01a2145e-1484-74c1-9309-168f8b8a0c0b
+:ADDED: [2026-11-25 Wed 13:20]
+:END:
+The supervisor split the task: target segment clicks here cover directory
+mode's listing, including its root row, and directory mode's own preview
+pane. Passive link previews and the file picker's directory previews move
+to C1469, which follows C1431. The Companion query, Org-host launcher
+fallback and picker routing must not be added here. The +280 production
+cap remains binding. Final validation covers the two directory-mode
+surfaces at 100 and 54 columns, both clippy configurations, reverted
+production spans, the fast guard, rebase and the ledger. The final commit
+message records this split.
+
+** Segment validation
+:PROPERTIES:
+:ID: org:01a2146e-7e68-7747-9a05-bdb0a6d1deae
+:ADDED: [2026-11-25 Wed 13:38]
+:END:
+Commits on the rebased branch: =9e29e4dfd= reuses committed tree extents
+(+0 production lines), =b86fe6133= extends the resolving worker/history
+(+45), and =66b503d90= records and dispatches directory target segments
+(+232), including the C1469 split in its message. =875bc04f7= registers
+the two commands in directory mode (+2); the total is +279, within the
++280 cap. Fmt, covering tests and both clippy configurations
+passed on the final source. The final workspace ledger and the core-17
+fast guard pass at =875bc04f7=.
+
+Directory mode's listing, root target and own preview pane follow visible
+components through the same resolving opening. Query and history behavior
+are preserved; the final component reuses whole-link following. C1469
+owns the other preview surfaces per the supervisor's split.
+
+The existing map-owner and M-x visibility guards caught missing command
+registration. Registering the two names with DIRECTORY_MODE fixes both;
+the recorded major-mode table adds only their two M-x entries. The guards
+failed before this fix and pass after it, with both clippy configurations.
+
+The span/prefix regressions were run with their production behavior
+reverted while retaining only the new API/type scaffolding: every new
+span/prefix test failed. Separately, removing click-detector clearing
+failed its regression; stale-witness admission and both hover-exit cases
+failed before their fixes. The restored covering suite passes. Warm hit,
+hover, formatting and draw checks allocate nothing. Raw non-UTF-8 suffixes
+are covered by following an existing ancestor before that suffix, without
+requiring this filesystem to create an invalid-UTF-8 directory name.
+
+Private tmux at 100 and 54 columns checked listing and preview component
+following, M-, return, a partly visible Nix-style component, broken leaf
+failure and valid ancestor following, a profile chain, and the linked root
+row. The phone's hidden root target shows only its existing @ cue and
+admits no segment action. Hover bold was checked in the ANSI cells;
+listing, preview, linked-root and kept-query screenshots were all opened.
+The query-hidden file case keeps the full-width listing with its echo and
+no empty preview pane. No opener or editor stub was invoked. The private
+server, viewers and temporary artifacts were stopped and removed.
+
+The final =scripts/test-ledger= run passed at =875bc04f7= through the
+signal-reset wrapper, and its full/corpus pass records match that commit.
+Fmt and workspace/all-target clippy pass both with default features and
+with =ext=. =cargo deny check advisories bans sources= retains the known
+url 2.5.8 advisory RUSTSEC-2026-0592 (C1420); bans and sources pass, and
+Cargo.lock is unchanged.
+
+Fast guard command (the documented bench shell, pinned to core 17):
+
+#+begin_src sh
+export PATH=$HOME/.cargo/bin:$PATH
+nix develop .#bench --command bash -c \
+  'export PATH=$HOME/.cargo/bin:$PATH; exec choom -n 1000 -- \
+   python3 scripts/bench_fast.py 2b5a3c77c 875bc04f7 \
+   --cpu 17 --label c1431-segments'
+#+end_src
+
+Verdict: =pass= for all six UI-thread instruction cases against main,
+with the interleaved A/A null. The largest absolute A/A deviation is
+0.069%, and the largest current MDE is 0.958%. No extra rounds or wall-time
+comparison were run.
+
+The existing directory-pointer paragraph in ui-testing.org still describes
+a blank preview on an initial root. The implemented root has no preview
+pane; this wording predates the current task and is outside its allowed
+doc paths.
+
+** Rebase after mark ring
+:PROPERTIES:
+:ID: org:01a2147e-7716-76c1-80d9-2960fc52cb71
+:ADDED: [2026-11-25 Wed 13:56]
+:END:
+The supervisor requested a rebase after C1436 landed at =c4d68032a=,
+without production changes beyond conflict resolution. The branch is now
+based on =02fe9092d=, which additionally starts C1437 in notes only. The
+rebase applied cleanly with no conflicts, production edits or golden edits.
+The current ready tip is =bdce3cfc1=. Range-diff reports all four C1431
+patches equivalent to the reviewed =875bc04f7= series, with +279 production
+lines against current main.
+
+Fmt and both workspace/all-target clippy configurations pass. The covering
+tests pass, including the existing major-binding golden; regeneration was
+not needed. The full workspace =scripts/test-ledger= run passed through
+the signal-reset wrapper, and its full/corpus records name =bdce3cfc1=.
+The prior terminal and fast-guard evidence belongs to the pre-C1436 series
+recorded above; this rebase follow-up changed no feature implementation.
 
 * TODO UI check and area doc
 :PROPERTIES:
