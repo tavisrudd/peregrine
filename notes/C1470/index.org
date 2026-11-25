@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1470
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1437 worker observation, 2026-11-25
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :ID: org:01a214ab-e6c4-726d-af7f-b7cb62efc6c5
 :ADDED: [2026-11-25 Wed 14:45]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-25 Wed 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1470 — mark-whole-buffer leaves the last content row outside the region
 #+date: 2026-11-25
