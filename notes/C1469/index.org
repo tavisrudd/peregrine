@@ -1,0 +1,88 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1469
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1431 segment-click size stop, 2026-11-25
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:ID: org:01a2145d-5ef1-76dc-b863-0a7e1cd34131
+:ADDED: [2026-11-25 Wed 13:19]
+:DEPENDS_ON: C1431
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1431 [2026-11-25 Wed 13:20]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:END:
+#+title: C1469 — Link-target segment clicks in passive link previews and picker directory previews
+#+date: 2026-11-25
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2145d-5ef1-76dc-b863-0a7d6ba10d1e
+:ADDED: [2026-11-25 Wed 13:19]
+:END:
+
+Where: two kinds of directory preview that C1431 does not wire for
+segment clicks: the passive link preview (hovering or selecting a link to a
+directory in an Org, Markdown or source buffer shows that directory in a
+companion pane) and the file picker's preview of a directory candidate
+(=pere pick --types directory=, =x f=).
+
+Today C1431 makes each shown component of a symlink's target clickable in
+directory mode's listing and its own preview pane: a click re-roots the
+listing at that component, through the follow opening that =C-j=
+(=core/directory-follow-link=) uses. The same link targets are drawn in the
+two previews above, but a click there does nothing special.
+
+Why it matters: the C1431 design (Tavis, 2026-11-24) asks for target
+segments to be clickable in every directory preview; without this, the same
+drawn text behaves differently depending on where it is shown.
+
+Target: a segment click in either preview opens directory mode at that
+component, keeping the C1431 pointer rules (painted cells only, witness
+checked, single click re-roots, hover by canvas patch).
+
+What is missing, found by the C1431 worker: the passive companion's press is
+consumed by =SessionRuntime::auxiliary_input= (=src/tui/frame_state.rs=)
+before entry dispatch, so it needs a segment query on the companion ahead of
+that call; and =Opening::follow_link= takes the host's major mode, which for
+an Org host has no entry capability, so the opening needs a fallback to the
+registered directory launcher. The picker preview needs its own routing to
+the same opening.
+
+Reuse: C1431's segment side list on the projection, the =segment_target=
+query on the shared preview, the painted-extent and witness checks in
+=src/tui/entry_pointer.rs=, and the follow opening in
+=src/tui/entry_view.rs=.
+
+Origin: split from the C1431 target-segment task at its size stop,
+2026-11-25 (supervisor's call).
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2145d-5ef1-76dc-b863-0a7ce5413444
+:ADDED: [2026-11-25 Wed 13:19]
+:END:
+
+Allowed paths: =src/tui/link_preview.rs=, =src/tui/frame_state.rs= (the
+auxiliary press path only), =src/tui.rs= (pointer dispatch only),
+=src/tui/entry_view.rs= (the follow opening's mode fallback), the picker's
+preview pointer path, their tests, =docs/guide/navigation.md=.
+
+Gate: a segment click in a passive link preview from an Org buffer and in a
+=pere pick= directory preview each opens directory mode at the clicked
+component (tests that fail on main); no click admitted on unpainted cells;
+tmux at 100 and 54 columns with screenshots opened.
+
+* TODO Wire both previews to the follow opening
+:PROPERTIES:
+:ID: org:01a2145d-5ef1-76dc-b863-0a7b3dc32326
+:ADDED: [2026-11-25 Wed 13:19]
+:END:
+
+Plan first: name the one routing owner both previews share, the mode
+fallback's place in the opening, and the expected net production lines.
