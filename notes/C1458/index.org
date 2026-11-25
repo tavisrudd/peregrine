@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1458
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1432 agent, tmux check 2026-11-24
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a20fd4-18b8-7417-836f-23ad200e337b
 :ADDED: [2026-11-24 Tue 16:11]
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 14:38]--[2026-11-25 Wed 14:44] => 0:06
+CLOCK: [2026-11-25 Wed 14:44]--[2026-11-25 Wed 14:58] => 0:14
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-25 Wed 14:38]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 14:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214a4-fa42-7761-917b-e551f8f32ae0
+- Clock-out [2026-11-25 Wed 14:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214a4-fa42-7761-917b-e551f8f32ae0
+- Clock-in [2026-11-25 Wed 14:44]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214a4-fa42-7761-917b-e551f8f32ae0
+- Clock-out [2026-11-25 Wed 14:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214a4-fa42-7761-917b-e551f8f32ae0
+- Card state STARTED → DONE [2026-11-25 Wed 14:59]
+  Note: e2f45c818; supervisor diff check and 30x10 terminal check (production shrinks)
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
@@ -59,8 +79,48 @@ Gate: a test at 30 columns with a query whose prompt and count overflow
 keeps the prompt to one row; "1 match" for one result; tmux at 30 by 10
 and 54 by 30 with screenshots opened.
 
-* TODO Prompt line stays one row
+* DONE Prompt line stays one row
 :PROPERTIES:
 :ID: org:01a20fd4-4459-76d4-a181-035e147332d6
 :ADDED: [2026-11-24 Tue 16:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 14:58] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214a4-fa42-7761-917b-e551f8f32ae0
+:END:
+
+Shared-owner search: =search_ui::query_prompt_rows= measures wrapped input
+and a notice tail; =frame_echo= requests those rows and draws the prompt and
+notice for all minibuffer prompts. =entry_view= formats the directory count.
+The shared frame echo layout will stop reserving a row for a notice; its
+existing fit logic will shorten the notice in the remaining space. The count
+formatter will choose the singular at one.
+
+The shared minibuffer layout now keeps notices on the input's last row,
+shortening them when needed; this applies to all prompts using that layout.
+Directory counts use the singular for one result. The real-loop regression
+covers a 30-column overflowing count and continued input growth; a directory
+fixture checks the singular.
+
+At 30 by 10, the opened screenshot showed the count shortened on the search
+row and the listing regained its row. At 54 by 30 and 100 by 30, opened
+screenshots showed the full count beside the query. The fixture had two
+matching directories. Fmt, both clippy variants, focused tests and the
+workspace ledger passed on the rebased tip. Cargo deny still reports the
+known C1420 =url= advisory. Commit: =e2f45c818=.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a214aa-dc9e-7753-b3ef-5d403cd8a30e
+:ADDED: [2026-11-25 Wed 14:44]
+:END:
+
+May this card also update =docs/context/drawing-and-input.org=? Its
+Minibuffer growth section explicitly says a count moves to the next row.
+The requested shared layout change makes that statement false, but the card
+allows only the navigation context doc. The implementation is in progress
+and has not been tested or committed.
+
+The supervisor approved updating the affected drawing context lines and
+other documentation lines needed solely to keep them true to this fix.

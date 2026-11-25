@@ -1231,6 +1231,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-25 Wed 10:16] [[file:../C1465/index.org][C1465]] — 041e6829b; supervisor diff check and screenshot (two-line production change)
 - [2026-11-25 Wed 13:52] [[file:../C1436/index.org][C1436]] — 7efb99d92 d9a933a60 0f7287645; Opus plan and branch reviews; guard +31.75 ins/key Org54 (0.02%) accepted as the region-fact read
 - [2026-11-25 Wed 14:35] [[file:../C1431/index.org][C1431]] — follow 4fe64a896..c1904bd45; segments 9e29e4dfd..bdce3cfc1; P3s and UI/doc 90ec1b9a3 51fc38cc8; Opus plan and branch reviews; C1469 split
+- [2026-11-25 Wed 14:59] [[file:../C1458/index.org][C1458]] — e2f45c818; supervisor diff check and 30x10 terminal check (production shrinks)
 * meta
 :PROPERTIES:
 :LANE:     peregrine
