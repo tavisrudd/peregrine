@@ -933,28 +933,41 @@ impl AuxiliaryPreview {
         self.load_started = None;
     }
 
-    /// Keep showing `previous`'s complete provider in this pane, which shows
-    /// nothing yet: a listing that replaces another in the same window keeps
-    /// the old preview until its own selection's preview is ready, instead of
-    /// publishing an empty first fill. `previous` is left showing nothing.
+    /// Keep showing `previous`'s provider in this pane, which shows nothing
+    /// yet but has a selection to preview: a listing that replaces another in
+    /// the same window keeps the old preview until its own selection's
+    /// preview is ready, instead of publishing an empty first fill. A
+    /// provider that was not ready, or was fitted to another size, refits as
+    /// [`Self::resize`] does and stays unready, so the frame holds the last
+    /// complete preview meanwhile. `previous` is left showing nothing.
     pub(super) fn carry_shown_from(&mut self, previous: &mut Self) {
+        // A landing on the root row shows no preview; keep nothing for it.
+        if self.engine.selected.is_none() {
+            return;
+        }
         let Placement::Auxiliary {
             shown: from,
             ready: from_ready,
-            ..
+            size: from_size,
         } = &mut previous.engine.placement
         else {
             return;
         };
-        let Placement::Auxiliary { shown, ready, .. } = &mut self.engine.placement else {
+        let Placement::Auxiliary { shown, ready, size } = &mut self.engine.placement else {
             return;
         };
-        if shown.is_some() || !*from_ready || from.is_none() {
+        if shown.is_some() || from.is_none() {
             return;
         }
         *shown = from.take();
-        *ready = true;
+        *ready = *from_ready && *from_size == *size;
         *from_ready = false;
+        if !*ready && let Some(carried) = shown {
+            carried.invalidate_readiness();
+            carried.configured = None;
+            carried.since = carried.clock.now();
+            carried.buffer.fit_parked(size.0, size.1);
+        }
         self.first_fill = false;
     }
 

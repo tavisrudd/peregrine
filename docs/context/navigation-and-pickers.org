@@ -3038,12 +3038,16 @@ back a history of views that no longer exist; a window-level store would
 also need =WindowState=, outside the entry controller. =EntryWindow::attached=
 copies the history to a split's new window, which then keeps its own.
 
-Every re-root install moves the shown listing's complete preview provider
-into the new listing's empty pane (=AuxiliaryPreview::carry_shown_from=), so
-the asynchronous preview keeps that preview until the new selection's one is
-ready instead of publishing an empty first fill. A listing whose root row was
-selected has no preview to keep; its first preview behaves as when Down
-first leaves the root row.
+Every re-root install moves the shown listing's preview provider into the
+new listing's empty pane (=AuxiliaryPreview::carry_shown_from=), so the
+asynchronous preview keeps that preview until the new selection's one is
+ready instead of publishing an empty first fill. A provider that was not
+ready (an overlay such as =M-x= had shrunk the pane) or was fitted to another
+size refits as a resize does and stays unready, so the frame holds the last
+complete preview meanwhile. A new listing that lands on its root row shows no
+preview and keeps none. A listing whose root row was selected has no preview
+to keep; its first preview behaves as when Down first leaves the root row
+(tracked on C1467).
 
 * Invariants this area leans on
 :PROPERTIES:

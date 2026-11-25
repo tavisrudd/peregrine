@@ -614,3 +614,77 @@ fn a_reroot_can_select_a_chosen_entry() {
     let (shown, _, _, selected, lengths) = state(&mut nav);
     assert_eq!((shown, selected, lengths), (alpha, one, (1, 0)));
 }
+
+const PHONE: ScreenSize = ScreenSize {
+    width: 54,
+    height: 30,
+};
+
+fn holding(nav: &mut Navigation) -> bool {
+    entries(nav).preview_for_test().holding_frame()
+}
+
+/// At phone width the M-x menu shrinks the preview, which leaves the shown
+/// provider unready; a step taken through M-x still keeps it, refitted, and
+/// the frame holds the last complete preview instead of an empty pane.
+#[test]
+fn a_step_keeps_an_unready_preview_and_holds_the_frame() {
+    let (fixture, alpha, one) = tree();
+    let root = fixture.path.clone();
+    let zeta = root.join("zeta.txt");
+    let mut nav = directory_navigation(&root, PHONE);
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    select(&mut nav, &zeta);
+    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, alpha, None, PHONE);
+    install(&mut nav, opening);
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    select(&mut nav, &one);
+    assert!(preview_shown(&mut nav));
+    // The menu takes rows from the window: the shown provider refits.
+    entries(&mut nav).preview_for_test().resize(PHONE.width, 9);
+    assert!(holding(&mut nav), "a refit provider is not ready");
+
+    let mut pending = None;
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Forward, PHONE).unwrap_err();
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, PHONE).unwrap();
+    poll_opening(&mut nav, pending.as_ref().unwrap());
+    assert_eq!(entries(&mut nav).selected_target().unwrap().0, zeta);
+    assert!(preview_shown(&mut nav), "the unready provider was kept");
+    assert!(
+        holding(&mut nav),
+        "the frame holds rather than show an empty pane"
+    );
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    settle(entries(&mut nav));
+    let target = entries(&mut nav).preview_target().unwrap();
+    assert!(entries(&mut nav).preview_for_test().ready_for(&target));
+}
+
+/// A re-root that lands on the root row shows no preview, so it keeps none:
+/// the next selection never paints the previous listing's preview.
+#[test]
+fn a_landing_on_the_root_row_keeps_no_preview() {
+    let (fixture, alpha, _) = tree();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&root, SIZE);
+    let layout = nav.app.frame_layout();
+    entries(&mut nav).fit(layout);
+    select(&mut nav, &root.join("zeta.txt"));
+    assert!(preview_shown(&mut nav));
+    let opening = Opening::reroot(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        alpha.clone(),
+        None,
+        SIZE,
+    );
+    poll_opening(&mut nav, opening.as_ref().unwrap());
+    assert_eq!(entries(&mut nav).selected_target().unwrap().0, alpha);
+    assert!(
+        !preview_shown(&mut nav),
+        "zeta.txt's preview was not carried"
+    );
+}
