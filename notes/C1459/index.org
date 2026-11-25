@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1459
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1432 agent, tmux check 2026-11-24
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1432 [2026-11-24 Tue 16:11]
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state TODO → STARTED [2026-11-25 Wed 15:00]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1459 — C-l in directory mode selects the directory it came from
 #+date: 2026-11-24
