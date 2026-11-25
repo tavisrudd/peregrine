@@ -5183,10 +5183,9 @@ impl Opening {
         size: ScreenSize,
     ) -> Option<Self> {
         let (history, departed) = nav
-            .app
-            .entries
-            .as_ref()
-            .map(EntryWindow::departure_history)
+            .selected_view_mut()
+            .entry_window()
+            .map(|entries| entries.departure_history())
             .unzip();
         let saved = selection.map(|path| EntryScope {
             focus: Some(EntryIdentity {
@@ -5372,13 +5371,6 @@ impl Opening {
         direction: HistoryDirection,
         size: ScreenSize,
     ) -> Result<(), &'static str> {
-        let Some(entries) = nav.app.entries.as_ref() else {
-            return Ok(());
-        };
-        // An unprepared seed has no listing to leave yet.
-        let Some(shown) = entries.history_location() else {
-            return Ok(());
-        };
         let pending_step = pending
             .as_ref()
             .filter(|opening| opening.applicable(nav))
@@ -5388,6 +5380,13 @@ impl Opening {
                     opening.destination(),
                 )
             });
+        let Some(entries) = nav.selected_view_mut().entry_window() else {
+            return Ok(());
+        };
+        // An unprepared seed has no listing to leave yet.
+        let Some(shown) = entries.history_location() else {
+            return Ok(());
+        };
         let pending_live = pending_step.is_some();
         let (mut history, current) =
             pending_step.unwrap_or_else(|| (entries.history.clone(), shown.clone()));
@@ -5399,7 +5398,6 @@ impl Opening {
             if pending_live {
                 *pending = None;
             }
-            let entries = nav.app.entries.as_mut().expect("entry window");
             entries.history = history;
             entries.restore_scope(target.scope);
             return Ok(());
@@ -5481,10 +5479,11 @@ impl Opening {
                             .map(|entries| (entries.query.clone(), entries.input_cursor))
                     })
                     .flatten();
-                let departed = self.departed.and_then(|stack| {
-                    let shown = nav.app.entries.as_ref()?.history_location()?;
-                    Some((stack, shown))
-                });
+                // The listing on screen, which this one replaces.
+                let previous = nav.selected_view_mut().entry_window();
+                let departed = self
+                    .departed
+                    .and_then(|stack| Some((stack, previous.as_deref()?.history_location()?)));
                 if let Some(entries) = buffer.entry_window() {
                     if let Some(history) = &self.history {
                         entries.history = history.clone();
@@ -5494,7 +5493,7 @@ impl Opening {
                     }
                     // The pane keeps the previous complete preview until the
                     // new selection's preview is ready.
-                    if let Some(previous) = nav.app.entries.as_mut() {
+                    if let Some(previous) = previous {
                         entries.preview.carry_shown_from(&mut previous.preview);
                     }
                     entries.root_zoomed = if self.selected_initial {
