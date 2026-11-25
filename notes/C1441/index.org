@@ -38,7 +38,11 @@ there is no mouse selection.
 Target, per the user decision =decision-region= in [[file-rev:4cc0453a4:docs/window-and-position-plan-2026-09-28.org][the window plan]]: drag selects a temporary region
 (=core/mouse-drag-region=), double click selects a word and triple click a
 line, the view scrolls when a drag reaches the body edge, and links follow
-on button release so a drag can start on link text. Body presses go
+on button release so a drag can start on link text. As in Emacs (Tavis,
+2026-11-25, =decision-region-click=), a plain click deactivates an active
+region (=C-SPC= or temporary) and moves point; a Shift click extends the
+region to the clicked position instead, starting a temporary one when none
+is active. Body presses go
 through the keymap like every other input; one drag tracker serves window
 dividers and regions, and one click counter is shared with the tree.
 
@@ -59,7 +63,8 @@ pointer chords in =src/tui/keymap.rs=, click counting in
 =docs/guide/navigation.md=, their tests.
 
 Gate: drag, double and triple click in Org, Markdown and source at 100 and
-54 columns; links follow on release and a drag from a link selects; divider
+54 columns; a plain click outside and inside an active region deactivates
+it, a Shift click extends it; links follow on release and a drag from a link selects; divider
 drags and tree double clicks unchanged; no allocation in warm pointer
 motion. Depends on C1437.
 

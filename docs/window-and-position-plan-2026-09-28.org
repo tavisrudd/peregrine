@@ -1703,6 +1703,10 @@ and colour follow the source-view wrap sigil under card C895).
   copies only what is visible. On a phone, =v= starts a region and =w= or
   =y= copies it. Links follow on button release, so a drag can start on a
   link ([[file:../notes/C1436/index.org][C1436]] and its sequence).
+- <<decision-region-click>> User decision, 2026-11-25: as in Emacs, a plain
+  mouse click in the body deactivates an active region and moves point; a
+  Shift click extends the region to the clicked position instead
+  ([[file:../notes/C1441/index.org][C1441]]).
 - <<decision-vc-status>> User decision, 2026-11-24: directory mode shows
   version-control status, Git first behind an interface open to other
   systems ([[file:../notes/C1435/report--vc-status-design.org][the

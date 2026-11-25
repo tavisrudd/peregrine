@@ -39,3 +39,8 @@ Allowed paths: the loop-harness allocation tests and their fixtures; production 
 :END:
 
 Name the allocation in the counted pass and make warm-up settle before counting.
+
+Failure on 2026-11-25 (main 63a1fb0b7 plus the C1471 face change, full
+workspace run in the agent cage): 7 allocations on the counted =Left= pass
+(=navigation_fit.rs:450=), and the ledger's isolated rerun failed once too;
+six further runs of the test alone passed.

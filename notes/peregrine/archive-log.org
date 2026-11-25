@@ -1235,6 +1235,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-25 Wed 15:41] [[file:../C1459/index.org][C1459]] — e572d10aa; supervisor diff check; root row stays keyboard-unreachable per decision-directory-root-selection
 - [2026-11-25 Wed 16:21] [[file:../C1437/index.org][C1437]] — 1b86279e7..fd1f13846; Opus plan and branch reviews; guard residual +0.0116% Doc170 within A/A 0.0365%, Doc54 inconclusive on a 1.77% null; generated-row gate is C1438's
 - [2026-11-25 Wed 16:28] [[file:../C1470/index.org][C1470]] — 1cf6919a2 3de1ebd37 8c85b1ca2 (cherry-picked over C1437; full ledger on combined main); Opus review and re-review
+- [2026-11-25 Wed 16:49] [[file:../C1471/index.org][C1471]] — 86386c9a4
 * meta
 :PROPERTIES:
 :LANE:     peregrine

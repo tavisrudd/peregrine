@@ -2,13 +2,19 @@
 :PROPERTIES:
 :CARD_ID:  C1471
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-25
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :ID: org:01a2151c-4ca4-711e-bac5-86b1535c32ce
 :ADDED: [2026-11-25 Wed 16:48]
+:END:
+:LOGBOOK:
+- Card state TODO → DONE [2026-11-25 Wed 16:49]
+  Note: 86386c9a4
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1471 — Region face matches the Emacs doom-vibrant region colour
 #+date: 2026-11-25
