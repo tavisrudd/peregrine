@@ -257,6 +257,9 @@ pub(super) enum CursorBoundary {
 
 pub(super) struct Canvas {
     pub(super) region_paint: Option<(RegionPaint, Patch)>,
+    pending_region: Option<RegionPaint>,
+    accepted_region: Option<RegionPaint>,
+    region_changed: bool,
     /// Optional draw-local attribute suppression, inherited by nested regions.
     suppressed_attrs: u16,
     pub(super) positions: super::cell_map::PresentedCells,
@@ -851,6 +854,9 @@ impl Canvas {
             positions: Default::default(),
             source_search: None,
             region_paint: None,
+            pending_region: None,
+            accepted_region: None,
+            region_changed: false,
             cursor: None,
             hot_line: None,
             accepted_layout: None,
@@ -932,6 +938,8 @@ impl Canvas {
     fn start_frame(&mut self, width: usize, height: usize) {
         self.positions.begin(width, height);
         self.region_paint = None;
+        self.pending_region = None;
+        self.region_changed = false;
         self.damage.clear();
         let required =
             height.saturating_mul(self.positions.accepted_paints().len().saturating_add(1));
@@ -1217,6 +1225,9 @@ impl Canvas {
     /// paint records. An abandoned draft or failed write cannot authorize reuse.
     pub(super) fn accept_surface(&mut self) {
         self.surface_accepted = true;
+        if self.region_changed {
+            self.accept_region_paint();
+        }
         std::mem::swap(&mut self.accepted_dividers, &mut self.next_dividers);
         std::mem::swap(&mut self.accepted_peers, &mut self.next_peers);
         self.accepted_layout = self.next_layout;
@@ -1226,6 +1237,11 @@ impl Canvas {
     #[cfg(test)]
     pub(super) fn verified_surface(&mut self) {
         self.surface_accepted = true;
+    }
+
+    fn accept_region_paint(&mut self) {
+        self.accepted_region = self.pending_region.take();
+        self.region_changed = false;
     }
 
     pub(super) fn damage(&self) -> &[pere_render::Rect] {
@@ -1337,6 +1353,36 @@ impl Canvas {
             self.row_mut(y)[rect.x.min(end)..end].fill(BLANK);
             self.clear_cluster_columns(y, rect.x.min(end)..end);
         }
+    }
+
+    /// Region changes revoke body reuse through the existing rectangle planner.
+    /// Only a successfully presented surface accepts the staged region.
+    #[inline]
+    pub(super) fn set_region_paint(&mut self, region: Option<(RegionPaint, Patch)>) {
+        if region.is_some() || self.accepted_region.is_some() {
+            self.update_region_paint(region);
+        }
+    }
+
+    fn update_region_paint(&mut self, region: Option<(RegionPaint, Patch)>) {
+        let next = region.as_ref().map(|(region, _)| region);
+        if next != self.accepted_region.as_ref() {
+            let previous = self
+                .accepted_region
+                .as_ref()
+                .map(|region| region.witness.body);
+            if let Some(previous) = previous {
+                self.plan_full_window(previous);
+            }
+            if let Some(next) = next
+                && Some(next.witness.body) != previous
+            {
+                self.plan_full_window(next.witness.body);
+            }
+            self.pending_region = next.cloned();
+            self.region_changed = true;
+        }
+        self.region_paint = region;
     }
 
     /// The same accepted-record list authorizes chrome and body retention.
@@ -1470,7 +1516,6 @@ impl Canvas {
                 theme: crate::faces::generation(),
                 generation: self.generation(),
                 point_row: None,
-                region: None,
                 chrome_hot: role == super::cell_map::PaintRole::Modeline
                     && self.hot_line
                         == Some(super::window::MouseTarget::HorizontalLine(layout.window)),
@@ -1610,18 +1655,12 @@ impl Canvas {
             return;
         };
         let body = layout.rects.body;
-        let region = self
-            .region_paint
-            .as_ref()
-            .filter(|(region, _)| paint.witness.proven().as_ref() == Some(&region.witness))
-            .map(|(region, _)| region.bytes.clone());
         let record = super::cell_map::PaintRecord {
             paint: super::cell_map::Paint::Body(paint),
             layout,
             theme: crate::faces::generation(),
             generation: self.generation(),
             point_row: point_row.map(|row| body.y + row),
-            region,
             chrome_hot: false,
         };
         // Frame rows drawn after the window (echo, prompt, candidates,
@@ -2609,12 +2648,14 @@ impl Canvas {
                 }
             }
         }
-        let region = self
-            .region_paint
-            .as_ref()
-            .filter(|(region, _)| region.witness == *witness)
-            .cloned();
-        self.paint_source_effects(row, &witness.snapshot, &runs, region.as_ref());
+        if self.region_paint.is_some() || self.source_search.is_some() {
+            let region = self
+                .region_paint
+                .as_ref()
+                .filter(|(region, _)| region.witness == *witness)
+                .cloned();
+            self.paint_source_effects(row, &witness.snapshot, &runs, region.as_ref());
+        }
         self.positions.scratch = runs;
         if let Some(cursor) = cursor {
             self.set_cursor(Some(cursor));
@@ -2847,15 +2888,26 @@ impl Canvas {
         if y >= self.height() {
             return;
         }
-        let to = to.min(self.width());
         let bg = self.palette.rgb(rgb);
-        let underlay = self
-            .region_paint
-            .as_ref()
-            .and_then(|(_, patch)| patch.bg)
-            .map_or(DEFAULT_COLOR, |rgb| self.palette.rgb(rgb));
+        if let Some(rgb) = self.region_paint.as_ref().and_then(|(_, patch)| patch.bg) {
+            let underlay = self.palette.rgb(rgb);
+            self.fill_backgrounds(y, from, to, [DEFAULT_COLOR, underlay], bg);
+        } else {
+            self.fill_backgrounds(y, from, to, [DEFAULT_COLOR], bg);
+        }
+    }
+
+    fn fill_backgrounds<const N: usize>(
+        &mut self,
+        y: usize,
+        from: usize,
+        to: usize,
+        backgrounds: [u16; N],
+        bg: u16,
+    ) {
+        let to = to.min(self.width());
         for cell in &mut self.row_mut(y)[from.min(to)..to] {
-            if cell.bg == DEFAULT_COLOR || cell.bg == underlay {
+            if backgrounds.contains(&cell.bg) {
                 cell.bg = bg;
             }
         }

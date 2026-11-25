@@ -494,13 +494,12 @@ fn compose_once(
             .overlay
             .preview_mut()
             .and_then(|preview| preview.window_highlights());
-        frame.display.canvas.region_paint = navigation
-            .selected_view()
-            .region_paint(layout, frame.display.canvas.positions.buffer)
+        let view = navigation.selected_view_mut();
+        let region = view
+            .region_paint(&layout, frame.display.canvas.positions.buffer)
             .map(|region| (region, Patch::face(&faces::REGION)));
-        let drawn = navigation
-            .selected_view_mut()
-            .draw_window(&mut frame.display.canvas, layout);
+        frame.display.canvas.set_region_paint(region);
+        let drawn = view.draw_window(&mut frame.display.canvas, layout);
         frame.display.canvas.source_search = None;
         frame.display.canvas.region_paint = None;
         drawn?;

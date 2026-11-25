@@ -3293,10 +3293,14 @@ newlines extend to the body edge; soft wraps do not. Hidden and decorative
 runs grant no shaded cells. Search-only auxiliary capture never paints region,
 even when a heading preview shares the prepared revision.
 
-The frame-owned =PaintRecord= retains the region range beside the existing
-body identity. Changed bounds or deactivation repaint the body; unchanged
-bounds keep the ordinary retention rules. Source native search follows
-correspondence capture, and document appearance precedes it. Current-line
+The canvas stages the selected region once per frame and accepts it only
+with a successfully presented surface. Changed bounds, activation or focus
+revoke the old and new body rectangles through =plan_full_window=; unchanged
+regions keep the ordinary retention rules. Region state adds nothing to the
+ordinary =PaintRecord= identity. Inactive capture skips the effect call before
+matching a witness or walking runs. Default-only background fills specialize
+the shared fill loop without a per-cell region comparison. Source native
+search follows correspondence capture, and document appearance precedes it. Current-line
 composition remains last; its shared background fill treats the active region
 background as an underlay while preserving search backgrounds. While searching,
 its full-row face hides region on point's row. Warm complete-frame coverage

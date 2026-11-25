@@ -233,7 +233,6 @@ pub(super) struct PaintRecord {
     /// Point's frame row, painted again by the next frame that keeps the body.
     pub point_row: Option<usize>,
     pub chrome_hot: bool,
-    pub region: Option<Range<usize>>,
 }
 impl PaintRecord {
     pub fn body(&self) -> Option<&BodyPaint> {
@@ -286,7 +285,6 @@ impl PaintRecord {
             self.layout == other.layout
         }) && self.theme == other.theme
             && self.generation == other.generation
-            && self.region == other.region
     }
 }
 

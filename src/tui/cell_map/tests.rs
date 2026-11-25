@@ -45,7 +45,6 @@ fn body_overlap_requires_the_same_projection_and_maps_both_directions() {
         generation: 0,
         point_row: None,
         chrome_hot: false,
-        region: None,
     };
     let mut new = old.clone();
     let Paint::Body(ref mut body) = new.paint else {
@@ -117,7 +116,6 @@ fn ordered_paint_reuse_still_handles_reordering_changed_keys_and_failed_output()
             generation: 0,
             point_row: None,
             chrome_hot: false,
-            region: None,
         })
         .collect();
     let mut cells = PresentedCells::default();

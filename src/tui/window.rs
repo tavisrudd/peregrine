@@ -1496,12 +1496,13 @@ pub(super) trait WindowPaint {
 
 /// Region behavior is shared by every text window through existing capabilities.
 pub(super) trait RegionWindow: CommandEffects + CursorWindow {
-    fn region_paint(&self, layout: FrameLayout, buffer: Option<BufferId>) -> Option<RegionPaint> {
+    #[inline]
+    fn region_paint(&self, layout: &FrameLayout, buffer: Option<BufferId>) -> Option<RegionPaint> {
         let marks = self.region_marks()?;
         if !marks.active() || !layout.active || layout.tree {
             return None;
         }
-        let witness = self.position_witness(buffer?, layout)?;
+        let witness = self.position_witness(buffer?, *layout)?;
         let point = self.underlying_point()?.byte;
         let mark = marks.last()?;
         let mark = witness.snapshot.position_byte(mark.exact.as_ref()?)?;
