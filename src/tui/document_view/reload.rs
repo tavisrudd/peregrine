@@ -67,7 +67,7 @@ impl State {
             let (folded, _) = app.reload_fold_snapshot();
             Arc::new(super::super::state_transfer::BufferLayout {
                 folds: folded,
-                marks: app.buffer.marks().snapshot(),
+                marks: app.buffer.marks().capture(),
             })
         });
         let narrowed = app
@@ -263,17 +263,14 @@ impl State {
             if let Some(fill_column) = self.fill_column {
                 app.paragraph_layout = app.paragraph_layout.with_fill_column(fill_column);
             }
-            let mut marks = Vec::with_capacity(self.buffer.marks.len());
-            for mark in self.buffer.marks.iter().cloned() {
+            let marks = self.buffer.marks.try_map(|mark| {
                 permit.check()?;
                 if mark.exact.is_some() {
-                    if let Some(mark) = map.unique_mark(mark, permit)? {
-                        marks.push(mark);
-                    }
+                    map.unique_mark(mark, permit)
                 } else {
-                    marks.push(map.mark(mark, permit)?);
+                    map.mark(mark, permit).map(Some)
                 }
-            }
+            })?;
             app.buffer.install_fresh_marks(marks);
         }
         // Retain the minor-mode intent here; installation hands the live

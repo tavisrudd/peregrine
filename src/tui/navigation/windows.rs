@@ -156,6 +156,7 @@ impl Navigation {
         let attachment = self.store.attach_window(runtime)?;
         self.optional_dirty |= super::super::frame_state::FILE_SUBSCRIPTION_DIRTY;
         let view = self.build_window_view(reference, width, height);
+        self.bind_mark_writer(view.view());
         self.attached_windows.insert(
             reference,
             AttachedWindow {
@@ -443,6 +444,7 @@ impl Navigation {
             if let Buffer::Source(source) = &mut view {
                 source.commit_worker_view();
             }
+            self.bind_mark_writer(view.view());
             view.view_mut().restart_highlighting();
             self.attached_windows.insert(
                 prepared.reference,

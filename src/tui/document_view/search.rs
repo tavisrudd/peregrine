@@ -3,6 +3,7 @@
 
 use crate::faces;
 use crate::render::{RenderInput, Renderer};
+use crate::tui::buffer::CommandEffects;
 use crate::tui::motion::{OutlineMotion, PointMotion};
 use crate::tui::window::render_width;
 use crate::tui::{

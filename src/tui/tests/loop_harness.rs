@@ -813,7 +813,7 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         Rc::new(RefCell::new(Vec::new())),
         [
             Step::Frame("Beta"),
-            Step::Input(Duration::ZERO, key(KeyCode::Char('b'), KeyModifiers::NONE)),
+            Step::Input(Duration::ZERO, key(KeyCode::Char('['), KeyModifiers::NONE)),
             Step::Frame("Alpha"),
             Step::Input(Duration::ZERO, key(KeyCode::Down, KeyModifiers::NONE)),
             Step::Frame("Alpha 1"),

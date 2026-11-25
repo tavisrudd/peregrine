@@ -45,7 +45,6 @@ fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anch
                 assert_eq!(nav.app.source_point().unwrap().byte(), target);
             }
 
-            nav.app.discard_current_mark();
             assert!(nav.app.pop_mark());
             assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
         }
@@ -334,6 +333,7 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
             };
             let link = app.link_at(mouse).unwrap();
             let mut nav = Navigation::new(app, None, false, path.to_owned());
+            let origin = nav.app.current_mark().unwrap();
             let mut messages = MessageLog::default();
             let mut overlay = Overlay::None;
             let pointer_body =
@@ -362,8 +362,9 @@ fn org_enter_and_click_share_destination_marks_and_landing() {
             assert!(job.is_none());
             assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
             assert_eq!(nav.app.link_flash.as_ref().unwrap().line, 3);
+            assert_eq!(nav.app.buffer.marks().last(), Some(origin));
+            assert!(!nav.app.buffer.marks().active());
             outcomes.push((nav.app.current_mark(), nav.app.buffer.marks().snapshot()));
-            nav.app.discard_current_mark();
             assert!(nav.app.pop_mark());
             assert_eq!(nav.app.current_mark().unwrap().source_line, 2);
         }
@@ -824,10 +825,8 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
     assert!(!app.expire_link_flash(started + Duration::from_millis(8)));
     assert!(app.expire_link_flash(started + Duration::from_millis(16)));
     assert!(app.expire_link_flash(started + Duration::from_millis(800)));
-    assert_eq!(app.buffer.marks().len(), 2);
+    assert_eq!(app.buffer.marks().len(), 1);
     assert_eq!(app.buffer.marks().snapshot()[0].source_line, 2);
-    assert_eq!(app.buffer.marks().snapshot()[1].source_line, 3);
-    app.discard_current_mark();
     assert!(app.pop_mark());
     assert_eq!(app.current_mark().unwrap().source_line, 2);
 
@@ -843,5 +842,5 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
             .unwrap(),
     );
     assert!(app.pop_mark());
-    assert_eq!(app.current_mark().unwrap().source_line, 3);
+    assert_eq!(app.current_mark().unwrap().source_line, 2);
 }

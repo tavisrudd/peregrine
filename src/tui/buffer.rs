@@ -14,6 +14,7 @@ use super::header_line::HeaderAccess;
 use super::keymap::Mode;
 use super::line_wrap::LineWrapOwner;
 use super::link_activation::{LinkActivation, LinkOrigin};
+use super::mark_ring::MarkRing;
 use super::message_log::{Echo, EchoKind};
 use super::navigation::BufferKey;
 use super::{FileMark, Mark};
@@ -443,6 +444,9 @@ pub(super) enum MarkLanding {
 
 /// Putting point on a saved mark.
 pub(super) trait LandOnMark {
+    fn land_local_mark(&mut self, _mark: &Mark) -> bool {
+        false
+    }
     /// Puts point on `mark` and shows it; `false` when this view does not
     /// hold the marked line, such as a view of part of a file.
     fn land_on_mark(&mut self, _mark: &FileMark) -> bool {
@@ -472,15 +476,19 @@ pub(super) trait LandOnMark {
     }
 }
 
-/// The buffer's own mark ring: the marks set in it since it was last
-/// shown. Leaving the buffer moves them to the global ring, which keeps
-/// them under the buffer's key, so the buffer's ring as `g m` lists it is
-/// these marks and the global ring's entries for the buffer.
-pub(super) trait BufferMarks {
-    /// The marks, oldest first.
-    fn own_marks(&self) -> Vec<Mark>;
-    /// Drops the marks, once the global ring holds them.
-    fn clear_marks(&mut self);
+/// Current mark and older local history, independent of global history.
+pub(super) trait BufferMarks: CommandEffects {
+    /// The local positions, oldest first, current mark last.
+    fn own_marks(&self) -> Vec<Mark> {
+        self.region_marks()
+            .map_or_else(Vec::new, MarkRing::snapshot)
+    }
+    #[cfg(test)]
+    fn clear_marks(&mut self) {
+        if let Some(marks) = self.region_marks() {
+            marks.clear();
+        }
+    }
 }
 
 /// Background highlighting that a buffer off screen does not keep.
@@ -762,6 +770,10 @@ pub(super) trait SelectedView:
 /// Read-only command capture and scalar operations on the existing window.
 /// The shared executor owns ordering, validation, cancellation and publication.
 pub(super) trait CommandEffects {
+    /// Shared buffer mark authority; entry-only windows have no text mark.
+    fn region_marks(&self) -> Option<&MarkRing<Mark>> {
+        None
+    }
     #[cfg(all(feature = "ext", test))]
     fn command_fold_keys(&self) -> Vec<usize>;
     #[cfg(feature = "ext")]
@@ -795,7 +807,21 @@ pub(super) trait CommandEffects {
         None
     }
 
-    fn command_push_mark(&mut self, _mark: Mark) {}
+    fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
+        if let Some(before) = before
+            && self
+                .command_mark()
+                .is_some_and(|after| !after.same_location(&before))
+        {
+            self.push_mark(before);
+        }
+    }
+
+    fn push_mark(&mut self, mark: Mark) {
+        if let Some(marks) = self.region_marks() {
+            marks.insert(mark);
+        }
+    }
 
     fn command_move(&mut self, _byte: usize, _after: bool) {}
 

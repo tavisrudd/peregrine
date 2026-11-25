@@ -1374,11 +1374,18 @@ fn commands_bound_only_in_one_minor_mode_are_named_after_it() {
                             .any(|(_, bound)| *bound == command)
                 })
                 .collect();
-            // ToggleFold is a generic contents command whose only default
-            // binding is in the tree; M-x can invoke it in contents too.
-            let only_here =
-                owners == [mode] && !elsewhere.contains(&command) && command != Command::ToggleFold;
+            // Generic buffer commands keep their global names when a minor
+            // mode supplies their only default keys. Region mode owns the
+            // activation of C-g/ESC, not the deactivate-mark operation.
             let id = command.identity();
+            if command == Command::DeactivateMark {
+                assert_eq!(mode, Mode::Region);
+                assert_eq!(id.render(NameDisplay::Qualified), "core/deactivate-mark");
+                assert!(registry::GLOBAL.contains(&command));
+            }
+            let only_here = owners == [mode]
+                && !elsewhere.contains(&command)
+                && !matches!(command, Command::ToggleFold | Command::DeactivateMark);
             if only_here {
                 assert_eq!(id.mode, Some(mode), "{command:?}");
                 assert!(
@@ -3314,5 +3321,87 @@ fn directory_follow_link_is_local_and_distinct_from_enter() {
             map.feed(follow),
             Resolution::Command(Command::EntryFollowLink)
         );
+    }
+}
+
+#[test]
+fn region_keys_yield_to_minibuffer_and_dispatch_without_allocations() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    for active in [false, true] {
+        let facts = MinorModeFacts {
+            region: active,
+            ..Default::default()
+        };
+        let modes = active_minor_modes(&facts, ActiveFor::Keys);
+        map.set_modes(&ORG_MODE, modes.as_ref());
+        let quit = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+        let expected = if active {
+            Some(Command::DeactivateMark)
+        } else {
+            Some(Command::MenuCancel)
+        };
+        assert_eq!(
+            match map.resolve_single(quit) {
+                Resolution::Command(command) => Some(command),
+                _ => None,
+            },
+            expected
+        );
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                map.set_modes(
+                    &ORG_MODE,
+                    active_minor_modes(&facts, ActiveFor::Keys).as_ref(),
+                );
+                std::hint::black_box(map.resolve_single(quit));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::Isearch]);
+    assert_eq!(
+        map.feed(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+        Resolution::Command(Command::InputKillAll)
+    );
+    map.set_modes(&ORG_MODE, &[]);
+    assert_eq!(
+        map.feed(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL)),
+        Resolution::Prefix
+    );
+    assert_eq!(
+        map.feed(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::CONTROL)),
+        Resolution::Command(Command::PopMark)
+    );
+}
+
+#[test]
+fn region_global_keys_are_consistent_across_major_maps() {
+    let catalog = crate::test_fixtures::catalog();
+    let mut map = Keymap::document_defaults(catalog.clone());
+    for mode in catalog.modes() {
+        map.set_modes(mode, &[]);
+        for (keys, command) in [
+            ("v", Command::SetMark),
+            ("C-SPC", Command::SetMark),
+            ("x x", Command::ExchangePointAndMark),
+            ("C-x C-x", Command::ExchangePointAndMark),
+            ("x h", Command::MarkWholeBuffer),
+            ("C-x h", Command::MarkWholeBuffer),
+            ("C-u C-SPC", Command::PopMark),
+            ("C-x C-SPC", Command::PopGlobalMark),
+            ("x SPC", Command::PopGlobalMark),
+        ] {
+            let sequence = kbd(keys).unwrap();
+            let mut result = Resolution::Unbound;
+            for chord in sequence {
+                result = map.feed_chord(chord);
+            }
+            assert_eq!(
+                result,
+                Resolution::Command(command),
+                "{keys} in {}",
+                mode.name.render(NameDisplay::Qualified)
+            );
+        }
     }
 }

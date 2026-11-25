@@ -143,7 +143,7 @@ impl State {
         let buffer = shared.unwrap_or_else(|| {
             Arc::new(BufferLayout {
                 folds: view.folded.clone(),
-                marks: view.marks.snapshot(),
+                marks: view.marks.capture(),
             })
         });
         let search_capture = view.search().map(|search| {
@@ -279,10 +279,11 @@ impl State {
             view.buffer.marks = self
                 .buffer
                 .marks
-                .iter()
-                .cloned()
-                .map(|mark| map.mark(mark, permit))
-                .collect::<Result<Vec<_>, _>>()?
+                .try_map(|mark| {
+                    let exact = mark.exact.is_some();
+                    let mapped = map.mark(mark, permit)?;
+                    Ok::<_, String>((!exact || mapped.exact.is_some()).then_some(mapped))
+                })?
                 .into();
         }
         if let Some((index, screen)) = layout.companion.selection {

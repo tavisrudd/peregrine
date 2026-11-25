@@ -1,4 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
+use super::buffer::CommandEffects;
+use super::mark_state;
 use crate::document::OrgCapabilities as _;
 use crate::document::diagnostics::Diagnostics;
 use crate::document::mode::runtime;
@@ -37,6 +39,7 @@ use super::header_line::{
 use super::keymap::Command as ViewCommand;
 use super::line_wrap::LineWrapOwner;
 use super::link_activation::{LinkActivation, LinkOrigin};
+use super::mark_ring::MarkRing;
 use super::message_log::{Echo, EchoKind};
 use super::motion::{
     MotionOptions, Move, Moved, OutlineLevels, OutlineMotion, PointMotion, RecenterCycle,
@@ -2037,7 +2040,6 @@ pub(super) struct SourceView {
     point_column: Option<(usize, usize)>,
     width: usize,
     pub(super) height: usize,
-    link_landing: Option<Mark>,
     link_flash: Option<super::LinkPulse>,
     /// Reused text of the linked row being drawn, so a warm frame allocates nothing for it.
     link_text: String,
@@ -2535,6 +2537,7 @@ impl SourceView {
         self.external_picker_rows.is_some()
     }
 
+    #[cfg(test)]
     pub(super) fn accepts_global_mark_keys(&self) -> bool {
         self.search().is_none() && self.picker.is_none() && self.tree_search().is_none()
     }
@@ -2575,14 +2578,6 @@ impl SourceView {
         self.outline_failure.as_deref().or_else(|| {
             (self.outline_ready && self.buffer.outline.is_empty()).then_some(buffer::NO_OUTLINE)
         })
-    }
-
-    pub(super) fn mark_snapshot(&self) -> Vec<Mark> {
-        self.buffer.marks.snapshot()
-    }
-
-    pub(super) fn take_marks(&mut self) -> Vec<Mark> {
-        self.buffer.marks.take()
     }
 
     /// Point, top line, folds and zoom, for tests that check a view comes
@@ -3066,7 +3061,6 @@ impl SourceView {
             point_column: None,
             width,
             height,
-            link_landing: None,
             link_flash: None,
             link_text: String::new(),
             landing_target,
@@ -3360,10 +3354,6 @@ impl SourceView {
 
     pub(super) fn mark(&self) -> Mark {
         self.current_mark()
-    }
-
-    pub(super) fn has_mark_at_point(&self) -> bool {
-        self.buffer.marks.any(|mark| mark.source_line == self.point)
     }
 
     pub(in crate::tui) fn position_witness(
@@ -4641,12 +4631,7 @@ impl SourceView {
         )
     }
 
-    fn push_mark(&mut self, mark: Mark) {
-        self.buffer.marks.insert(mark);
-    }
-
     pub(super) fn record_link_landing(&mut self) {
-        self.record_landing_mark();
         let line = self.source_line(self.point);
         let needle = self.landing_target.as_deref().and_then(|target| {
             super::regex_link_match(target, std::iter::once(line.as_str()))
@@ -4663,12 +4648,6 @@ impl SourceView {
 
     pub(super) fn pulse_current_line(&mut self) {
         self.link_flash = Some(super::LinkPulse::new(self.point, String::new()));
-    }
-
-    pub(super) fn record_landing_mark(&mut self) {
-        let mark = self.current_mark();
-        self.push_mark(mark.clone());
-        self.link_landing = Some(mark);
     }
 
     pub(super) fn hovering_link(&self) -> bool {
@@ -4730,26 +4709,10 @@ impl SourceView {
         self.request_visible();
     }
 
-    /// `g`, `G` (and `g s`, `g e`): to an edge of the visible lines, leaving
-    /// a mark where point was.
-    fn edge_with_mark(&mut self, edge: Move) {
-        if self.visible.len == 0 {
-            return;
-        }
-        let mark = self.current_mark();
-        self.apply_move(edge);
-        if (self.point, self.editor_column()) != (mark.source_line, mark.source_column) {
-            self.push_mark(mark);
-        }
-    }
-
     /// Point to `line`, shown, leaving a mark where it was; the caller
     /// places the window.
     fn show_line_with_mark(&mut self, line: usize) {
-        if line.clamp(1, self.buffer.total.max(1)) != self.point || self.editor_column() != 1 {
-            self.push_mark(self.current_mark());
-        }
-        self.show_line(line);
+        mark_state::jump(self, |view| view.show_line(line));
     }
 
     fn jump_to(&mut self, line: usize) {
@@ -5456,13 +5419,9 @@ impl SourceView {
                         affinity: position.affinity(),
                     });
                 }
-                let current = self.current_mark();
-                let point_changed = current.source_line != search.origin.source_line
-                    || current.source_column != search.origin.source_column
-                    || current.exact != search.origin.exact;
-                if has_matches && point_changed {
-                    self.push_mark(search.origin.clone());
-                } else if !has_matches {
+                if has_matches {
+                    self.push_mark_if_point_changed(Some(search.origin.clone()));
+                } else {
                     self.queue_search_restore(search.layout.clone(), search.origin.clone());
                 }
                 self.request_visible();
@@ -5509,9 +5468,7 @@ impl SourceView {
                     if picker.matches.is_empty() {
                         self.restore_origin(picker.layout, picker.origin);
                     } else {
-                        if self.point != picker.origin.source_line {
-                            self.push_mark(picker.origin);
-                        }
+                        self.push_mark_if_point_changed(Some(picker.origin));
                         self.go_to(self.point);
                     }
                 }
@@ -5640,7 +5597,7 @@ impl SourceView {
                 self.recenter();
             }
             C::PopMark => {
-                if !self.pop_source_mark() {
+                if !mark_state::pop(self) {
                     self.recenter.reset();
                     return false;
                 }
@@ -5703,10 +5660,10 @@ impl SourceView {
                 self.up_entry();
             }
             C::Start => {
-                self.edge_with_mark(Move::Start);
+                mark_state::edge(self, Move::Start);
             }
             C::End => {
-                self.edge_with_mark(Move::End);
+                mark_state::edge(self, Move::End);
             }
             C::LineDown => {
                 self.apply_move(Move::Lines(1));
@@ -5738,30 +5695,9 @@ impl SourceView {
         true
     }
 
+    #[cfg(test)]
     fn pop_source_mark(&mut self) -> bool {
-        if self.buffer.marks.last().is_some_and(|mark| {
-            self.link_landing
-                .clone()
-                .is_some_and(|landing| landing.source_line == mark.source_line)
-                && mark.source_line == self.point
-        }) {
-            self.buffer.marks.pop();
-            self.link_landing = None;
-        }
-        if let Some(mark) = self.buffer.marks.pop() {
-            if self
-                .link_landing
-                .clone()
-                .is_some_and(|landing| landing.source_line == mark.source_line)
-            {
-                self.link_landing = None;
-            }
-            self.restore_mark(mark);
-            self.pulse_current_line();
-            true
-        } else {
-            false
-        }
+        mark_state::pop(self)
     }
 
     fn refresh_picker(&mut self) {
@@ -9223,6 +9159,10 @@ impl buffer::Fit for SourceView {
 }
 
 impl buffer::LandOnMark for SourceView {
+    fn land_local_mark(&mut self, mark: &Mark) -> bool {
+        self.restore_external_mark(mark.clone());
+        true
+    }
     fn land_on_mark(&mut self, mark: &FileMark) -> bool {
         self.restore_external_mark(mark.source_mark());
         self.place_source_jump();
@@ -9234,15 +9174,7 @@ impl buffer::LandOnMark for SourceView {
     }
 }
 
-impl buffer::BufferMarks for SourceView {
-    fn own_marks(&self) -> Vec<super::Mark> {
-        self.buffer.marks.snapshot()
-    }
-
-    fn clear_marks(&mut self) {
-        self.buffer.marks.clear();
-    }
-}
+impl buffer::BufferMarks for SourceView {}
 
 impl buffer::PreviewDemand for SourceView {
     fn preview_runtime(&self) -> &runtime::Runtime {
@@ -9499,6 +9431,9 @@ impl SourceView {
 }
 
 impl buffer::CommandEffects for SourceView {
+    fn region_marks(&self) -> Option<&MarkRing<Mark>> {
+        Some(&self.buffer.marks)
+    }
     #[cfg(all(feature = "ext", test))]
     fn command_fold_keys(&self) -> Vec<usize> {
         let mut keys: Vec<_> = self
@@ -9589,18 +9524,6 @@ impl buffer::CommandEffects for SourceView {
     }
     fn command_mark(&self) -> Option<super::Mark> {
         Some(self.current_mark())
-    }
-    fn command_push_mark(&mut self, mark: super::Mark) {
-        let saved = Mark::source(
-            mark.exact
-                .as_ref()
-                .and_then(SnapshotPosition::literal)
-                .cloned(),
-            mark.source_line,
-            mark.source_column,
-            mark.screen_offset,
-        );
-        self.push_mark(saved);
     }
     fn command_move(&mut self, byte: usize, after: bool) {
         let affinity = if after {

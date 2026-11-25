@@ -686,3 +686,40 @@ fn command_point_transaction_keeps_its_target_inside_the_displayed_viewport() {
     // target even when a header appears above a scrolled viewport.
     assert_eq!(app.top, 0);
 }
+
+#[test]
+fn a_prepared_stage_push_cannot_reach_the_global_ring() {
+    use crate::tui::mark_ring::{GlobalMarkRing, ReturnTarget};
+    let path = Path::new("release-note.org");
+    let mut app = App::new(
+        "* Release notes\nReview the parser before shipping.\n",
+        path,
+        100,
+        30,
+    );
+    let global = GlobalMarkRing::default();
+    global.bind_view(&app, path, None, ReturnTarget::Resource);
+    let (_, mut slot) = queue(projection(&app, app.buffer.prepared_document(), 100));
+    let mut prepared = loop {
+        match slot.poll(&mut app) {
+            StagePoll::Ready(prepared) => break prepared,
+            StagePoll::Pending => slot.wait_ready(),
+            _ => panic!("stage preparation failed"),
+        }
+    };
+    let mark = prepared.next.current_mark().unwrap();
+    prepared.next.push_mark(mark);
+    assert!(
+        global.snapshot().is_empty(),
+        "preparation owns no publisher"
+    );
+    prepared
+        .install(&mut app)
+        .unwrap_or_else(|_| panic!("stage rejected"));
+    app.push_mark(app.current_mark().unwrap());
+    assert_eq!(
+        global.snapshot().len(),
+        1,
+        "installation carries the UI binding"
+    );
+}

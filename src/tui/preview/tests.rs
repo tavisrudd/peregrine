@@ -3169,3 +3169,101 @@ fn generated_settled_preview_updates_start_fresh_budgets() {
     }
     preview.restore(&mut nav);
 }
+
+#[test]
+fn same_buffer_mark_preview_cannot_publish_global_marks() {
+    let (mut nav, drawer, _, _, _) = local_mark_fixture(100);
+    let mut preview = Preview::new(PreviewOptions::FILE_MARKS, nav.key());
+    preview.select(drawer, &mut nav);
+    let mark = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(mark);
+    assert!(nav.global_marks.snapshot().is_empty());
+    preview.restore(&mut nav);
+    let origin = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(origin);
+    assert_eq!(
+        nav.global_marks.snapshot().len(),
+        1,
+        "the restored UI writer publishes"
+    );
+}
+
+#[test]
+fn retained_provider_preview_cannot_publish_global_marks() {
+    let mut next = target("retained-writer");
+    next.key = (crate::mode::LOG_PATH.into(), None);
+    let mut nav = pointer_host();
+    let buffer = buried_fixture(&next);
+    nav.global_marks.bind_view(
+        buffer.view(),
+        &next.key.0,
+        None,
+        crate::tui::mark_ring::ReturnTarget::Resource,
+    );
+    nav.buffers.bury(next.key.clone(), buffer);
+    next.text = None;
+    let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+    preview.select(next, &mut nav);
+    preview.settle(&mut nav);
+    let mark = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(mark);
+    assert!(nav.global_marks.snapshot().is_empty());
+    preview.restore(&mut nav);
+    let origin = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(origin);
+    assert_eq!(nav.global_marks.snapshot().len(), 1);
+}
+
+#[test]
+fn cancelling_a_mark_preview_restores_only_publication_permission() {
+    let (mut nav, drawer, _, _, _) = local_mark_fixture(54);
+    let mut preview = Preview::new(PreviewOptions::FILE_MARKS, nav.key());
+    preview.select(drawer, &mut nav);
+    let mark = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(mark);
+    let retained = nav.window().own_marks();
+    preview.restore(&mut nav);
+    assert_eq!(
+        nav.window().own_marks(),
+        retained,
+        "binding restore does not restore a mark snapshot"
+    );
+    let origin = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(origin);
+    assert_eq!(nav.global_marks.snapshot().len(), 1);
+}
+
+#[test]
+fn accepting_a_retained_preview_binds_only_at_real_installation() {
+    let mut next = target("accepted-writer");
+    next.key = (crate::mode::LOG_PATH.into(), None);
+    let mut nav = pointer_host();
+    let buffer = buried_fixture(&next);
+    nav.buffers.bury(next.key.clone(), buffer);
+    next.text = None;
+    let key = next.key.clone();
+    let mut preview = Preview::new(PreviewOptions::BUFFERS, nav.key());
+    preview.select(next, &mut nav);
+    preview.settle(&mut nav);
+    let (accepted, buffer) = preview
+        .accept(&mut nav)
+        .expect("retained provider accepted");
+    assert_eq!(accepted, key);
+    assert!(
+        nav.global_marks.snapshot().is_empty(),
+        "preview acceptance publishes no mark"
+    );
+    assert!(nav.accept_picked(accepted, buffer));
+    let before = nav.window().own_marks().len();
+    let mark = nav.window().command_mark().unwrap();
+    nav.window_mut().push_mark(mark.clone());
+    assert_eq!(nav.window().own_marks().len(), before + 1);
+    let entries = nav.global_marks.snapshot();
+    assert_eq!(entries.last().unwrap().path, key.0);
+    nav.window_mut().push_mark(mark);
+    assert_eq!(
+        nav.global_marks.snapshot(),
+        entries,
+        "one entry for a run of pushes in the installed buffer"
+    );
+}

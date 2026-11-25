@@ -207,7 +207,6 @@ pub(super) struct App {
     pub(super) visual_point: Option<super::motion::VisualPoint>,
     pub(super) cursor_visibility: super::cursor_visibility::CursorVisibility,
     pub(super) top: usize,
-    pub(super) link_landing: Option<Mark>,
     pub(super) link_flash: Option<LinkPulse>,
     /// Contents interaction state; tree visibility is a layout fact.
     pub(super) mode: ViewMode,
@@ -671,7 +670,6 @@ impl App {
             visual_point: None,
             cursor_visibility: Default::default(),
             top: 0,
-            link_landing: None,
             link_flash: None,
             mode: ViewMode::Contents,
             tree_visible: false,

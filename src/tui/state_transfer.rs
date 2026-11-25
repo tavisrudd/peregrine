@@ -1,4 +1,5 @@
 //! Typed logical window layout, independent of document/source projections.
+use super::mark_ring::MarkSnapshot;
 use super::{current_line::CurrentLineHighlight, fold_state::FoldCoordinate};
 use crate::folds::Folds;
 use crate::worker::WorkerPermit;
@@ -202,7 +203,7 @@ impl TreeSearchCapture {
 #[derive(Clone)]
 pub(super) struct BufferLayout<F, P> {
     pub folds: F,
-    pub marks: Vec<P>,
+    pub marks: MarkSnapshot<P>,
 }
 pub(super) fn mapped_folds<K: FoldCoordinate, I: IntoIterator<Item = K>>(
     folds: &Folds<K>,

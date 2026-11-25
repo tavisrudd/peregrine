@@ -2,7 +2,7 @@ use super::super::mark_picker::spawn_full_mark_view;
 use crate::document::mode::{Document, MARKDOWN_MODE};
 use crate::document::{Escapes, MarkdownDocument, prepared_text::Projection};
 use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
-use crate::tui::buffer::SelectedView;
+use crate::tui::buffer::{BufferMarks, SelectedView};
 use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::file_link;
@@ -521,7 +521,7 @@ fn mark_handle_transfer_preserves_attached_peer_and_fresh_reload_separates_it() 
     let peer = original.attached_view(54, 12, None);
     original.buffer.marks().push(mark.clone());
     assert!(peer.buffer.marks().shares_storage(original.buffer.marks()));
-    assert!(peer.buffer.marks().matches(std::slice::from_ref(&mark)));
+    assert!(peer.buffer.marks().matches(&vec![mark.clone()].into()));
 
     let mut replacement = App::new("* Alpha\nBody\n", path, 80, 24);
     replacement.buffer.transfer_marks_from(&mut original.buffer);
@@ -537,7 +537,7 @@ fn mark_handle_transfer_preserves_attached_peer_and_fresh_reload_separates_it() 
         replacement
             .buffer
             .marks()
-            .matches(std::slice::from_ref(&mark))
+            .matches(&vec![mark.clone()].into())
     );
 
     replacement.buffer.install_fresh_marks(vec![mark.clone()]);
@@ -548,7 +548,7 @@ fn mark_handle_transfer_preserves_attached_peer_and_fresh_reload_separates_it() 
             .shares_storage(peer.buffer.marks())
     );
     replacement.buffer.marks().clear();
-    assert!(peer.buffer.marks().matches(&[mark]));
+    assert!(peer.buffer.marks().matches(&vec![mark].into()));
 }
 
 #[test]
@@ -712,8 +712,8 @@ fn managed_view_survives_provider_eviction_and_returns_under_same_buffer() {
     };
     assert_eq!(
         doc.app.buffer.marks().len(),
-        1,
-        "leaving one window retains local marks"
+        2,
+        "explicit and departure pushes retain both origins"
     );
 
     nav.follow_now(&file_link(files.a.clone())).unwrap();
@@ -740,7 +740,7 @@ fn managed_view_survives_provider_eviction_and_returns_under_same_buffer() {
         peer_tree
     );
     assert!(nav.app.folded.contains(&0));
-    assert_eq!(nav.app.buffer.marks().len(), 1);
+    assert_eq!(nav.app.buffer.marks().len(), 2);
     nav.store.kill(id).unwrap();
     assert!(nav.attached_window_mut(reference).is_err());
 }
@@ -1788,17 +1788,22 @@ fn fail_pending_visit(nav: &mut Navigation, visit: Visit) {
 
 #[test]
 fn leaving_a_buffer_keeps_distinct_marks_on_one_displayed_row() {
+    let files = Files::new("leave-local-marks");
     let (app, first, second) = crate::tui::mark_ring::test_support::same_row_marks("leave.org");
     app.buffer.marks().push(first.clone());
+    app.buffer.marks().push(second.clone());
+    let marks = app.buffer.marks().clone();
     let mut nav = Navigation::new(app, None, false, PathBuf::from("leave.org"));
-    nav.leave_marks(true);
-    let kept: Vec<_> = nav
-        .global_marks
-        .earlier_files
-        .iter()
-        .map(|saved| saved.mark.clone())
-        .collect();
-    assert_eq!(kept, vec![first, second]);
+    assert!(nav.attached_windows.is_empty());
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    let snapshot = marks.snapshot();
+    assert_eq!(snapshot, vec![first, second.clone(), second.clone()]);
+    assert_eq!(nav.global_marks.snapshot()[0].mark, second);
+    assert_eq!(
+        nav.global_marks.snapshot().len(),
+        1,
+        "departure pushes origin, not older history"
+    );
 }
 
 #[test]
@@ -3334,7 +3339,7 @@ fn killing_releases_a_source_buffer_but_burying_retains_it() {
     assert!(!nav.file_history.iter().any(|mark| marks_key(mark, &key)));
     assert!(
         nav.global_marks
-            .earlier_files
+            .snapshot()
             .iter()
             .any(|mark| marks_key(mark, &key))
     );
@@ -3546,7 +3551,7 @@ fn marks_of_a_killed_buffer_release_its_document_and_still_reopen_it() {
     nav.follow_now(&link_to(&files.a, None)).unwrap();
     let on_a = |nav: &Navigation| {
         nav.global_marks
-            .earlier_files
+            .snapshot()
             .iter()
             .filter(|saved| saved.path == files.a)
             .cloned()
@@ -3609,7 +3614,12 @@ fn mark_ring_return_keeps_folds_and_lands_on_the_mark() {
 fn named_mark_pop_returns_across_files_then_uses_local_marks() {
     let files = Files::new("named-mark-pop");
     let mut nav = navigation_at(&files.a);
+    let origin = nav.app.current_mark().unwrap();
+    let origin_marks = nav.app.buffer.marks().clone();
     nav.follow_now(&link_to(&files.b, None)).unwrap();
+    assert_eq!(origin_marks.last(), Some(origin.clone()));
+    assert!(!origin_marks.active());
+    assert_eq!(nav.global_marks.snapshot().last().unwrap().mark, origin);
     assert_eq!(nav.current_path, files.b);
     let mut pending_visit = None;
     let screen = crate::tui::ScreenSize {
@@ -3622,17 +3632,33 @@ fn named_mark_pop_returns_across_files_then_uses_local_marks() {
         finish_pending_visit(&mut nav, Visit::Pending(pending));
     }
     assert!(pending_visit.is_none());
+    assert_eq!(
+        nav.current_path, files.b,
+        "local pop never switches buffers"
+    );
+    let visit = nav
+        .step_buffer(
+            true,
+            None,
+            &SessionData::with_log(&MessageLog::default()),
+            WIDTH,
+            HEIGHT,
+        )
+        .unwrap();
+    finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.a);
 
+    assert!(nav.app.pop_mark());
+    assert_eq!(nav.app.current_mark(), Some(origin));
     let before = nav.app.current_mark().unwrap();
     nav.app
         .key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
     assert_ne!(nav.app.current_mark(), Some(before.clone()));
-    let global_count = nav.global_marks.earlier_files.len();
+    let global_count = nav.global_marks.snapshot().len();
     crate::tui::run_pop_mark(&mut nav, &mut pending_visit, screen);
     assert_eq!(nav.current_path, files.a);
     assert_eq!(nav.app.current_mark(), Some(before));
-    assert_eq!(nav.global_marks.earlier_files.len(), global_count);
+    assert_eq!(nav.global_marks.snapshot().len(), global_count);
 }
 
 /// Accept `selected` as the mark picker does: with the buffer its preview
@@ -3666,7 +3692,7 @@ fn mark_picker_accept_reuses_the_buried_buffer() {
     arrange_a(&mut nav.app);
     let (folded, cursor, _, drawers, _, _) = document_state(&nav.app);
     nav.follow_now(&link_to(&files.b, None)).unwrap();
-    let mut ring = nav.global_marks.earlier_files.clone();
+    let mut ring = nav.global_marks.snapshot();
     let selected = ring.pop().unwrap();
     assert_eq!(selected.path, files.a);
     // The picker previewed the mark and put the origin back.
@@ -3687,12 +3713,13 @@ fn q_returns_from_a_file_reached_by_the_mark_picker_or_b() {
     let files = Files::new("picker-quit");
     let mut nav = navigation_at(&files.a);
     nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.app.push_mark(nav.app.current_mark().unwrap());
     let visit = nav.bury_buffer(WIDTH, HEIGHT).unwrap();
     finish_pending_visit(&mut nav, visit);
     assert!(nav.file_history.is_empty());
 
     // `r` and Enter on the b.org mark.
-    let mut ring = nav.global_marks.earlier_files.clone();
+    let mut ring = nav.global_marks.snapshot();
     let index = ring.iter().rposition(|mark| mark.path == files.b).unwrap();
     let selected = ring.remove(index);
     let to_b = selected.clone();
@@ -3722,9 +3749,10 @@ fn the_mark_picker_lists_a_line_recorded_twice_once() {
     nav.follow_now(&link_to(&files.b, None)).unwrap();
     nav.follow_now(&link_to(&files.a, Some("*Gamma"))).unwrap();
     nav.follow_now(&link_to(&files.b, None)).unwrap();
+    nav.app.push_mark(nav.app.current_mark().unwrap());
     // b.org:1 is both in the ring and the buffer's own landing mark.
     let line_of = |saved: &FileMark| (saved.path.clone(), saved.mark.source_line);
-    let mut recorded: Vec<_> = nav.global_marks.earlier_files.iter().map(line_of).collect();
+    let mut recorded: Vec<_> = nav.global_marks.snapshot().iter().map(line_of).collect();
     recorded.extend(
         nav.app
             .buffer
@@ -3840,8 +3868,8 @@ fn q_restores_a_frozen_inspection_without_reopening_its_label() {
     assert_eq!(nav.current_path, saved.path);
     assert_eq!(nav.major_mode(), &crate::mode::INSPECTION_MODE);
     assert!(
-        !nav.global_marks
-            .earlier_files
+        nav.global_marks
+            .snapshot()
             .iter()
             .any(|mark| mark.path == saved.path)
     );
@@ -3969,12 +3997,38 @@ fn inspection_marks_keep_retained_identity_and_stay_buffer_local() {
             .any(|candidate| candidate.target == saved.target)
     );
     let before = nav.window().own_marks();
+    let global_before = nav.global_marks.snapshot();
     assert!(matches!(
-        nav.accept_mark(saved.clone(), vec![saved], None, WIDTH, HEIGHT),
+        nav.accept_mark(saved.clone(), vec![saved.clone()], None, WIDTH, HEIGHT),
         Visit::Shown
     ));
-    assert!(nav.global_marks.earlier_files.is_empty());
+    assert_eq!(nav.global_marks.snapshot(), global_before);
+    assert!(global_before.iter().any(|mark| mark.target == saved.target));
     assert_eq!(nav.window().own_marks(), before);
+    nav.follow_now(&link_to(&files.b, None)).unwrap();
+    let document = nav.app.buffer.prepared_document().clone();
+    let mut global_picker = crate::tui::mark_picker::MarkPicker::new(
+        &nav,
+        &document,
+        crate::tui::mark_picker::Ring::Global,
+    );
+    global_picker.wait_for_labels();
+    let index = global_picker
+        .candidates
+        .iter()
+        .position(|mark| mark.target == saved.target)
+        .unwrap();
+    assert!(global_picker.matches.contains(&index));
+    assert!(global_picker.labels[index].line.contains("Retained"));
+    nav.buffers.buried.clear();
+    nav.release_unloaded_marks();
+    assert!(
+        nav.global_marks
+            .snapshot()
+            .iter()
+            .all(|mark| mark.target != saved.target),
+        "eviction invalidates a generated buffer's global markers"
+    );
 }
 
 #[test]
@@ -4054,7 +4108,7 @@ fn file_picker_previews_and_accepts_the_buried_buffer_as_left() {
     let left = document_state(&nav.app);
     nav.follow_now(&link_to(&files.b, None)).unwrap();
     let history_before_preview = nav.file_history.clone();
-    let marks_before_preview = nav.global_marks.earlier_files.clone();
+    let marks_before_preview = nav.global_marks.snapshot();
     let mut picker = FilePicker::new(&files.b, std::slice::from_ref(&files.a), nav.key());
     picker.query = "a.org".to_owned();
     picker.refresh();
@@ -4087,7 +4141,7 @@ fn file_picker_previews_and_accepts_the_buried_buffer_as_left() {
     assert_eq!(nav.app.buffer.path(), files.b);
     assert!(nav.buffers.contains(&(files.a.clone(), None)));
     assert_eq!(nav.file_history, history_before_preview);
-    assert_eq!(nav.global_marks.earlier_files, marks_before_preview);
+    assert_eq!(nav.global_marks.snapshot(), marks_before_preview);
 
     picker.show_selection(&mut nav, &SessionData::with_log(&messages), HEIGHT);
     picker.preview.settle(&mut nav);
@@ -4803,6 +4857,7 @@ fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
     // A mark this buffer left in the global ring on an earlier visit,
     // then one in another file, then one set on this visit.
     let gamma = heading_mark(&mut nav, "Gamma");
+    nav.app.push_mark(gamma.clone());
     nav.global_marks.push(FileMark {
         target: crate::tui::mark_ring::ReturnTarget::Resource,
         path: files.a.clone(),
@@ -4815,7 +4870,7 @@ fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
         Mark::source(None, 40, 1, 4),
     ));
     let beta = heading_mark(&mut nav, "Beta");
-    nav.app.buffer.marks().push(beta);
+    nav.app.buffer.marks().push(beta.clone());
     nav.app.set_point_row(0);
     let startup = OutlineDocument::from_source(&crate::document::mode::ORG_MODE, "", &files.a);
 
@@ -4870,9 +4925,10 @@ fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
     finish_pending_visit(&mut nav, visit);
     assert_eq!(nav.current_path, files.a);
     assert_eq!(nav.app.cursor, heading_row(&nav.app, "Beta"));
-    assert!(
-        nav.app.buffer.marks().is_empty(),
-        "the global ring holds them now"
+    assert_eq!(
+        nav.window().own_marks(),
+        vec![gamma.clone(), beta.clone()],
+        "counsel-style acceptance does not consume local history"
     );
     let mut again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
     again.wait_for_labels();
@@ -4881,7 +4937,7 @@ fn g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit() {
         .iter()
         .map(|index| again.candidates[*index].mark.source_line)
         .collect();
-    assert_eq!(lines, vec![gamma.source_line]);
+    assert_eq!(lines, vec![beta.source_line, gamma.source_line]);
 }
 
 #[test]
@@ -5097,12 +5153,13 @@ fn g_m_in_a_source_view_previews_restores_and_accepts_its_marks() {
     finish_pending_visit(&mut nav, visit);
     let view = nav.source_view.as_ref().unwrap();
     assert_eq!(view.mark().source_line, last);
-    assert!(
-        view.own_marks().is_empty(),
-        "the global ring holds them now"
+    assert_eq!(
+        view.own_marks().len(),
+        2,
+        "acceptance keeps both local marks"
     );
     let again = open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap();
-    assert_eq!(again.matches.len(), 1);
+    assert_eq!(again.matches.len(), 2);
 }
 
 #[test]
@@ -5147,7 +5204,7 @@ fn g_m_previews_the_marks_of_a_generated_buffer_from_its_text() {
 }
 
 #[test]
-fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
+fn g_m_typing_and_moving_keep_selection_on_a_bounded_local_ring() {
     use crate::tui::mark_picker::Ring;
     let root = std::env::temp_dir().join(format!("pere-nav-many-marks-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
@@ -5165,7 +5222,7 @@ fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
         .collect();
     fs::write(&path, text).unwrap();
     let mut nav = navigation_at(&path);
-    // A full ring from earlier visits and a full list of this visit's.
+    // Local history stays bounded and independent of global history.
     for index in 0..64 {
         let mark = heading_mark(&mut nav, &title(index));
         nav.global_marks.push(FileMark {
@@ -5184,7 +5241,7 @@ fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
     let mut picker = Box::new(open_mark_picker(&mut nav, &startup, HEIGHT, Ring::Buffer).unwrap());
     picker.wait_for_labels();
     picker.show_selection(&mut nav, HEIGHT);
-    assert_eq!(picker.matches.len(), 128);
+    assert_eq!(picker.matches.len(), 17);
     let selected_label = |picker: &crate::tui::mark_picker::MarkPicker| {
         picker.labels[picker.matches[picker.selected]].line.clone()
     };
@@ -5224,10 +5281,10 @@ fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
         listed.iter().all(|line| line.contains("alpha")),
         "{listed:?}"
     );
-    assert_eq!(listed.len(), 19, "every seventh heading: {listed:?}");
+    assert_eq!(listed.len(), 2, "every seventh heading: {listed:?}");
     assert_eq!(listed[0], "* Heading 259 alpha");
     let rows = picker_rows(&mut picker);
-    assert!(rows[0].contains("1/19"), "{rows:?}");
+    assert!(rows[0].contains("1/2"), "{rows:?}");
     // Backspace brings the whole list back, and the list stays drawn.
     for _ in 0.."alpha".len() {
         picker = match picker.handle(
@@ -5240,7 +5297,7 @@ fn g_m_typing_and_moving_keep_the_selection_on_a_large_listing() {
             _ => panic!("Backspace keeps the picker open"),
         };
     }
-    assert_eq!(picker.matches.len(), 128);
+    assert_eq!(picker.matches.len(), 17);
     assert_eq!(selected_label(&picker), "* Heading 263 beta");
     picker.preview.settle(&mut nav);
     let rows = picker_rows(&mut picker);
@@ -6871,10 +6928,7 @@ fn resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing() {
         let opened = wait_for_opened(&job);
         nav.finish_open(opened, WIDTH, HEIGHT).unwrap();
         let view = nav.source_view.as_ref().unwrap();
-        assert!(
-            !view.mark_snapshot().is_empty(),
-            "landing mark must be retained"
-        );
+        assert!(view.own_marks().is_empty(), "a destination creates no mark");
         assert_eq!(view.link_flash_deadline().is_some(), pulse);
         if pulse {
             assert_eq!(view.mark().source_line, 83);

@@ -4892,6 +4892,9 @@ fn repeated_zoom_marks_restore_distinct_source_locations() {
     narrowing::run(&mut view, Command::Widen).unwrap();
     assert!(view.pop_source_mark());
     assert_eq!(view.point, line);
+    assert_ne!(view.current_mark().screen_offset, original_offset);
+    assert!(view.pop_source_mark());
+    assert_eq!(view.point, line, "push-mark retains repeated positions");
     assert_eq!(view.current_mark().screen_offset, original_offset);
     assert!(view.pop_source_mark());
     assert_ne!(view.point, line);
@@ -4941,14 +4944,14 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
     view.push_mark(other_mark.clone());
     assert_eq!(
         view.buffer.marks.len(),
-        1,
-        "different snapshots fall back to line and column"
+        2,
+        "push-mark retains repeated positions, including another snapshot"
     );
     let mut other_column = other_mark;
     other_column.source_column += 1;
     view.push_mark(other_column);
-    assert_eq!(view.buffer.marks.len(), 2);
-    view.buffer.marks.pop();
+    assert_eq!(view.buffer.marks.len(), 3);
+    view.buffer.marks.clear();
     let mut fallback = original.clone();
     fallback.exact = None;
     fallback.screen_offset += 1;
@@ -4958,6 +4961,9 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
         1,
         "missing proof uses physical location"
     );
+    for _ in 0..32 {
+        view.push_mark(original.clone());
+    }
     let (_, allocations) = count_allocations(|| {
         for _ in 0..32 {
             view.push_mark(original.clone());
@@ -4969,8 +4975,11 @@ fn source_mark_insertion_uses_exact_proof_and_bounded_storage() {
         view.go_to(line);
         view.push_mark(view.current_mark());
     }
-    assert_eq!(view.buffer.marks.len(), 64);
-    assert_eq!(view.buffer.marks.snapshot().first().unwrap().source_line, 2);
+    assert_eq!(view.buffer.marks.len(), 17);
+    assert_eq!(
+        view.buffer.marks.snapshot().first().unwrap().source_line,
+        49
+    );
     let retained = view.buffer.marks.snapshot();
     let (_, allocations) = count_allocations(|| {
         for mark in retained.iter().cycle().take(128) {
@@ -6541,7 +6550,7 @@ fn source_link_marks_skip_landing_only_while_still_there() {
     assert!(!view.expire_link_flash(started + Duration::from_millis(8)));
     assert!(view.expire_link_flash(started + Duration::from_millis(16)));
     assert!(view.expire_link_flash(started + Duration::from_millis(800)));
-    assert_eq!(view.marks.len(), 2);
+    assert_eq!(view.marks.len(), 1);
     view.handle(key());
     view.wait_for_search_work();
     assert_eq!(view.point, 1);
@@ -6551,7 +6560,7 @@ fn source_link_marks_skip_landing_only_while_still_there() {
     view.go_to(3);
     view.handle(key());
     view.wait_for_search_work();
-    assert_eq!(view.point, 2);
+    assert_eq!(view.point, 1);
     std::fs::remove_file(path).unwrap();
 }
 
@@ -10997,4 +11006,36 @@ fn echo_capability_exposes_source_failure_as_logged() {
         Some(("source failure", EchoKind::Logged))
     );
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn source_worker_mark_handle_cannot_publish_global_history() {
+    use crate::tui::mark_ring::{FileMark, GlobalMarkRing, ReturnTarget};
+    let source = include_str!("../../../examples/link-test/source.rs");
+    let (mut view, path) = open_ready("worker-mark-permission", "rs", source, None);
+    let global = GlobalMarkRing::default();
+    global.bind_view(&view, &path, None, ReturnTarget::Resource);
+    let origin = view.current_mark();
+    view.push_mark(origin.clone());
+    assert_eq!(global.snapshot().len(), 1);
+    global.push(FileMark::source(
+        Path::new("review-notes.org"),
+        None,
+        origin.clone(),
+    ));
+    let before = global.snapshot();
+    view.prepare_worker_view();
+    view.push_mark(origin.clone());
+    assert_eq!(global.snapshot(), before);
+    view.commit_worker_view();
+    view.push_mark(origin.clone());
+    assert_eq!(
+        global.snapshot(),
+        before,
+        "returning a worker is not itself UI installation"
+    );
+    global.bind_view(&view, &path, None, ReturnTarget::Resource);
+    view.push_mark(origin);
+    assert_eq!(global.snapshot().len(), 3);
+    fs::remove_file(path).unwrap();
 }

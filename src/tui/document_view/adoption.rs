@@ -31,6 +31,9 @@ impl App {
         self.link_preview = previous.link_preview.take();
         previous.carry_window_settings(&mut self);
         self.adopt_window_authorities(&previous.buffer, baseline, previous.show_drawers);
+        self.buffer
+            .marks()
+            .restore_publication(previous.buffer.marks().suspend_publication());
         // Outline identity belongs to the prepared source range and drawer
         // policy, independently of whether companion rows can be reused.
         let same_outline = self
@@ -81,7 +84,6 @@ impl App {
         {
             self.publish_tree_search(true, true);
         }
-        self.link_landing = previous.link_landing.clone();
         // Landing geometry belongs to this preparation, not a reused line number.
         self.link_flash = self
             .buffer

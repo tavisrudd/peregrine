@@ -166,7 +166,7 @@ fn document_body_link_and_point_clicks() {
             Step::Frame("Para 2"),
             Step::Click(Duration::from_millis(2), "Other link", None),
             Step::Frame("Target heading"),
-            k(3, KeyCode::Char('b'), KeyModifiers::NONE),
+            k(3, KeyCode::Char('['), KeyModifiers::NONE),
             Step::Frame("Para 2"),
             // `C-down-mouse-1` on plain text is consumed: point stays put.
             press(4, 4, 13, KeyModifiers::CONTROL),
@@ -354,7 +354,7 @@ fn source_body_link_and_point_clicks() {
             Step::Frame("value_3"),
             Step::Click(Duration::from_millis(2), "Other link", None),
             Step::Frame("Target heading"),
-            k(3, KeyCode::Char('b'), KeyModifiers::NONE),
+            k(3, KeyCode::Char('['), KeyModifiers::NONE),
             Step::Frame("value_3"),
             // `C-down-mouse-1` on plain text is consumed: point stays put.
             press(4, 8, 10, KeyModifiers::CONTROL),
@@ -393,7 +393,7 @@ fn source_press_ends_a_pending_prefix() {
             Step::Frame("sample_function"),
             Step::Click(Duration::from_millis(1), "Other link", None),
             Step::Frame("Target heading"),
-            k(2, KeyCode::Char('b'), KeyModifiers::NONE),
+            k(2, KeyCode::Char('['), KeyModifiers::NONE),
             Step::Frame("sample_function"),
             k(3, KeyCode::Char('x'), KeyModifiers::NONE),
             Step::Click(Duration::from_millis(4), "value_6", None),

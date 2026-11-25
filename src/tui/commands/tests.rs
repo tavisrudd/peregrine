@@ -12,6 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{cell::RefCell, fs, path::PathBuf, rc::Rc};
 
 mod follow_links;
+mod region;
 mod sample_mode;
 mod selections;
 
@@ -77,6 +78,7 @@ impl Locals {
 
 fn named() -> Invocation<'static> {
     Invocation {
+        repeated: false,
         key: None,
         pointer_column: None,
         cancelled_step: None,

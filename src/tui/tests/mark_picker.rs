@@ -1,30 +1,34 @@
 //! Ring order, labels, asynchronous preparation and parity.
 
 use crate::mode::ModeCapabilities as _;
+use crate::tui::buffer::CommandEffects;
 use crate::tui::tests::support as appearance;
-use crate::tui::{App, Canvas, Mark};
+use crate::tui::{App, Canvas, FileMark, Mark};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use std::path::Path;
 
 #[test]
-fn mark_picker_promotes_selected_mark_without_reordering_others() {
-    let source = "* First\nBody\n* Second\nBody\n* Third\nBody\n";
+fn mark_picker_acceptance_keeps_mark_history_and_order() {
+    use crate::tui::{
+        ScreenSize,
+        mark_picker::{Action, Ring},
+    };
+    let source = "* First\nbody\n* Second\nmore\n* Third\nlast\n";
     let mut app = App::new(source, Path::new("a.org"), 80, 24);
-    let first = app.current_mark().unwrap();
-    app.next_heading();
-    let second = app.current_mark().unwrap();
-    app.next_heading();
-    let third = app.current_mark().unwrap();
-    app.buffer
-        .install_fresh_marks(vec![first.clone(), second.clone(), third.clone()]);
+    let marks = [1, 3, 5]
+        .into_iter()
+        .map(|line| app.mark_for_line(line, 0, 0).unwrap())
+        .collect::<Vec<_>>();
+    app.buffer.install_fresh_marks(marks.clone());
+    let mut nav = test_nav(
+        app,
+        &crate::tui::GlobalMarkRing::default(),
+        Path::new("a.org"),
+    );
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
-        &test_nav(
-            app,
-            &crate::tui::GlobalMarkRing::default(),
-            Path::new("a.org"),
-        ),
+        &nav,
         &crate::document::OutlineDocument::org(source),
-        crate::tui::mark_picker::Ring::Global,
+        Ring::Buffer,
     );
     picker.wait_for_labels();
     assert_eq!(picker.matches, vec![2, 1, 0]);
@@ -32,24 +36,27 @@ fn mark_picker_promotes_selected_mark_without_reordering_others() {
     picker.query = "Second".to_owned();
     picker.refresh();
     assert_eq!(picker.matches, vec![1]);
-    crate::tui::promote_mark(&mut picker.candidates, picker.matches[0]);
-    assert_eq!(
-        picker
-            .candidates
-            .iter()
-            .map(|saved| saved.mark.clone())
-            .collect::<Vec<_>>(),
-        vec![first.clone(), third.clone(), second.clone()]
+    picker.show_selection(&mut nav, 24);
+    picker.preview.settle(&mut nav);
+    let global = nav.global_marks.snapshot();
+    let screen = ScreenSize {
+        width: 80,
+        height: 24,
+    };
+    let layout = nav.app.frame_layout();
+    let action = Box::new(picker).handle(
+        crate::tui::Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+        &mut nav,
+        screen,
+        layout,
     );
-    crate::tui::promote_mark(&mut picker.candidates, 2);
-    assert_eq!(
-        picker
-            .candidates
-            .iter()
-            .map(|saved| saved.mark.clone())
-            .collect::<Vec<_>>(),
-        vec![first, third, second]
-    );
+    assert!(matches!(
+        action,
+        Action::Accepted(crate::tui::navigation::Visit::Shown)
+    ));
+    assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
+    assert_eq!(nav.window().own_marks(), marks);
+    assert_eq!(nav.global_marks.snapshot(), global);
 }
 
 #[test]
@@ -108,8 +115,20 @@ fn test_nav(
     ring: &crate::tui::GlobalMarkRing,
     path: &Path,
 ) -> crate::tui::navigation::Navigation {
-    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
-    nav.global_marks.earlier_files = ring.earlier_files.clone();
+    let nav = crate::tui::navigation::Navigation::new(app, None, false, path.to_owned());
+    // Presentation fixtures supply an explicit global marker list. They do not
+    // exercise push policy; live navigation tests use the normal writer.
+    let supplied = ring.snapshot();
+    let supplied = if supplied.is_empty() {
+        nav.window()
+            .own_marks()
+            .into_iter()
+            .map(|mark| FileMark::source(path, None, mark))
+            .collect()
+    } else {
+        supplied
+    };
+    nav.global_marks.edit(|entries| *entries = supplied);
     nav
 }
 
@@ -163,7 +182,7 @@ fn mark_picker_shows_marked_body_line_and_searches_it() {
     let app = App::new(source, &path, 80, 24);
     let mark = app.mark_for_line(4, 0, 2).unwrap();
     app.buffer.marks().push(mark);
-    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
+    let mut nav = test_nav(app, &crate::tui::GlobalMarkRing::default(), &path);
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &nav,
         &crate::document::OutlineDocument::org(source),
@@ -228,7 +247,7 @@ fn mark_picker_resize_keeps_the_selected_mark_landed() {
     let mark = app.mark_for_line(40, 0, 0).unwrap();
     app.buffer.marks().push(mark);
     let document = crate::document::OutlineDocument::org(&source);
-    let mut nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
+    let mut nav = test_nav(app, &crate::tui::GlobalMarkRing::default(), &path);
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &nav,
         &document,
@@ -277,7 +296,7 @@ fn mark_picker_uses_raw_markdown_line_instead_of_projected_heading() {
     );
     let app = App::from_document(&document, &path, 80, 24);
     app.buffer.marks().push(app.mark_for_line(2, 0, 1).unwrap());
-    let nav = crate::tui::navigation::Navigation::new(app, None, false, path.clone());
+    let nav = test_nav(app, &crate::tui::GlobalMarkRing::default(), &path);
     let mut picker = crate::tui::mark_picker::MarkPicker::new(
         &nav,
         &document,
@@ -303,16 +322,15 @@ fn shared_mark_ring_keeps_source_and_outline_marks() {
         column: None,
     };
     let mut source = crate::tui::SourceView::open(&link, 80, 24).unwrap();
-    let mut ring = crate::tui::GlobalMarkRing::default();
+    let ring = crate::tui::GlobalMarkRing::default();
     let outline = App::new("* Origin\n", Path::new("origin.org"), 80, 24);
-    ring.leave_file(
+    ring.push(FileMark::source(
         Path::new("origin.org"),
         None,
-        Vec::new(),
-        outline.current_mark(),
-    );
-    ring.source_landing(&source);
-    assert_eq!(ring.earlier_files.len(), 2);
+        outline.current_mark().unwrap(),
+    ));
+    ring.push(FileMark::source(&path, None, source.mark()));
+    assert_eq!(ring.snapshot().len(), 2);
     let mut nav = crate::tui::navigation::Navigation::new(
         outline,
         None,
@@ -339,10 +357,18 @@ fn shared_mark_ring_keeps_source_and_outline_marks() {
     assert!(nav.source_view.is_none(), "the window's own buffer");
     assert_eq!(nav.app.buffer.path(), Path::new("origin.org"));
     picker.preview.restore(&mut nav);
-    let mut ring = std::mem::take(&mut nav.global_marks);
-    ring.leave_source(&mut source, false);
-    ring.discard_current_at(&path, None, source.mark());
-    assert_eq!(ring.take().unwrap().path, Path::new("origin.org"));
+    let ring = std::mem::take(&mut nav.global_marks);
+    let before = ring.snapshot();
+    source.push_mark(source.mark());
+    assert_eq!(
+        ring.snapshot(),
+        before,
+        "an unbound view cannot publish global marks"
+    );
+    assert_eq!(
+        ring.snapshot().first().unwrap().path,
+        Path::new("origin.org")
+    );
     std::fs::remove_file(path).unwrap();
 }
 
@@ -544,7 +570,7 @@ fn mark_fragments_keep_full_source_custom_keyword_facts() {
     }
     // A global mark in an external file instead uses that file's declarations.
     std::fs::write(&path, text).unwrap();
-    let mut ring = crate::tui::GlobalMarkRing::default();
+    let ring = crate::tui::GlobalMarkRing::default();
     ring.push(crate::tui::FileMark::source(
         &path,
         None,
@@ -677,7 +703,7 @@ fn mark_picker_keys_match_modifiers_exactly() {
 fn mark_labels_for_other_files_load_off_the_ui_thread() {
     let path = std::env::temp_dir().join(format!("pere-mark-label-{}.rs", std::process::id()));
     std::fs::write(&path, "fn first() {}\nfn second() {}\n").unwrap();
-    let mut ring = crate::tui::GlobalMarkRing::default();
+    let ring = crate::tui::GlobalMarkRing::default();
     ring.push(crate::tui::FileMark::source(
         &path,
         None,

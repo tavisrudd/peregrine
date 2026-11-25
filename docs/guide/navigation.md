@@ -1037,7 +1037,7 @@ has no such keywords.
 | `M--` (`exit`)                                 | Exit from anywhere (Alt and minus)                            |
 | `C-M-g` (`exit-quietly`)                       | Exit from anywhere without emitting the session's result      |
 | `Q`, `M-q` (`session-exit-cd`)                 | Exit asking the caller to change directory (Session results)  |
-| `b`                                            | Return to the last mark                                       |
+| `b`                                            | Visit mark and rotate older marks                             |
 | `[` (`previous-buffer`)                        | Step back through the buffers the window has shown            |
 | `]` (`next-buffer`)                            | Step forward through them                                     |
 | `M-r` (`toggle-fundamental-mode`)              | Toggle raw source and the buffer’s standard major mode        |
@@ -1272,10 +1272,10 @@ the same source buffer share its syntax service and request their own visible ro
 When its last window leaves, the service retains bounded syntax checkpoints while
 its worker waits without parsing; highlighted rows are released and regenerated
 when shown again. Dropping the last interpretation releases the service and its
-checkpoints. Returning to a retained buffer by `b`, a
+checkpoints. Returning to a retained buffer by `[`, a
 link, an `M-.` result, the `r` mark picker or the named project file picker shows it exactly as you left
 it, with the same folds, point, scroll position, narrowing, drawer visibility
-and search. `b` and the mark picker then move point to the mark, and a link to
+and search. The mark picker then moves point to the mark, and a link to
 its target. A file changed on disk since pere read it, such as one saved from
 `M-RET`, is read again, and so is one left longer ago than the last sixteen
 files.
@@ -1298,7 +1298,7 @@ error if it is gone.
 
 `[` and `]` step through Org, Markdown and source files and `*log*` alike,
 wrapping at either end, as in Emacs. Stepping does not reorder them, so `[ [ ]`
-goes back two buffers and forward one; any other switch (a link, `q`, `b`, a
+goes back two buffers and forward one; any other switch (a link, `q`, a
 picker) puts the buffer it shows first. Each buffer comes back as it was left,
 with its folds and point; `*log*` also takes in any newer messages.
 
@@ -1475,15 +1475,41 @@ a failed restoration names the affected window and buffer in the echo area.
 
 ## Marks
 
+`C-SPC` (`core/set-mark-command`) or `v` sets the buffer's mark at point and
+activates its region. Repeating the command toggles activation. Motion extends
+an active region; automatic jump marks preserve its anchor. Each window keeps
+its own point, while windows showing one buffer share the mark and activation.
+Leaving the buffer and returning keeps both. Content replacement carries a
+uniquely mapped mark into the new text inactive.
+
+`C-x C-x` or `x x` (`core/exchange-point-and-mark`) exchanges point and mark
+and activates the region. `C-x h` or `x h` (`core/mark-whole-buffer`) puts
+point at the beginning and mark at the end. While `core/region-mode` is active,
+`C-g` and `Esc` run `core/deactivate-mark`, retaining the mark. Search and
+minibuffer cancellation keep their own precedence. Feedback appears in the echo
+row; region highlighting and copying are not available yet.
+
+Directory windows and other views without text marks report "No mark set in
+this buffer" for these commands. `b` and `C-u C-SPC`
+(`core/pop-to-mark-command`) visit the current buffer mark, rotate it behind
+older marks, and deactivate the region. Even a singleton mark stays set.
+`b` does not switch files or undo folding; use `[` for the previous buffer
+and `TAB` to reopen a folded entry. `C-u` in a minibuffer still clears its query.
+
+`C-x C-SPC` or `x SPC` (`core/pop-global-mark`) visits the newest global
+mark and rotates the global ring, leaving local marks and regions alone.
+A failed or cancelled visit restores the global order.
+
 | Key   | Action                                        |
 |-------|-----------------------------------------------|
 | `r`   | Search the global mark ring                   |
 | `g m` | Search the marks of the buffer on screen only |
-| `b`   | Return to the last mark                       |
+| `b`   | Visit mark and rotate older marks             |
 
-`r` searches the global mark ring with rendered Org or Markdown lines, listing
-each marked line once and leaving out marks in generated buffers such as `*log*`
-and `*help*` (`g m` there still lists them). Its query takes the same editing
+`r` searches only the global mark ring, like `consult-global-mark`; it does
+not append the current buffer's local history. Live generated buffers such as
+`*log*` participate too. The picker lists each marked location once, using
+rendered Org or Markdown lines. Its query takes the same editing
 keys as the other minibuffers (`C-a`, `C-e`, `C-k`, `C-u`, `C-w`, `M-d`, `C-d`
 and so on), and the lines of marks in other files fill in as they are read. Enter
 on a source mark whose preview is still loading opens it once the preview is ready.
@@ -1501,8 +1527,17 @@ label-worker failure. Source and fundamental views keep literal mark access.
 
 `g m` opens the same picker over the marks of the buffer on screen only, in
 every buffer (Org, Markdown, source, a commit view, `*log*`): the marks set
-since it was shown and those it left in the global ring on earlier visits. With
-none, it says "No marks in this buffer" in the echo area.
+in its current mark slot and its older local ring, newest first, including
+marks from earlier visits. This follows `counsel-mark-ring`: browsing or
+accepting a candidate never consumes or reorders the underlying history.
+With none, it says "No marks in this buffer" in the echo area.
+
+The current mark is separate from up to sixteen older marks in each buffer.
+Pushing a mark saves the previous one, even at the same location. The global
+ring holds up to sixteen entries and gains one at push time only when its
+newest entry is in another buffer. Burying a buffer leaves both rings alone.
+Killing or evicting it drops its local marks; file entries in the global ring
+remain reopenable by path and coordinates, while generated buffer entries drop.
 
 ## Pickers and the minibuffer
 
@@ -1750,8 +1785,7 @@ when `Enter` is pressed.
 
 ### Switching files
 
-Opening a file saves the previous location in the global mark ring, so `b`
-returns to it. `x b`, `C-x b`, and `<f7> m` switch among the session's open
+`[` returns to the previously shown buffer without killing the current one. `x b`, `C-x b`, and `<f7> m` switch among the session's open
 buffers, whichever window asks: buffers other windows show or have shown,
 buried ones, generated buffers such as `*log*` and `*interaction-stats*`, and
 controller resources. The list starts with the selected window's own buffers,
@@ -1833,7 +1867,7 @@ information panel's visual skin without fetching those facts again.
 ## Source files
 
 Clicking a source file link opens a syntax-highlighted source view inside `pere`;
-`b` returns to the previous buffer; `q` closes the source buffer and returns. As in Org and Markdown, arrows and
+`[` returns to the previous buffer; `q` closes the source buffer and returns. As in Org and Markdown, arrows and
 PageUp/PageDown move point, and the view scrolls only when point would leave it;
 Space scrolls a whole page and point keeps its screen row. The mouse wheel
 scrolls the view and keeps point on screen. The source view hides line numbers
@@ -1915,7 +1949,7 @@ colors. Quoted values and comments do not introduce embedded blocks.
 | `f 0` to `f 5`      | Set the fold depth for source symbols; `f 0` opens everything                                   |
 | `r`                 | Search every mark in the global ring, this file's included                                      |
 | `g m`               | Search only this file's marks                                                                   |
-| `b`                 | Return to the last mark                                                                         |
+| `b`                 | Visit mark and rotate older marks                                                               |
 | `t`                 | Show the symbol tree; focus it if only one pane fits or it is already open; in the tree, accept |
 
 Source marks remain available when the same file is reopened. In the symbol
@@ -2169,7 +2203,7 @@ selected link.
 
 Left click enters the displayed file at the clicked source line and column,
 including when the clicked text is a link. Border, separator, retained modeline
-and unmapped padding clicks do nothing. `q` returns from another file; `b` returns
+and unmapped padding clicks do nothing. `[` returns from another file; `b` returns
 to the previous point after a same-file click.
 
 ### Storing links

@@ -2,7 +2,7 @@
 use super::tests::support::{file_link, view_from_resource, view_from_text};
 use super::{
     App, Navigation, SourceView,
-    buffer::BufferMarks,
+    buffer::{BufferMarks, CommandEffects},
     buffer_store::{BufferId, BufferStore, Provisional, Registered},
     canvas::Canvas,
     cell_map::{Hit, Witness},

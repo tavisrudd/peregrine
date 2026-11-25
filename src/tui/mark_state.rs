@@ -1,0 +1,106 @@
+//! Generic region commands over the existing selected-window capabilities.
+use super::buffer::SelectedView;
+use super::keymap::Command;
+use super::mark_ring::FileMark;
+use super::motion::Move;
+use super::pulse::LinkPulse;
+
+pub(super) fn run(view: &mut dyn SelectedView, command: Command, repeated: bool) {
+    let Some(marks) = view.region_marks().cloned() else {
+        view.set_echo(Some("No mark set in this buffer".to_owned().into()));
+        return;
+    };
+    let message = match command {
+        Command::DeactivateMark => {
+            marks.activate(false);
+            "Mark deactivated"
+        }
+        Command::SetMark => {
+            let same = view
+                .command_mark()
+                .is_some_and(|point| marks.last().is_some_and(|mark| mark.same_location(&point)));
+            if repeated && marks.last().is_some() {
+                marks.activate(!marks.active());
+            } else if same {
+                marks.activate(true);
+            } else if let Some(point) = view.command_mark() {
+                marks.activate(false);
+                view.push_mark(point);
+                marks.activate(true);
+            }
+            if marks.active() && !repeated && !same {
+                "Mark set"
+            } else if marks.active() {
+                "Mark activated"
+            } else {
+                "Mark deactivated"
+            }
+        }
+        Command::ExchangePointAndMark => {
+            let Some(mark) = marks.last() else {
+                view.set_echo(Some("No mark set in this buffer".to_owned().into()));
+                return;
+            };
+            let Some(point) = view.command_mark() else {
+                return;
+            };
+            let target = FileMark::source(view.position_path(), None, mark);
+            if !view.land_on_mark(&target) {
+                return;
+            }
+            marks.replace_mark(point);
+            marks.activate(true);
+            if marks.active() {
+                "Mark activated"
+            } else {
+                "Mark deactivated"
+            }
+        }
+        Command::MarkWholeBuffer => {
+            let Some(origin) = view.command_mark() else {
+                return;
+            };
+            marks.activate(false);
+            view.push_mark(origin);
+            marks.activate(true);
+            view.set_tree_focus(false);
+            view.selected_named_command(Command::End);
+            let Some(end) = view.command_mark() else {
+                return;
+            };
+            view.selected_named_command(Command::Start);
+            marks.activate(false);
+            view.push_mark(end);
+            marks.activate(true);
+            "Mark set"
+        }
+        _ => return,
+    };
+    view.set_echo(Some(message.to_owned().into()));
+}
+
+/// Local pop changes the shared ring only after the selected window lands.
+pub(super) fn pop(view: &mut dyn SelectedView) -> bool {
+    let Some(mark) = view.region_marks().and_then(|marks| marks.last()) else {
+        view.set_echo(Some("No mark set in this buffer".to_owned().into()));
+        return false;
+    };
+    if !view.land_local_mark(&mark) {
+        return false;
+    }
+    view.region_marks().unwrap().rotate();
+    *view.link_flash_mut() = Some(LinkPulse::new(mark.source_line, String::new()));
+    true
+}
+
+/// Record the origin only when a shared window operation changes point.
+pub(super) fn jump<V: SelectedView + ?Sized>(view: &mut V, navigate: impl FnOnce(&mut V)) {
+    view.point_motion_started();
+    let before = view.command_mark();
+    navigate(view);
+    view.push_mark_if_point_changed(before);
+}
+
+pub(super) fn edge(view: &mut dyn SelectedView, motion: Move) {
+    jump(view, |view| view.apply_move(motion));
+}

@@ -3,6 +3,7 @@
 use super::support::{app, land_stage, outline_offset};
 use crate::folds::Folds;
 use crate::tui::App;
+use crate::tui::buffer::CommandEffects;
 use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -16,21 +17,27 @@ fn document_mark_insertion_retains_viewport_rows_and_newest_locations() {
     let mut scrolled = first.clone();
     scrolled.screen_offset = 8;
     app.push_mark(first.clone());
-    app.push_mark(scrolled);
-    assert_eq!(app.buffer.marks().snapshot(), vec![first.clone()]);
+    app.push_mark(scrolled.clone());
+    assert_eq!(
+        app.buffer.marks().snapshot(),
+        vec![first.clone(), scrolled.clone()]
+    );
 
     let mut wrapped = first.clone();
     wrapped.visual_row += 1;
     app.push_mark(wrapped.clone());
-    assert_eq!(app.buffer.marks().snapshot(), vec![first, wrapped]);
+    assert_eq!(
+        app.buffer.marks().snapshot(),
+        vec![first, scrolled, wrapped]
+    );
 
     app.buffer.marks().clear();
     for line in 1..=65 {
         app.push_mark(app.mark_for_line(line, 0, 0).unwrap());
     }
     let retained = app.buffer.marks().snapshot();
-    assert_eq!(retained.len(), 64);
-    assert_eq!(retained.first().unwrap().source_line, 2);
+    assert_eq!(retained.len(), 17);
+    assert_eq!(retained.first().unwrap().source_line, 49);
     assert_eq!(retained.last().unwrap().source_line, 65);
 }
 
@@ -52,8 +59,8 @@ fn mark_ring_pops_jumps_in_order_without_recording_scrolls() {
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
-    assert_eq!(app.current_mark(), Some(first));
-    assert!(app.buffer.marks().is_empty());
+    assert_eq!(app.current_mark(), Some(first.clone()));
+    assert_eq!(app.buffer.marks().snapshot(), vec![first.clone(), second]);
 }
 
 #[test]
@@ -106,18 +113,20 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
     }
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
+    assert!(!app.buffer.marks().active());
+    assert_eq!(app.buffer.marks().last(), Some(origin.clone()));
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin.clone()));
 
     app.start_search(1);
     app.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
     app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    assert!(app.buffer.marks().is_empty());
+    assert_eq!(app.buffer.marks().snapshot(), vec![origin.clone()]);
 
     app.enter_tree();
     app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
     app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
+    assert_eq!(*app.buffer.marks(), vec![origin.clone(), origin.clone()]);
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin.clone()));
 
@@ -126,7 +135,10 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
+    assert_eq!(
+        *app.buffer.marks(),
+        vec![origin.clone(), origin.clone(), origin.clone()]
+    );
     app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
     assert_eq!(app.current_mark(), Some(origin));
 }
@@ -266,7 +278,7 @@ fn mark_pop_reveals_comment_hidden_after_mark_was_saved() {
 }
 
 #[test]
-fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
+fn b_after_fold_keeps_the_mark_local_and_tab_restores_the_fold() {
     let mut app = App::new(
         "* Parent\n** Child\nChild body.\n* Later\n",
         Path::new("x.org"),
@@ -283,31 +295,16 @@ fn b_after_fold_uses_fold_return_and_preserves_mark_ring() {
         screen_offset: before.screen_offset,
     };
     app.set_fold(Some(true));
-    assert!(crate::tui::pop_mark_unfolds_fold(&app, Some(&saved)));
-    let (_, allocations) = crate::alloc_count::count_allocations(|| {
-        for _ in 0..100 {
-            std::hint::black_box(crate::tui::pop_mark_unfolds_fold(&app, Some(&saved)));
-        }
-    });
-    assert_eq!(allocations, 0, "canonical fold checks allocated");
-    app.set_fold(Some(false));
+    let folded = app.folded.clone();
+    assert!(
+        !app.pop_mark(),
+        "folding does not manufacture a buffer mark"
+    );
+    assert_eq!(app.folded, folded, "local pop does not undo the fold");
+    app.named_input_command(ViewCommand::ToggleFold);
     crate::tui::restore_fold_point(&mut app, &saved);
     assert_eq!(app.current_mark(), Some(before));
     assert!(app.buffer.marks().is_empty());
-    assert!(!crate::tui::pop_mark_unfolds_fold(&app, Some(&saved)));
-    assert!(!crate::tui::pop_mark_unfolds_fold(&app, None));
-    app.set_fold(Some(true));
-    let wrong_heading = crate::tui::FoldReturn {
-        exact: None,
-        heading_line: saved.heading_line + 1,
-        ..saved.clone()
-    };
-    assert!(!crate::tui::pop_mark_unfolds_fold(
-        &app,
-        Some(&wrong_heading)
-    ));
-    app.enter_tree();
-    assert!(!crate::tui::pop_mark_unfolds_fold(&app, Some(&saved)));
 }
 
 #[test]
@@ -371,7 +368,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
         ),
         None
     );
-    assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
+    assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
     assert_eq!(nav.app.folded, folded);
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert_eq!(nav.app.current_mark(), Some(folded_point));
@@ -379,10 +376,11 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     land_stage(&mut nav);
     let (ran, key) = run_waiting_command(&mut nav, &document, None, screen);
     assert!(ran);
-    assert_eq!(key, None);
+    assert_eq!(key, Some((ViewCommand::PopMark, None)));
+    assert!(nav.app.named_input_command(ViewCommand::PopMark));
     assert!(!nav.app.folded.contains(&outline_offset(&nav.app, "Child")));
-    land_stage(&mut nav);
-    crate::tui::settle_fold_return(&mut nav);
+    // Local mark landing reveals its target directly after the stage barrier.
+    assert!(nav.stage_rx.is_none());
     let restored = nav.app.current_mark().unwrap();
     assert_eq!(restored.exact, before.exact);
     assert_eq!(
@@ -408,10 +406,6 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
 
     // A normal mark pop remains the named command's ordinary action.
-    assert!(!crate::tui::pop_mark_unfolds_fold(
-        &nav.app,
-        nav.fold_return.as_ref()
-    ));
     screen.width = 50;
     nav.app.record_resize(50, 12);
     nav.stage_rx = Some(spawn_view_update(&nav.app));
@@ -437,7 +431,7 @@ fn pop_mark_resolves_fold_return_before_a_resize_stage() {
     assert_eq!(command, ViewCommand::PopMark);
     assert_eq!(original_key, None);
     assert!(nav.app.named_input_command(command));
-    assert!(nav.app.buffer.marks().is_empty());
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
 }
 
 #[test]
@@ -490,19 +484,12 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     peer.folded.remove(&child);
     peer.reflow(25, 12);
     assert!(nav.app.folded.contains(&child));
-    assert!(!crate::tui::pop_mark_unfolds_fold(
-        &nav.app,
-        nav.fold_return.as_ref()
-    ));
     assert_eq!(nav.app.current_mark(), Some(folded_point.clone()));
 
     // A peer closing it makes the same saved fold return eligible again.
     peer.folded.insert(child);
     peer.reflow(25, 12);
-    assert!(crate::tui::pop_mark_unfolds_fold(
-        &nav.app,
-        nav.fold_return.as_ref()
-    ));
+    assert!(nav.app.buffer.shared_state().contains_fold(child));
     assert_eq!(nav.app.current_mark(), Some(folded_point.clone()));
 
     // Resolve an ordinary pop while canonical folds show the entry open.
@@ -543,7 +530,7 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
     assert_eq!(original_key, None);
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert!(nav.app.named_input_command(command));
-    assert!(nav.app.buffer.marks().is_empty());
+    assert_eq!(nav.app.buffer.marks().snapshot(), marks);
 }
 
 #[test]

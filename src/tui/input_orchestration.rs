@@ -743,6 +743,7 @@ pub(super) fn window_minor_mode(nav: &Navigation) -> Option<KeyMode> {
 /// one rule over them is [`active_minor_modes`].
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct MinorModeFacts {
+    pub region: bool,
     /// The frame overlay's mode, and whether it hosts entries over the
     /// window (a picker whose commands `M-x` may run).
     pub overlay: Option<KeyMode>,
@@ -767,6 +768,10 @@ impl MinorModeFacts {
     /// modes switched on in the focused window's key state.
     pub(super) fn of(nav: &Navigation, overlay: &Overlay, keymap: &Keymap) -> Self {
         Self {
+            region: nav
+                .selected_view()
+                .region_marks()
+                .is_some_and(|marks| marks.active()),
             overlay: overlay.key_mode(),
             overlay_hosts: overlay.entry_capabilities().is_some(),
             window: window_minor_mode(nav).filter(|mode| *mode != KeyMode::Tree),
@@ -836,6 +841,9 @@ pub(super) fn active_minor_modes(facts: &MinorModeFacts, purpose: ActiveFor) -> 
         }
         for mode in facts.enabled.iter() {
             modes.push(mode);
+        }
+        if facts.region {
+            modes.push(KeyMode::Region);
         }
     }
     modes

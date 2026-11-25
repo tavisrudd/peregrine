@@ -1892,17 +1892,14 @@ Tree-only views and viewport previews answer with their selected position.
 - =src/tui/visibility_dispatch.rs=: named depth/cycle commands, visibility
   staging waits and waiting-command consumption. Delegated actions retain their
   command identity and optional original key instead of translating names into
-  physical bindings. The named
-  =PopMark= command resolves an eligible fold return to =UnfoldEntry= before a
-  wait, so its replay uses the normal visibility action and restores point
-  after adoption. Fold-return capture runs only inside these resolved entry-fold
-  commands; the loop keeps no key-code capture. Navigation owns stage_wait and companion focus; the parent
-  retains ScreenSize, FoldLanding, CycleAt, narrowing and heading-display
-  dispatch. run_core retains the live polling, input, draw and present phases;
-  =normalise_input= keeps the queue and hold order. Named drawer and child-fold commands use the same
-  viewport stage plan as their keys. The shared mark-pop policy discards the
-  landing marker before choosing local marks or cross-buffer history; staged
-  ordinary pops keep their already resolved action.
+  physical bindings. Fold-return capture runs only inside entry-fold
+  commands; the loop keeps no key-code capture. Navigation owns stage_wait
+  and companion focus; the parent retains ScreenSize, FoldLanding, CycleAt,
+  narrowing and heading-display dispatch. run_core retains live polling,
+  input, drawing and presentation. Named drawer and child-fold commands use
+  the shared viewport stage plan. A queued local mark pop keeps its resolved
+  action and rotates the buffer's marks after landing; it never undoes folds.
+  TAB restores an entry through the explicit unfold command.
 - =src/tui/input_orchestration.rs=: bounded input choices, ordered idle waits,
   terminal read and resize admission, typeahead classification and cap,
   input/echo/repaint predicates, scroll burst collection, page/wheel ramps and

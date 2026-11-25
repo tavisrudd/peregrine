@@ -404,13 +404,13 @@ fn external_mark_picker(
     let doc = OutlineDocument::from_source(mode, current_text, current_path);
     let mut app = App::from_document(&doc, current_path, size.0, size.1);
     configure(&mut app);
-    let mut nav = Navigation::new(app, None, false, current_path.to_owned());
+    let nav = Navigation::new(app, None, false, current_path.to_owned());
     for (path, line, line_in_heading, heading_offset) in marks {
         let mut saved = mark_in(path.to_str().unwrap());
         saved.mark.source_line = *line;
         saved.mark.line_in_heading = *line_in_heading;
         saved.mark.heading_offset = *heading_offset;
-        nav.global_marks.push(saved);
+        nav.global_marks.edit(|entries| entries.push(saved));
     }
     let picker = MarkPicker::new(&nav, &doc, super::Ring::Global);
     (doc, nav, picker)
@@ -533,6 +533,10 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
         .map(|(line, within)| (external_path.clone(), line, within, Some(0)))
         .collect();
     marks.push((current_path.clone(), 3, 2, Some(0)));
+    // r reads only its supplied global list; these presentation rows are not
+    // implicitly taken from the local marks configured below.
+    marks.push((current_path.clone(), 1, 0, Some(0)));
+    marks.push((current_path.clone(), 8, 1, Some(folded_heading)));
     let (current_doc, nav, mut picker) = external_mark_picker(
         &current_path,
         current_text,
@@ -562,7 +566,7 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
             });
         },
     );
-    let ring_before = nav.global_marks.earlier_files.clone();
+    let ring_before = nav.global_marks.snapshot();
     let own_mark_count = nav.window().own_marks().len();
 
     assert!(picker.label_job.is_some());
@@ -602,12 +606,12 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
             .context
             .is_empty()
     );
-    assert_eq!(nav.global_marks.earlier_files, ring_before);
+    assert_eq!(nav.global_marks.snapshot(), ring_before);
     assert_eq!(nav.window().own_marks().len(), own_mark_count);
 
     let buffer_picker = MarkPicker::new(&nav, &current_doc, Ring::Buffer);
-    assert_eq!(buffer_picker.matches.len(), 3);
-    assert_eq!(buffer_picker.listed, 3);
+    assert_eq!(buffer_picker.matches.len(), 2);
+    assert_eq!(buffer_picker.listed, 2);
     assert_eq!(
         buffer_picker.candidates[buffer_picker.matches[0]]
             .mark
@@ -619,7 +623,7 @@ fn async_file_labels_filter_hidden_marks_and_keep_the_selected_identity() {
         current_path
     );
     assert!(buffer_picker.label_job.is_none());
-    assert_eq!(nav.global_marks.earlier_files, ring_before);
+    assert_eq!(nav.global_marks.snapshot(), ring_before);
     assert_eq!(nav.window().own_marks().len(), own_mark_count);
 
     picker.label_job.take();
@@ -1057,7 +1061,11 @@ fn panel_draw_and_mouse_use_their_explicit_layouts() {
     let document = OutlineDocument::org(&source);
     let mut picker = Some(Box::new(MarkPicker::new(&nav, &document, Ring::Buffer)));
     picker.as_mut().unwrap().wait_for_labels();
-    assert!(picker.as_ref().unwrap().matches.len() >= 30);
+    assert_eq!(
+        picker.as_ref().unwrap().matches.len(),
+        17,
+        "current plus 16 older marks"
+    );
     let matches = picker.as_ref().unwrap().matches.clone();
     search_ui::check_presented_panel_mouse(
         CandidateCapacity::HalfFrame,
@@ -1177,26 +1185,15 @@ fn named_endpoints_select_mark_results_and_noop_keeps_pending_accept() {
 }
 
 #[test]
-fn the_global_ring_does_not_list_generated_buffers() {
+fn the_global_ring_can_list_live_generated_buffers() {
     for generated in [crate::mode::LOG_PATH, crate::mode::HELP_PATH] {
         let saved = mark_in(generated);
-        assert!(
-            !MarkPicker::in_ring(&crate::test_fixtures::CATALOG, None, &saved),
-            "r lists {generated}"
-        );
+        assert!(MarkPicker::in_ring(None, &saved), "r lists {generated}");
         // `g m` in that buffer still lists its own marks.
         let key = (saved.path.clone(), None);
-        assert!(MarkPicker::in_ring(
-            &crate::test_fixtures::CATALOG,
-            Some(&key),
-            &saved
-        ));
+        assert!(MarkPicker::in_ring(Some(&key), &saved));
     }
-    assert!(MarkPicker::in_ring(
-        &crate::test_fixtures::CATALOG,
-        None,
-        &mark_in("notes/a.org")
-    ));
+    assert!(MarkPicker::in_ring(None, &mark_in("notes/a.org")));
 }
 
 #[test]

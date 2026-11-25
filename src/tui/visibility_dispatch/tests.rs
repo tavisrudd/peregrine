@@ -129,7 +129,7 @@ fn named_entry_folds_do_not_replay_rebound_arrows() {
                     &mut nav,
                     &document,
                     None,
-                    ViewCommand::PopMark,
+                    ViewCommand::UnfoldEntry,
                     screen,
                     None
                 )

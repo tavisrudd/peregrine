@@ -1,5 +1,6 @@
 //! Read-only outline browser over the same renderer used by fzf previews.
 
+use self::buffer::CommandEffects;
 use self::buffer::SelectedView;
 use self::entry_view::EntryWindow;
 use self::fold_state::FoldUndo;
@@ -89,11 +90,12 @@ mod interaction_context;
 mod interaction_details;
 mod interaction_event_context;
 mod mark_ring;
+mod mark_state;
 mod pointer_context;
 mod visit_ring;
 use document_view::App;
 use document_view::viewport_preview::ViewportPreview;
-use mark_ring::{FileMark, GlobalMarkRing, file_location, promote_mark};
+use mark_ring::{FileMark, GlobalMarkRing, file_location};
 mod entry_pointer;
 pub(crate) mod entry_view;
 mod fatal_signal;
@@ -1101,44 +1103,6 @@ impl App {
             .then_some(document.canonical_range().start + section.start - self.source_byte_base))
     }
 
-    fn push_mark(&mut self, mark: Mark) {
-        self.buffer.marks().insert(mark);
-    }
-
-    fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
-        if let Some(before) = before
-            && self
-                .current_mark()
-                .is_some_and(|after| !after.same_location(&before))
-        {
-            self.push_mark(before);
-        }
-    }
-
-    fn mark_is_current(&self, mark: &Mark) -> bool {
-        self.current_mark()
-            .is_some_and(|current| current.same_location(mark))
-    }
-
-    fn discard_current_mark(&mut self) {
-        if self.buffer.marks().last().is_some_and(|mark| {
-            self.link_landing
-                .as_ref()
-                .is_some_and(|landing| landing.same_location(&mark))
-                && self.mark_is_current(&mark)
-        }) {
-            self.buffer.marks().pop();
-            self.link_landing = None;
-        }
-    }
-
-    fn record_link_landing(&mut self) {
-        if let Some(mark) = self.current_mark() {
-            self.push_mark(mark.clone());
-            self.link_landing = Some(mark);
-        }
-    }
-
     fn pulse_mark(&self) -> Option<Mark> {
         if self.viewport_preview.is_some() {
             self.current_mark()
@@ -1195,26 +1159,7 @@ impl App {
     }
 
     fn record_link_jump(&mut self, before: Option<Mark>) {
-        let changed = before
-            .clone()
-            .is_some_and(|mark| !self.mark_is_current(&mark));
         self.push_mark_if_point_changed(before);
-        if changed {
-            self.record_link_landing();
-        }
-    }
-
-    /// `Home`, `End` and `g s`, `g e`: to an edge of the rows, leaving a
-    /// mark where point was.
-    fn edge_with_mark(&mut self, edge: Move) {
-        let before = self.cursor;
-        let mark = self.current_mark();
-        self.apply_move(edge);
-        if self.cursor != before
-            && let Some(mark) = mark
-        {
-            self.push_mark(mark);
-        }
     }
 
     /// Run the window-owned part of a named command without inventing a key
@@ -1253,23 +1198,22 @@ impl App {
             C::IsearchReverse => self.start_search(-1),
             C::Recenter => self.recenter(),
             C::PopMark => {
-                if !self.pop_mark() {
+                if !mark_state::pop(self) {
                     self.recenter.reset();
                     return false;
                 }
-                self.pulse_current_line();
             }
-            C::NextSibling => self.jump_with_mark(|app| app.sibling_entry(true)),
-            C::PreviousSibling => self.jump_with_mark(|app| app.sibling_entry(false)),
-            C::UpHeading => self.jump_with_mark(Self::up_entry),
-            C::Start => self.edge_with_mark(Move::Start),
-            C::End => self.edge_with_mark(Move::End),
-            C::NextItem => self.jump_with_mark(|app| {
+            C::NextSibling => mark_state::jump(self, |app| app.sibling_entry(true)),
+            C::PreviousSibling => mark_state::jump(self, |app| app.sibling_entry(false)),
+            C::UpHeading => mark_state::jump(self, Self::up_entry),
+            C::Start => mark_state::edge(self, Move::Start),
+            C::End => mark_state::edge(self, Move::End),
+            C::NextItem => mark_state::jump(self, |app| {
                 if !app.list_item(true) {
                     app.next_heading();
                 }
             }),
-            C::PreviousItem => self.jump_with_mark(|app| {
+            C::PreviousItem => mark_state::jump(self, |app| {
                 if !app.list_item(false) {
                     app.previous_heading();
                 }
@@ -1319,13 +1263,6 @@ impl App {
         self.top = self.clamp_top(top);
     }
 
-    fn jump_with_mark(&mut self, navigate: impl FnOnce(&mut Self)) {
-        self.cursor_visibility.explicit_motion();
-        let before = self.current_mark();
-        navigate(self);
-        self.push_mark_if_point_changed(before);
-    }
-
     fn reveal_mark_ancestors(&mut self, local_line: usize) {
         if self.reveal_line_ancestors(local_line, true) {
             self.reflow(self.width, self.height);
@@ -1355,64 +1292,9 @@ impl App {
         unfold | self.reveal_folded_elements(&[local_line])
     }
 
+    #[cfg(test)]
     fn pop_mark(&mut self) -> bool {
-        self.pop_mark_with_intent(buffer::MarkLanding::Jump)
-    }
-
-    fn pop_mark_with_intent(&mut self, intent: buffer::MarkLanding) -> bool {
-        let Some(mark) = self.buffer.marks().pop() else {
-            return false;
-        };
-        let Some(local_line) = self.local_line_for_mark(&mark) else {
-            self.buffer.marks().push(mark);
-            return false;
-        };
-        self.cursor_visibility.explicit_motion();
-        self.set_tree_only(false);
-        self.set_tree_search(None);
-        self.set_search(None);
-        self.viewport_preview = None;
-        // Each fold or drawer change may move rows, so the row is found
-        // again only after one.
-        let mut found = None;
-        if intent == buffer::MarkLanding::Restore {
-            found = self.mark_row(&mark);
-        }
-        if found.is_none() {
-            self.reveal_mark_ancestors(local_line);
-            found = self.mark_row(&mark);
-        }
-        if found.is_none() && !self.show_drawers {
-            self.set_show_drawers(true);
-            self.reveal_mark_ancestors(local_line);
-            found = self.mark_row(&mark);
-        }
-        if let Some(found) = found {
-            // A reveal reflow captures the old point; this jump supersedes it.
-            self.cursor_visibility.explicit_motion();
-            let row = found.row;
-            if self
-                .link_landing
-                .as_ref()
-                .is_some_and(|landing| landing.same_location(&mark))
-            {
-                self.link_landing = None;
-            }
-            let (start, end) = self.content_range();
-            if row < start || row >= end {
-                self.widen_content();
-            }
-            self.place_point_on_mark(&mark, found);
-            self.top = self.clamp_top(
-                row.saturating_sub(
-                    mark.screen_offset
-                        .min(self.viewport_height().saturating_sub(1)),
-                ),
-            );
-            return true;
-        }
-        self.buffer.marks().push(mark);
-        false
+        mark_state::pop(self)
     }
 
     fn select_heading(&mut self, offset: usize) {
@@ -1987,8 +1869,8 @@ impl App {
                     self.apply_move(motion);
                 }
             }
-            KeyCode::Home => self.edge_with_mark(Move::Start),
-            KeyCode::Char('G') | KeyCode::End => self.edge_with_mark(Move::End),
+            KeyCode::Home => mark_state::edge(self, Move::Start),
+            KeyCode::Char('G') | KeyCode::End => mark_state::edge(self, Move::End),
             KeyCode::Char('b') => {
                 self.named_input_command(keymap::Command::PopMark);
             }
@@ -2621,68 +2503,15 @@ struct FoldReturn {
     screen_offset: usize,
 }
 
-fn pop_mark_unfolds_fold(app: &App, saved: Option<&FoldReturn>) -> bool {
-    if app.tree_only() || app.search().is_some() {
-        return false;
-    }
-    let Some(saved) = saved else {
-        return false;
-    };
-    if interaction_position(app).0 != Some(saved.heading_line) {
-        return false;
-    }
-    let Some(local_line) = saved.heading_line.checked_sub(app.source_line_base) else {
-        return false;
-    };
-    let Some(offset) = app
-        .facts
-        .source_line_offsets
-        .get(local_line.saturating_sub(1))
-        .and_then(|offset| offset.checked_add(app.source_byte_base))
-    else {
-        return false;
-    };
-    app.buffer.shared_state().contains_fold(offset)
-}
-
-/// The mark command's window and cross-buffer policy after fold-return
-/// admission. Local marks belong to the view; the session ring owns visits.
+/// Tests enter the same generic local command as the event loop.
+#[cfg(test)]
 fn run_pop_mark(
     nav: &mut Navigation,
     pending_visit: &mut Option<PendingVisit>,
     screen: ScreenSize,
 ) {
-    if let Some(view) = nav.source_view.as_ref() {
-        if !view.accepts_global_mark_keys() {
-            return;
-        }
-        let preserve = nav.has_attached_current();
-        let view = nav.source_view.as_mut().unwrap();
-        let (path, revision) = view.mark_key();
-        nav.global_marks.leave_source_with(view, false, preserve);
-        nav.global_marks
-            .discard_current_at(&path, revision.as_deref(), view.mark());
-        if let Some(saved) = nav.global_marks.take() {
-            let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
-            nav.pending_source_open = None;
-            nav.settle(visit, Return::MarkRing, pending_visit);
-        }
-        return;
-    }
-
-    if nav.app.search().is_none() && nav.app.tree_search().is_none() {
-        nav.app.discard_current_mark();
-        if nav.app.buffer.marks().is_empty() && !nav.global_marks.earlier_files.is_empty() {
-            let saved = nav.global_marks.take().unwrap();
-            let visit = nav.visit(saved, Return::MarkRing, screen.width, screen.height);
-            nav.pending_source_open = None;
-            nav.settle(visit, Return::MarkRing, pending_visit);
-            return;
-        }
-    }
-    if nav.app.pop_mark() {
-        nav.app.pulse_current_line();
-    }
+    let _ = (pending_visit, screen);
+    mark_state::pop(nav.selected_view_mut());
 }
 
 fn interaction_position(app: &App) -> (Option<usize>, isize, bool) {
@@ -5875,11 +5704,7 @@ fn run_core_loop(
                         // The wait already resolved this as a mark action. Run it
                         // once against the adopted view; a later fold cannot
                         // reclassify it as a fold-return command.
-                        run_pop_mark(
-                            &mut runtime.navigation,
-                            &mut pending_visit,
-                            runtime.frame.display.requested,
-                        );
+                        mark_state::pop(runtime.navigation.selected_view_mut());
                     } else {
                         runtime.frame.input.deferred_command = Some(command);
                         runtime.frame.input.deferred_event =
@@ -7894,6 +7719,7 @@ fn run_core_loop(
                             _ => resolution,
                         };
                     }
+                    let mut repeated = false;
                     if let KeyResolution::Command(command) = resolution {
                         if overlay::hosted_refuses(runtime, command) {
                             break 'turn Ok(Redraw);
@@ -7904,7 +7730,7 @@ fn run_core_loop(
                             && runtime.frame.input.interaction_timing.snapshot_ready;
                         let already_admitted =
                             overlay_insertion_admitted && command == ViewCommand::InputSelfInsert;
-                        let repeated =
+                        repeated =
                             !snapshot_reply && !already_admitted && runtime.admit_command(command);
                         if command == ViewCommand::RefreshInteractionStats {
                             if repeated {
@@ -7923,6 +7749,7 @@ fn run_core_loop(
                     runtime.frame.input.which_key_due = matches!(resolution, KeyResolution::Prefix)
                         .then(|| Instant::now() + WHICH_KEY_DELAY);
                     let invocation = commands::Invocation {
+                        repeated,
                         key: original_key,
                         pointer_column: match event_input {
                             Some(Event::Mouse(mouse)) => Some(mouse.column as usize),

@@ -1,139 +1,232 @@
-//! Buffer-local mark storage and session-wide file history.
-//! Storage and navigation adapters retain their existing owners.
-use super::{App, Mark, SourceView};
+//! Buffer-local current mark and older marks, plus session-wide global history.
+//! Leaving a buffer does not export or drain its marks. A push publishes a global
+//! entry only when its buffer differs from the newest entry; local pop rotates.
+//! Lock order is local state, handle binding, global history, never reversed.
+use super::{App, Mark, SourceView, buffer::CommandEffects};
 use crate::position::{Affinity, LiteralPosition, Origin, SnapshotPosition};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex, MutexGuard, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-const MARK_CAPACITY: usize = 64;
+const MARK_CAPACITY: usize = 16;
 
-pub(super) trait SameLocation {
-    fn same_location(&self, other: &Self) -> bool;
-}
-
-impl SameLocation for Mark {
-    fn same_location(&self, other: &Self) -> bool {
-        Mark::same_location(self, other)
-    }
-}
-
-fn insert_mark<M: SameLocation>(marks: &mut Vec<M>, mark: M) {
-    if marks.last().is_some_and(|last| last.same_location(&mark)) {
-        return;
-    }
+fn push_bounded<M>(marks: &mut Vec<M>, mark: M) {
     let excess = marks.len().saturating_add(1).saturating_sub(MARK_CAPACITY);
     marks.drain(..excess);
     marks.push(mark);
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct MarkSnapshot<M> {
+    pub mark: Option<M>,
+    pub older: Vec<M>,
+}
+impl<M> From<Vec<M>> for MarkSnapshot<M> {
+    fn from(mut older: Vec<M>) -> Self {
+        Self {
+            mark: older.pop(),
+            older,
+        }
+    }
+}
+impl<M: Clone> MarkSnapshot<M> {
+    pub(super) fn iter(&self) -> impl Iterator<Item = &M> {
+        self.older.iter().chain(&self.mark)
+    }
+
+    pub(super) fn try_map<E>(
+        &self,
+        mut map: impl FnMut(M) -> Result<Option<M>, E>,
+    ) -> Result<Self, E> {
+        let mark = self.mark.clone().map(&mut map).transpose()?.flatten();
+        let mut older = Vec::with_capacity(self.older.len());
+        for mark in &self.older {
+            older.extend(map(mark.clone())?);
+        }
+        Ok(Self { mark, older })
+    }
+}
+
+#[derive(Debug)]
+struct RingInner<M> {
+    state: Mutex<MarkSnapshot<M>>,
+    active: AtomicBool,
+}
+/// Publication permission belongs to an installed handle, never its shared state.
+#[derive(Debug)]
+pub(super) struct MarkBinding {
+    global: Weak<Mutex<Vec<FileMark>>>,
+    target: ReturnTarget,
+    path: PathBuf,
+    revision: Option<String>,
+}
 #[derive(Debug)]
 pub(super) struct MarkRing<M> {
-    marks: Arc<Mutex<Vec<M>>>,
+    marks: Arc<RingInner<M>>,
+    binding: Mutex<Option<MarkBinding>>,
 }
 impl<M> Default for MarkRing<M> {
     fn default() -> Self {
-        Self {
-            marks: Arc::new(Mutex::new(Vec::new())),
-        }
+        Vec::new().into()
     }
 }
 impl<M> Clone for MarkRing<M> {
     fn clone(&self) -> Self {
         Self {
             marks: self.marks.clone(),
+            binding: Mutex::new(None),
         }
     }
 }
 impl<M> From<Vec<M>> for MarkRing<M> {
     fn from(marks: Vec<M>) -> Self {
+        MarkSnapshot::from(marks).into()
+    }
+}
+impl<M> From<MarkSnapshot<M>> for MarkRing<M> {
+    fn from(state: MarkSnapshot<M>) -> Self {
         Self {
-            marks: Arc::new(Mutex::new(marks)),
+            marks: Arc::new(RingInner {
+                state: Mutex::new(state),
+                active: AtomicBool::new(false),
+            }),
+            binding: Mutex::new(None),
         }
     }
 }
 impl<M> MarkRing<M> {
+    fn state(&self) -> MutexGuard<'_, MarkSnapshot<M>> {
+        self.marks.state.lock().expect("mark ring is not poisoned")
+    }
     pub(super) fn shares_storage(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.marks, &other.marks)
     }
-    pub(super) fn push(&self, mark: M) {
-        self.marks
+    pub(super) fn active(&self) -> bool {
+        self.marks.active.load(Ordering::Relaxed)
+    }
+    pub(super) fn activate(&self, active: bool) {
+        self.marks.active.store(active, Ordering::Relaxed);
+    }
+    pub(super) fn replace_mark(&self, mark: M) {
+        self.state().mark = Some(mark);
+    }
+    pub(super) fn suspend_publication(&self) -> Option<MarkBinding> {
+        self.binding
             .lock()
-            .expect("mark ring is not poisoned")
-            .push(mark);
+            .expect("mark binding is not poisoned")
+            .take()
     }
-    pub(super) fn pop(&self) -> Option<M> {
-        self.marks.lock().expect("mark ring is not poisoned").pop()
+    pub(super) fn restore_publication(&self, binding: Option<MarkBinding>) {
+        *self.binding.lock().expect("mark binding is not poisoned") = binding;
     }
+    pub(super) fn bind(
+        &self,
+        global: &GlobalMarkRing,
+        target: ReturnTarget,
+        path: &Path,
+        revision: Option<&str>,
+    ) {
+        self.restore_publication(Some(MarkBinding {
+            global: Arc::downgrade(&global.entries),
+            target,
+            path: path.to_owned(),
+            revision: revision.map(str::to_owned),
+        }));
+    }
+    #[cfg(test)]
     pub(super) fn len(&self) -> usize {
-        self.marks.lock().expect("mark ring is not poisoned").len()
+        let state = self.state();
+        state.older.len() + usize::from(state.mark.is_some())
     }
+    #[cfg(test)]
     pub(super) fn is_empty(&self) -> bool {
         self.len() == 0
     }
+    #[cfg(test)]
     pub(super) fn clear(&self) {
-        self.marks
-            .lock()
-            .expect("mark ring is not poisoned")
-            .clear();
-    }
-    pub(super) fn take(&self) -> Vec<M> {
-        std::mem::take(&mut *self.marks.lock().expect("mark ring is not poisoned"))
-    }
-    pub(super) fn any(&self, predicate: impl FnMut(&M) -> bool) -> bool {
-        self.marks
-            .lock()
-            .expect("mark ring is not poisoned")
-            .iter()
-            .any(predicate)
+        let mut state = self.state();
+        state.older.clear();
+        state.mark = None;
+        self.activate(false);
     }
 }
-impl<M: SameLocation> MarkRing<M> {
-    pub(super) fn insert(&self, mark: M) {
-        insert_mark(
-            &mut self.marks.lock().expect("mark ring is not poisoned"),
-            mark,
-        );
+impl MarkRing<Mark> {
+    /// The one origin writer. Explicit commands deactivate before replacing an anchor.
+    pub(super) fn insert(&self, mark: Mark) {
+        if self.active() {
+            return;
+        }
+        let mut state = self.state();
+        if let Some(old) = state.mark.replace(mark) {
+            push_bounded(&mut state.older, old);
+        }
+        let binding = self.binding.lock().expect("mark binding is not poisoned");
+        if let Some(binding) = &*binding
+            && let Some(global) = binding.global.upgrade()
+        {
+            GlobalMarkRing { entries: global }.publish(
+                binding.target,
+                &binding.path,
+                binding.revision.as_deref(),
+                state.mark.as_ref().unwrap(),
+            );
+        }
     }
-}
-impl<M: PartialEq> MarkRing<M> {
-    pub(super) fn matches(&self, expected: &[M]) -> bool {
-        self.marks
-            .lock()
-            .expect("mark ring is not poisoned")
-            .as_slice()
-            == expected
+    #[cfg(test)]
+    pub(super) fn push(&self, mark: Mark) {
+        self.insert(mark);
     }
 }
 impl<M: Clone> MarkRing<M> {
+    pub(super) fn rotate(&self) {
+        let mut state = self.state();
+        if let Some(next) = state.older.pop()
+            && let Some(mark) = state.mark.replace(next)
+        {
+            state.older.insert(0, mark);
+        }
+        self.activate(false);
+    }
+    #[cfg(test)]
+    pub(super) fn pop(&self) -> Option<M> {
+        let mark = self.last()?;
+        self.rotate();
+        Some(mark)
+    }
     pub(super) fn last(&self) -> Option<M> {
-        self.marks
-            .lock()
-            .expect("mark ring is not poisoned")
-            .last()
-            .cloned()
+        self.state().mark.clone()
     }
     pub(super) fn snapshot(&self) -> Vec<M> {
-        self.marks
-            .lock()
-            .expect("mark ring is not poisoned")
-            .clone()
+        let state = self.state();
+        state.older.iter().chain(&state.mark).cloned().collect()
+    }
+    pub(super) fn capture(&self) -> MarkSnapshot<M> {
+        self.state().clone()
     }
     #[cfg(test)]
     pub(super) fn iter(&self) -> std::vec::IntoIter<M> {
         self.snapshot().into_iter()
     }
 }
+impl<M: PartialEq + Clone> MarkRing<M> {
+    pub(super) fn matches(&self, expected: &MarkSnapshot<M>) -> bool {
+        *self.state() == *expected
+    }
+}
 #[cfg(test)]
-impl<M: PartialEq> PartialEq<Vec<M>> for MarkRing<M> {
+impl<M: PartialEq + Clone> PartialEq<Vec<M>> for MarkRing<M> {
     fn eq(&self, other: &Vec<M>) -> bool {
-        &*self.marks.lock().expect("mark ring is not poisoned") == other
+        self.snapshot() == *other
     }
 }
 #[cfg(test)]
 impl<M: PartialEq + Clone> PartialEq for MarkRing<M> {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.marks, &other.marks) || self.snapshot() == other.snapshot()
+        self.shares_storage(other) || self.capture() == other.capture()
     }
 }
 
@@ -150,14 +243,6 @@ pub(super) struct FileMark {
     pub(super) path: PathBuf,
     pub(super) revision: Option<String>,
     pub(super) mark: Mark,
-}
-
-impl SameLocation for FileMark {
-    fn same_location(&self, other: &Self) -> bool {
-        self.path == other.path
-            && self.revision == other.revision
-            && self.mark.same_location(&other.mark)
-    }
 }
 
 impl FileMark {
@@ -357,96 +442,82 @@ pub(super) fn file_location(
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct GlobalMarkRing {
-    pub(super) earlier_files: Vec<FileMark>,
+    entries: Arc<Mutex<Vec<FileMark>>>,
 }
-
 impl GlobalMarkRing {
-    pub(super) fn push(&mut self, mark: FileMark) {
-        insert_mark(&mut self.earlier_files, mark);
+    pub(super) fn bind_view(
+        &self,
+        view: &dyn CommandEffects,
+        path: &Path,
+        revision: Option<&str>,
+        target: ReturnTarget,
+    ) {
+        if let Some(marks) = view.region_marks() {
+            marks.bind(self, target, path, revision);
+        }
     }
 
+    pub(super) fn snapshot(&self) -> Vec<FileMark> {
+        self.entries
+            .lock()
+            .expect("global mark ring is not poisoned")
+            .clone()
+    }
+    pub(super) fn edit<R>(&self, edit: impl FnOnce(&mut Vec<FileMark>) -> R) -> R {
+        edit(
+            &mut self
+                .entries
+                .lock()
+                .expect("global mark ring is not poisoned"),
+        )
+    }
+    /// Visit newest first, retaining every entry as Emacs does.
+    pub(super) fn rotate(&self) -> Option<FileMark> {
+        self.edit(|entries| {
+            let mark = entries.last()?.clone();
+            entries.rotate_right(1);
+            Some(mark)
+        })
+    }
+
+    pub(super) fn undo_rotation(&self, mark: &FileMark) {
+        self.edit(|entries| {
+            if entries.first() == Some(mark) {
+                entries.rotate_left(1);
+            }
+        });
+    }
+    fn publish(&self, target: ReturnTarget, path: &Path, revision: Option<&str>, mark: &Mark) {
+        self.edit(|entries| {
+            if entries.last().is_none_or(|last| {
+                last.target != target || last.path != path || last.revision.as_deref() != revision
+            }) {
+                push_bounded(
+                    entries,
+                    FileMark {
+                        target,
+                        path: path.to_owned(),
+                        revision: revision.map(str::to_owned),
+                        mark: mark.clone(),
+                    },
+                );
+            }
+        });
+    }
     #[cfg(test)]
-    pub(super) fn leave_source(&mut self, view: &mut SourceView, include_point: bool) {
-        self.leave_source_with(view, include_point, false);
+    pub(super) fn push(&self, mark: FileMark) {
+        self.publish(
+            mark.target,
+            &mark.path,
+            mark.revision.as_deref(),
+            &mark.mark,
+        );
     }
-
-    pub(super) fn leave_source_with(
-        &mut self,
-        view: &mut SourceView,
-        include_point: bool,
-        preserve: bool,
-    ) {
-        let (path, revision) = view.mark_key();
-        let marks = if preserve {
-            view.mark_snapshot()
-        } else {
-            view.take_marks()
-        };
-        for mark in marks {
-            self.push(FileMark::source(&path, revision.as_deref(), mark));
-        }
-        if include_point {
-            self.push(FileMark::source(&path, revision.as_deref(), view.mark()));
-        }
-    }
-
-    pub(super) fn source_landing(&mut self, view: &SourceView) {
-        let (path, revision) = view.mark_key();
-        let mark = FileMark::source(&path, revision.as_deref(), view.mark());
-        self.push(mark);
-    }
-
-    pub(super) fn discard_current_at(
-        &mut self,
-        path: &Path,
-        revision: Option<&str>,
-        current: Mark,
-    ) {
-        if self.earlier_files.last().is_some_and(|last| {
-            last.path == path
-                && last.revision.as_deref() == revision
-                && last.mark.same_location(&current)
-        }) {
-            self.earlier_files.pop();
-        }
-    }
-
-    pub(super) fn leave_file(
-        &mut self,
-        path: &Path,
-        revision: Option<&str>,
-        marks: impl IntoIterator<Item = Mark>,
-        point: Option<Mark>,
-    ) {
-        for mark in marks {
-            self.push(FileMark {
-                target: crate::tui::mark_ring::ReturnTarget::Resource,
-                path: path.to_owned(),
-                revision: revision.map(str::to_owned),
-                mark,
-            });
-        }
-        if let Some(mark) = point {
-            self.push(FileMark {
-                target: crate::tui::mark_ring::ReturnTarget::Resource,
-                path: path.to_owned(),
-                revision: revision.map(str::to_owned),
-                mark,
-            });
-        }
-    }
-
-    pub(super) fn take(&mut self) -> Option<FileMark> {
-        self.earlier_files.pop()
-    }
-}
-
-pub(super) fn promote_mark(candidates: &mut Vec<FileMark>, index: usize) {
-    if index + 1 < candidates.len() {
-        let selected = candidates.remove(index);
-        candidates.push(selected);
+    #[cfg(test)]
+    pub(super) fn take(&self) -> Option<FileMark> {
+        self.edit(Vec::pop)
     }
 }
 

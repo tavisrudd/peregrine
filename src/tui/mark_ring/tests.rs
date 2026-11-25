@@ -1,5 +1,6 @@
 use super::*;
 use crate::position::Affinity;
+use crate::tui::buffer::CommandEffects;
 
 #[test]
 fn recent_files_allocate_only_when_the_borrowed_location_path_changes() {
@@ -106,20 +107,29 @@ fn recent_files_follow_the_member_origin_without_allocating_a_mark() {
 
 #[test]
 fn distinct_marks_on_one_displayed_row_survive_the_global_ring() {
-    let (_, first, second) = test_support::same_row_marks("row.org");
-    let mut ring = GlobalMarkRing::default();
-    ring.leave_file(
-        Path::new("row.org"),
-        None,
-        vec![first.clone()],
-        Some(second.clone()),
+    let (mut app, first, second) = test_support::same_row_marks("row.org");
+    let ring = GlobalMarkRing::default();
+    ring.bind_view(&app, Path::new("row.org"), None, ReturnTarget::Resource);
+    app.push_mark(first.clone());
+    app.push_mark(second.clone());
+    assert_eq!(
+        app.buffer.marks().snapshot(),
+        vec![first.clone(), second.clone()]
     );
-    assert_eq!(ring.earlier_files.len(), 2);
-    // A repeat of the latest exact location is still skipped.
-    ring.leave_file(Path::new("row.org"), None, Vec::new(), Some(second.clone()));
-    assert_eq!(ring.earlier_files.len(), 2);
-    assert_eq!(ring.take().unwrap().mark, second);
-    assert_eq!(ring.take().unwrap().mark, first);
+    assert_eq!(
+        ring.snapshot().len(),
+        1,
+        "consecutive pushes in one buffer share a global entry"
+    );
+    assert_eq!(ring.snapshot()[0].mark, first);
+    ring.push(FileMark::source(
+        Path::new("other.org"),
+        None,
+        second.clone(),
+    ));
+    app.push_mark(second.clone());
+    assert_eq!(ring.snapshot().len(), 3);
+    assert_eq!(ring.snapshot().last().unwrap().mark, second);
 }
 
 #[test]
@@ -152,32 +162,32 @@ fn saved_locations_compare_exactly_within_a_snapshot_and_by_line_across() {
 #[test]
 fn global_mark_ring_retains_order_and_file_identity() {
     let mut first = App::new("* First\nbody\n", Path::new("a.org"), 80, 24);
-    let first_point = first.current_mark();
-    first.buffer.marks().push(first_point.clone().unwrap());
-    let mut ring = GlobalMarkRing::default();
-    ring.leave_file(
-        Path::new("a.org"),
-        None,
-        first.buffer.marks().take(),
-        first_point.clone(),
+    let mut second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);
+    let ring = GlobalMarkRing::default();
+    ring.bind_view(&first, Path::new("a.org"), None, ReturnTarget::Resource);
+    ring.bind_view(&second, Path::new("b.org"), None, ReturnTarget::Resource);
+    let first_point = first.current_mark().unwrap();
+    first.push_mark(first_point.clone());
+    second.push_mark(second.current_mark().unwrap());
+    first.push_mark(first_point.clone());
+    assert_eq!(
+        ring.snapshot()
+            .iter()
+            .map(|mark| mark.path.as_path())
+            .collect::<Vec<_>>(),
+        vec![Path::new("a.org"), Path::new("b.org"), Path::new("a.org")]
     );
-    assert!(first.buffer.marks().is_empty());
-
-    let second = App::new("* Second\nbody\n", Path::new("b.org"), 80, 24);
-    let second_point = second.current_mark();
-    ring.leave_file(
-        Path::new("b.org"),
-        None,
-        second.buffer.marks().take(),
-        second_point,
+    assert_eq!(
+        first.buffer.marks().snapshot(),
+        vec![first_point.clone(), first_point.clone()]
     );
-    assert_eq!(ring.take().unwrap().path, Path::new("b.org"));
-    let return_to_first = ring.take().unwrap();
-    assert_eq!(return_to_first.path, Path::new("a.org"));
-    first.buffer.marks().push(return_to_first.mark);
     assert!(first.pop_mark());
-    assert_eq!(first.current_mark(), first_point);
-    assert!(ring.take().is_none());
+    assert_eq!(first.current_mark(), Some(first_point));
+    assert_eq!(
+        ring.snapshot().len(),
+        3,
+        "local rotation leaves global history alone"
+    );
 }
 
 /// A line mark (no exact position) on the buffer's own file after an
@@ -227,4 +237,99 @@ fn line_mark_after_an_include_hands_the_file_line() {
         7,
         "the handoff names the file line"
     );
+}
+
+#[test]
+fn region_current_and_older_marks_survive_inactive_reload() {
+    let mut app = App::new(
+        "* Sprint notes\nPrepare the parser review.\n* Release\nShip the viewer.\n",
+        Path::new("sprint.org"),
+        100,
+        30,
+    );
+    let a = app.mark_for_line(1, 0, 0).unwrap();
+    let b = app.mark_for_line(2, 0, 0).unwrap();
+    let c = app.mark_for_line(4, 0, 0).unwrap();
+    let ring = &app.buffer.marks().clone();
+    for mark in [&a, &b, &c] {
+        ring.insert(mark.clone());
+    }
+    ring.activate(true);
+    ring.insert(a.clone());
+    assert_eq!(ring.snapshot(), vec![a.clone(), b.clone(), c.clone()]);
+    assert!(ring.active());
+    let capture = ring.capture();
+    assert_eq!(capture.mark, Some(c.clone()));
+    assert_eq!(capture.older, vec![a.clone(), b.clone()]);
+    assert!(ring.active());
+    let restored: MarkRing<Mark> = capture.into();
+    assert!(!restored.active());
+    restored.rotate();
+    assert_eq!(restored.snapshot(), vec![c.clone(), a.clone(), b.clone()]);
+    restored.rotate();
+    restored.rotate();
+    assert_eq!(restored.snapshot(), vec![a.clone(), b.clone(), c.clone()]);
+    let snapshot = restored.snapshot();
+    assert!(app.land_at_mark(&c, crate::tui::buffer::MarkLanding::Jump));
+    assert_eq!(
+        restored.snapshot(),
+        snapshot,
+        "landing must not add a history entry"
+    );
+    ring.activate(false);
+    let mut revisited = c.clone();
+    revisited.screen_offset = 5;
+    ring.insert(revisited.clone());
+    assert_eq!(
+        ring.snapshot(),
+        vec![a.clone(), b.clone(), c, revisited.clone()]
+    );
+    assert_eq!(ring.last(), Some(revisited));
+}
+
+#[test]
+fn region_active_flag_reads_and_history_comparison_allocate_nothing() {
+    let app = App::new(
+        "* Code review\nReview the parser before release.\n",
+        Path::new("review.org"),
+        54,
+        30,
+    );
+    let ring = app.buffer.marks();
+    ring.insert(app.current_mark().unwrap());
+    let expected = ring.capture();
+    for active in [true, false] {
+        ring.activate(active);
+        let (_, allocations) = crate::alloc_count::count_allocations(|| {
+            for _ in 0..100 {
+                assert_eq!(ring.active(), active);
+                assert!(ring.matches(&expected));
+            }
+        });
+        assert_eq!(allocations, 0);
+    }
+}
+
+#[test]
+fn warm_bound_mark_pushes_reuse_storage_within_one_buffer() {
+    let mut app = App::new(
+        "* Review notes\nCheck the parser before release.\n",
+        Path::new("review.org"),
+        100,
+        30,
+    );
+    let global = GlobalMarkRing::default();
+    global.bind_view(&app, Path::new("review.org"), None, ReturnTarget::Resource);
+    let origin = app.current_mark().unwrap();
+    for _ in 0..32 {
+        app.push_mark(origin.clone());
+    }
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..32 {
+            app.push_mark(origin.clone());
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(global.snapshot().len(), 1);
+    assert_eq!(app.buffer.marks().len(), 17);
 }

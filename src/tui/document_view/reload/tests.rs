@@ -2,6 +2,7 @@ use super::*;
 use crate::document::literals::Literals;
 use crate::position::Affinity;
 use crate::position::Snapshot;
+use crate::tui::{keymap::Command, mark_state};
 use crate::worker::WorkerJob;
 
 #[test]
@@ -554,4 +555,43 @@ fn layout_transfer_peers_share_one_buffer_capture_and_cancel_before_restore() {
     assert_eq!(error.as_deref(), Some("cancelled"));
     assert!(same_position);
     assert!(same_shared_state);
+}
+
+#[test]
+fn reload_drops_an_unprovable_current_mark_without_promoting_older_history() {
+    let path = Path::new("release-note.org");
+    let text = "* Release notes\nReview the parser before release.\nTemporary review annotation.\n";
+    let mut app = App::new(text, path, 100, 30);
+    let older = mark_at(&mut app, text.find("parser").unwrap());
+    app.buffer.marks().push(older);
+    let current = mark_at(&mut app, text.find("Temporary").unwrap());
+    app.buffer.marks().push(current);
+    app.buffer.marks().activate(true);
+    let state = State::capture(&mut app, false);
+    let target = OutlineDocument::from_source(
+        &crate::document::mode::ORG_MODE,
+        "* Release notes\nReview the parser before release.\n",
+        path,
+    );
+    let permit = WorkerPermit::for_test();
+    let map = Map::new(&state, &target, &[], &permit).unwrap();
+    let mut next = App::from_document(&target, path, 100, 30);
+    state
+        .restore_with_map(&mut next, &map, &permit, true)
+        .unwrap();
+    assert!(next.buffer.marks().last().is_none());
+    let history = next.buffer.marks().capture();
+    assert_eq!(history.older.len(), 1);
+    assert_eq!(history.older[0].source_line, 2);
+    assert!(!next.buffer.marks().active());
+    let point = next.current_mark().unwrap();
+    mark_state::run(&mut next, Command::SetMark, true);
+    assert!(
+        next.buffer
+            .marks()
+            .last()
+            .is_some_and(|mark| mark.same_location(&point))
+    );
+    assert!(next.buffer.marks().active());
+    assert_eq!(next.buffer.marks().capture().older, history.older);
 }

@@ -9,6 +9,7 @@ impl SourceView {
     /// Borrowed worker preparation may alter its local projection, but cannot
     /// publish buffer edits before successful UI placement and lease return.
     pub(in crate::tui) fn prepare_worker_view(&mut self) {
+        self.buffer.marks.suspend_publication();
         self.publish_folds = false;
     }
     pub(in crate::tui) fn commit_worker_view(&mut self) {

@@ -360,6 +360,11 @@ pub(crate) enum Command {
     /// Show `*help*`, the keys of the buffer on screen and every buffer.
     Help,
     PopMark,
+    SetMark,
+    ExchangePointAndMark,
+    MarkWholeBuffer,
+    DeactivateMark,
+    PopGlobalMark,
     PreviousBuffer,
     NextBuffer,
     ForwardChar,
@@ -483,6 +488,7 @@ pub(crate) enum Mode {
     /// Prepared card metadata activates this buffer-local mode.
     Card,
     CompanionPreview,
+    Region,
     /// A minor mode without a built-in handle: a package's or an
     /// extension's.
     Record(&'static MinorMode),
@@ -877,6 +883,23 @@ impl Keymap {
         };
         for mode in edits_in_minibuffer() {
             map.set_typing_command(mode, Some(Command::InputSelfInsert));
+        }
+        for (key, command) in [
+            ("C-SPC", Command::SetMark),
+            ("v", Command::SetMark),
+            ("C-x C-x", Command::ExchangePointAndMark),
+            ("x x", Command::ExchangePointAndMark),
+            ("C-x h", Command::MarkWholeBuffer),
+            ("x h", Command::MarkWholeBuffer),
+            ("C-u C-SPC", Command::PopMark),
+            ("C-x C-SPC", Command::PopGlobalMark),
+            ("x SPC", Command::PopGlobalMark),
+        ] {
+            map.bind_kbd(key, command).unwrap();
+        }
+        for key in ["C-g", "ESC"] {
+            map.bind_kbd_in(Scope::Minor(Mode::Region), key, Command::DeactivateMark)
+                .unwrap();
         }
         map.bind_kbd("q", Command::KillBuffer).unwrap();
         map.bind_kbd("x q", Command::Quit).unwrap();
@@ -2105,6 +2128,11 @@ builtin_identities! {
     Widen => Id::global("widen"),
     NarrowToSubtreeToggle => Id::global("outline-narrow-to-subtree-toggle"),
     PopMark => Id::global("pop-to-mark-command"),
+    SetMark => Id::global("set-mark-command"),
+    ExchangePointAndMark => Id::global("exchange-point-and-mark"),
+    MarkWholeBuffer => Id::global("mark-whole-buffer"),
+    DeactivateMark => Id::global("deactivate-mark"),
+    PopGlobalMark => Id::global("pop-global-mark"),
     MenuNext => Id::global("menu-next"),
     MenuPrevious => Id::global("menu-previous"),
     MenuNextWrap => Id::global("menu-next-wrapping"),
@@ -2572,7 +2600,16 @@ impl Command {
                 "Widen when the window is narrowed, and otherwise narrow to the subtree at point (from the tree, the selected entry). Narrowing is the window's zoom: a subtree narrowed here, a --zoom section and a source view's symbol all count as narrowed, and the toggle widens to the whole buffer rather than one level; use core/outline-narrow-to-subtree to narrow to another subtree directly."
             }
             Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",
-            Self::PopMark => "Undo the last fold jump, or go back to the last mark.",
+            Self::SetMark => {
+                "Set the mark at point and activate the region; repeated, toggle activation."
+            }
+            Self::ExchangePointAndMark => "Exchange point and mark and activate the region.",
+            Self::MarkWholeBuffer => "Put point at the start and mark at the end of the buffer.",
+            Self::PopGlobalMark => "Go to the newest global mark and rotate the global ring.",
+            Self::DeactivateMark => "Deactivate the region, keeping the mark.",
+            Self::PopMark => {
+                "Go to the buffer mark, rotate older marks, and deactivate the region."
+            }
             Self::PreviousBuffer => "Step back through the buffers this window showed.",
             Self::NextBuffer => "Step forward through the buffers this window showed.",
             Self::ForwardChar => "Move point forward one displayed cell.",
@@ -3171,6 +3208,11 @@ impl Command {
             | Self::ShowMarks
             | Self::ShowFileMarks
             | Self::PopMark
+            | Self::SetMark
+            | Self::ExchangePointAndMark
+            | Self::MarkWholeBuffer
+            | Self::DeactivateMark
+            | Self::PopGlobalMark
             | Self::ForwardChar
             | Self::BackwardChar
             | Self::ForwardWord

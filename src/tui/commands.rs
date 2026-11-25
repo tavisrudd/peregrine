@@ -19,7 +19,7 @@ pub(super) struct Executor<'a> {
     pub source: &'a OutlineDocument,
     pub target: Option<&'a InitialTarget>,
     pub output: &'a mut UiOutput,
-    /// A return by `q` or `b` to a source file that is being read again.
+    /// A file visit whose source is being prepared before installation.
     pub pending_visit: &'a mut Option<PendingVisit>,
     pub pending_entries: &'a mut Option<entry_view::Opening>,
     pub root_path: &'a Path,
@@ -33,6 +33,7 @@ pub(super) struct Executor<'a> {
 /// How the command was invoked.
 #[derive(Clone, Copy)]
 pub(super) struct Invocation<'a> {
+    pub repeated: bool,
     /// The physical key, absent for M-x and internal requests.
     pub key: Option<KeyEvent>,
     /// The pointer column of the mouse event that named the command.
@@ -66,6 +67,25 @@ pub(super) fn execute(
     }
     let runtime = &mut *ex.runtime;
     match command {
+        SetMark | ExchangePointAndMark | MarkWholeBuffer | DeactivateMark => {
+            mark_state::run(
+                runtime.navigation.selected_view_mut(),
+                command,
+                inv.repeated,
+            );
+            Ok(Some(Redraw))
+        }
+        PopGlobalMark => {
+            let size = runtime.frame.display.requested;
+            let nav = &mut runtime.navigation;
+            if let Some(saved) = nav.global_marks.rotate() {
+                let visit = nav.visit(saved, Return::GlobalMark, size.width, size.height);
+                nav.settle(visit, Return::GlobalMark, ex.pending_visit);
+            } else {
+                nav.echo("No global mark set".to_owned());
+            }
+            Ok(Some(Redraw))
+        }
         Quit => Ok(Some(
             runtime.request_user_quit(ExitIntent::Quit, Instant::now()),
         )),
@@ -1181,11 +1201,7 @@ mod view {
             inv.key,
         );
         if remainder == Some(ViewCommand::PopMark) {
-            run_pop_mark(
-                &mut runtime.navigation,
-                ex.pending_visit,
-                runtime.frame.display.requested,
-            );
+            mark_state::pop(runtime.navigation.selected_view_mut());
         }
         Ok(Some(Redraw))
     }

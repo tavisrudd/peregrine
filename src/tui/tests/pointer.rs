@@ -115,6 +115,7 @@ fn tree_double_click_opens_selected_heading() {
         80,
         12,
     );
+    let origin = app.current_mark().unwrap();
     app.enter_tree();
     let click = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
@@ -128,6 +129,10 @@ fn tree_double_click_opens_selected_heading() {
     assert!(app.tree_mouse(click));
     assert!(!app.tree_only());
     assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
+    assert_eq!(app.buffer.marks().last(), Some(origin.clone()));
+    assert!(!app.buffer.marks().active());
+    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    assert_eq!(app.current_mark(), Some(origin));
 
     app.enter_tree();
     let root = MouseEvent {

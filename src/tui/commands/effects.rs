@@ -127,7 +127,7 @@ fn refuse(runtime: &mut SessionRuntime) {
 /// answer asked for.
 pub(in crate::tui) fn apply_to_view(view: &mut dyn buffer::SelectedView, effects: &Effects) {
     for mark in view.command_apply(effects) {
-        view.command_push_mark(mark);
+        view.push_mark(mark);
     }
 }
 

@@ -1,4 +1,5 @@
 //! Mode-prepared document state, distinct from the window's rendering and point.
+use super::super::mark_ring::{MarkRing, MarkSnapshot};
 use crate::document::OutlineDocument;
 use crate::document::mode::runtime;
 use crate::retirement::Retired;
@@ -20,14 +21,14 @@ pub(in crate::tui) struct DocumentInterpretation {
     /// The buffer-local minor modes the buffer offers and starts with.
     pub(super) buffer_modes: crate::tui::keymap::BufferModeDefaults,
     pub(super) shared: Arc<super::shared::SharedDocumentState>,
-    pub(super) marks: super::super::mark_ring::MarkRing<Mark>,
+    pub(super) marks: MarkRing<Mark>,
     /// Immutable renders retained for this interpretation's windows.
     pub(in crate::tui) renders: Arc<Retired<super::RenderCache>>,
 }
 
 impl DocumentInterpretation {
     /// The buffer-local ring; its own operations synchronize shared mark contents.
-    pub(in crate::tui) fn marks(&self) -> &super::super::mark_ring::MarkRing<Mark> {
+    pub(in crate::tui) fn marks(&self) -> &MarkRing<Mark> {
         &self.marks
     }
 
@@ -42,8 +43,8 @@ impl DocumentInterpretation {
     }
 
     /// Install independently mapped marks on a fresh buffer authority.
-    pub(in crate::tui) fn install_fresh_marks(&mut self, marks: Vec<Mark>) {
-        self.marks = marks.into();
+    pub(in crate::tui) fn install_fresh_marks(&mut self, marks: impl Into<MarkSnapshot<Mark>>) {
+        self.marks = marks.into().into();
     }
 
     /// The canonical fold, drawer and fill-column state shared by this buffer.

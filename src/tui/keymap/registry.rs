@@ -928,7 +928,7 @@ pub(in crate::tui) static GLOBAL: &[Command] = commands! {
     ForwardWord, BackwardWord, BeginningOfLine, EndOfLine, Start, End, LineDown, LineUp,
     ForwardParagraph, BackwardParagraph,
     PageDown, HalfPageDown, HalfPageUp, NextSibling, PreviousSibling, UpHeading,
-    NarrowToSubtreeToggle, NarrowToSubtree, Widen, PopMark,
+    NarrowToSubtreeToggle, NarrowToSubtree, Widen, PopMark, SetMark, ExchangePointAndMark, MarkWholeBuffer, DeactivateMark, PopGlobalMark,
 };
 
 /// Every built-in command, for the session's qualified-name index: the list

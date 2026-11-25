@@ -8,6 +8,8 @@ use crate::source_outline::OutlineLevels;
 use crate::tui::buffer_store::BufferId;
 use crate::tui::cell_map::Witness;
 use crate::tui::fold_state::FoldUndo;
+use crate::tui::mark_ring::MarkRing;
+use crate::tui::outline_tree::TreeSearchOwner;
 use crate::tui::window::FrameLayout;
 use crate::tui::{
     CurrentLine, CurrentLineHighlight, FileMark, LineContext, Mark, MotionOptions, Moved,
@@ -405,6 +407,9 @@ impl App {
 }
 
 impl buffer::CommandEffects for App {
+    fn region_marks(&self) -> Option<&MarkRing<Mark>> {
+        self.entries.is_none().then(|| self.buffer.marks())
+    }
     #[cfg(all(feature = "ext", test))]
     fn command_fold_keys(&self) -> Vec<usize> {
         let mut keys: Vec<_> = self
@@ -494,9 +499,6 @@ impl buffer::CommandEffects for App {
     }
     fn command_mark(&self) -> Option<Mark> {
         self.current_mark()
-    }
-    fn command_push_mark(&mut self, mark: Mark) {
-        self.push_mark(mark);
     }
     fn command_move(&mut self, byte: usize, after: bool) {
         let affinity = if after {
@@ -859,6 +861,9 @@ fn record_visibility_value<T: Copy + Eq>(record: &mut Option<(T, T)>, old: T, ne
 }
 
 impl buffer::LandOnMark for App {
+    fn land_local_mark(&mut self, mark: &Mark) -> bool {
+        self.land_at_mark(mark, buffer::MarkLanding::Jump)
+    }
     fn capture_mark_visibility(&mut self) -> Option<buffer::MarkVisibility> {
         self.refresh_buffer_state();
         Some(Box::new(MarkVisibilityBefore {
@@ -946,26 +951,13 @@ impl buffer::LandOnMark for App {
 impl App {
     fn land_document_mark(&mut self, mark: Mark, intent: buffer::MarkLanding) -> bool {
         let focused = self.tree_visible;
-        self.buffer.marks().push(mark);
-        let restored = self.pop_mark_with_intent(intent);
+        let restored = self.land_at_mark(&mark, intent);
         self.tree_visible = focused;
-        if !restored {
-            // `pop_mark` keeps a mark it could not reach.
-            self.buffer.marks().pop();
-        }
         restored
     }
 }
 
-impl buffer::BufferMarks for App {
-    fn own_marks(&self) -> Vec<Mark> {
-        self.buffer.marks().snapshot()
-    }
-
-    fn clear_marks(&mut self) {
-        self.buffer.marks().clear();
-    }
-}
+impl buffer::BufferMarks for App {}
 
 /// The row a mark lands on ([`App::mark_row`]), and whether the mark's exact
 /// position of the current revision placed it there.
@@ -1003,3 +995,53 @@ pub(in crate::tui) fn line_at_or_above(
 
 #[cfg(test)]
 mod tests;
+
+impl App {
+    pub(in crate::tui) fn land_at_mark(
+        &mut self,
+        mark: &Mark,
+        intent: buffer::MarkLanding,
+    ) -> bool {
+        let Some(local_line) = self.local_line_for_mark(mark) else {
+            return false;
+        };
+        self.cursor_visibility.explicit_motion();
+        self.set_tree_only(false);
+        self.set_tree_search(None);
+        self.set_search(None);
+        self.viewport_preview = None;
+        // Each fold or drawer change may move rows, so the row is found
+        // again only after one.
+        let mut found = None;
+        if intent == buffer::MarkLanding::Restore {
+            found = self.mark_row(mark);
+        }
+        if found.is_none() {
+            self.reveal_mark_ancestors(local_line);
+            found = self.mark_row(mark);
+        }
+        if found.is_none() && !self.show_drawers {
+            self.set_show_drawers(true);
+            self.reveal_mark_ancestors(local_line);
+            found = self.mark_row(mark);
+        }
+        if let Some(found) = found {
+            // A reveal reflow captures the old point; this jump supersedes it.
+            self.cursor_visibility.explicit_motion();
+            let row = found.row;
+            let (start, end) = self.content_range();
+            if row < start || row >= end {
+                self.widen_content();
+            }
+            self.place_point_on_mark(mark, found);
+            self.top = self.clamp_top(
+                row.saturating_sub(
+                    mark.screen_offset
+                        .min(self.viewport_height().saturating_sub(1)),
+                ),
+            );
+            return true;
+        }
+        false
+    }
+}

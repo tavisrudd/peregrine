@@ -13,6 +13,8 @@
 //! `[` and `]` ([`Navigation::step_buffer`]). Stepping walks that order
 //! without changing it; every other switch puts the buffer it shows first.
 
+use super::buffer::CommandEffects;
+use super::mark_ring::ReturnTarget;
 use crate::position::Snapshot;
 use crate::retirement::{Retired, Retirement};
 pub(in crate::tui) mod reload;
@@ -36,7 +38,7 @@ use super::{
         OpenJob, ResumeTarget, SourceJob, SourceReceipt, WorkerJob, WorkerPermit,
         resume_buried_source,
     },
-    buffer::{EchoOwner, PickerPanel, PreviewView, SelectedView},
+    buffer::{EchoOwner, MarkLanding, PickerPanel, PreviewView, SelectedView},
     display_home_path, file_location,
     mark_picker::spawn_full_mark_view_with_runtime,
     message_log::EchoKind,
@@ -689,8 +691,10 @@ pub(super) enum Return {
     History,
     /// Kill the buffer being left once its replacement is ready.
     Kill,
-    /// `b`: point goes to the mark, which pulses.
+    /// A mark-picker acceptance, without changing either ring.
     MarkRing,
+    /// A rotating global pop, restored if visiting fails or is cancelled.
+    GlobalMark,
     /// `[` and `]`: the buffer comes back as it was left.
     Step,
     /// `M-x MODE`: the buffer on screen shows again in another major mode,
@@ -711,7 +715,7 @@ impl Return {
                 kill: true,
                 ..Leave::STEP
             },
-            Return::MarkRing => Leave::TO_MARK,
+            Return::MarkRing | Return::GlobalMark => Leave::TO_MARK,
             Return::Step | Return::ModeSwitch | Return::ModeToggle | Return::Reload => Leave::STEP,
         }
     }
@@ -738,8 +742,8 @@ impl PendingVisit {
     /// What the echo area says when the return could not be shown.
     pub(super) fn failure_message(&self, error: &str) -> String {
         match self.route {
-            Return::MarkRing if error == MARK_LOST => error.to_owned(),
-            Return::MarkRing => format!("Could not reopen mark: {error}"),
+            Return::MarkRing | Return::GlobalMark if error == MARK_LOST => error.to_owned(),
+            Return::MarkRing | Return::GlobalMark => format!("Could not reopen mark: {error}"),
             Return::Reload => self.reload.as_deref().map_or_else(
                 || format!("Could not reload file: {error}"),
                 |guard| guard.failure_message(error),
@@ -1285,7 +1289,7 @@ fn prepare_generated_open(
     #[cfg(test)]
     assert!(crate::worker::WorkerPermit::current().is_some());
     let mut app = App::from_document_in(&source, path, width, height, catalog);
-    if !mark.is_some_and(|mark| land_on_mark(&mut app, mark)) && at_end {
+    if !mark.is_some_and(|mark| app.land_at_mark(&mark, MarkLanding::Jump)) && at_end {
         app.set_point_row(app.content_range().1.saturating_sub(1));
         app.keep_point_visible();
     }
@@ -1542,6 +1546,7 @@ impl Navigation {
             let shown = nav.location();
             nav.window_buffers.push_oldest(shown);
         }
+        nav.bind_mark_writer(nav.selected_view());
         nav
     }
 
@@ -2323,41 +2328,6 @@ impl Navigation {
                 .is_some_and(super::entry_view::EntryWindow::launcher_invocation)
     }
 
-    /// Move the marks of the buffer on screen to the global ring, and with
-    /// `point` its point too, unless a mark is already there.
-    pub(super) fn has_attached_current(&self) -> bool {
-        self.attached_windows
-            .values()
-            .any(|window| window.state.selected_id == self.selected_id)
-    }
-
-    fn leave_marks(&mut self, point: bool) {
-        if self.is_virtual() {
-            return;
-        }
-        let preserve = self.has_attached_current();
-        if let Some(view) = &mut self.source_view {
-            let point = point && !view.has_mark_at_point();
-            self.global_marks.leave_source_with(view, point, preserve);
-        } else {
-            let marks = self.app.buffer.marks();
-            let current = self
-                .app
-                .current_mark()
-                .filter(|current| point && !marks.any(|mark| mark.same_location(current)));
-            self.global_marks.leave_file(
-                &self.primary.current_path,
-                self.primary.current_revision.as_deref(),
-                if preserve {
-                    self.app.buffer.marks().snapshot()
-                } else {
-                    self.app.buffer.marks().take()
-                },
-                current,
-            );
-        }
-    }
-
     /// Take the buffer on screen out of the window, leaving an empty
     /// placeholder document. A transient buffer is dropped.
     ///
@@ -2580,6 +2550,25 @@ impl Navigation {
         }
         self.rebind_attached_windows();
         self.bind_window_visits();
+        self.bind_mark_writer(self.selected_view());
+    }
+
+    fn bind_mark_writer(&self, view: &dyn CommandEffects) {
+        let key = self
+            .selected_id
+            .and_then(|id| self.store.resource_snapshot(id));
+        let (path, revision) = key.map_or(
+            (
+                self.current_path.as_path(),
+                self.current_revision.as_deref(),
+            ),
+            |key| (key.0.as_path(), key.1.as_deref()),
+        );
+        let target = self
+            .selected_id
+            .filter(|_| self.is_virtual())
+            .map_or(ReturnTarget::Resource, ReturnTarget::Retained);
+        self.global_marks.bind_view(view, path, revision, target);
     }
 
     /// `M-x MODE`: show the buffer on screen again in `mode`, as Emacs's
@@ -2936,7 +2925,6 @@ impl Navigation {
         self.mode_runtime_owner().retire_runtime();
         let key = self.key();
         let next = self.mode_provider(next.into_owned(&key));
-        self.leave_marks(false);
         drop(self.take_shown());
         self.show(key, next);
     }
@@ -3023,6 +3011,11 @@ impl Navigation {
             Some(next) => next,
             None => return true,
         };
+        if leave.point
+            && let Some(mark) = self.selected_view().command_mark()
+        {
+            self.selected_view_mut().push_mark(mark);
+        }
         let ephemeral = self.major_mode().closes_on_departure();
         let left = (!leave.kill && !self.shows_transient() && !ephemeral).then(|| self.location());
         if leave.history
@@ -3030,7 +3023,6 @@ impl Navigation {
         {
             self.remember(location.clone());
         }
-        self.leave_marks(leave.point);
         let killed = leave.kill.then(|| self.key());
         if let Some((key, buffer)) = self.take_shown() {
             if leave.kill {
@@ -3086,7 +3078,7 @@ impl Navigation {
                     view.restore_external_mark(landing.source_mark());
                     true
                 }
-                None => land_on_mark(&mut self.app, landing.mark.clone()),
+                None => self.app.land_at_mark(&landing.mark, MarkLanding::Jump),
             };
             if landed {
                 if let Some(location) = &left {
@@ -3136,7 +3128,9 @@ impl Navigation {
         };
         if let Some((buried_key, mut live)) = live {
             let landed = match live.payload_mut() {
-                Buffer::Document(document) => land_on_mark(&mut document.app, landing.mark.clone()),
+                Buffer::Document(document) => {
+                    document.app.land_at_mark(&landing.mark, MarkLanding::Jump)
+                }
                 Buffer::Source(view) => {
                     view.restore_external_mark(landing.source_mark());
                     true
@@ -3505,7 +3499,7 @@ impl Navigation {
         }
         super::interaction_context::requested_destination(&saved.path);
         let key = (saved.path.clone(), saved.revision.clone());
-        let to_mark = route == Return::MarkRing;
+        let to_mark = matches!(route, Return::MarkRing | Return::GlobalMark);
         let same_owner = match saved.target {
             super::mark_ring::ReturnTarget::Resource => true,
             super::mark_ring::ReturnTarget::Retained(id) => self
@@ -3521,7 +3515,7 @@ impl Navigation {
                 view.pulse_current_line();
                 return Visit::Shown;
             }
-            return if land_on_mark(&mut self.app, saved.mark.clone()) {
+            return if self.app.land_at_mark(&saved.mark, MarkLanding::Jump) {
                 self.app.pulse_current_line();
                 Visit::Shown
             } else {
@@ -3595,7 +3589,9 @@ impl Navigation {
                                 allow_missing,
                                 permit,
                             ) {
-                                if !to_mark || land_on_mark(&mut provider.app, mark.mark.clone()) {
+                                if !to_mark
+                                    || provider.app.land_at_mark(&mark.mark, MarkLanding::Jump)
+                                {
                                     if to_mark {
                                         provider.app.pulse_current_line();
                                     }
@@ -3631,7 +3627,7 @@ impl Navigation {
                             job: job.into(),
                         });
                     }
-                    if !to_mark || land_on_mark(&mut document.app, saved.mark.clone()) {
+                    if !to_mark || document.app.land_at_mark(&saved.mark, MarkLanding::Jump) {
                         if to_mark {
                             document.app.pulse_current_line();
                         }
@@ -3812,9 +3808,9 @@ impl Navigation {
                 .chain(&self.mode_views.buried)
                 .map(|entry| entry.key.clone()),
         );
+        let live = self.store.live_buffers().collect::<Vec<_>>();
         loaded.extend(
-            self.store
-                .live_buffers()
+            live.iter()
                 .map(|buffer| (buffer.key.0.clone(), buffer.key.1.clone())),
         );
         loaded.extend(
@@ -3838,10 +3834,13 @@ impl Navigation {
             state.file_history.iter_mut().for_each(&release);
             state.window_buffers.iter_mut().for_each(&release);
         }
-        self.global_marks
-            .earlier_files
-            .iter_mut()
-            .for_each(&release);
+        self.global_marks.edit(|entries| {
+            entries.retain(|entry| match entry.target {
+                ReturnTarget::Resource => true,
+                ReturnTarget::Retained(id) => live.iter().any(|buffer| buffer.id == id),
+            });
+            entries.iter_mut().for_each(&release);
+        });
     }
 
     /// Kill the current buffer after a previous buffer is ready to replace
@@ -3904,7 +3903,7 @@ impl Navigation {
             self.replace_shown(provider);
             return;
         }
-        if route == Return::MarkRing
+        if matches!(route, Return::MarkRing | Return::GlobalMark)
             && let Buffer::Source(view) = provider.payload_mut()
         {
             view.pulse_current_line();
@@ -3952,7 +3951,8 @@ impl Navigation {
     pub(super) fn return_failed(&mut self, saved: FileMark, route: Return) {
         match route {
             Return::History | Return::Kill => {}
-            Return::MarkRing => self.global_marks.push(saved),
+            Return::MarkRing => {}
+            Return::GlobalMark => self.global_marks.undo_rotation(&saved),
             Return::Step => self.forget_window_buffer(&mark_key(&saved)),
             Return::ModeSwitch | Return::ModeToggle | Return::Reload => {}
         }
@@ -3962,7 +3962,8 @@ impl Navigation {
     pub(super) fn restore_return(&mut self, saved: FileMark, route: Return) {
         match route {
             Return::History | Return::Kill => self.remember(saved),
-            Return::MarkRing => self.global_marks.push(saved),
+            Return::MarkRing => {}
+            Return::GlobalMark => self.global_marks.undo_rotation(&saved),
             // A step is not queued anywhere; the next `[` or `]` continues
             // from it (see `step_buffer`). A cancelled mode switch leaves
             // the buffer as it was.
@@ -4268,10 +4269,7 @@ impl Navigation {
                     self.retire_rejected_document(buffer);
                     return Err(io::Error::other("Prepared buffer is no longer live"));
                 }
-                let mut buffer = buffer.map(|doc| Buffer::Document(Box::new(doc)));
-                if let Buffer::Document(doc) = buffer.payload_mut() {
-                    doc.app.record_link_landing();
-                }
+                let buffer = buffer.map(|doc| Buffer::Document(Box::new(doc)));
                 self.switch_buffer(key, buffer, Leave::FORWARD);
                 Ok(Finished::Done(duplicate))
             }
@@ -4370,7 +4368,6 @@ impl Navigation {
     ) -> io::Result<Follow> {
         let key = (link.path.clone(), link.revision.clone());
         let has_target = link.line.is_some() || link.search.is_some();
-        let preserve = self.has_attached_current();
         if self.shows(&key) {
             if let Some(view) = &mut self.source_view {
                 if !has_target {
@@ -4379,12 +4376,9 @@ impl Navigation {
                 }
                 if let Some(line) = view.link_line(&link) {
                     let line = line?;
-                    self.global_marks.leave_source_with(view, true, preserve);
+                    view.push_mark(view.mark());
                     view.land_on_link(line, link.search.as_deref(), link.column);
                     self.revisit_in_place(&key, true);
-                    if let Some(view) = &mut self.source_view {
-                        self.global_marks.source_landing(view);
-                    }
                     return Ok(Follow::Shown);
                 }
             }
@@ -4541,7 +4535,6 @@ impl Navigation {
             return Err(io::Error::other("Prepared buffer is no longer live"));
         }
         if self.source_view.is_some() && self.shows(&key) {
-            self.leave_marks(true);
             match next {
                 Provider::Provisional(p) => {
                     let Buffer::Source(view) = p.payload else {
@@ -4569,10 +4562,7 @@ impl Navigation {
             view.resize(width, height);
             if pulse {
                 view.record_link_landing();
-            } else {
-                view.record_landing_mark();
             }
-            self.global_marks.source_landing(view);
         }
         Ok(())
     }
@@ -4676,21 +4666,11 @@ impl Navigation {
     pub(super) fn accept_mark(
         &mut self,
         selected: FileMark,
-        mut ring: Vec<FileMark>,
+        _ring: Vec<FileMark>,
         fresh: Option<OwnedBuffer>,
         width: usize,
         height: usize,
     ) -> Visit {
-        // The picker listed the origin's own marks; the ring now holds them.
-        if matches!(
-            self.location_target(),
-            super::mark_ring::ReturnTarget::Resource
-        ) {
-            self.window_mut().clear_marks();
-        }
-        // Generated marks stay buffer-local, including frozen inspections.
-        ring.retain(|saved| matches!(saved.target, super::mark_ring::ReturnTarget::Resource));
-        self.global_marks.earlier_files = ring;
         let fresh = fresh.map(|mut buffer| {
             // Centre the mark in the view the picker panel no longer shares.
             buffer.view_mut().land_on_mark(&selected);
@@ -4707,20 +4687,12 @@ impl Navigation {
             .entries
             .as_ref()
             .is_some_and(super::entry_view::EntryWindow::launcher_invocation);
-        let landing = !self.is_virtual() && !self.registry.modes.mode_for(&key.0).is_generated();
         if !self.switch_buffer(key, next, Leave::FORWARD) {
             return false;
         }
         self.record_opening_witness();
         if launcher {
             self.launcher_accepted_root = Some(self.current_path.clone());
-        }
-        if landing {
-            if let Some(view) = &mut self.source_view {
-                view.record_landing_mark();
-            } else {
-                self.app.record_link_landing();
-            }
         }
         true
     }
@@ -5044,12 +5016,6 @@ fn preview_end(contents: &str) -> usize {
     contents[..end].rfind('\n').map_or(end, |index| index + 1)
 }
 
-/// Put point on a mark in a document buffer.
-fn land_on_mark(app: &mut App, mark: Mark) -> bool {
-    app.buffer.marks().push(mark);
-    app.pop_mark()
-}
-
 /// Put point on a followed link's target in `app`, revealing it, and pulse
 /// `pulse`. `target` is the target and whether `app` holds the whole file;
 /// `Ok(false)` means `app` holds only part of it and the target lies outside
@@ -5100,7 +5066,7 @@ fn open_return_document(
     let mut app = App::from_prepared(&contents, &mark.path, width, height);
     let contents = contents.document;
     permit.check()?;
-    if !land_on_mark(&mut app, landing) && to_mark {
+    if !app.land_at_mark(&landing, MarkLanding::Jump) && to_mark {
         return Err(MARK_LOST.to_owned());
     }
     if to_mark {

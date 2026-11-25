@@ -1,6 +1,7 @@
 use super::*;
 use crate::position::Affinity;
 use crate::tui::canvas::Canvas;
+use crate::tui::mark_state;
 
 fn linked() -> App {
     let source = "#+STARTUP: showall\n* Origin\n[[*Alpha][alpha]] then [[*Beta][beta]]\n\nplain row\n\n* Alpha\nAlpha body\n* Beta\nBeta body\n";
@@ -827,7 +828,6 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
             .byte(),
         linked().source.find("Alpha body").unwrap() + 6
     );
-    nav.app.discard_current_mark();
     assert!(nav.app.pop_mark());
     assert_eq!(
         nav.app.source_point().map(|point| point.byte()),
@@ -1415,7 +1415,7 @@ fn hover_retains_selection_until_same_row_point_movement() {
     app.poll_link_preview(false, Duration::ZERO);
     assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
     assert_eq!(app.source_point(), point.as_ref());
-    app.jump_with_mark(|app| {
+    mark_state::jump(&mut app, |app| {
         app.point = app
             .buffer
             .prepared_document()
@@ -1491,14 +1491,14 @@ fn retained_hover_survives_unlinked_row_reflow_and_releases_on_linked_row() {
             .plain_rows()
             .position(|row| row.contains("plain row"))
             .unwrap();
-        app.jump_with_mark(|app| app.set_point_row(plain));
+        mark_state::jump(&mut app, |app| app.set_point_row(plain));
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, alpha);
         assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
         app.reflow(width + 1, 30);
         app.poll_link_preview(false, Duration::ZERO);
         assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
-        app.jump_with_mark(|app| app.set_point_row(app.link_hits()[0].row));
+        mark_state::jump(&mut app, |app| app.set_point_row(app.link_hits()[0].row));
         app.poll_link_preview(false, Duration::ZERO);
         assert!(app.link_preview.as_ref().unwrap().retained_hover.is_none());
         assert_eq!(app.preview_link(false).unwrap().target, "*Alpha");
@@ -1522,12 +1522,12 @@ fn wrapped_unlinked_row_retains_hover_until_movement_within_that_row() {
         let selected = app.link_preview.as_ref().unwrap().offset.clone();
         let continuation = app.link_hits()[0].row + 1;
         assert!(app.view.links_on(continuation).is_empty());
-        app.jump_with_mark(|app| app.set_point_row(continuation));
+        mark_state::jump(&mut app, |app| app.set_point_row(continuation));
         app.poll_link_preview(false, Duration::ZERO);
         assert_eq!(app.link_preview.as_ref().unwrap().offset, selected);
         assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
         let byte = app.source_point().unwrap().byte();
-        app.jump_with_mark(|app| {
+        mark_state::jump(&mut app, |app| {
             app.point = app
                 .buffer
                 .prepared_document()
@@ -1667,7 +1667,7 @@ fn projection_point_changes_and_noop_intent_do_not_release_hover() {
     app.set_point_row(plain);
     app.poll_link_preview(false, Duration::ZERO);
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
-    app.jump_with_mark(|app| app.set_point_row(app.cursor));
+    mark_state::jump(&mut app, |app| app.set_point_row(app.cursor));
     app.poll_link_preview(false, Duration::ZERO);
     assert!(app.link_preview.as_ref().unwrap().retained_hover.is_some());
 }

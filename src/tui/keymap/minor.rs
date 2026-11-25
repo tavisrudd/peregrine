@@ -96,6 +96,7 @@ records! {
     ]
     Confirm CONFIRM "confirm-mode" exclusive true ["confirm-yes", "confirm-no"]
     Card CARD "card-mode" []
+    Region REGION "region-mode" []
     CompanionPreview COMPANION_PREVIEW "companion-preview-mode" []
 }
 

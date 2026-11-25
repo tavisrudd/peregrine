@@ -9,6 +9,8 @@
 //! it. `r` lists every mark and `g m` only the buffer's: one list, one
 //! filter, and the same accept for both.
 
+use super::buffer::MarkLanding;
+use super::mark_ring::ReturnTarget;
 use super::orderless::Candidate;
 use super::window::{
     FrameLayout, MarkContextRequest, MarkLocationBudgetRequest, MarkLocationFitRequest,
@@ -22,7 +24,6 @@ use super::{
     motion::OutlineMotion,
     navigation::{BufferKey, Navigation, Visit},
     preview::{Landing, Preview, PreviewOptions, Target},
-    promote_mark,
     search_ui::{
         self, PROMPT_STYLE as SEARCH_PROMPT_STYLE, SearchSelection, draw_result,
         first_visible_match, selection_counter,
@@ -35,7 +36,6 @@ use crate::document::generated::GeneratedContent;
 use crate::document::literals::LiteralView;
 use crate::document::mode::runtime;
 use crate::glyph_width::visible_width;
-use crate::mode::ModeCapabilities as _;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::{
     document::{OutlineDocument, prepared_text::Projection},
@@ -693,13 +693,10 @@ pub(super) fn preview_mark_with_runtime(
     app.total_source_lines = source.lines().count();
     app.buffer.set_title(document_title(source));
     app.picker_rows = Some(rows);
-    app.buffer.marks().push(saved.mark.clone());
-    if !app.pop_mark() {
+    if !app.land_at_mark(&saved.mark, MarkLanding::Jump) {
         app = App::from_document_with_runtime(source, &saved.path, width, height, runtime.clone());
         app.picker_rows = Some(rows);
-        app.buffer.marks().clear();
-        app.buffer.marks().push(saved.mark.clone());
-        app.pop_mark();
+        app.land_at_mark(&saved.mark, MarkLanding::Jump);
     }
     app.place_jump();
     app
@@ -875,8 +872,7 @@ impl MarkPicker {
                             return Action::Keep(self);
                         }
                         let mut ordered = std::mem::take(&mut self.candidates);
-                        promote_mark(&mut ordered, index);
-                        let selected = ordered.pop().unwrap();
+                        let selected = ordered.remove(index);
                         let key = (selected.path.clone(), selected.revision.clone());
                         let fresh = self
                             .preview
@@ -945,15 +941,8 @@ impl MarkPicker {
     /// scoped buffer's marks (`g m`), or every mark outside a buffer the
     /// session generates, such as `*log*` or `*help*` (`r`). Those marks stay
     /// in the global ring; `r` only does not list them.
-    fn in_ring(
-        catalog: &pere_core::mode::Catalog,
-        scope: Option<&BufferKey>,
-        saved: &FileMark,
-    ) -> bool {
-        match scope {
-            Some(key) => saved.path == key.0 && saved.revision == key.1,
-            None => !catalog.mode_for(&saved.path).is_generated(),
-        }
+    fn in_ring(scope: Option<&BufferKey>, saved: &FileMark) -> bool {
+        scope.is_none_or(|key| saved.path == key.0 && saved.revision == key.1)
     }
 
     /// Preview the selected mark, leaving room for the picker below it.
@@ -980,19 +969,26 @@ impl MarkPicker {
             nav.app.buffer.resource().text().unwrap_or(current_document)
         };
         let current = nav.key();
-        let mut candidates = nav.global_marks.earlier_files.clone();
         let target = nav.location_target();
-        candidates.extend(nav.window().own_marks().into_iter().map(|mark| FileMark {
-            target,
-            path: current.0.clone(),
-            revision: current.1.clone(),
-            mark,
-        }));
+        let mut candidates = if ring == Ring::Global {
+            nav.global_marks.snapshot()
+        } else {
+            nav.window()
+                .own_marks()
+                .into_iter()
+                .map(|mark| FileMark {
+                    target,
+                    path: current.0.clone(),
+                    revision: current.1.clone(),
+                    mark,
+                })
+                .collect()
+        };
         drop_repeated_marks(&mut candidates);
         let scope = (ring == Ring::Buffer).then(|| current.clone());
         let in_scope: Vec<bool> = candidates
             .iter()
-            .map(|saved| Self::in_ring(&nav.registry.modes, scope.as_ref(), saved))
+            .map(|saved| Self::in_ring(scope.as_ref(), saved))
             .collect();
         // A buffer on screen that is no file on disk, such as `*log*`, has
         // only the text in memory.
@@ -1018,9 +1014,10 @@ impl MarkPicker {
         // Parsed current documents go through the label worker with their
         // retained text, mode and drawer policy, never a second file read.
         let mut sources: HashMap<(PathBuf, Option<String>), MarkSource> = HashMap::new();
-        let has_current_marks = candidates.iter().enumerate().any(|(index, saved)| {
-            in_scope[index] && Self::in_ring(&nav.registry.modes, Some(&current), saved)
-        });
+        let has_current_marks = candidates
+            .iter()
+            .enumerate()
+            .any(|(index, saved)| in_scope[index] && Self::in_ring(Some(&current), saved));
         let mut pending: PendingMarkFiles = HashMap::new();
         if has_current_marks {
             if nav.major_mode().document().is_none() {
@@ -1039,6 +1036,32 @@ impl MarkPicker {
                     text: current_source.to_owned(),
                     show_drawers: nav.app.show_drawers,
                 });
+            }
+        }
+        // Retained non-file buffers use the same label worker as retained
+        // current text; a generated path must never be reopened as a file.
+        for saved in candidates
+            .iter()
+            .filter(|saved| saved.path != current.0 || saved.revision != current.1)
+        {
+            if let ReturnTarget::Retained(id) = saved.target
+                && let Some(resource) = nav.store.resource_data(id)
+                && let Ok(text) = resource.text()
+                && let Some(mode) = nav
+                    .store
+                    .live_buffers()
+                    .find(|buffer| buffer.id == id)
+                    .map(|buffer| buffer.interpretation)
+            {
+                pending
+                    .entry((saved.path.clone(), saved.revision.clone()))
+                    .or_default()
+                    .retained
+                    .get_or_insert_with(|| RetainedMarkSource {
+                        mode,
+                        text: text.to_owned(),
+                        show_drawers: false,
+                    });
             }
         }
         let labels = candidates

@@ -25,6 +25,7 @@
 //! picks a view for a file.
 
 use super::buffer_store::Provider;
+use super::mark_ring::MarkBinding;
 use crate::entry_source::PreviewSearchQuery;
 use crate::position::Affinity;
 use crate::retirement::Retired;
@@ -1726,6 +1727,7 @@ pub(super) struct Preview {
     origin: Option<PickerOrigin>,
     /// Same-buffer mark previews move its existing view, retaining companion state.
     local_origin: Option<super::FileMark>,
+    mark_binding: Option<MarkBinding>,
     local_visibility: Option<super::buffer::MarkVisibility>,
     local_target: Option<Target>,
     /// Rows the picker takes below the window.
@@ -2012,6 +2014,7 @@ impl Preview {
             origin_key,
             origin: None,
             local_origin: None,
+            mark_binding: None,
             local_visibility: None,
             local_target: None,
             rows: 0,
@@ -2530,6 +2533,7 @@ impl Preview {
                 self.show_origin(nav);
                 if self.local_origin.is_none() {
                     self.local_origin = Some(nav.location());
+                    self.suspend_mark_publication(nav);
                 }
                 nav.window_mut().set_picker(Some(PickerRows {
                     contents_only: false,
@@ -3137,6 +3141,10 @@ impl Preview {
         let nav = nav.expect("window preview host");
         self.window_search = None;
         self.window_highlights = pending.highlights;
+        self.suspend_mark_publication(nav);
+        if let Some(marks) = pending.buffer.view().region_marks() {
+            marks.suspend_publication();
+        }
         let provider = nav.admit_provider(pending.buffer);
         let (rest, parts) = PreviewedBuffer::split(pending.target.key.clone(), provider);
         let outgoing = nav.replace_display(parts);
@@ -3157,6 +3165,23 @@ impl Preview {
             kept: pending.kept,
         });
         true
+    }
+
+    fn suspend_mark_publication(&mut self, nav: &Navigation) {
+        if self.mark_binding.is_none() {
+            self.mark_binding = nav
+                .window()
+                .region_marks()
+                .and_then(|marks| marks.suspend_publication());
+        }
+    }
+
+    fn restore_mark_publication(&mut self, nav: &Navigation) {
+        if let Some(binding) = self.mark_binding.take()
+            && let Some(marks) = nav.window().region_marks()
+        {
+            marks.restore_publication(Some(binding));
+        }
     }
 
     /// Restore the same-buffer preview's origin without changing its focus.
@@ -3239,6 +3264,7 @@ impl Preview {
         nav.window_mut().set_picker(None);
         self.restore_local(nav);
         self.local_origin = None;
+        self.restore_mark_publication(nav);
     }
 
     /// Close keeping the preview: the window shows what it showed when the
@@ -3281,6 +3307,7 @@ impl Preview {
                 nav.window_mut().set_picker(None);
                 self.restore_local(nav);
                 self.local_origin = None;
+                self.restore_mark_publication(nav);
                 if same_buffer {
                     nav.record_opening_witness();
                 }
@@ -3292,6 +3319,7 @@ impl Preview {
         nav.window_mut().set_picker(None);
         self.restore_local(nav);
         self.local_origin = None;
+        self.restore_mark_publication(nav);
         let (key, mut buffer) = shown.rest.join(outgoing).ok()?;
         buffer.view_mut().set_picker(None);
         if matches!(shown.kept, Kept::Loaded(_)) {
