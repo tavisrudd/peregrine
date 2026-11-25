@@ -744,3 +744,33 @@ fn empty_query_steps_use_the_navigation_load_when_it_reaches_the_selection() {
     assert_eq!(shown.selected_target().unwrap().0, deep);
     assert!(!shown.pending_rows(), "installed rows are final");
 }
+
+#[test]
+fn repeated_history_with_a_query_hiding_every_row_uses_the_full_body() {
+    let (fixture, alpha, _) = tree();
+    for width in [100, 54] {
+        let size = ScreenSize { width, height: 20 };
+        let mut nav = directory_navigation(&fixture.path, size);
+        search(&mut nav, "unmatched", 3);
+        let opening = Opening::reroot(
+            &mut nav,
+            &crate::mode::DIRECTORY_MODE,
+            alpha.clone(),
+            None,
+            size,
+        );
+        install(&mut nav, opening);
+        search(&mut nav, "unmatched", 3);
+        for direction in [HistoryDirection::Back, HistoryDirection::Forward].repeat(2) {
+            let mut pending = None;
+            Opening::travel(&mut nav, &mut pending, direction, size).unwrap();
+            install(&mut nav, pending);
+            let layout = nav.app.frame_layout();
+            let entries = entries(&mut nav);
+            assert_eq!(entries.query, "unmatched");
+            assert!(entries.preview_target().is_none());
+            assert_eq!(entries.allocations(layout).entries, layout.rects.body);
+            assert_eq!(entries.allocations(layout).preview.width, 0);
+        }
+    }
+}

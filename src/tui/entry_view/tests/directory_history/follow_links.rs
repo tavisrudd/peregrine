@@ -260,3 +260,21 @@ fn broken_row_preview_and_ret_report_failure_without_opening_or_waiting() {
     assert!(entries.preview.frame_layout().is_none());
     assert_eq!(state(&mut nav), before);
 }
+
+#[test]
+fn hidden_follow_target_leaves_the_full_body_for_the_listing() {
+    let (_fixture, project, _dotfiles) = project();
+    for width in [100, 54] {
+        let size = ScreenSize { width, height: 20 };
+        let mut nav = directory_navigation(&project, size);
+        search(&mut nav, "notes", 2);
+        select(&mut nav, &project.join("notes.org"));
+        let opening = Opening::follow_link(&mut nav, project.join("notes.org"), size);
+        install(&mut nav, opening);
+        let layout = nav.app.frame_layout();
+        let entries = entries(&mut nav);
+        assert!(entries.preview_target().is_none());
+        assert_eq!(entries.allocations(layout).entries, layout.rects.body);
+        assert_eq!(entries.allocations(layout).preview.width, 0);
+    }
+}

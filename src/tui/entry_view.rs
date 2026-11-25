@@ -849,8 +849,8 @@ struct ListingGeometry {
     body: Rect,
     navigation: bool,
     show_root_preview: bool,
-    /// Without a selection, an empty query still shows the root focused.
-    starts_at_root: bool,
+    /// Before query preparation, a seed reserves its expected pane.
+    awaiting_selection: bool,
 }
 impl ListingGeometry {
     /// `selects_root` is whether the selection is the root directory, `None`
@@ -861,8 +861,10 @@ impl ListingGeometry {
         placement: EntryPreviewPlacement,
         desired_width: usize,
     ) -> super::window::EntryPreviewLayout {
-        let root_selected = !self.show_root_preview && selects_root.unwrap_or(self.starts_at_root);
-        if self.navigation && !root_selected {
+        let preview_selected = selects_root.map_or(self.awaiting_selection, |root| {
+            self.show_root_preview || !root
+        });
+        if self.navigation && preview_selected {
             if desired_width == 0 {
                 ResponsivePolicy::entry_preview(self.body, placement)
             } else {
@@ -2233,7 +2235,9 @@ impl EntryWindow {
             body: layout.rects.body,
             navigation: self.presentation == EntryPresentation::Navigation,
             show_root_preview: self.show_root_preview,
-            starts_at_root: self.query.is_empty() && self.snapshot.initial_selection().is_some(),
+            awaiting_selection: self.query_facts.is_none()
+                && (self.show_root_preview
+                    || !(self.query.is_empty() && self.snapshot.initial_selection().is_some())),
         }
     }
     fn root_row_text(
