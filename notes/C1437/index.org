@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1437
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,12 @@
 :GROUPS: C1461
 :DEPENDS_ON: C1436
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 13:55]--[2026-11-25 Wed 13:57] => 0:02
+CLOCK: [2026-11-25 Wed 14:00]--[2026-11-25 Wed 14:45] => 0:45
+CLOCK: [2026-11-25 Wed 14:45]--[2026-11-25 Wed 15:59] => 1:14
+CLOCK: [2026-11-25 Wed 16:08]--[2026-11-25 Wed 16:19] => 0:11
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
@@ -20,6 +26,34 @@
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 - Card state TODO → STARTED [2026-11-25 Wed 13:54]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 13:55]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-out [2026-11-25 Wed 13:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-in [2026-11-25 Wed 14:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-out [2026-11-25 Wed 14:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-in [2026-11-25 Wed 14:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-out [2026-11-25 Wed 15:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-in [2026-11-25 Wed 16:08]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Clock-out [2026-11-25 Wed 16:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2147d-3425-7463-a6b0-157a123999f0
+- Card state STARTED → DONE [2026-11-25 Wed 16:21]
+  Note: 1b86279e7..fd1f13846; Opus plan and branch reviews; guard residual +0.0116% Doc170 within A/A 0.0365%, Doc54 inconclusive on a 1.77% null; generated-row gate is C1438's
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
@@ -68,8 +102,355 @@ folded rows, and in a split on one buffer (selected window only); a
 zero-allocation test for a warm frame with an active region; fast-build
 instruction guard on the canvas path. Depends on C1436.
 
-* TODO Region face and drawing
+* DONE Region face and drawing
 :PROPERTIES:
 :ID: org:01a20fc8-05d3-7772-92f7-46afa7d243fc
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 16:21] \\
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a2147f-9ab0-716a-84b9-f08fa338379d
+:ADDED: [2026-11-25 Wed 13:57]
+:END:
+
+The shared owner is the canvas correspondence painter: extend
+=Canvas::paint_source_search= into one body-effect painter reached by
+=capture_positions= and =capture_search= through
+=CanvasRegion::capture_correspondence=. Org, Markdown and generated Org
+already use the document adapter; source rows use the same canvas entry.
+No region painter belongs to a view or mode.
+
+Existing owners found by concept search and call-path inspection:
+- =MarkRing= owns the shared current mark and stored atomic active flag;
+  =CommandEffects::region_marks= and =command_mark= expose them and point.
+  C1436's generic commands are their writers. No region bounds or painter
+  exists yet. Do not copy command or mark-lifecycle logic.
+- The canvas search painter already walks Copied/Replacement runs;
+  =Run::source_slice=, =byte_columns= and =patch_byte_span= supply range
+  translation and glyph geometry. Extend that walk and reuse the byte-to-cell
+  conversion, rather than adding another mapper or retained row image.
+- =WindowPaint::sample_body_paint= and =BodyPaint::same_base= own retained
+  body admission. =FrameLayout::active= identifies the selected window;
+  parked layouts explicitly clear it. The frame's selected draw precedes
+  peer and auxiliary drawing.
+
+At selected-window composition entry, capture the active mark and exact
+point once, validate their immutable snapshot against the drawn witness,
+and order their bytes once. Carry that snapshot, half-open range, body
+bounds and resolved region patch as draw-local canvas state. Bounds are
+computed at frame start, never per row; row code reads those facts only.
+The frame sets and clears this state around the selected contents draw,
+including error returns; begin_frame clears it too. Peers, trees and
+auxiliary previews receive none. Include snapshot/range in BodyPaint's
+base identity so point, mark, deactivation or focus changes cannot keep
+stale shading; unchanged active regions may still retain rows.
+
+In the shared run walk, intersect Copied source bytes and map the clipped
+span through existing byte_columns; intersecting Replacement runs shade
+all their rendered cells. Hidden, Decoration and Appearance runs supply
+no shaded glyphs. Compare canonical snapshot bytes directly, without
+copied_range's physical-file conversion, so generated text retains identity.
+Extend from a proved physical newline boundary to the body's right edge,
+including an empty Copied row. Check only the adjacent newline/CRLF bytes;
+never scan a physical line. Soft wraps use their own runs and extend only
+at a physical newline. Folded text creates no rows or inferred cells;
+visible rows and the current narrowed projection bound painting.
+
+Layer order is syntax/producer appearance, region, search, current-line
+marker and cursor. One shared canvas loop paints region before external
+search. Native search must also follow correspondence capture. No dynamic
+call, allocation, text scan or bounds construction is added inside the
+row/run loop. Fermi estimate: inactive frames add bounded frame setup and
+one absent-effect check per captured row; active repaints add O(visible
+runs + shaded cells), with no offscreen work or second row traversal.
+
+One implementation commit, after scope review: face, shared canvas effect,
+frame capture, retained identity, ordering corrections, tests and face/context
+usage docs together; expected net production growth 120-180 lines. A later
+fix commit is needed only if validation exposes a separate defect.
+
+Validation uses the existing canvas and complete-frame fixtures:
+- Cell-style assertions at 100 and 54 columns for Org, Markdown, source
+  and *help*: Unicode, reverse endpoints, empty/EOF rows, newline extension,
+  wrapped continuations, folded gaps and narrowed contents.
+- Search overlays and current-line cell zero must win over region; syntax
+  foregrounds survive the default background-only region face. Cover custom
+  region faces and producer appearance to verify ordering.
+- Shared-buffer split: independent points, selected-window shading only,
+  focus switch, mark changes, deactivation and retained-versus-full repaint
+  parity. Stale snapshots and unproved decoration receive no region.
+- Extend warm complete-frame allocation coverage with active regions,
+  repeated point changes, retained frames and split focus at both widths;
+  require zero allocations. Each behavioral regression must fail under its
+  corresponding selective production reversion; allocation checks also
+  assert visible shading, so removing the painter cannot pass silently.
+- Run fmt, focused workspace coverage, normal and ext all-target clippy,
+  the branch-tip test ledger and docs checks. Keep the known C1420 deny
+  failure separate and leave Cargo.lock untouched. Use the supplied signal
+  wrapper if the SIGUSR1 poll fixture needs it.
+- Run the default bench_fast instruction guard with base 02fe9092d and the
+  committed candidate, interleaved A/A null, CPU 18, through the bench shell.
+  Keep ordinary build CARGO_TARGET_DIR at this worktree's target directory.
+- Exercise the same surfaces, wrapping/folding, search and shared-buffer
+  splits on private tmux pere-codex-2 at 100 and 54 columns; inspect text
+  and open screenshots. Run frame_check for drawing consistency. The card
+  with generated rows remains explicitly deferred until C1438.
+
+Supervisor review, 2026-11-25: approved with changes. The two ordering
+edits below are approved as separate move-only commits. Region painting
+uses capture_positions only and must match window, buffer and snapshot;
+capture_search and same-file heading previews must never shade a region.
+A single generic accessor reads the atomic activity flag before the mark
+mutex and uses the existing scalar CursorWindow::underlying_point accessor
+with its snapshot witness, never command_mark per frame.
+Generalize the shared byte-span helper to take its face. Pin active-search
+full-row current-line precedence in a regression. Check comment-linked
+source rows or record their missing correspondence as a hole.
+
+The region is a byte range. Display-order correctness for generated rows
+that repeat hidden raw text waits on C1438. Keep the validation above,
+including selective reversions, active warm-frame shading assertions and
+the CPU 18 fast guard against 02fe9092d with its A/A null. Expected net
+production growth remains 120-180 lines; stop beyond 220. The frame-owned
+PaintRecord will carry the region range beside BodyPaint: this preserves
+one shared admission owner without modifying every view constructor.
+
+** Approved scope
+:PROPERTIES:
+:ID: org:01a2147f-9aaf-7644-ba60-71f8b3c31f99
+:ADDED: [2026-11-25 Wed 13:57]
+:END:
+
+The source painter currently applies native search before correspondence
+capture; the document painter applies producer appearance after capture.
+A region patch in the existing shared canvas entry would therefore cover
+source matches and could be covered by generated appearance backgrounds.
+The supervisor approved moving those existing calls, without a per-view
+region implementation, in
+[[file-rev:02fe9092d:src/tui/source_view.rs][the source body painter]] and
+[[file-rev:02fe9092d:src/tui/document_view/paint.rs][the document body painter]]?
+The supervisor approved these exceptions to the allowed paths as
+separate move-only commits. entry_view.rs and entry_pointer.rs remain
+untouched.
+
+** Results
+:PROPERTIES:
+:ID: org:01a21498-e847-7563-9432-b9418fe3bd2c
+:ADDED: [2026-11-25 Wed 14:24]
+:END:
+
+The region painter and its generic frame capture are implemented within
+the approved production-size estimate. Region state is scoped to the
+selected contents draw and admitted only by a matching position witness;
+search-only capture has no region input. The canvas stages the region with its surface transaction; changing point,
+mark, activation or focus revokes affected body reuse without enlarging
+ordinary paint records. The current-line background fill treats region as an underlay
+while leaving search backgrounds intact.
+
+Focused workspace coverage passes for Unicode byte-to-cell intersections,
+physical versus soft-wrapped endings, empty rows, Replacement spans,
+independent window/buffer/snapshot rejection, reversed endpoints,
+point/mark changes, focus transfer, deactivation, folded and narrowed
+projections, native search precedence, generated appearance precedence,
+Markdown, help body bytes and source comment-link literal rows. Warm
+complete frames with active regions assert both zero allocations and
+visible shading in document and source windows at desktop and phone
+widths. Normal and ext all-target clippy pass.
+
+Opened private-terminal screenshots at 100 and 54 columns show the purple
+region across wrapped content with syntax foregrounds intact. Splitting
+one buffer leaves only the selected pane shaded; switching focus moves
+that shading. Folded contents and help body selection remain visible.
+The private server and its viewers have stopped.
+
+The generated-card gate remains deferred until C1438. The region is a byte
+range; help's title is displayed before the body but stored after it, so
+whole-buffer marking from that title does not express display order.
+The help regression selects body bytes explicitly. Unsupported source
+fallback rows without producer runs remain unshaded; the ordinary
+comment-link literal projection is covered by a regression at both widths.
+
+Separate endpoint observation for supervisor: =x h= leaves the final
+content row unselected in the terminal fixtures (the last paragraph in
+Org/Markdown and the closing brace in Rust). The command currently uses
+row-oriented =Move::End= before capturing its mark. This painter follows
+those captured bytes; correcting the command's endpoint is outside this
+card's drawing scope.
+
+Selective production reversions were checked as runtime failures: disabling
+region painting fails the new witness/frame/allocation assertions; restoring
+the old source capture order fails search precedence; restoring the old
+document appearance order fails generated appearance precedence; removing
+the current-line underlay handling fails active-search precedence.
+
+The delivered move-only commits are =1b86279e7= (document appearance) and
+=e9863f8dd= (source capture). The shared implementation is =dc21c515f=;
+=261de6c0d= removes inactive bookkeeping, and =925b6ab1f= keeps layout
+materialization off the inactive path. They rebased cleanly onto
+=636909725=. Net production growth is about 199 lines, below the 220-line
+stop.
+
+The broad frame checker is not a clean gate on the frozen control. Both
+=02fe9092d= and the candidate reproduce document scroll-offset findings at
+100 columns, a missing current-line frame during Org narrowing at both
+widths, and unsupported Markdown narrowing. Candidate Rust scroll/fold/jump
+runs and document scroll/fold/jump runs at 54 columns report no findings.
+The checker skips wrapped-source offset/header/colour checks because its
+source reference truncates those rows; current-line checks still run.
+These limits are separate from the active-region cell assertions and
+opened terminal screenshots.
+
+The initial CPU 18 fast guard against =02fe9092d= reported =regress=.
+Corrected regression tests reject for desktop source (+0.130%), desktop
+generated motion (+0.158%), phone document motion (+0.137%) and phone
+generated motion (+0.148%). Their maximum observed A/A deviations are
+0.046%, 0.042%, 0.035% and 0.038%, respectively. Phone source passes;
+desktop document motion is inconclusive. These are UI-thread instruction
+counts, not latency results. The candidate and the final rebased tip differ
+only in Org bookkeeping; no additional comparison rounds were run.
+
+The initial functional tree passed the full workspace ledger using the
+supplied signal wrapper. Fmt, normal all-target clippy and ext all-target clippy
+pass. The only deny failure is the documented C1420 =url 2.5.8= advisory;
+bans and sources pass, and Cargo.lock is unchanged. All scoped functional
+gates pass; the instruction guard remains the open gate below.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a214aa-8df5-77a2-8cb7-f062baf54aaa
+:ADDED: [2026-11-25 Wed 14:44]
+:END:
+The supervisor declined the initial instruction increase and required
+per-commit attribution, callgrind diagnosis and removal of avoidable work.
+The follow-up is recorded under Guard attribution below.
+
+** Guard attribution
+:PROPERTIES:
+:ID: org:01a214b9-cf1e-7724-b32a-b3a1477fc4dd
+:ADDED: [2026-11-25 Wed 15:00]
+:END:
+
+Attribution and optimization are complete. Both move-only commits pass
+all six cases against their parents. The painter's remaining flagged cost
+is desktop document motion: +0.0116%, about 14 instructions per key, against
+an observed A/A maximum of 0.0365%. Its rows-written count is zero. Region
+activity must still be checked once per frame; ordinary paint records and
+inactive row effects carry no region work. This is the final painter's
+constant frame-admission cost, possibly mixed with variation inside the
+observed A/A band, rather than witness matching or a run walk per row.
+
+The overall guard is not a pass: the small desktop document increase is
+statistically flagged, and phone document motion is inconclusive because
+its A/A deviation reached 1.7666%. The other four cases pass. No extra
+rounds were added. Performance acceptance remains for the supervisor/Tavis
+under the supervisor's requested residual-cost handoff.
+
+D is =988995440=, S is =c1c592a02= and P is =9532b19e5=, each measured
+against its own parent. F is the fixed painter =925b6ab1f= against the
+rebased reorder-only parent =e9863f8dd=. All runs use CPU 18 and the same
+six quick-gate workloads with their interleaved A/A null. Each cell is the
+paired instruction delta / maximum absolute A/A deviation, in percent.
+Doc, Src and Gen name document, source and generated statistics buffers;
+170 is 170x48 Left/Right and 54 is 54x30 Up/Down.
+
+| Case   | D delta/null   | S delta/null   | P delta/null   | F delta/null   |
+|--------+----------------+----------------+----------------+----------------|
+| Doc170 | +0.0206/0.0389 | +0.0070/0.0201 | +0.1527/0.0220 | +0.0116/0.0365 |
+| Src170 | +0.0076/0.0034 | -0.0109/0.0392 | +0.1887/0.0282 | -0.0342/0.1485 |
+| Gen170 | -0.0256/0.0915 | +0.0033/0.0188 | +0.1605/0.0407 | +0.0132/0.0301 |
+| Doc54  | -0.0026/0.0318 | +0.0004/0.0352 | +0.1396/0.0310 | -0.1292/1.7666 |
+| Src54  | +0.0030/0.0051 | -0.0492/0.0574 | +0.1032/0.0647 | -0.0305/0.0529 |
+| Gen54  | +0.0106/0.0382 | +0.0029/0.0703 | +0.1314/0.1020 | +0.0228/0.0685 |
+
+Callgrind on the original painter versus its parent identifies extra self
+instructions over 16 keys in RegionWindow::region_paint (+480),
+frame_present::compose_once (+432), PaintRecord::same_cells_with_top
+(+192), Canvas::plan_body (+144), Canvas::fill_background (+144), and
+correspondence capture (+128). The dormant effect entry takes 352 where
+the old search-only entry took 320. These release-derived profiling counts
+are diagnostic: inlining moves instructions between function names, so
+they must not be summed as independent total regressions.
+
+The bookkeeping refactor alone retained roughly +0.08% to +0.18% native
+increases. A profile matching bench-fast's opt-level, codegen units and
+lack of LTO then isolated an extra large layout copy in compose_once and
+an out-of-line call to fill_backgrounds::<1>. The composition copy count
+was 160 over 16 keys versus 144 in the control. The generic fill helper
+added a call on each key. This explains why the release-derived profile
+understated the fast-build cost.
+
+The final matching profile has 144 composition copies, equal to control,
+no out-of-line fill helper calls, no active_region_paint calls and no
+paint_source_effects calls. Both arms complete 16 keys and 16 frames. Its
+main-thread instruction totals are 1,613,915 versus 1,615,154 in control;
+the native paired guard above supplies the performance verdict.
+
+Both profiling arms use non-native x86-64 builds and the existing
+rustix/use-libc-auxv feature, which avoids a raw vDSO metadata read that
+fails under Valgrind. The matching bench-fast profiles add line tables
+and use the same larger trace queue to avoid transport loss under
+instrumentation. Collection starts after the ordinary motion setup and
+excludes workers. Native guard settings are unchanged.
+
+The shared canvas transaction stages region changes and accepts them only
+with a successfully presented surface. Changed bounds or focus revoke
+only the old and new body rectangles through the existing full-window
+planner; unchanged regions keep their accepted snapshot. Ordinary paint
+records keep their original size and comparisons. Inactive capture skips
+witness matching, cloning and the run walker. The one generic background
+fill loop inlines its default-only specialization. Frame composition
+reuses its selected view and borrows existing frame geometry; an explicit
+active-only boundary keeps layout copies and mark locking beyond the
+atomic check even without LTO. No per-view painter was added.
+
+The x h endpoint defect is on C1470 and remains outside this card. The
+card-with-generated-rows gate remains deferred to C1438.
+
+The final tip =925b6ab1f= passes the exact-tree workspace ledger, fmt,
+normal all-target clippy and all-target clippy with =--features ext=.
+Focused tests retain the active-region zero-allocation and visible-shading
+assertions. The final debug binary also passes the private-terminal
+recheck at 100 and 54 columns. Opened screenshots show syntax and link
+foregrounds through the region, wrapped continuations, folded content,
+selected-window-only shading after focus changes, deactivation clearing,
+and search/current-line precedence. The private server and viewers have
+stopped. The known deny advisory remains C1420; Cargo.lock is unchanged.
+
+This is a qualified ready handoff for review of attribution and fixes,
+not a passing performance gate. The task stays open for the supervisor's
+residual-cost decision; no extra benchmark rounds were taken.
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a214fb-0c09-705e-9092-f8e22da46dca
+:ADDED: [2026-11-25 Wed 16:12]
+:END:
+The supervisor's first skeptical branch review confirmed both call moves,
+the shared byte-span helper and witness-only painter. It found that a
+physical newline inside a filled paragraph incorrectly shaded later text
+on the same rendered row. The canvas now computes the final nonempty
+rendered-run endpoint once for an active region and permits newline
+extension only there. The inactive-region capture guard and search-only
+run path retain their prior behavior; no fast guard is required for this
+active-only correction under the supervisor's instruction.
+
+The filled two-line Org regression checks every shaded column at both
+widths. It fails on the prior painter, which shades from column 2 through
+the body edge instead of stopping after the selected line and its filled
+separator. Endpoint tests now check exact point-row and mark-row spans,
+including movement, endpoint exchange, a double-width glyph at the edge,
+folding and narrowing. The warm complete-frame allocation test moves
+point and checks visible region cells inside every measured iteration.
+The correction and strengthened tests are committed as =fd1f13846=.
+Focused frame tests, fmt and normal/ext all-target clippy pass. Opened
+terminal screenshots at 100 and 54 columns show the selected first line
+and its filled separator shaded, while the second physical line and the
+trailing row stay unshaded. The private server and viewers have stopped.
+The final exact-tree workspace ledger passes after the final rebase.
+The branch remains on main =636909725= plus the reviewed C1437 commits.
