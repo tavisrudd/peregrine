@@ -765,6 +765,8 @@ pub(crate) static DIRECTORY_MODE: MajorMode = MajorMode {
         Name::core("directory-toggle-hidden"),
         Name::core("directory-toggle-ignore"),
         Name::core("directory-search-select-or-accept-row"),
+        Name::core("directory-search-link-segment-click"),
+        Name::core("directory-search-link-segment-hover"),
         Name::core("picker-mode"),
         Name::core("picker-accept"),
         Name::core("picker-cancel"),
