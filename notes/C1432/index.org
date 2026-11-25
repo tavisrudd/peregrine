@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1432
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24), while designing C1431's follow-link: M-p / M-n for directory history navigation, in a separate card
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:38]
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state STARTED → DONE [2026-11-24 Tue 17:47]
+  Note: Merged ddf5f89eb; review fixes included
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
@@ -113,10 +117,15 @@ Ctrl+comma, but a terminal sending CSI-u (kitty keyboard) codes delivers
 it, and the vendored crossterm parses CSI-u keys unconditionally; Tavis's
 terminal does. Elsewhere forward is reached through =M-x=.
 
-* TODO History store and commands
+* DONE History store and commands
 :PROPERTIES:
 :ID: org:01a20fa0-e6ac-704f-8691-78b9b48a147f
 :ADDED: [2026-11-24 Tue 15:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 17:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 
 Named commands =core/directory-history-back= (=M-,=) and
@@ -209,10 +218,15 @@ the key's event (entry-open to admission under 1 ms on =~/src=), while the
 background discovery that the earlier complete-scan version waited for
 takes about 90 ms there.
 
-* TODO Docs and UI check
+* DONE Docs and UI check
 :PROPERTIES:
 :ID: org:01a20fa0-e6ac-704f-8691-78b8a8380d43
 :ADDED: [2026-11-24 Tue 15:15]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 17:47] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 
 The directory search section of =docs/guide/navigation.md=, the area doc,
