@@ -608,16 +608,30 @@ little room the row reads `name -> …`, and with no room for the arrow, `name@`
 A row with a content excerpt shows only `name -> …`, keeping the excerpt on
 screen.
 Search matches names only, never the target text. `RET` on a link enters or
-opens it at the link's own path; a broken link selects nothing. Links are not
+opens it at the link's own path; a broken link cannot be collected. Links are not
 descended. A link's target and kind are read once, when its row is first
 drawn, so the listing shows each link as it was then. A target longer than
 512 bytes keeps its end and starts with `…`.
 
+`C-j` (`core/directory-follow-link`) follows the selected symbolic link to
+its fully resolved target, including every link in a chain. A directory target
+becomes the listing's root; a file target opens its containing directory with
+that file selected. The query and its editing cursor stay in place. On a linked
+root row, `C-j` follows the root's own link. `C-l` then climbs the target's real
+parents, and `M-.` uses fresh remembered roots from the target's project.
+`M-,` returns to the listing followed from, with its query, cursor and selection.
+A broken link or a non-link row echoes the reason and leaves the view in place.
+If the resolved file is absent from the new listing, the echo area says so.
+While a follow is pending, root toggling is refused. `RET` continues to use the
+link's own path: entering `proj/doclink` keeps that spelling, and `C-l` returns
+to `proj`.
+
 Each window remembers the directories it showed, as a browser's back and forward
 buttons do. `M-,` (`core/directory-history-back`) returns to the previous one and
 `C-M-,` (`core/directory-history-forward`) goes forward again. A step is any change
-of root (`RET` into a directory, `C-l`, `M-.`, a root path segment click, a
-zoxide jump) and any preview click that moves the selection or clears the query.
+of root (`RET` into a directory, `C-j` following a link, `C-l`, `M-.`, a root path
+segment click, a zoxide jump) and any preview click that moves the selection or
+clears the query.
 Each step restores the root with its query, editing cursor and selected entry,
 and the preview of that entry; the listing on screen stays until the restored one
 is ready. A new step after going back drops the later directories, and at either
@@ -701,6 +715,7 @@ the directory keeps its own view until it leaves.
 | ----------------------- | -------------------------------------------------------------------- |
 | `x f`, `C-x C-f`, `x d` | Open directory mode at the project root or invocation directory      |
 | `RET`                   | Open the selected file or reroot at the selected directory           |
+| `C-j`                   | Follow the selected symbolic link, keeping the query                 |
 | Left click              | Select a tree row and update its preview                             |
 | Wheel over the tree     | Previous/next row, like Up/Down; skip the cwd row                    |
 | Wheel over preview      | Scroll preview content without changing the result                   |
@@ -712,7 +727,7 @@ the directory keeps its own view until it leaves.
 | `M-.`, `C-x C-f`        | Return from directory zoom; otherwise toggle project/invocation root |
 | `M-,`                   | Back to the previous directory, query and selection                  |
 | `C-M-,`                 | Forward again (CSI-u terminals; otherwise through `M-x`)             |
-| `M-z`                   | Choose a cwd from zoxide in pere’s directory menu                      |
+| `M-z`                   | Choose a cwd from zoxide in pere’s directory menu                    |
 | `M-h`                   | Toggle hidden entries and refresh                                    |
 | `M-i`                   | Toggle ignore rules and refresh                                      |
 | `M-s`                   | Toggle content conditions between one line and the whole file        |

@@ -3396,6 +3396,12 @@ impl EntryWindow {
                     )
                 });
             }
+            EntryOperation::FollowLink => {
+                self.cancel_accept();
+                return self.selected_target().map_or(Action::Handled, |(path, _)| {
+                    Action::FollowLink(path.clone())
+                });
+            }
             EntryOperation::History(direction) => {
                 self.cancel_accept();
                 return Action::History(direction);
@@ -4192,6 +4198,7 @@ impl EntryCapabilities {
             Command::BuryBuffer | Command::KillBuffer => EntryOperation::Close,
             Command::EntryParent => EntryOperation::Parent,
             Command::ZoxideProjects if self.narrows_directories => EntryOperation::Projects,
+            Command::EntryFollowLink if !self.narrows_directories => EntryOperation::FollowLink,
             Command::EntryToggleRoot => EntryOperation::ToggleRoot,
             Command::EntryHistoryBack if !self.narrows_directories => {
                 EntryOperation::History(HistoryDirection::Back)
@@ -4254,6 +4261,7 @@ enum EntryOperation {
     Projects,
     OpenListing,
     ToggleRoot,
+    FollowLink,
     History(HistoryDirection),
     Refresh,
     Hidden,
@@ -4272,6 +4280,7 @@ pub(super) enum Action {
     EnterDirectory(PathBuf),
     RetryLauncher(EntryLaunch, EntryPolicy),
     ToggleRoot,
+    FollowLink(PathBuf),
     /// Go back or forward in the window's directory history.
     History(HistoryDirection),
 }
@@ -5039,6 +5048,11 @@ pub(super) struct Opening {
     departed: Option<history::Stack>,
 }
 impl Opening {
+    #[cfg(test)]
+    pub(super) fn wait_ready_for_test(&mut self) {
+        self.job.wait_ready();
+    }
+
     /// Poll a pending entry replacement only while its originating buffer and
     /// window remain selected and no overlay owns the frame. A completed
     /// result is consumed once; cancellation does not request a redraw.
@@ -5301,10 +5315,6 @@ impl Opening {
     }
 
     /// Follow the selected link through the ordinary re-root request.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "The command is wired in the next C1431 commit.")
-    )]
     pub(super) fn follow_link(
         nav: &mut Navigation,
         link: PathBuf,

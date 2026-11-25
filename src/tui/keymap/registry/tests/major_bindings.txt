@@ -213,6 +213,7 @@
   bind <up> -> core/menu-previous
   bind C-M-, -> core/directory-history-forward
   bind C-g -> core/bury-buffer
+  bind C-j -> core/directory-follow-link
   bind C-l -> core/directory-parent
   bind C-r -> core/directory-previous-match
   bind C-s -> core/directory-next-match
@@ -223,6 +224,7 @@
   bind RET -> core/menu-accept
   m-x + core/bury-buffer [C-g]
   m-x + core/consult-outline [M-t]
+  m-x + core/directory-follow-link [C-j]
   m-x + core/directory-history-back [M-,]
   m-x + core/directory-history-forward [C-M-,]
   m-x + core/directory-next-match [C-s]

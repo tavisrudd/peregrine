@@ -3287,3 +3287,32 @@ fn find_file_keeps_its_root_keys_over_the_paragraph_keys() {
         );
     }
 }
+
+#[test]
+fn directory_follow_link_is_local_and_distinct_from_enter() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let follow = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL);
+    map.set_modes(
+        &crate::mode::DIRECTORY_MODE,
+        &[Mode::Minibuffer, Mode::EntrySearch],
+    );
+    assert_eq!(
+        map.feed(follow),
+        Resolution::Command(Command::EntryFollowLink)
+    );
+    assert_eq!(
+        map.feed(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+        Resolution::Command(Command::MenuAccept)
+    );
+    for (major, minors) in [
+        (&ORG_MODE, vec![]),
+        (&ORG_MODE, vec![Mode::Minibuffer, Mode::Zoxide]),
+        (&ORG_MODE, vec![Mode::Minibuffer, Mode::FindFile]),
+    ] {
+        map.set_modes(major, &minors);
+        assert_ne!(
+            map.feed(follow),
+            Resolution::Command(Command::EntryFollowLink)
+        );
+    }
+}

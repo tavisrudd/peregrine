@@ -11,6 +11,7 @@ use crate::tui::tests::support::TestOutput;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::{cell::RefCell, fs, path::PathBuf, rc::Rc};
 
+mod follow_links;
 mod sample_mode;
 mod selections;
 

@@ -369,6 +369,14 @@ pub(super) fn entry_window(
                 runtime.frame.display.requested,
             );
         }
+        entry_view::Action::FollowLink(path) => {
+            runtime.cancel_entry_acceptance();
+            *pending_entries = entry_view::Opening::follow_link(
+                &mut runtime.navigation,
+                path,
+                runtime.frame.display.requested,
+            );
+        }
         entry_view::Action::ToggleRoot => {
             runtime.cancel_entry_acceptance();
             match entry_view::Opening::toggle_root(

@@ -74,7 +74,7 @@ fn file_follow_selects_the_resolved_file_and_keeps_pending_edits() {
     search(&mut nav, "guide", 2);
     select(&mut nav, &project.join("guide.org"));
     let opening = Opening::follow_link(&mut nav, project.join("guide.org"), SIZE).unwrap();
-    search(&mut nav, "guide.org", 3);
+    search(&mut nav, "guide ", 3);
     install(&mut nav, Some(opening));
     assert_eq!(
         state(&mut nav).0,
@@ -89,7 +89,7 @@ fn file_follow_selects_the_resolved_file_and_keeps_pending_edits() {
             entries(&mut nav).query.clone(),
             entries(&mut nav).input_cursor
         ),
-        ("guide.org".to_owned(), 3)
+        ("guide ".to_owned(), 3)
     );
     back(&mut nav).unwrap();
     assert_eq!(state(&mut nav).0, project);
@@ -98,7 +98,7 @@ fn file_follow_selects_the_resolved_file_and_keeps_pending_edits() {
             entries(&mut nav).query.clone(),
             entries(&mut nav).input_cursor
         ),
-        ("guide.org".to_owned(), 3)
+        ("guide ".to_owned(), 3)
     );
 }
 

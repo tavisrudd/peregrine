@@ -313,6 +313,7 @@ pub(crate) enum Command {
     EntryPreviewClick,
     EntryPreviewHover,
     EntryParent,
+    EntryFollowLink,
     EntryToggleRoot,
     EntryHistoryBack,
     EntryHistoryForward,
@@ -1225,6 +1226,7 @@ impl Keymap {
             ("<directory-row> <wheel-up>", Command::MenuPrevious),
             ("<directory-row> <wheel-down>", Command::MenuNext),
             ("C-l", Command::EntryParent),
+            ("C-j", Command::EntryFollowLink),
             ("M-h", Command::EntryHidden),
             ("M-i", Command::EntryIgnore),
             ("M-s", Command::EntryContentScope),
@@ -2165,6 +2167,7 @@ builtin_identities! {
     EntryPreviewClick => Id::in_mode(Mode::EntrySearch, "preview-click"),
     EntryPreviewHover => Id::in_mode(Mode::EntrySearch, "preview-hover"),
     EntryParent => Id::global("directory-parent"),
+    EntryFollowLink => Id::global("directory-follow-link"),
     EntryToggleRoot => Id::in_mode(Mode::EntrySearch, "toggle-root"),
     EntryHistoryBack => Id::global("directory-history-back"),
     EntryHistoryForward => Id::global("directory-history-forward"),
@@ -2490,6 +2493,9 @@ impl Command {
             }
             Self::EntryPreviewHover => "Highlight the directory preview entry under the pointer.",
             Self::EntryParent => "Browse the parent directory in a fresh temporary view.",
+            Self::EntryFollowLink => {
+                "Follow the selected symbolic link to its resolved directory or file, keeping the query; M-, returns."
+            }
             Self::EntryToggleRoot => {
                 "Return a directory zoom to the project root, preserving the query and cursor; otherwise switch between the project root and the directory where it was opened."
             }
@@ -2948,6 +2954,7 @@ impl Command {
                 | Self::EntryPreviewClick
                 | Self::EntryPreviewHover
                 | Self::EntryParent
+                | Self::EntryFollowLink
                 | Self::EntryToggleRoot
                 | Self::EntryHistoryBack
                 | Self::EntryHistoryForward
@@ -3094,6 +3101,7 @@ impl Command {
             | Self::EntryNextMatch
             | Self::EntryPreviousMatch
             | Self::EntryParent
+            | Self::EntryFollowLink
             | Self::EntryToggleRoot
             | Self::EntryHistoryBack
             | Self::EntryHistoryForward
