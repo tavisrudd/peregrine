@@ -2,7 +2,7 @@
 use crate::entry_source::EntryPreviewPlacement;
 use crate::entry_source::PreviewSearchQuery;
 use crate::glyph_width::visible_width;
-use crate::paths::absolute_from_working_directory;
+use crate::paths::{absolute_from_working_directory, display_home_path};
 use crate::root_policy::RootPolicy;
 use crate::search_pattern::{Orderless, QueryOptions, syntax::Query};
 mod chrome;
@@ -23,6 +23,7 @@ use crate::retirement::{RetirementBatch, TEST_RETIREMENT_CONTENTION};
 use chrome::EntryChrome;
 pub(super) use history::Direction as HistoryDirection;
 use pere_core::mode::MajorMode;
+use rustix::io::Errno;
 pub(super) mod speculative;
 use super::{
     App, ScreenSize,
@@ -49,7 +50,8 @@ use crossterm::event::KeyEvent;
 use std::{
     borrow::Cow,
     collections::VecDeque,
-    fs, io,
+    fs,
+    io::{self, ErrorKind},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -1544,7 +1546,7 @@ impl EntryWindow {
         }
     }
     fn feedback(&self) -> (&str, bool) {
-        if let Some(error) = self.collection_error.as_deref() {
+        if let Some(error) = self.collection_error.as_deref().or(self.preview.error()) {
             (error, false)
         } else if let Some(SourceFeedback::RefreshError(error)) = self.source_feedback.as_deref() {
             (error, false)
@@ -3920,17 +3922,16 @@ impl EntryWindow {
         header.text(
             0,
             0,
-            self.collection_error
-                .as_deref()
-                .or(self.preview.error())
-                // A headerless surface shows its feedback on the prompt row.
-                .unwrap_or_else(|| {
-                    if self.headerless() {
-                        ""
-                    } else {
-                        self.feedback().0
-                    }
-                }),
+            // Ordinary headerless feedback belongs to the prompt; an allocated
+            // header still reports preview and collection failures.
+            if !self.headerless()
+                || self.collection_error.is_some()
+                || self.preview.error().is_some()
+            {
+                self.feedback().0
+            } else {
+                ""
+            },
             layout.rects.header.width,
         );
         let mut rows = canvas.region(pair.entries);
@@ -4528,9 +4529,6 @@ fn prepare_loaded_entry_provider(
         .and_then(|startup| startup.preferred.as_ref())
     {
         projection.prefer_initial(path.clone());
-    }
-    if let Some(focus) = &saved_focus {
-        projection.prefer_initial(focus.clone());
     }
     if keeps_initial && let Some(initial) = entries.snapshot.initial_selection() {
         projection.prefer_initial(initial.to_owned());
@@ -5408,8 +5406,18 @@ impl Opening {
                         if !metadata.file_type().is_symlink() {
                             return Err("Selected row is not a symbolic link".to_owned());
                         }
-                        fs::read_link(&link).map_err(|e| e.to_string())?;
-                        let target = fs::canonicalize(&link).map_err(|e| e.to_string())?;
+                        let target = fs::canonicalize(&link).map_err(|error| {
+                            let reason = match error.kind() {
+                                ErrorKind::NotFound | ErrorKind::NotADirectory => {
+                                    "broken link".to_owned()
+                                }
+                                _ if error.raw_os_error() == Some(Errno::LOOP.raw_os_error()) => {
+                                    "link loop".to_owned()
+                                }
+                                _ => error.to_string(),
+                            };
+                            format!("Cannot follow {}: {reason}", display_home_path(&link))
+                        })?;
                         permit.check()?;
                         let metadata = fs::metadata(&target).map_err(|e| e.to_string())?;
                         let root = if metadata.is_dir() {
@@ -5466,14 +5474,20 @@ impl Opening {
                     warmed,
                     permit,
                 )?;
-                if preferred.is_some_and(|preferred| {
-                    buffer.entry_window().is_some_and(|entries| {
-                        entries.selected_target().map(|target| &target.0) != Some(&preferred.path)
-                    })
-                }) {
-                    buffer.view_mut().set_echo(Some(
-                        "Requested file is not in the new listing".to_owned().into(),
-                    ));
+                if let Some(preferred) = preferred
+                    && let Some(entries) = buffer.entry_window()
+                    && entries.selected_target().map(|target| &target.0) != Some(&preferred.path)
+                {
+                    let message = if entries.snapshot.entry_at(&preferred.path).is_some() {
+                        let name = preferred
+                            .path
+                            .file_name()
+                            .unwrap_or(preferred.path.as_os_str());
+                        format!("Query hides {}", display_home_path(Path::new(name)))
+                    } else {
+                        "Requested file is not in the new listing".to_owned()
+                    };
+                    buffer.view_mut().set_echo(Some(message.into()));
                 }
                 Ok((key, buffer))
             }),

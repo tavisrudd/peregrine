@@ -615,13 +615,17 @@ drawn, so the listing shows each link as it was then. A target longer than
 
 `C-j` (`core/directory-follow-link`) follows the selected symbolic link to
 its fully resolved target, including every link in a chain. A directory target
-becomes the listing's root; a file target opens its containing directory with
-that file selected. The query and its editing cursor stay in place. On a linked
+becomes the listing's root; a file target opens its containing directory.
+When the kept query includes that file, it is selected. The query and its
+editing cursor stay in place. On a linked
 root row, `C-j` follows the root's own link. `C-l` then climbs the target's real
 parents, and `M-.` uses fresh remembered roots from the target's project.
 `M-,` returns to the listing followed from, with its query, cursor and selection.
 A broken link or a non-link row echoes the reason and leaves the view in place.
-If the resolved file is absent from the new listing, the echo area says so.
+If the kept query hides the resolved file, the echo area names the hidden file;
+the query stays in place. If the file was not discovered in the target
+directory, the echo area says it is not in the listing. Broken-link and link-loop failures
+name the link and their cause.
 While a follow is pending, root toggling is refused. `RET` continues to use the
 link's own path: entering `proj/doclink` keeps that spelling, and `C-l` returns
 to `proj`.

@@ -15,6 +15,7 @@ fn project() -> (FileFixture, PathBuf, PathBuf) {
     fs::write(project.join("README.md"), "# Project\n").unwrap();
     symlink("../dotfiles/docs", project.join("docs")).unwrap();
     symlink("../dotfiles/docs/guide.org", project.join("guide.org")).unwrap();
+    symlink("../dotfiles/docs/guide.org", project.join("notes.org")).unwrap();
     symlink("../dotfiles/missing", project.join("broken")).unwrap();
     symlink("loop-b", project.join("loop-a")).unwrap();
     symlink("loop-a", project.join("loop-b")).unwrap();
@@ -129,19 +130,26 @@ fn chain_and_root_follow_resolve_all_links_and_physical_parents() {
 fn broken_loop_and_non_link_refuse_without_changing_history() {
     let (_fixture, project, _dotfiles) = project();
     let mut nav = directory_navigation(&project, SIZE);
-    for name in ["broken", "loop-a", "README.md"] {
+    for (name, reason) in [
+        ("broken", "broken link"),
+        ("loop-a", "link loop"),
+        ("README.md", "not a symbolic link"),
+    ] {
         select(&mut nav, &project.join(name));
         let before = state(&mut nav);
+        nav.clear_echo();
         follow(&mut nav, project.join(name));
         assert_eq!(state(&mut nav), before);
-        assert!(nav.echo_message().is_some_and(|(text, _)| !text.is_empty()));
+        let expected = if name == "README.md" {
+            "Selected row is not a symbolic link".to_owned()
+        } else {
+            format!("Cannot follow {}: {reason}", project.join(name).display())
+        };
+        assert_eq!(
+            nav.echo_message().map(|(text, _)| text),
+            Some(expected.as_str())
+        );
     }
-    assert!(
-        nav.echo_message()
-            .unwrap()
-            .0
-            .contains("not a symbolic link")
-    );
     let row = entries(&mut nav)
         .projection
         .rows
@@ -195,4 +203,60 @@ fn pending_follow_refuses_toggle_and_back_cancels_it() {
         state(&mut nav).0,
         dotfiles.join("docs").canonicalize().unwrap()
     );
+}
+
+#[test]
+fn kept_query_reports_a_hidden_target_separately_from_an_unlisted_file() {
+    let (_fixture, project, dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    search(&mut nav, "notes", 2);
+    select(&mut nav, &project.join("notes.org"));
+    nav.clear_echo();
+    follow(&mut nav, project.join("notes.org"));
+    let entries = entries(&mut nav);
+    assert_eq!(
+        entries.root(),
+        dotfiles.join("docs").canonicalize().unwrap()
+    );
+    assert_eq!((&*entries.query, entries.input_cursor), ("notes", 2));
+    assert!(entries.selected_target().is_none());
+    assert_eq!(
+        nav.echo_message().map(|(text, _)| text),
+        Some("Query hides guide.org")
+    );
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).3, project.join("notes.org"));
+}
+
+#[test]
+fn broken_row_preview_and_ret_report_failure_without_opening_or_waiting() {
+    let (_fixture, project, _dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    select(&mut nav, &project.join("broken"));
+    let before = state(&mut nav);
+    let entries = entries(&mut nav);
+    entries.preview.clear();
+    assert!(matches!(
+        entries.named_command(Command::MenuAccept),
+        Action::Handled
+    ));
+    settle(entries);
+    let error = entries
+        .preview
+        .error()
+        .expect("a fresh preview failure")
+        .to_owned();
+    assert!(!error.is_empty());
+    assert_eq!(
+        entries
+            .minibuffer_notice()
+            .expect("echo the preview failure")
+            .text,
+        error
+    );
+    assert!(entries.take_accept(SIZE.width, SIZE.height).is_none());
+    assert!(!entries.accepting && !entries.pending_accept);
+    assert!(!entries.preview.waiting());
+    assert!(entries.preview.frame_layout().is_none());
+    assert_eq!(state(&mut nav), before);
 }
