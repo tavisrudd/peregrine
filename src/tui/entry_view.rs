@@ -5429,7 +5429,7 @@ impl Opening {
         };
         // An unprepared seed has no listing to leave yet.
         let Some(shown) = entries.history_location() else {
-            return Ok(());
+            return Err("No directory history until the listing opens");
         };
         let pending_live = pending_step.is_some();
         let (mut history, current) =
@@ -5590,7 +5590,11 @@ impl Opening {
                         if entries.opening_pending() {
                             entries.fail_opening("Could not install the directory view".to_owned());
                         } else {
-                            // Its preview moved to the rejected listing.
+                            // The shown preview provider moved into the
+                            // rejected listing, which was then dropped, so
+                            // this listing's pane would stay empty: clear the
+                            // stale placement and request its selection's
+                            // preview again.
                             entries.preview.clear();
                             entries.select_preview();
                         }

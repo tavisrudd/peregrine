@@ -3009,7 +3009,8 @@ shown listing with its state at installation, so query text typed while the
 opening was pending is kept. Launcher, project and test openings carry no
 history; their listing starts empty. A preview click that moves the
 selection or clears the query records a step in place (=select_preview_row=).
-A step on an unprepared seed listing does nothing.
+A step on an unprepared seed listing echoes that there is no directory
+history until the listing opens.
 
 =core/directory-history-back= and =-forward= return =Action::History=;
 =Opening::travel= steps from the shown listing, or from a pending opening's

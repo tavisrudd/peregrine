@@ -550,9 +550,9 @@ fn segment_clicks_and_zoxide_jumps_are_steps() {
 }
 
 /// A step over a pending M-. keeps its query, and an unprepared seed has
-/// nothing to step from and says nothing.
+/// nothing to step from and says so.
 #[test]
-fn pending_toggles_keep_their_query_and_seeds_ignore_steps() {
+fn pending_toggles_keep_their_query_and_seeds_say_they_have_no_history() {
     let fixture = FileFixture::new();
     std::fs::create_dir(fixture.join(".git")).unwrap();
     let child = fixture.join("child");
@@ -591,7 +591,7 @@ fn pending_toggles_keep_their_query_and_seeds_ignore_steps() {
     let mut pending = None;
     assert_eq!(
         Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE),
-        Ok(())
+        Err("No directory history until the listing opens")
     );
     assert!(pending.is_none());
 }
