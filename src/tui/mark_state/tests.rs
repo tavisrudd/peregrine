@@ -55,6 +55,15 @@ fn whole_buffer_end_org_with_trailing_newline() {
 }
 
 #[test]
+fn whole_buffer_end_org_with_trailing_blank_line() {
+    document_end(
+        &mode::ORG_MODE,
+        "note.org",
+        "* Heading\nLast paragraph λ\n\n",
+    );
+}
+
+#[test]
 fn whole_buffer_end_org_with_title_and_trailing_newline() {
     document_end(
         &mode::ORG_MODE,
