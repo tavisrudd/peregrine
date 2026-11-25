@@ -952,3 +952,5 @@ commit card notes only when no worker's fast-forward is pending.
   mark-ring and global-mark-ring on Emacs even where that changes `b` or the
   mark pickers, and remove the duplicate mark code on the way. Changed
   assertions name the Emacs behaviour they now follow.
+  Link follows, outline node clicks and isearch jumps push an inactive mark at
+  their origin through the one push-mark writer (Tavis, 2026-11-25).
