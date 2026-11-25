@@ -154,7 +154,7 @@ impl App {
         move |width, height, range| {
             let document = range.as_ref().map_or_else(
                 || buffer.prepared_document().clone(),
-                |range| buffer.prepared_document().section(range.clone()),
+                |range| buffer.prepared_document().section_prepared(range.clone()),
             );
             let mut view = Self::from_document_with_runtime(
                 &document,
@@ -165,7 +165,10 @@ impl App {
             );
             if let Some(range) = range {
                 view.source_byte_base = range.start;
-                view.source_line_base = buffer.prepared_document()[..range.start]
+                view.source_line_base = buffer.prepared_document()[..buffer
+                    .prepared_document()
+                    .body_offset(range.start)
+                    .expect("attached section starts in body")]
                     .bytes()
                     .filter(|byte| *byte == b'\n')
                     .count();

@@ -226,6 +226,13 @@ per-row or per-link records and emit nothing when tracing is off.
 Markdown code-span resolution checks the current worker permit while walking
 parent directories for a Git root; non-worker callers retain the ordinary walk.
 
+The canonical prepared owner retains explicit body bounds. Document body views,
+line indexes and section slicing exclude generated copies. Canonical positions
+and section bases are distinct from offsets into those body views. The shared
+=starts_at_body= predicate governs metadata admission, complete-view reuse and
+fallback line reporting; a zero section base is not that contract. Bootstrap
+and mark-preview cropping retain the canonical base of their prepared section.
+
 Canonical =PreparedText= owns generic text, annotations, origins, diagnostics
 and startup visibility. A by-value =TextView= groups each facade's range and
 lazy index; the sibling typed =OrgPreparedFacts= attachment owns the structural,

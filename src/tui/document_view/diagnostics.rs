@@ -22,7 +22,11 @@ impl App {
     pub(in crate::tui) fn render_fallback(&self) -> Option<(&'static str, Option<usize>)> {
         let refused = self.view.fallback?;
         let offset = refused.offset?;
-        let line = (self.source_byte_base == 0).then(|| {
+        let line = (self
+            .buffer
+            .prepared_document()
+            .starts_at_body(self.source_byte_base))
+        .then(|| {
             self.facts
                 .source_line_offsets
                 .partition_point(|start| *start <= offset)

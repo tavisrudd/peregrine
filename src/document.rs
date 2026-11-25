@@ -395,7 +395,7 @@ impl OutlineDocument {
         let Some((region, tail)) = generated::Region::build(&self) else {
             return Ok(self);
         };
-        let body_len = self.prepared.body_len;
+        let body_len = self.canonical_len();
         let mut text = String::with_capacity(body_len + tail.len());
         text.push_str(self.prepared.body());
         text.push_str(&tail);
@@ -420,7 +420,7 @@ impl OutlineDocument {
         prepared.generated = Some(region);
         prepared.facts = Arc::new(OnceLock::new());
         self.view.facts = prepared.facts.clone();
-        self.view.text = text.section(0..body_len);
+        self.view.text = text.section(self.prepared.body.clone());
         Ok(self)
     }
 
@@ -429,7 +429,7 @@ impl OutlineDocument {
         let permit = crate::worker::WorkerPermit::current();
         let facts = structure::SourceFacts::build_with_context(
             self.prepared.body(),
-            self.prepared.literals.view(0..self.prepared.body_len),
+            self.prepared.literals.view(self.prepared.body.clone()),
             &self.prepared.origins,
             self.link_directory(),
             permit.as_ref(),
@@ -549,7 +549,7 @@ impl OutlineDocument {
             Arc::new(
                 structure::SourceFacts::build_with_context(
                     self.prepared.body(),
-                    self.prepared.literals.view(0..self.prepared.body_len),
+                    self.prepared.literals.view(self.prepared.body.clone()),
                     &self.prepared.origins,
                     self.link_directory(),
                     None,
@@ -575,7 +575,40 @@ impl OutlineDocument {
     }
 
     pub(crate) fn canonical_len(&self) -> usize {
-        self.prepared.body_len
+        self.prepared.body.len()
+    }
+
+    /// Canonical bounds of the retained body, independent of a view section.
+    pub(crate) fn body_range(&self) -> Range<usize> {
+        self.prepared.body.clone()
+    }
+
+    /// Whether this canonical view offset starts at the retained body's start.
+    pub(crate) fn starts_at_body(&self, byte: usize) -> bool {
+        byte == self.prepared.body.start
+    }
+
+    /// A canonical body byte as an offset into the body facade.
+    pub(crate) fn body_offset(&self, byte: usize) -> Option<usize> {
+        byte.checked_sub(self.prepared.body.start)
+            .filter(|offset| *offset <= self.prepared.body.len())
+    }
+
+    /// Canonical bytes from a range local to this document's body facade.
+    pub(crate) fn prepared_range(&self, local: Range<usize>) -> Range<usize> {
+        let base = self.canonical_range().start;
+        base + local.start..base + local.end
+    }
+
+    /// A section addressed in canonical prepared coordinates.
+    pub(crate) fn section_prepared(&self, range: Range<usize>) -> Self {
+        let base = self.canonical_range().start;
+        self.section(range.start - base..range.end - base)
+    }
+
+    /// Text indexed by canonical positions, through the body's EOF.
+    pub(crate) fn position_text(&self) -> &str {
+        &self.prepared.text[..self.prepared.body.end]
     }
 
     /// The generated region after the file's text, when the document has
@@ -607,7 +640,9 @@ impl OutlineDocument {
         byte: usize,
         mut check: impl FnMut() -> Result<(), String>,
     ) -> Result<Option<(usize, usize)>, String> {
-        let byte = self.body_byte(byte);
+        let Some(byte) = self.body_offset(self.body_byte(byte)) else {
+            return Ok(None);
+        };
         let facts = self.facts();
         let line = facts
             .source_line_offsets
@@ -885,7 +920,7 @@ impl OutlineDocument {
             actions,
             origins,
             facts: facts.clone(),
-            body_len: text.len(),
+            body: 0..text.len(),
             fill_column,
             generated: None,
             text: text.clone(),
@@ -912,7 +947,7 @@ impl OutlineDocument {
             resource: self.resource.clone(),
             view: TextView {
                 facts: self.prepared.facts.clone(),
-                text: self.prepared.text.section(0..self.prepared.body_len),
+                text: self.prepared.text.section(self.prepared.body.clone()),
                 literals: self.prepared.literals.clone(),
             },
             mode: self.mode,

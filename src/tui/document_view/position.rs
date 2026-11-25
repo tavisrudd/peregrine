@@ -92,7 +92,7 @@ impl App {
         let (line, column) = self.buffer_line_column(position.byte())?;
         let local_line = line.checked_sub(self.source_line_base)?;
         // A trailing newline has an EOF line without a painted source row.
-        let mark_line = if position.byte() == self.buffer.prepared_document().body_text().len() {
+        let mark_line = if position.byte() == self.buffer.prepared_document().body_range().end {
             local_line.min(self.facts.source_line_offsets.len())
         } else {
             local_line
@@ -309,7 +309,7 @@ impl App {
             .and_then(crate::position::SnapshotPosition::prepared)
             .filter(|position| {
                 position.revision() == &self.buffer.prepared_document().revision()
-                    && (position.byte() == self.buffer.prepared_document().body_text().len()
+                    && (position.byte() == self.buffer.prepared_document().body_range().end
                         || position.byte() == self.buffer.prepared_document().len())
             })
             .map(|_| self.facts.source_line_offsets.len())
@@ -441,7 +441,7 @@ impl buffer::CommandEffects for App {
     fn command_source(&self) -> Option<(&str, usize, bool)> {
         let point = self.source_point()?;
         Some((
-            self.buffer.prepared_document().body_text(),
+            self.buffer.prepared_document().position_text(),
             point.byte(),
             point.affinity() == Affinity::After,
         ))
@@ -803,7 +803,7 @@ impl motion::CursorWindow for App {
                 })
                 .flatten()
                 .or_else(|| {
-                    let start = document.position(0, Affinity::Before)?;
+                    let start = document.position(document.body_range().start, Affinity::Before)?;
                     self.view
                         .nearest_visible_position(document, self.source_byte_base, &start)
                         .filter(|position| !region.contains(position.byte()))
@@ -818,7 +818,7 @@ impl motion::CursorWindow for App {
         if self.tree_visible || self.viewport_preview.is_some() || self.picker_rows.is_some() {
             return None;
         }
-        Some(self.buffer.prepared_document())
+        Some(self.buffer.prepared_document().position_text())
     }
     fn put_character_point(&mut self, byte: usize) {
         self.visual_point = None;

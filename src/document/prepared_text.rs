@@ -25,14 +25,14 @@ pub(super) struct PreparedText {
     pub(super) facts: Arc<OnceLock<Arc<DocumentFacts>>>,
     pub(super) text: SharedText,
     pub(super) literals: Literals,
-    pub(super) body_len: usize,
+    pub(super) body: Range<usize>,
     pub(super) fill_column: Option<usize>,
     pub(super) generated: Option<Region>,
 }
 
 impl PreparedText {
     pub(super) fn body(&self) -> &str {
-        &self.text[..self.body_len]
+        &self.text[self.body.clone()]
     }
 }
 
@@ -115,8 +115,8 @@ impl PreparedRevision {
     pub(crate) fn origins(&self) -> &Origins {
         &self.0.origins
     }
-    pub(crate) fn len(&self) -> usize {
-        self.0.body_len
+    pub(crate) fn body_range(&self) -> Range<usize> {
+        self.0.body.clone()
     }
     pub(crate) fn position(&self, byte: usize, affinity: Affinity) -> Option<PreparedPosition> {
         let text = &self.0.text;
@@ -193,7 +193,7 @@ impl PreparedPosition {
             prepared.origins.resolve(self.byte)
         };
         origin.or_else(|| {
-            (self.byte == prepared.body_len)
+            (self.byte == prepared.body.end)
                 .then(|| prepared.origins.end_position(self.byte))
                 .flatten()
         })

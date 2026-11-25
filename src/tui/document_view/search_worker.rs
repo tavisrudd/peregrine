@@ -353,7 +353,7 @@ impl App {
             document: self
                 .buffer
                 .prepared_document()
-                .section(self.source_byte_base..self.source_byte_base + self.source.len()),
+                .section_prepared(self.source_byte_base..self.source_byte_base + self.source.len()),
             runtime: self.buffer.runtime().clone(),
             path: self.buffer.path().to_path_buf(),
             capture: search_transfer::Capture::new(self)?,

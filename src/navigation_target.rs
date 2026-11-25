@@ -69,12 +69,12 @@ impl ResolvedSource {
         let rebased = revision.origins().rebase(&origin, permit)?.or_else(|| {
             revision
                 .origins()
-                .end_position(revision.len())
+                .end_position(revision.body_range().end)
                 .filter(|end| {
                     end.offset == origin.offset
                         && Arc::ptr_eq(&end.source.resource, &origin.source.resource)
                 })
-                .map(|_| revision.len())
+                .map(|_| revision.body_range().end)
         });
         source.prepared = rebased.and_then(|byte| revision.position(byte, Affinity::Before));
         if source.prepared.is_none() {

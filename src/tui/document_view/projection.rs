@@ -322,7 +322,11 @@ impl App {
             return None;
         }
         let local_folds = folded.window(first_byte..last_byte);
-        let starts = self.source_byte_base == 0 && first_byte == 0;
+        let starts = self
+            .buffer
+            .prepared_document()
+            .starts_at_body(self.source_byte_base)
+            && first_byte == 0;
         let width = window::render_width(self.rendered_width);
         let source = &self.source[first_byte..last_byte];
         let input = crate::render::RenderInput {
@@ -1275,7 +1279,10 @@ impl App {
         if let Some(gate) = &self.render_gate {
             gate.production();
         }
-        let starts = self.source_byte_base == 0;
+        let starts = self
+            .buffer
+            .prepared_document()
+            .starts_at_body(self.source_byte_base);
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }

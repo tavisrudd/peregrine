@@ -750,7 +750,11 @@ fn execute_prepared_here(
         }
     }
     let before = nav.app.current_mark();
-    if nav.app.source_byte_base != 0 || nav.app.source.len() != document.full_source.len() {
+    if !document
+        .full_source
+        .starts_at_body(nav.app.source_byte_base)
+        || nav.app.source.len() != document.full_source.len()
+    {
         let mut full = App::from_document_with_runtime(
             &document.full_source,
             &nav.current_path,

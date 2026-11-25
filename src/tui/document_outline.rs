@@ -968,7 +968,7 @@ pub(super) fn prepared_outline_items_checked(
                 .get(parent)
                 .is_some_and(|entry| entry.offset < heading.offset)
         }));
-        debug_assert!(heading.title_range.end <= document.canonical_len());
+        debug_assert!(heading.title_range.end <= document.body_range().end);
         while parents
             .last()
             .is_some_and(|(level, _)| *level >= heading.level)

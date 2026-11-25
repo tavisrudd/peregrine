@@ -181,7 +181,12 @@ impl DocumentBuffer {
 }
 
 fn holds_part(app: &App, source: &str) -> bool {
-    app.partial_render || app.source_byte_base != 0 || app.source.len() != source.len()
+    app.partial_render
+        || !app
+            .buffer
+            .prepared_document()
+            .starts_at_body(app.source_byte_base)
+        || app.source.len() != source.len()
 }
 
 fn complete_partial(
@@ -192,7 +197,12 @@ fn complete_partial(
     height: usize,
 ) -> Option<super::preparation::StageSlot> {
     holds_part(app, source).then(|| {
-        let loaded = if app.source_byte_base == 0 && !app.partial_render {
+        let loaded = if app
+            .buffer
+            .prepared_document()
+            .starts_at_body(app.source_byte_base)
+            && !app.partial_render
+        {
             app.source.len()
         } else {
             0

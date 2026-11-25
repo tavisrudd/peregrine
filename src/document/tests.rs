@@ -1,3 +1,4 @@
+use crate::alloc_count::count_allocations;
 use crate::document::generated::GeneratedContent;
 use crate::document::literals::{LiteralSpan, Literals};
 use crate::folds::Fold;
@@ -5,7 +6,7 @@ use crate::org_scan::block_ranges;
 use crate::position::Snapshot;
 use crate::test_fixtures::CATALOG;
 use crate::worker::WorkerJob;
-use std::{path::Path, ptr, sync::mpsc, time::Duration};
+use std::{hint::black_box, path::Path, ptr, sync::mpsc, time::Duration};
 
 #[test]
 fn outline_reads_only_published_structure() {
@@ -1708,4 +1709,31 @@ fn markdown_heading_source_positions_reverse_to_their_prepared_bytes() {
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn body_bounds_and_section_bases_share_the_prepared_owner() {
+    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:    C9001\n:TODO_STATE: STARTED\n:GROUPS:     C1154\n:DEPENDS_ON: C1155\n:END:\n:CLOCK:\nCLOCK: [2026-11-25 Wed 09:00]--[2026-11-25 Wed 09:10] => 0:10\n:END:\n:LOGBOOK:\n- State \"STARTED\" from \"TODO\" [2026-11-25 Wed 09:00]\n:END:\n#+title: C9001 — Region fixture\n\n* Context\nFirst paragraph.\n\n* Scope\nLater paragraph.\n";
+    let document = OutlineDocument::org(card);
+    let body = document.body_range();
+    assert_eq!(document.body_text(), card);
+    assert_eq!(body.len(), card.len());
+    assert!(document.starts_at_body(body.start));
+    let local = card.find("* Context").unwrap()..card.len();
+    let section = document.section(local.clone());
+    assert_eq!(section.canonical_range(), document.prepared_range(local));
+    assert!(!document.starts_at_body(section.canonical_range().start));
+    assert_eq!(
+        &*document.section_prepared(section.canonical_range()),
+        &*section
+    );
+    assert_eq!(document.body_offset(body.end), Some(card.len()));
+    assert_eq!(document.body_offset(body.end + 1), None);
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..128 {
+            black_box(document.starts_at_body(body.start));
+            black_box(document.body_offset(body.end));
+        }
+    });
+    assert_eq!(allocations, 0);
 }

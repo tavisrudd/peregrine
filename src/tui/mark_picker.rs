@@ -656,32 +656,38 @@ pub(super) fn preview_mark_with_runtime(
         &InitialTarget::Jump(JumpTarget::Line(saved.mark.source_line)),
     )
     .unwrap_or(source);
-    let section_start =
-        pere_text::checked_substr_range(source, section, "section borrows from source").start;
+    let local = pere_text::checked_substr_range(source, section, "section borrows from source");
+    let section_range = source.prepared_range(local);
+    let section_start = section_range.start;
+    let body = source.body_range();
     let facts = source.facts();
     // The canonical heading list of the prepared text, in the same byte
     // space as `section_start`.
     let headings = source.outline();
-    let line_of = |offset: usize| facts.source_line_offsets.partition_point(|&o| o <= offset);
+    let line_of = |offset: usize| {
+        let offset = source.body_offset(offset).expect("preview byte in body");
+        facts.source_line_offsets.partition_point(|&o| o <= offset)
+    };
     let start = preview_start(
         headings,
         &line_of,
         section_start,
+        body.start,
         saved.mark.source_line,
         height,
     );
     let line_base = line_of(start).saturating_sub(1);
     let end = preview_end(
         headings,
-        source.len(),
-        section_start + section.len(),
+        body.end,
+        section_range.end,
         facts
             .source_line_offsets
             .get((saved.mark.source_line + 2 * height).saturating_sub(1))
-            .copied(),
+            .map(|offset| source.prepared_range(*offset..*offset).start),
     );
     let mut app = App::from_document_with_runtime(
-        &source.section(start..end),
+        &source.section_prepared(start..end),
         &saved.path,
         width,
         height,
@@ -719,6 +725,7 @@ fn preview_start(
     headings: Option<OutlineView<'_>>,
     line_of: &dyn Fn(usize) -> usize,
     section_start: usize,
+    body_start: usize,
     mark_line: usize,
     height: usize,
 ) -> usize {
@@ -741,15 +748,15 @@ fn preview_start(
             (headings
                 .and_then(|headings| headings.get(0))
                 .map(|heading| heading.offset)
-                != Some(0)
-                && section_start > 0)
-                .then_some(0),
+                != Some(body_start)
+                && section_start > body_start)
+                .then_some(body_start),
         );
     for offset in candidates {
         if above(offset) > cap {
             break;
         }
-        if above(offset) >= need || offset == 0 {
+        if above(offset) >= need || offset == body_start {
             return offset;
         }
     }

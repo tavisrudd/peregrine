@@ -25,7 +25,7 @@ impl ShellInputs {
             document: app
                 .buffer
                 .prepared_document()
-                .section(app.source_byte_base..app.source_byte_base + app.source.len()),
+                .section_prepared(app.source_byte_base..app.source_byte_base + app.source.len()),
             runtime: app.buffer.runtime().clone(),
             path: app.buffer.path().to_path_buf(),
             height: app.height,

@@ -988,7 +988,6 @@ pub(super) fn initialize<'a>(
             height as usize,
             mode_runtime.clone(),
         );
-        app.source_byte_base = start;
         app.source_line_base = source.as_bytes()[..start]
             .iter()
             .filter(|byte| **byte == b'\n')
