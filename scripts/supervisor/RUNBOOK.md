@@ -954,3 +954,7 @@ commit card notes only when no worker's fast-forward is pending.
   assertions name the Emacs behaviour they now follow.
   Link follows, outline node clicks and isearch jumps keep pushing (as today) an inactive mark at
   their origin through the one push-mark writer (Tavis, 2026-11-25).
+- Before sending a fix round that changes established behaviour, rg the window
+  plan's "User decisions" for it (2026-11-25: a C1459 fix round asked to make
+  the directory root row keyboard-reachable, against
+  `decision-directory-root-selection`; withdrawn).
