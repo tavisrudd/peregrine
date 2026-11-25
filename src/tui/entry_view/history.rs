@@ -41,8 +41,8 @@ impl Direction {
 pub(super) struct Location {
     pub(super) mode: &'static MajorMode,
     pub(super) root: PathBuf,
-    /// A pending follow's unresolved destination must be followed on replay.
-    pub(super) follow_link: bool,
+    /// A pending follow's component (zero for the whole target) to replay.
+    pub(super) follow_link: Option<usize>,
     /// The remembered project and invocation roots.
     pub(super) root_policy: Option<RootPolicy>,
     /// Whether the root was a zoom below the project root (`M-.` returns).

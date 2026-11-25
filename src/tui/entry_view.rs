@@ -1,4 +1,5 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
+use crate::directory::link_components;
 use crate::entry_source::EntryPreviewPlacement;
 use crate::entry_source::PreviewSearchQuery;
 use crate::glyph_width::visible_width;
@@ -3228,7 +3229,7 @@ impl EntryWindow {
         Some(history::Location {
             mode: self.buffer.mode,
             root: self.root().to_owned(),
-            follow_link: false,
+            follow_link: None,
             root_policy: self.root_policy().cloned(),
             zoomed: self.root_zoomed,
             scope: EntryScope {
@@ -5016,6 +5017,16 @@ fn prepare_seed_provider(
 pub(super) enum RootRequest {
     Directory(PathBuf),
     FollowLink(PathBuf),
+    FollowSegment(PathBuf, usize),
+}
+impl RootRequest {
+    fn follow_component(&self) -> Option<usize> {
+        match self {
+            Self::Directory(_) => None,
+            Self::FollowLink(_) => Some(0),
+            Self::FollowSegment(_, index) => Some(*index),
+        }
+    }
 }
 impl From<PathBuf> for RootRequest {
     fn from(root: PathBuf) -> Self {
@@ -5033,7 +5044,8 @@ pub(super) struct Opening {
     root_zoomed: bool,
     selected_initial: bool,
     preserve_query: bool,
-    resolving: bool,
+    /// Zero follows the whole target; a positive index counts from its end.
+    resolving: Option<usize>,
     /// The window's directory history once this listing replaces the one
     /// on screen; `None` starts the new listing with an empty history.
     history: Option<history::DirectoryHistory>,
@@ -5101,7 +5113,7 @@ impl Opening {
             root_zoomed: false,
             selected_initial: false,
             preserve_query: false,
-            resolving: false,
+            resolving: None,
             history: None,
             destination: None,
             saved: None,
@@ -5169,7 +5181,7 @@ impl Opening {
             root_zoomed: false,
             selected_initial: false,
             preserve_query: false,
-            resolving: false,
+            resolving: None,
             history: None,
             destination: None,
             saved: None,
@@ -5232,7 +5244,7 @@ impl Opening {
             root_zoomed: false,
             selected_initial,
             preserve_query: false,
-            resolving: false,
+            resolving: None,
             history: None,
             destination: None,
             saved: None,
@@ -5281,7 +5293,7 @@ impl Opening {
         size: ScreenSize,
     ) -> Option<Self> {
         let request = root.into();
-        let following = matches!(request, RootRequest::FollowLink(_));
+        let following = request.follow_component();
         let (history, departed) = nav
             .selected_view_mut()
             .entry_window()
@@ -5295,7 +5307,7 @@ impl Opening {
             }),
             ..EntryScope::default()
         });
-        let saved = if following {
+        let saved = if following.is_some() {
             nav.selected_view_mut()
                 .entry_window()
                 .map(|entries| EntryScope {
@@ -5309,8 +5321,8 @@ impl Opening {
         let mut opening = Self::open_root(nav, mode, request, root_policy, size, saved, history)?;
         opening.departed = departed.flatten();
         opening.resolving = following;
-        opening.preserve_query = following;
-        opening.selected_initial = following;
+        opening.preserve_query = following.is_some();
+        opening.selected_initial = following.is_some();
         Some(opening)
     }
 
@@ -5350,7 +5362,9 @@ impl Opening {
             .map_or(EntryInvocation::Buffer, |entries| entries.invocation);
         let source = mode.entries()?;
         let root = match &request {
-            RootRequest::Directory(root) | RootRequest::FollowLink(root) => root,
+            RootRequest::Directory(root)
+            | RootRequest::FollowLink(root)
+            | RootRequest::FollowSegment(root, _) => root,
         };
         let prefetch = nav.directory_prefetch_key(size).and_then(|key| {
             if key.origin.provider == mode
@@ -5386,7 +5400,7 @@ impl Opening {
             root_zoomed,
             selected_initial: false,
             preserve_query: false,
-            resolving: false,
+            resolving: None,
             history,
             destination: None,
             saved: saved.clone(),
@@ -5398,17 +5412,30 @@ impl Opening {
             root_policy,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 let mut saved = saved;
-                let following = matches!(request, RootRequest::FollowLink(_));
+                let following = request.follow_component();
                 let (root, job_policy) = match request {
                     RootRequest::Directory(root) => (root, job_policy),
-                    RootRequest::FollowLink(link) => {
+                    RootRequest::FollowLink(link) | RootRequest::FollowSegment(link, _) => {
                         let link = absolute_from_working_directory(&link);
                         permit.check()?;
                         let metadata = fs::symlink_metadata(&link).map_err(|e| e.to_string())?;
                         if !metadata.file_type().is_symlink() {
                             return Err("Selected row is not a symbolic link".to_owned());
                         }
-                        let target = fs::canonicalize(&link).map_err(|error| {
+                        let destination = if let Some(index) = following.filter(|index| *index > 0)
+                        {
+                            let raw = fs::read_link(&link).map_err(|e| e.to_string())?;
+                            let count = link_components(raw.as_os_str()).count();
+                            let keep = count.checked_sub(index).filter(|keep| *keep > 0).ok_or(
+                                "Link target has fewer components than the clicked segment",
+                            )?;
+                            let prefix: PathBuf =
+                                link_components(raw.as_os_str()).take(keep).collect();
+                            link.parent().ok_or("Link has no parent")?.join(prefix)
+                        } else {
+                            link.clone()
+                        };
+                        let target = fs::canonicalize(&destination).map_err(|error| {
                             let reason = match error.kind() {
                                 ErrorKind::NotFound | ErrorKind::NotADirectory => {
                                     "broken link".to_owned()
@@ -5424,7 +5451,7 @@ impl Opening {
                         let metadata = fs::metadata(&target).map_err(|e| e.to_string())?;
                         let root = if metadata.is_dir() {
                             target.clone()
-                        } else if metadata.is_file() {
+                        } else if metadata.is_file() && following == Some(0) {
                             if let Some(saved) = &mut saved {
                                 saved.focus = Some(EntryIdentity {
                                     path: target.clone(),
@@ -5437,7 +5464,12 @@ impl Opening {
                                 .ok_or("Link target has no directory")?
                                 .to_owned()
                         } else {
-                            return Err("Link target is not a directory or regular file".to_owned());
+                            return Err(if following == Some(0) {
+                                "Link target is not a directory or regular file"
+                            } else {
+                                "Link segment is not a directory"
+                            }
+                            .to_owned());
                         };
                         let roots =
                             source.navigation_roots(&root.join("*directory*"), None, permit)?;
@@ -5446,7 +5478,7 @@ impl Opening {
                 };
                 let preferred = saved
                     .as_ref()
-                    .filter(|_| following)
+                    .filter(|_| following == Some(0))
                     .and_then(|saved| saved.focus.clone());
                 let policy = EntryPolicy::default();
                 let load = permit.trace_task("entry-load", || {
@@ -5533,7 +5565,7 @@ impl Opening {
             return Ok(None);
         };
         let pending = pending.filter(|opening| opening.applicable(nav));
-        if pending.is_some_and(|opening| opening.resolving) {
+        if pending.is_some_and(|opening| opening.resolving.is_some()) {
             return Err("Cannot toggle roots while following a link");
         }
         let zoomed = pending.map_or(entries.root_zoomed, |opening| opening.root_zoomed);
@@ -5611,10 +5643,10 @@ impl Opening {
         let opening = Self::open_root(
             nav,
             target.mode,
-            if target.follow_link {
-                RootRequest::FollowLink(target.root.clone())
-            } else {
-                target.root.clone().into()
+            match target.follow_link {
+                Some(0) => RootRequest::FollowLink(target.root.clone()),
+                Some(index) => RootRequest::FollowSegment(target.root.clone(), index),
+                None => target.root.clone().into(),
             },
             target.root_policy.clone(),
             size,
@@ -5624,7 +5656,7 @@ impl Opening {
         *pending = opening.map(|mut opening| {
             opening.root_zoomed = target.zoomed;
             opening.resolving = target.follow_link;
-            opening.selected_initial = target.follow_link;
+            opening.selected_initial = target.follow_link.is_some();
             opening.destination = Some(target);
             // A step from the shown listing left it on the opposite stack.
             opening.departed = (!pending_live).then(|| direction.departure_stack());
@@ -5720,11 +5752,11 @@ impl Opening {
                     if let Some((query, cursor)) = query {
                         entries.query = query;
                         entries.input_cursor = cursor;
-                        entries.keep_initial_focus = !self.resolving
+                        entries.keep_initial_focus = self.resolving.is_none()
                             || entries
                                 .selected_target()
                                 .is_some_and(|target| target.0 == entries.root());
-                        entries.preferred_target = if self.resolving {
+                        entries.preferred_target = if self.resolving.is_some() {
                             entries.selected_identity()
                         } else {
                             entries

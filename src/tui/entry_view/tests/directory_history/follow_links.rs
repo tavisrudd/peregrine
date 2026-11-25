@@ -1,6 +1,8 @@
 //! Follow real project links through the re-root and directory-history owner.
 use super::*;
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 
 fn project() -> (FileFixture, PathBuf, PathBuf) {
@@ -277,4 +279,92 @@ fn hidden_follow_target_leaves_the_full_body_for_the_listing() {
         assert_eq!(entries.allocations(layout).entries, layout.rects.body);
         assert_eq!(entries.allocations(layout).preview.width, 0);
     }
+}
+
+fn follow_segment(nav: &mut Navigation, link: PathBuf, from_end: usize) -> Opening {
+    Opening::reroot_selecting(
+        nav,
+        &crate::mode::DIRECTORY_MODE,
+        RootRequest::FollowSegment(link, from_end),
+        None,
+        None,
+        SIZE,
+    )
+    .unwrap()
+}
+
+#[test]
+fn clicked_prefixes_resolve_raw_components_and_keep_history() {
+    let (_fixture, project, dotfiles) = project();
+    fs::create_dir_all(dotfiles.join("docs/sub")).unwrap();
+    symlink("../dotfiles/docs", project.join("portal")).unwrap();
+    // The parent after a symlink is its physical parent, not project/.
+    symlink("portal/../docs/sub", project.join("physical")).unwrap();
+    symlink(dotfiles.join("docs/guide.org"), project.join("absolute")).unwrap();
+    let raw = OsStr::from_bytes(b"raw-\n");
+    fs::create_dir(project.join(raw)).unwrap();
+    symlink(Path::new(raw).join("missing"), project.join("raw-link")).unwrap();
+    symlink("./../dotfiles/docs", project.join("dots")).unwrap();
+    for (name, from_end, expected) in [
+        ("docs", 2, project.parent().unwrap().to_owned()),
+        ("docs", 1, dotfiles.clone()),
+        ("physical", 1, dotfiles.join("docs")),
+        ("broken", 1, dotfiles.clone()),
+        (
+            "absolute",
+            dotfiles.components().count() + 1,
+            PathBuf::from("/"),
+        ),
+        ("raw-link", 1, project.join(raw)),
+        ("dots", 3, project.clone()),
+    ] {
+        let mut nav = directory_navigation(&project, SIZE);
+        search(&mut nav, "notes", 2);
+        let opening = follow_segment(&mut nav, project.join(name), from_end);
+        install(&mut nav, Some(opening));
+        assert_eq!(
+            entries(&mut nav).root().to_owned(),
+            expected.canonicalize().unwrap(),
+            "{name}"
+        );
+        assert_eq!(
+            (
+                entries(&mut nav).query.clone(),
+                entries(&mut nav).input_cursor
+            ),
+            ("notes".to_owned(), 2)
+        );
+        back(&mut nav).unwrap();
+        assert_eq!(entries(&mut nav).root().to_owned(), project);
+        forward(&mut nav).unwrap();
+        assert_eq!(
+            entries(&mut nav).root().to_owned(),
+            expected.canonicalize().unwrap()
+        );
+    }
+}
+
+#[test]
+fn clicked_prefix_refuses_a_retarget_with_too_few_components() {
+    let (_fixture, project, _) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    fs::remove_file(project.join("docs")).unwrap();
+    symlink("README.md", project.join("docs")).unwrap();
+    let before = state(&mut nav);
+    let opening = follow_segment(&mut nav, project.join("docs"), 2);
+    install(&mut nav, Some(opening));
+    assert_eq!(state(&mut nav), before);
+    assert!(nav.echo_message().unwrap().0.contains("fewer components"));
+}
+
+#[test]
+fn pending_clicked_prefix_replays_the_component_after_back() {
+    let (_fixture, project, dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    let mut pending = Some(follow_segment(&mut nav, project.join("docs"), 1));
+    assert!(Opening::toggle_root(&mut nav, pending.as_ref(), SIZE).is_err());
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    assert!(pending.is_none());
+    forward(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, dotfiles.canonicalize().unwrap());
 }

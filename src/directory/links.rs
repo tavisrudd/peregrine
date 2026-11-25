@@ -14,6 +14,21 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+/// Raw slash-separated components, preserving dots and the absolute root.
+pub(crate) fn link_components(path: &OsStr) -> impl Iterator<Item = &OsStr> {
+    let bytes = path.as_bytes();
+    bytes
+        .starts_with(b"/")
+        .then_some(OsStr::new("/"))
+        .into_iter()
+        .chain(
+            bytes
+                .split(|byte| *byte == b'/')
+                .filter(|part| !part.is_empty())
+                .map(OsStr::from_bytes),
+        )
+}
+
 /// The most bytes of a link's target text kept; the display narrows a
 /// target long before this. A longer target keeps its last bytes, the end
 /// that names what it points to.
