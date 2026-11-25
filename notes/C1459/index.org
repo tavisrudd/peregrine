@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1459
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1432 agent, tmux check 2026-11-24
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,59 @@
 :ADDED: [2026-11-24 Tue 16:11]
 :DEPENDS_ON: C1432
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 15:01]--[2026-11-25 Wed 15:02] => 0:01
+CLOCK: [2026-11-25 Wed 15:02]--[2026-11-25 Wed 15:07] => 0:05
+CLOCK: [2026-11-25 Wed 15:07]--[2026-11-25 Wed 15:30] => 0:23
+CLOCK: [2026-11-25 Wed 15:30]--[2026-11-25 Wed 15:32] => 0:02
+CLOCK: [2026-11-25 Wed 15:32]--[2026-11-25 Wed 15:37] => 0:05
+CLOCK: [2026-11-25 Wed 15:38]--[2026-11-25 Wed 15:40] => 0:02
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1432 [2026-11-24 Tue 16:11]
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 - Card state TODO → STARTED [2026-11-25 Wed 15:00]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 15:01]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-out [2026-11-25 Wed 15:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-in [2026-11-25 Wed 15:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-out [2026-11-25 Wed 15:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-in [2026-11-25 Wed 15:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-out [2026-11-25 Wed 15:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-in [2026-11-25 Wed 15:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-out [2026-11-25 Wed 15:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-in [2026-11-25 Wed 15:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-out [2026-11-25 Wed 15:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-in [2026-11-25 Wed 15:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Clock-out [2026-11-25 Wed 15:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+- Card state STARTED → DONE [2026-11-25 Wed 15:41]
+  Note: e572d10aa; supervisor diff check; root row stays keyboard-unreachable per decision-directory-root-selection
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
@@ -58,12 +106,85 @@ Allowed paths: =src/tui/entry_view.rs= and its tests,
 =docs/guide/navigation.md=, =docs/context/navigation-and-pickers.org=.
 Depends on C1432.
 
-Gate: a test that =C-l= from =proj/src/= selects =src/= in =proj/=; a
-child hidden by the query falls back to today's root selection; tmux at
-both widths.
+Gate: a test that =C-l= from =proj/src/= selects =src/= in =proj/=; an
+unlisted hidden child falls back to the root without an echo; tmux at both
+widths.
 
-* TODO Select the child after C-l
+* DONE Select the child after C-l
 :PROPERTIES:
 :ID: org:01a20fd4-446c-75f0-95ef-9becec685b37
 :ADDED: [2026-11-24 Tue 16:11]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 15:30] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214b9-d195-75b3-993f-b8112a06ae90
+:END:
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a214bb-1556-70b6-85df-1970513aad60
+:ADDED: [2026-11-25 Wed 15:02]
+:END:
+The parent command produces the same =Action::Root= as root-segment clicks.
+=src/tui/commands.rs= dispatches both through =start_entry_directory= in
+=src/tui.rs=, which calls =Opening::reroot= without a selection. The existing
+shared owner =Opening::reroot_selecting= accepts the desired selection, but
+passing it specifically for =C-l= requires carrying the action through those
+dispatch files, outside the allowed paths. Inferring parent navigation in
+=reroot= would also change other root openings. May the scope include these
+dispatch files so the command can pass the explicit selection?
+
+Main baseline reproduced at 100 columns: =C-l= from =proj/src/= selects
+the =proj/= root. The captured screen and opened screenshot agree.
+
+The supervisor approved adding =src/tui/commands.rs= and =src/tui.rs=
+and their tests to carry the explicit selection through shared root dispatch.
+Keyboard =C-l= and the root parent-segment click use the same path.
+
+The shared root-command dispatch handles both keyboard and root-segment
+openings. It delegates to =Opening::reroot_selecting=, which owns preferred
+selection, query projection and history; no second selection mechanism is
+needed. Directory entry and followed-link openings retain their existing paths.
+
+** Question on hidden query
+:PROPERTIES:
+:ID: org:01a214bf-afc2-72b4-a840-666ac941e3bf
+:ADDED: [2026-11-25 Wed 15:07]
+:END:
+On main, entering an unmatched query in =proj/src/= and pressing =C-l=
+clears the query before opening =proj/=. The child is therefore visible.
+Typing an unmatched query after opening produces no selected target, rather
+than selecting the root. The requested hidden-by-query root fallback cannot
+be reproduced under these conditions. Should this case instead cover an
+entry absent from the parent listing, or should the query be preserved on
+parent re-root? The latter changes today's query handling.
+
+The supervisor confirmed that =C-l= clears the query as today. Replace the
+hidden-by-query gate with a hidden departed directory absent from the parent
+listing: the root remains selected and no echo is shown. This fallback guard
+may pass on main; the ordinary child-selection regression must fail there.
+
+The shared parent opening now selects the departed directory. An absent
+entry falls back to the initial root without an echo. The history regression
+returns to the departed listing; the hidden-directory guard covers fallback.
+The selection assertion fails with main's re-root dispatch and passes with
+the change; the fallback guard also passes on main by design.
+
+At 100 and 54 columns, screen text and opened screenshots show =src/=
+selected in the parent with its preview. =M-,= returns to =src/=, and a
+parent-segment click selects =src/= through the same dispatch.
+
+The same directory controller serves standalone picking. Its parent action
+now selects the departed child too. The existing root eligibility rule stops
+Up at that child; typing and clearing a query restores the root selection.
+The picker history checks cover choosing the parent through that route.
+
+Commit =e572d10aa= passes formatting, both workspace clippy variants,
+the focused directory and picker tests, and the workspace test ledger on
+the rebased tip. The ledger passed with the supplied signal-mask wrapper.
+
+The supervisor withdrew the root-eligibility fix round. The existing Up
+boundary follows the user's =decision-directory-root-selection=: keyboard
+row navigation stops at the first child. Initial admission and query clearing
+retain their explicitly requested root focus.
