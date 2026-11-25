@@ -41,6 +41,8 @@ impl Direction {
 pub(super) struct Location {
     pub(super) mode: &'static MajorMode,
     pub(super) root: PathBuf,
+    /// A pending follow's unresolved destination must be followed on replay.
+    pub(super) follow_link: bool,
     /// The remembered project and invocation roots.
     pub(super) root_policy: Option<RootPolicy>,
     /// Whether the root was a zoom below the project root (`M-.` returns).
@@ -54,6 +56,7 @@ impl Location {
     pub(super) fn same_listing(&self, other: &Self) -> bool {
         std::ptr::eq(self.mode, other.mode)
             && self.root == other.root
+            && self.follow_link == other.follow_link
             && self.root_policy == other.root_policy
     }
 }

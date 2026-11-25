@@ -2906,7 +2906,7 @@ fn a_link_row_selects_by_its_scanned_kind() {
         target("readme-link.md"),
         Some((tree.0.join("readme-link.md"), false))
     );
-    assert_eq!(target("dangling"), None);
+    assert_eq!(target("dangling"), Some((tree.0.join("dangling"), false)));
     // A link retargeted since the scan still selects as it was drawn.
     fs::remove_file(tree.0.join("dangling")).unwrap();
     symlink("docs", tree.0.join("dangling")).unwrap();
@@ -2916,7 +2916,7 @@ fn a_link_row_selects_by_its_scanned_kind() {
     assert!(projection.rows.iter().any(|row| {
         row.entry
             .is_some_and(|entry| facts.relative_label(entry) == "dangling")
-            && row.target.is_none()
+            && matches!(row.selects, crate::entry_source::RowSelects::Nothing)
     }));
 }
 

@@ -2,6 +2,8 @@
 use super::*;
 use crate::tui::entry_view::history::HISTORY_ENTRIES_FOR_TEST;
 
+mod follow_links;
+
 const SIZE: ScreenSize = ScreenSize {
     width: 100,
     height: 30,

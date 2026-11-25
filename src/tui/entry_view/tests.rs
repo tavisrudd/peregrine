@@ -1821,7 +1821,10 @@ fn filesystem_adapter_classifies_symlinks_and_refuses_special_files() {
         Some((root.join("directory-link"), true))
     );
     assert_eq!(target("file-link"), Some((root.join("file-link"), false)));
-    assert_eq!(target("broken-link"), None);
+    assert_eq!(
+        target("broken-link"),
+        Some((root.join("broken-link"), false))
+    );
     assert_eq!(target("pipe"), None);
     std::fs::remove_dir_all(root).unwrap();
 }

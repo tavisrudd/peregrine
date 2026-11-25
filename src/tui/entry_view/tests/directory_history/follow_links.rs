@@ -1,0 +1,198 @@
+//! Follow real project links through the re-root and directory-history owner.
+use super::*;
+use std::fs;
+use std::os::unix::fs::symlink;
+
+fn project() -> (FileFixture, PathBuf, PathBuf) {
+    let fixture = FileFixture::new();
+    let project = fixture.join("project");
+    let dotfiles = fixture.join("dotfiles");
+    fs::create_dir_all(project.join(".git")).unwrap();
+    fs::create_dir_all(dotfiles.join(".git")).unwrap();
+    fs::create_dir_all(dotfiles.join("docs")).unwrap();
+    fs::write(dotfiles.join("docs/guide-a.org"), "* Additional guide\n").unwrap();
+    fs::write(dotfiles.join("docs/guide.org"), "* User guide\n").unwrap();
+    fs::write(project.join("README.md"), "# Project\n").unwrap();
+    symlink("../dotfiles/docs", project.join("docs")).unwrap();
+    symlink("../dotfiles/docs/guide.org", project.join("guide.org")).unwrap();
+    symlink("../dotfiles/missing", project.join("broken")).unwrap();
+    symlink("loop-b", project.join("loop-a")).unwrap();
+    symlink("loop-a", project.join("loop-b")).unwrap();
+    symlink("profile-17-link", project.join("profile")).unwrap();
+    symlink("../dotfiles/docs", project.join("profile-17-link")).unwrap();
+    (fixture, project, dotfiles)
+}
+
+fn follow(nav: &mut Navigation, path: PathBuf) {
+    let opening = Opening::follow_link(nav, path, SIZE);
+    install(nav, opening);
+}
+
+#[test]
+fn directory_follow_keeps_query_cursor_and_restores_departure() {
+    let (_fixture, project, dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    search(&mut nav, "docs", 2);
+    select(&mut nav, &project.join("docs"));
+    let before = state(&mut nav);
+    follow(&mut nav, project.join("docs"));
+    let target = dotfiles.join("docs").canonicalize().unwrap();
+    assert_eq!(state(&mut nav).0, target);
+    assert_eq!(
+        (
+            entries(&mut nav).query.clone(),
+            entries(&mut nav).input_cursor
+        ),
+        ("docs".to_owned(), 2)
+    );
+    assert_eq!(state(&mut nav).3, target);
+    assert!(entries(&mut nav).root_zoomed);
+    assert_eq!(
+        entries(&mut nav)
+            .root_policy()
+            .unwrap()
+            .project_root
+            .as_deref(),
+        Some(dotfiles.canonicalize().unwrap().as_path())
+    );
+    let opening = Opening::toggle_root(&mut nav, None, SIZE).unwrap();
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).0, dotfiles.canonicalize().unwrap());
+    back(&mut nav).unwrap();
+    back(&mut nav).unwrap();
+    let after = state(&mut nav);
+    assert_eq!(
+        (&after.0, &after.1, after.2, &after.3),
+        (&before.0, &before.1, before.2, &before.3)
+    );
+}
+
+#[test]
+fn file_follow_selects_the_resolved_file_and_keeps_pending_edits() {
+    let (_fixture, project, dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    search(&mut nav, "guide", 2);
+    select(&mut nav, &project.join("guide.org"));
+    let opening = Opening::follow_link(&mut nav, project.join("guide.org"), SIZE).unwrap();
+    search(&mut nav, "guide.org", 3);
+    install(&mut nav, Some(opening));
+    assert_eq!(
+        state(&mut nav).0,
+        dotfiles.join("docs").canonicalize().unwrap()
+    );
+    assert_eq!(
+        state(&mut nav).3,
+        dotfiles.join("docs/guide.org").canonicalize().unwrap()
+    );
+    assert_eq!(
+        (
+            entries(&mut nav).query.clone(),
+            entries(&mut nav).input_cursor
+        ),
+        ("guide.org".to_owned(), 3)
+    );
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, project);
+    assert_eq!(
+        (
+            entries(&mut nav).query.clone(),
+            entries(&mut nav).input_cursor
+        ),
+        ("guide.org".to_owned(), 3)
+    );
+}
+
+#[test]
+fn chain_and_root_follow_resolve_all_links_and_physical_parents() {
+    let (_fixture, project, dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    follow(&mut nav, project.join("profile"));
+    assert_eq!(
+        state(&mut nav).0,
+        dotfiles.join("docs").canonicalize().unwrap()
+    );
+    let Action::Root(parent) = entries(&mut nav).named_command(Command::EntryParent) else {
+        panic!("C-l climbs the real parent")
+    };
+    assert_eq!(parent, dotfiles.canonicalize().unwrap());
+    let mut nav = directory_navigation(&project.join("docs"), SIZE);
+    follow(&mut nav, project.join("docs"));
+    assert_eq!(
+        state(&mut nav).0,
+        dotfiles.join("docs").canonicalize().unwrap()
+    );
+    back(&mut nav).unwrap();
+    assert_eq!(state(&mut nav).0, project.join("docs"));
+}
+
+#[test]
+fn broken_loop_and_non_link_refuse_without_changing_history() {
+    let (_fixture, project, _dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    for name in ["broken", "loop-a", "README.md"] {
+        select(&mut nav, &project.join(name));
+        let before = state(&mut nav);
+        follow(&mut nav, project.join(name));
+        assert_eq!(state(&mut nav), before);
+        assert!(nav.echo_message().is_some_and(|(text, _)| !text.is_empty()));
+    }
+    assert!(
+        nav.echo_message()
+            .unwrap()
+            .0
+            .contains("not a symbolic link")
+    );
+    let row = entries(&mut nav)
+        .projection
+        .rows
+        .iter()
+        .find(|row| {
+            row.target
+                .as_ref()
+                .is_some_and(|target| target.0 == project.join("broken"))
+        })
+        .unwrap();
+    assert!(
+        matches!(row.selects, RowSelects::Nothing),
+        "a broken row is navigable but cannot collect a file"
+    );
+}
+
+#[test]
+fn unlisted_resolved_file_echoes_and_keeps_the_new_root() {
+    let (_fixture, project, dotfiles) = project();
+    fs::write(dotfiles.join("docs/.private.org"), "* Private\n").unwrap();
+    symlink("../dotfiles/docs/.private.org", project.join("private.org")).unwrap();
+    let mut nav = directory_navigation(&project, SIZE);
+    follow(&mut nav, project.join("private.org"));
+    assert_eq!(
+        state(&mut nav).0,
+        dotfiles.join("docs").canonicalize().unwrap()
+    );
+    assert!(
+        nav.echo_message()
+            .unwrap()
+            .0
+            .contains("not in the new listing")
+    );
+}
+
+#[test]
+fn pending_follow_refuses_toggle_and_back_cancels_it() {
+    let (_fixture, project, dotfiles) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    let mut pending = Opening::follow_link(&mut nav, project.join("docs"), SIZE);
+    assert!(matches!(
+        Opening::toggle_root(&mut nav, pending.as_ref(), SIZE),
+        Err("Cannot toggle roots while following a link")
+    ));
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, SIZE).unwrap();
+    assert!(pending.is_none());
+    assert_eq!(state(&mut nav).0, project);
+    assert_eq!(state(&mut nav).4, (0, 1));
+    forward(&mut nav).unwrap();
+    assert_eq!(
+        state(&mut nav).0,
+        dotfiles.join("docs").canonicalize().unwrap()
+    );
+}

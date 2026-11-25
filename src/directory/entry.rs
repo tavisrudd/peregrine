@@ -443,6 +443,7 @@ fn project_directory(
     let mut rows = Vec::with_capacity(summary.rows.len());
     for row in summary.rows {
         permit.check()?;
+        let mut link = row.link;
         let target = match row.kind {
             RowKind::Root | RowKind::Match | RowKind::Context => row.entry.and_then(|id| {
                 let path = facts.path(id);
@@ -454,14 +455,14 @@ fn project_directory(
                     // system as it is then. Every drawn link row is resolved
                     // by its projection; should one not be, it is read here,
                     // on this worker, rather than select nothing.
-                    EntryKind::Symlink => match row
-                        .link
-                        .or_else(|| facts.resolve_link(id, permit).ok().flatten())
-                    {
-                        Some(LinkTarget::Directory) => Some((path, true)),
-                        Some(LinkTarget::File) => Some((path, false)),
-                        _ => None,
-                    },
+                    EntryKind::Symlink => {
+                        link = link.or_else(|| facts.resolve_link(id, permit).ok().flatten());
+                        match link {
+                            Some(LinkTarget::Directory) => Some((path, true)),
+                            Some(_) => Some((path, false)),
+                            None => None,
+                        }
+                    }
                     EntryKind::Other => None,
                 }
             }),
@@ -473,6 +474,7 @@ fn project_directory(
         let selects = match &target {
             None => RowSelects::Nothing,
             Some((_, true)) => RowSelects::Directory,
+            Some(_) if link.is_some_and(|kind| kind != LinkTarget::File) => RowSelects::Nothing,
             Some(_) if hit.is_some_and(|hit| !hit.file_level) => RowSelects::Location,
             Some(_) => RowSelects::File,
         };
@@ -504,3 +506,6 @@ fn project_directory(
         rows,
     })
 }
+
+#[cfg(test)]
+mod tests;
