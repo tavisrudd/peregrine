@@ -7481,6 +7481,83 @@ impl SourceView {
                         }
                     }
                 }
+                if let Some(snapshot) = position_witness
+                    .as_ref()
+                    .map(|witness| &witness.snapshot)
+                    .or(search_snapshot.as_ref())
+                {
+                    let source_start = self.buffer.line_starts[index];
+                    let end = self
+                        .buffer
+                        .line_starts
+                        .get(index + 1)
+                        .copied()
+                        .unwrap_or(self.buffer.source.len());
+                    let raw = self
+                        .buffer
+                        .source
+                        .text()
+                        .ok()
+                        .and_then(|text| text.get(source_start..end))
+                        .unwrap_or("");
+                    // Unmodified display storage is exact by immutable identity.
+                    // Sanitized storage checks only the already painted prefix;
+                    // clipped offscreen bytes never enter the draw-path comparison.
+                    let painted = canvas.plain().len().min(raw.len());
+                    let body_end = raw
+                        .strip_suffix('\n')
+                        .map_or(raw, |body| body.trim_suffix('\r'))
+                        .len();
+                    // The raw line ending is omitted by the producer. Its
+                    // boundaries belong to the end of a fully proved body,
+                    // including EOF after the final newline. A clipped prefix
+                    // cannot establish that boundary.
+                    let terminator = self
+                        .buffer
+                        .resource
+                        .bytes
+                        .get(source_start + body_end..end)
+                        .filter(|tail| matches!(*tail, b"\n" | b"\r\n"));
+                    let exact = literal.is_none()
+                        && links.is_none()
+                        && (Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes)
+                            || self
+                                .buffer
+                                .resource
+                                .bytes
+                                .get(source_start..source_start + painted)
+                                .is_some_and(|bytes| bytes == &raw.as_bytes()[..painted]));
+                    canvas.capture_correspondence(
+                        screen_row,
+                        position_witness.as_ref(),
+                        snapshot,
+                        |runs| {
+                            runs.clear();
+                            if let Some(literal) = literal {
+                                runs.extend(literal.positions.iter().cloned().map(|mut run| {
+                                    run.source.start += source_start;
+                                    run.source.end += source_start;
+                                    run
+                                }));
+                            } else if exact {
+                                runs.push(provenance::Run {
+                                    kind: provenance::Kind::Copied,
+                                    rendered: 0..painted,
+                                    source: source_start..source_start + painted,
+                                });
+                            }
+                            // Wrapped producers already supply their terminal
+                            // proof. Clipped rows prove it only at the full body.
+                            if exact && painted == body_end && terminator.is_some() {
+                                runs.push(provenance::Run {
+                                    kind: provenance::Kind::Hidden,
+                                    rendered: painted..painted,
+                                    source: source_start + body_end..end,
+                                });
+                            }
+                        },
+                    );
+                }
                 let selected = content_top + row == point_row;
                 if let (Some(_), Some(matcher)) = (matched, &search_matcher) {
                     if let (Some(literal), Some(search)) = (literal, search) {
@@ -7583,83 +7660,6 @@ impl SourceView {
                     }?;
                     Some((pulse, columns))
                 });
-                if let Some(snapshot) = position_witness
-                    .as_ref()
-                    .map(|witness| &witness.snapshot)
-                    .or(search_snapshot.as_ref())
-                {
-                    let source_start = self.buffer.line_starts[index];
-                    let end = self
-                        .buffer
-                        .line_starts
-                        .get(index + 1)
-                        .copied()
-                        .unwrap_or(self.buffer.source.len());
-                    let raw = self
-                        .buffer
-                        .source
-                        .text()
-                        .ok()
-                        .and_then(|text| text.get(source_start..end))
-                        .unwrap_or("");
-                    // Unmodified display storage is exact by immutable identity.
-                    // Sanitized storage checks only the already painted prefix;
-                    // clipped offscreen bytes never enter the draw-path comparison.
-                    let painted = canvas.plain().len().min(raw.len());
-                    let body_end = raw
-                        .strip_suffix('\n')
-                        .map_or(raw, |body| body.trim_suffix('\r'))
-                        .len();
-                    // The raw line ending is omitted by the producer. Its
-                    // boundaries belong to the end of a fully proved body,
-                    // including EOF after the final newline. A clipped prefix
-                    // cannot establish that boundary.
-                    let terminator = self
-                        .buffer
-                        .resource
-                        .bytes
-                        .get(source_start + body_end..end)
-                        .filter(|tail| matches!(*tail, b"\n" | b"\r\n"));
-                    let exact = literal.is_none()
-                        && links.is_none()
-                        && (Arc::ptr_eq(&self.buffer.source, &self.buffer.resource.bytes)
-                            || self
-                                .buffer
-                                .resource
-                                .bytes
-                                .get(source_start..source_start + painted)
-                                .is_some_and(|bytes| bytes == &raw.as_bytes()[..painted]));
-                    canvas.capture_correspondence(
-                        screen_row,
-                        position_witness.as_ref(),
-                        snapshot,
-                        |runs| {
-                            runs.clear();
-                            if let Some(literal) = literal {
-                                runs.extend(literal.positions.iter().cloned().map(|mut run| {
-                                    run.source.start += source_start;
-                                    run.source.end += source_start;
-                                    run
-                                }));
-                            } else if exact {
-                                runs.push(provenance::Run {
-                                    kind: provenance::Kind::Copied,
-                                    rendered: 0..painted,
-                                    source: source_start..source_start + painted,
-                                });
-                            }
-                            // Wrapped producers already supply their terminal
-                            // proof. Clipped rows prove it only at the full body.
-                            if exact && painted == body_end && terminator.is_some() {
-                                runs.push(provenance::Run {
-                                    kind: provenance::Kind::Hidden,
-                                    rendered: painted..painted,
-                                    source: source_start + body_end..end,
-                                });
-                            }
-                        },
-                    );
-                }
                 if folded {
                     let end = if truncated {
                         // The cleared cell after the source is its proved
