@@ -1,0 +1,60 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1471
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-25
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:ID: org:01a2151c-4ca4-711e-bac5-86b1535c32ce
+:ADDED: [2026-11-25 Wed 16:48]
+:END:
+#+title: C1471 — Region face matches the Emacs doom-vibrant region colour
+#+date: 2026-11-25
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2151c-4ca4-711e-bac5-86b07bfd05a6
+:ADDED: [2026-11-25 Wed 16:48]
+:END:
+
+Where: global; the =region= face that C1437 added, drawn under an active
+region in the selected contents window.
+
+Today the face is a purple background (#42365c). Tavis's Emacs theme
+(=doom-vibrant=, with a custom layer that leaves =region= alone) draws the
+region in #3d4451, so the same selection looks different in the two tools.
+
+Target: the default =region= face uses #3d4451, still distinct from =hl-line=
+(#262626); themes may override it like any face.
+
+Origin: Tavis, 2026-11-25.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2151c-4ca4-711e-bac5-86af924a04f4
+:ADDED: [2026-11-25 Wed 16:48]
+:END:
+
+Allowed paths: =crates/pere-core/src/faces.rs=, the resolved-face golden,
+=docs/guide/configuration.md=.
+
+Gate: the face table, the golden and the documented colour agree; theme and
+region tests pass.
+
+* DONE Use the doom-vibrant region colour
+:PROPERTIES:
+:ID: org:01a2151c-4ca4-711e-bac5-86ae7a272d62
+:ADDED: [2026-11-25 Wed 16:48]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 16:49] \\
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:END:
+
+The default =region= face is now =bg(61, 68, 81)= (#3d4451), the region colour
+of =doom-vibrant='s palette; the resolved-face golden and the face table in the
+configuration guide match.
