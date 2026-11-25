@@ -38,7 +38,7 @@ show yet stays empty", which predates =decision-preview-no-blank=; this
 card asks whether the pane should instead appear only with its first
 content.
 
-Target (proposed by the C1432 re-review, needs Tavis's OK): add a query on
+Target (proposed by the C1432 re-review; Tavis agreed, 2026-11-24, =decision-preview-no-blank=): add a query on
 the shared preview such as =AuxiliaryPreview::awaiting_first_fill()=
 (nothing shown and the first-fill flag set). While it holds,
 =EntryWindow::allocations= keeps the full-body listing geometry, as for the
@@ -69,10 +69,15 @@ root row and the first preview; a selection that moves on before the
 first preview arrives never shows an empty pane; =bench_ab.py --picker=
 preview latency against main.
 
-* TODO Confirm the direction with Tavis
+* DONE Confirm the direction with Tavis
 :PROPERTIES:
 :ID: org:01a2101b-0c9f-7442-9039-e8918c17c584
 :ADDED: [2026-11-24 Tue 17:28]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-24 Tue 17:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :END:
 * TODO Show the preview pane only with its first content
 :PROPERTIES:

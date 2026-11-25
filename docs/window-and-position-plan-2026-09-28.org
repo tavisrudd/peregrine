@@ -1335,7 +1335,13 @@ and colour follow the source-view wrap sigil under card C895).
   holds across re-roots: a directory history step or any other re-root
   carries the shown preview into the new listing
   ([[file:../notes/C1432/index.org][C1432]]). An intentional empty state (the
-  root row selected, an empty directory) is not a blank.
+  root row selected, an empty directory) is not a blank. When the selection
+  first gets a preview (leaving the root row), the pane appears only with its
+  first content: the listing keeps its full-body geometry until then, and the
+  pane and the narrowed listing appear in one frame
+  ([[file:../notes/C1467/index.org][C1467]]). This replaces the allowance in
+  =decision-picker-async-preview= and =decision-no-loading-states= for a pane
+  that stays empty while its first preview loads.
 
 - <<decision-preview-staleness>> User direction, 2026-10-28: a preview may show
   content up to five seconds old. A retained preview (kept, buried or

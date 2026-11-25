@@ -180,7 +180,7 @@ comes first in this group, in slice order.
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
 - [[file:../C1431/index.org][C1431]] — Symlink targets: follow command and target segment clicks (display landed; after C1432).
 - [[file:../C1466/index.org][C1466]] — Read symlink targets only for rows on screen, with a scroll hold (after C1431).
-- [[file:../C1467/index.org][C1467]] — Preview pane appears empty when selection first leaves the root row (needs Tavis's OK on direction).
+- [[file:../C1467/index.org][C1467]] — Preview pane appears only with its first content (Tavis, 2026-11-24).
 - [[file:../C1431/index.org][C1431]] — Symlink targets: follow command and target segment clicks (display landed; after C1432).
 - [[file:../C1466/index.org][C1466]] — Read symlink targets only for rows on screen, with a scroll hold (after C1431).
 - [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
