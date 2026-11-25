@@ -51,15 +51,16 @@ pub(super) fn run(view: &mut dyn SelectedView, command: Command, repeated: bool)
             "Mark activated"
         }
         Command::MarkWholeBuffer => {
-            let Some(origin) = view.command_mark() else {
+            let Some((origin, range)) = view
+                .command_mark()
+                .zip(view.command_accessible_range())
+                .filter(|(_, range)| {
+                    view.command_accepts_byte(range.start) && view.command_accepts_byte(range.end)
+                })
+            else {
+                view.set_echo(Some("No mark set in this buffer".to_owned().into()));
                 return;
             };
-            let Some(range) = view.command_accessible_range() else {
-                return;
-            };
-            if !view.command_accepts_byte(range.start) || !view.command_accepts_byte(range.end) {
-                return;
-            }
             marks.activate(false);
             view.push_mark(origin);
             marks.activate(true);

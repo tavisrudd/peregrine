@@ -13,6 +13,13 @@ fn document_end(mode: &'static pere_core::mode::MajorMode, name: &str, text: &st
 }
 
 #[test]
+fn whole_buffer_without_a_point_reports_no_mark() {
+    let mut view = App::new("", std::path::Path::new("empty.org"), 100, 30);
+    run(&mut view, Command::MarkWholeBuffer, false);
+    assert_eq!(view.echo_message().unwrap().0, "No mark set in this buffer");
+}
+
+#[test]
 fn whole_buffer_end_org() {
     document_end(&mode::ORG_MODE, "note.org", "* Heading\nLast paragraph λ");
 }
@@ -40,6 +47,50 @@ fn whole_buffer_respects_narrowed_org_range() {
     run(&mut view, Command::ExchangePointAndMark, false);
     assert_eq!(view.command_source().unwrap().1, end);
     assert_eq!(view.narrowed_source_range(), start..end);
+}
+
+#[test]
+fn whole_buffer_end_org_with_trailing_newline() {
+    document_end(&mode::ORG_MODE, "note.org", "* Heading\nLast paragraph λ\n");
+}
+
+#[test]
+fn whole_buffer_end_org_with_title_and_trailing_newline() {
+    document_end(
+        &mode::ORG_MODE,
+        "note.org",
+        "#+title: Title\n* Heading\nLast paragraph λ\n",
+    );
+}
+
+#[test]
+fn pop_end_mark_reveals_folded_last_heading() {
+    let text = "* One\nalpha\n* Two\nbeta\ngamma\n";
+    let mut view = App::new(text, std::path::Path::new("fold.org"), 100, 30);
+    run(&mut view, Command::MarkWholeBuffer, false);
+    let two = text.find("* Two").unwrap();
+    view.folded.set(two, Some(crate::folds::Fold::Subtree));
+    view.reflow(100, 30);
+    assert!(pop(&mut view));
+    assert_eq!(view.folded.get(two), None);
+    assert_eq!(view.command_source().unwrap().1, text.len());
+}
+
+#[test]
+fn exchange_end_mark_reveals_folded_last_narrowed_child() {
+    let text = "* Target\n** Child\nbeta\ngamma\n* After\nafter\n";
+    let mut view = App::new(text, std::path::Path::new("narrow.org"), 100, 30);
+    let end = text.find("* After").unwrap();
+    let child = text.find("** Child").unwrap();
+    view.select_heading(0);
+    view.zoom_content().unwrap();
+    run(&mut view, Command::MarkWholeBuffer, false);
+    view.folded.set(child, Some(crate::folds::Fold::Subtree));
+    view.reflow(100, 30);
+    run(&mut view, Command::ExchangePointAndMark, false);
+    assert_eq!(view.folded.get(child), None);
+    assert_eq!(view.command_source().unwrap().1, end);
+    assert_eq!(view.narrowed_source_range(), 0..end);
 }
 
 #[test]

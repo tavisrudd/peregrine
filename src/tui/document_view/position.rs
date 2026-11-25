@@ -1022,24 +1022,35 @@ impl App {
         self.viewport_preview = None;
         // Each fold or drawer change may move rows, so the row is found
         // again only after one.
-        // The accessible end can be beyond the final painted row, or on the
-        // first row outside a narrowed subtree. Keep its exact boundary while
-        // anchoring the window on the last accessible position-bearing row.
-        let mut found = mark
-            .exact
-            .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
-            .filter(|position| {
-                position.revision() == &self.buffer.prepared_document().revision()
-                    && position.byte() == self.source_byte_base + self.narrowed_source_range().end
-            })
-            .and_then(|_| {
-                let (start, end) = self.content_range();
-                (start..end)
-                    .rev()
-                    .find(|&row| self.row_has_position(row))
-                    .map(|row| MarkRow { row, exact: true })
-            });
+        // A narrowed end belongs to the next row or has no painted row.
+        // Reveal its last accessible line before anchoring the exact boundary.
+        let narrowed_end = self.narrowed_to.is_some()
+            && mark
+                .exact
+                .as_ref()
+                .and_then(crate::position::SnapshotPosition::prepared)
+                .is_some_and(|position| {
+                    position.revision() == &self.buffer.prepared_document().revision()
+                        && position.byte()
+                            == self.source_byte_base + self.narrowed_source_range().end
+                });
+        let mut found = if narrowed_end {
+            let end = self.narrowed_source_range().end;
+            let last_line = self
+                .facts
+                .source_line_offsets
+                .partition_point(|&start| start < end);
+            if last_line > 0 {
+                self.reveal_mark_ancestors(last_line);
+            }
+            let (start, end) = self.content_range();
+            (start..end)
+                .rev()
+                .find(|&row| self.row_has_position(row))
+                .map(|row| MarkRow { row, exact: true })
+        } else {
+            None
+        };
         if found.is_none() && intent == buffer::MarkLanding::Restore {
             found = self.mark_row(mark);
         }
