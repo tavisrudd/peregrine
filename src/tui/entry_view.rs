@@ -2080,7 +2080,9 @@ impl EntryWindow {
         self.metadata_job = None;
         self.selection_label.clear();
         if let Some(path) = &path {
-            if let Some(label) = self
+            if path == self.root() {
+                self.selection_label.push_str(&self.root_path.text);
+            } else if let Some(label) = self
                 .selectable
                 .get(self.selected)
                 .and_then(|row| self.selection_work.chrome.selection.get(*row))

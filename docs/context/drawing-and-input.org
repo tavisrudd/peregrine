@@ -2002,7 +2002,9 @@ Tree-only views and viewport previews answer with their selected position.
   directory through the ordinary directory controller. Buffers without an
   absolute backing path keep their existing label. Its current path/mode lookup is not a snapshot of the
   previously painted buffer identity (C255/C306). Unicode label fitting stays
-  shared in =src/tui/label.rs=.
+  shared in =src/tui/label.rs=. The directory listing supplies the root row's
+  spelled path when that row is selected; child selections retain their prepared
+  labels. Both use the same modeline shortening policy.
 - =src/tui/position_notice.rs=: =PositionData=, =PositionNotice= and =NoticeFade=
   with the existing visibility predicate and position/mtime clocks. App and
   SourceView implement the data trait; =run_core= creates and expires notices

@@ -1,12 +1,16 @@
 use crate::directory::DirectorySource;
 use crate::tui::highlight_excerpt;
 
+use super::super::modeline::{ModelineCache, ModelineOptions};
 use super::super::window::{FrameId, PanelRequest, WindowId};
 use super::*;
 use crate::alloc_count::count_allocations;
+use crate::paths::display_path;
 use crate::retirement::Retirement;
 use crossterm::event::{KeyCode, KeyModifiers};
 use pere_test_support::FixtureDir;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::time::{Duration, Instant};
 
 mod directory_history;
@@ -7492,6 +7496,67 @@ fn query_refinement_upgrades_to_disjoint_match_and_resize_keeps_manual_cursor() 
             fixture.join("dot_config/sway/bar-select")
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_profile_root_keeps_its_spelling_in_narrow_modeline() {
+    let dir = FixtureDir::new(&[(
+        "nix/store/3q0s3ask9cqbq1mcy7xfihp8p3ag-profile/chosen.org",
+        CHOSEN,
+    )]);
+    let root = dir.path().join(".nix-profile");
+    symlink(
+        dir.path()
+            .join("nix/store/3q0s3ask9cqbq1mcy7xfihp8p3ag-profile"),
+        &root,
+    )
+    .unwrap();
+    let fixture = FileFixture {
+        path: root,
+        _guard: dir,
+    };
+    let mut entries = fixture.settled_entries(54);
+    entries.selected = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row]
+                .target
+                .as_ref()
+                .is_some_and(|target| target.0 == fixture.path)
+        })
+        .unwrap();
+    entries.select_metadata();
+    let label = entries.modeline_path().to_owned();
+    let mut cache = ModelineCache::default();
+    let line = pere_text::strip_ansi(cache.text_with_options(
+        &label,
+        entries.buffer.mode,
+        54,
+        ModelineOptions {
+            details: "0555 1969-12-31 16:00",
+            resource_path: Some(&fixture.path),
+            show_major_mode_name: false,
+            ..Default::default()
+        },
+    ));
+    assert!(line.contains(".nix-profile"), "{line}");
+    assert!(!line.contains("3q0s3ask"), "{line}");
+
+    let child = fixture.path.join("chosen.org");
+    entries.selected = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row]
+                .target
+                .as_ref()
+                .is_some_and(|target| target.0 == child)
+        })
+        .unwrap();
+    entries.select_metadata();
+    assert_eq!(entries.modeline_path(), display_path(&child));
 }
 
 #[test]
