@@ -2473,6 +2473,8 @@ impl EntryWindow {
                 self.projection.matched,
                 if self.presentation == EntryPresentation::Preview {
                     "entries"
+                } else if self.projection.matched == 1 {
+                    "match"
                 } else {
                     "matches"
                 },

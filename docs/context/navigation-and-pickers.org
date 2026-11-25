@@ -3318,9 +3318,10 @@ also omits its host header; counts and errors use spare minibuffer space after
 higher-priority echo messages.
 Match counts request the dim grey =directory-search-count= face and a gap ten
 columns beyond the end cursor through the shared notice descriptor.
-The frame keeps them beyond the displayed query. When space is short, it
-keeps the count first, drops whole trailing status parts and marks omissions
-with an ellipsis. Errors retain ordinary notice styling and fitting.
+The frame places notices after the displayed query without reserving another
+row, for every minibuffer prompt. When space is short, it shortens the count
+and drops whole trailing status parts, marking omissions with an ellipsis.
+Errors retain ordinary notice styling and fitting.
 
 * Content preview highlighting
 :PROPERTIES:

@@ -1474,16 +1474,14 @@ pub(super) struct PromptEnd {
 }
 
 /// Rows the minibuffer needs to show `label` and `query` whole in `width`
-/// columns, as [`wrap_query_rows`] wraps them, with `tail` more cells after
-/// the cursor cell on the last row (a notice and its gap) or a row for them.
-pub(super) fn query_prompt_rows(label: &str, query: &str, width: usize, tail: usize) -> usize {
+/// columns, as [`wrap_query_rows`] wraps them. Notices share the last row.
+pub(super) fn query_prompt_rows(label: &str, query: &str, width: usize) -> usize {
     let label_columns = ResponsivePolicy::query_prompt(QueryPromptRequest {
         allocated_columns: width,
         label_columns: visible_width(label),
     })
     .label_columns;
-    let (rows, end) = wrap_query(label_columns, query, width, |_, _, _| {});
-    rows + usize::from(tail > 0 && end + 1 + tail > width)
+    wrap_query_rows(label_columns, query, width, |_, _, _| {})
 }
 
 /// The minibuffer's row breaks, as Emacs wraps a long minibuffer line: the

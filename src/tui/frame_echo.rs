@@ -302,16 +302,12 @@ impl FrameEcho {
         let fallback = prompt.fallback_notice;
         let animated = self.pulse.as_ref().is_some_and(|pulse| pulse.active(now));
         if let Some(query) = query {
-            // A kept echo row is not drawn again, but its rows stay wanted,
-            // with room for the window's notice (a directory's match count)
-            // after the input, so it is never cut off by a full last row.
-            let tail =
-                fallback.map_or_default(|notice| notice.query_gap + visible_width(notice.text));
+            // A kept echo row is not drawn again, but its input rows stay wanted.
+            // Notices use only space left on the input's last row.
             canvas.want_minibuffer_rows(search_ui::query_prompt_rows(
                 query.label,
                 query.query,
                 rect.width,
-                tail,
             ));
         }
         if !canvas.plan_echo(
@@ -472,16 +468,12 @@ pub(super) fn draw_minibuffer_prompt(
             rows.patch(0, 0, label_columns, canvas::Patch::face(&prompt.label_face));
         }
         if let Some(notice) = notice {
-            // A notice that does not fit after the input takes the next row
-            // when the minibuffer has one.
-            let fits = end.occupied + notice.query_gap + visible_width(notice.text) <= rect.width;
-            let (row, occupied) = if fits || end.row + 1 >= rect.height {
-                (end.row, end.occupied)
-            } else {
-                (end.row + 1, 0)
-            };
-            let tail =
-                window::ResponsivePolicy::minibuffer_echo(rect.width, occupied, notice.query_gap);
+            let row = end.row;
+            let tail = window::ResponsivePolicy::minibuffer_echo(
+                rect.width,
+                end.occupied,
+                notice.query_gap,
+            );
             let width = tail.len();
             if matches!(notice.fit, window::NoticeFit::WholeParts)
                 && !matches!(LabelFit::of(notice.text, width), LabelFit::Whole { .. })

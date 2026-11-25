@@ -1297,7 +1297,7 @@ fn failed_preview_preserves_the_match_count() {
             "wait for the preview failure"
         );
         let notice = entries.minibuffer_notice().unwrap();
-        assert_eq!(notice.text, "1 matches");
+        assert_eq!(notice.text, "1 match");
         assert_eq!(notice.face, DIRECTORY_SEARCH_COUNT);
         let mut canvas = Canvas::new(width, 30);
         entries.draw(&mut canvas, layout).unwrap();
@@ -3046,7 +3046,7 @@ fn navigation_counts_require_a_query_and_never_show_scroll() {
         let mut prepared = Prepared::new(entries.revision, projection);
         prepared.projection.overflow = true;
         entries.install_projection(prepared);
-        assert_eq!(entries.notice.contains("matches"), !query.trim().is_empty());
+        assert_eq!(entries.notice.contains("match"), !query.trim().is_empty());
         assert!(!entries.notice.contains("scroll"));
         if !query.trim().is_empty() {
             let notice = entries.minibuffer_notice().unwrap();
@@ -3137,7 +3137,7 @@ fn discovery_completion_preserves_root_and_peer_query_after_origin_closes() {
         fixture.join("later.org")
     );
     assert!(root_peer.notice.is_empty());
-    assert!(query_peer.notice.contains("1 matches"));
+    assert!(query_peer.notice.contains("1 match"));
     assert!(query_peer.take_pending_accept());
     assert!(!query_peer.take_pending_accept());
 }

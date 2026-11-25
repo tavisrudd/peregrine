@@ -129,7 +129,7 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
         return;
     }
     let fixture = Fixture::new("minibuffer-directory");
-    let width = 54;
+    let width = 30;
     let runtime = session(&fixture, width);
     let path = fixture.path("a.org");
     let raw = std::fs::read_to_string(&path).unwrap();
@@ -139,20 +139,26 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
         &path,
     );
     let output = Rc::new(RefCell::new(TestOutput::new()));
-    output.borrow_mut().size = (width as u16, 30);
+    output.borrow_mut().size = (width as u16, 10);
     let query = format!("{}END", "z".repeat(57));
     let mut steps = vec![
+        Step::Input(Duration::ZERO, Event::Resize(30, 10)),
         Step::Frame("Alpha"),
         press(KeyCode::Char('x'), KeyModifiers::NONE),
         press(KeyCode::Char('d'), KeyModifiers::NONE),
         Step::Frame("b.org"),
     ];
+    steps.extend(typed("a.org$"));
+    // The count has arrived, but must not consume a second row.
+    steps.push(Step::FrameWithAll(&["Search: a.org$", "1 m"]));
+    steps.push(press(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    steps.push(Step::Input(Duration::ZERO, Event::Resize(54, 30)));
     steps.extend(typed(&query));
-    // Checkpoint 2: the whole query on two echo rows, with the match count
+    // Checkpoint 3: the whole query on two echo rows, with the match count
     // that directory discovery fills in once it completes.
     steps.push(Step::FrameWithAll(&["END", "0 matches"]));
     steps.push(press(KeyCode::Char('u'), KeyModifiers::CONTROL));
-    // Checkpoint 3: one echo row again.
+    // Checkpoint 4: one echo row again.
     steps.push(Step::FrameWithout("zzz"));
     steps.push(press(KeyCode::Char('g'), KeyModifiers::CONTROL));
     steps.push(Step::FrameWithout("Search:"));
@@ -179,7 +185,10 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
     let checkpoints = checkpoints.borrow();
     let rows = |index: usize| plain_rows(&frames.frames[checkpoints[index]]);
 
-    let grown = rows(2);
+    let small = rows(2);
+    assert_eq!(row_of(&small, "Search: a.org$"), 9, "{small:#?}");
+
+    let grown = rows(3);
     let prompt = row_of(&grown, "Search:");
     assert_eq!(prompt, 28, "the echo rows grow upward: {grown:#?}");
     let shown: String = grown[prompt]
@@ -190,6 +199,6 @@ fn directory_search_grows_the_echo_rows_and_shrinks_back() {
     assert_eq!(shown, query, "{grown:#?}");
     assert!(grown[29].contains("0 matches"), "{grown:#?}");
 
-    let shrunk = rows(3);
+    let shrunk = rows(4);
     assert_eq!(row_of(&shrunk, "Search:"), 29, "{shrunk:#?}");
 }

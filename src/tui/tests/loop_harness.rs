@@ -3649,7 +3649,7 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
         ]);
         steps.extend(typed("b.org"));
         steps.extend([
-            Step::Frame("1 matches"),
+            Step::Frame("1 match"),
             press(KeyCode::Char('x'), KeyModifiers::ALT),
             Step::Frame("M-x:"),
             press(KeyCode::Char('g'), KeyModifiers::CONTROL),
@@ -3711,7 +3711,7 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             "palette counter: {palette_row:?}"
         );
         assert!(
-            !palette.rows.iter().any(|row| row.contains("1 matches")),
+            !palette.rows.iter().any(|row| row.contains("1 match")),
             "listing count in palette at width {width}"
         );
         let menu = &frames.frames[checkpoints[19]];
@@ -3725,7 +3725,7 @@ fn hosted_zoxide_commands_and_the_jump_run_through_the_executor() {
             "",
             "width {width}"
         );
-        assert!(shows(20, "1 matches"), "listing restored at width {width}");
+        assert!(shows(20, "1 match"), "listing restored at width {width}");
         let records = trace_capture.records();
         for (command, admissions) in [
             (tui::ViewCommand::ZoxideJump, 5),
@@ -3986,7 +3986,7 @@ fn directory_entry_commands_run_before_the_executor() {
         // keeping the selection.
         steps.extend(typed("b.org"));
         steps.extend([
-            Step::Frame("1 matches"),
+            Step::Frame("1 match"),
             press(KeyCode::Tab, KeyModifiers::NONE),
             Step::Frame("1 selected"),
         ]);
@@ -4014,7 +4014,7 @@ fn directory_entry_commands_run_before_the_executor() {
         ]);
         steps.extend(typed("b.org"));
         steps.extend([
-            Step::Frame("1 matches"),
+            Step::Frame("1 match"),
             press(KeyCode::Enter, KeyModifiers::NONE),
             Step::FrameWithout("Search:"),
             press(KeyCode::Char('-'), KeyModifiers::ALT),

@@ -3144,9 +3144,8 @@ rectangle keeps the horizontal query viewport that follows the cursor. A
 rectangle shorter than the input shows the rows ending at the cursor's row.
 The directory window's echo-row prompt reaches the same painter through
 =draw_minibuffer_prompt=; =FrameEcho::paint= records the wanted rows itself,
-because a kept echo row is not painted again, and counts the window's notice
-(the match count) after the input, which moves to the next row when the last
-row is full.
+because a kept echo row is not painted again. Notices share the last input
+row and are shortened or clipped when they do not fit.
 
 The frame owns the minibuffer's extra rows, in =FrameDisplay::minibuffer_extra=
 beside the canvas. After each private composition, =frame_present::prepare=

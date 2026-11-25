@@ -783,7 +783,7 @@ fn wrapped_rows(label_columns: usize, query: &str, width: usize) -> Vec<&str> {
 fn minibuffer_rows_wrap_by_character_after_the_label() {
     // A fitting query keeps one row, including the cursor cell at its end.
     assert_eq!(wrapped_rows(3, "abcde", 9), ["abcde"]);
-    assert_eq!(query_prompt_rows("Q: ", "abcde", 9, 0), 1);
+    assert_eq!(query_prompt_rows("Q: ", "abcde", 9), 1);
     // The cursor cell after a full row starts the next row.
     assert_eq!(wrapped_rows(3, "abcdef", 9), ["abcdef", ""]);
     // Continuation rows use the full width.
@@ -800,7 +800,7 @@ fn minibuffer_rows_wrap_by_character_after_the_label() {
     // An empty query, and a label that fills the row.
     assert_eq!(wrapped_rows(3, "", 9), [""]);
     assert_eq!(wrapped_rows(9, "ab", 9), ["", "ab"]);
-    assert_eq!(query_prompt_rows("Q: ", &"x".repeat(100), 10, 0), 11);
+    assert_eq!(query_prompt_rows("Q: ", &"x".repeat(100), 10), 11);
     // A heart with an emoji presentation selector is one two-cell glyph, as
     // the canvas draws it: it moves whole to the next row at the edge.
     let heart = format!("{}\u{2764}\u{fe0f}xyz", "a".repeat(39));
@@ -812,10 +812,8 @@ fn minibuffer_rows_wrap_by_character_after_the_label() {
     // takes the row's last two cells.
     let thumb = format!("{}\u{1f44d}\u{1f3fd}x", "a".repeat(38));
     assert_eq!(wrapped_rows(14, &thumb, 54), [&thumb[..46], &thumb[46..]]);
-    // A notice after the input takes another row when the last row is full.
-    assert_eq!(query_prompt_rows("Q: ", "abcd", 12, 0), 1);
-    assert_eq!(query_prompt_rows("Q: ", "abcd", 12, 4), 1);
-    assert_eq!(query_prompt_rows("Q: ", "abcd", 12, 5), 2);
+    // A count that cannot fit must not reserve another row.
+    assert_eq!(query_prompt_rows("Search: ", "docs/$", 30), 1);
 }
 
 #[test]
