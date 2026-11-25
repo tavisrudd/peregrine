@@ -1,0 +1,104 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1468
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   User request (Tavis, 2026-11-24)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a2101f-d3bf-7362-8f30-6f6de7fdb2c1
+:ADDED: [2026-11-24 Tue 17:34]
+:END:
+#+title: C1468 — Executable mode: a sensible view and preview of binary executables
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a21020-2174-75a3-b17f-d8fa0c2ac06e
+:ADDED: [2026-11-24 Tue 17:34]
+:END:
+
+Where: global; opening a binary executable (=pere FILE=, a link, a picker)
+and previewing one in directory mode's preview pane and the file picker,
+most often while browsing =/run/current-system/sw/bin=, a Nix profile's
+=bin= or a build's =target/= directory.
+
+Today the viewer treats every binary file alike: the text loader samples
+the bytes, =pere_text::looks_binary= finds a NUL or other binary marker,
+and opening refuses with a "binary file" error
+([[file-rev:4cc0453a4:src/input_safety.rs][input_safety.rs]]); a preview
+of one shows nothing useful. In a folder of executables, which C1431 now
+shows with their link targets, every preview is a dead end.
+
+Why it matters: the questions a user has about an executable are cheap to
+answer without running it: what format and architecture it is, whether it
+is stripped, what it links against and through which interpreter, which
+Nix store package it comes from, and its size and version strings.
+
+Target: a major mode, =core/executable-mode=, chosen by the mode loader
+from content detection (ELF, Mach-O and PE magic numbers; WebAssembly as
+an option), never by running the file. Its buffer is generated text (per
+=decision-buffer-text=) with sections a user can fold and search:
+- a summary: format, class, architecture, endianness, type (executable,
+  shared object, position-independent), stripped or not, size, and the
+  file's own path and any symlink chain (C1431's resolved target);
+- the dynamic section: interpreter, =NEEDED= libraries, =RPATH= and
+  =RUNPATH=, each library path a link that opens its own executable view
+  when it resolves (Nix store paths resolve directly);
+- the Nix store package (name and version parsed from the store path) and,
+  when cheap, the derivation's other outputs;
+- symbols: exported and imported symbol counts with a foldable list,
+  bounded;
+- strings: a bounded sample of printable strings, with version-like
+  strings (=--version= style banners, =GCC:= notes, build IDs) first.
+
+The preview shows the same buffer's first screen. The executable is never
+run (no =--version= probing): only its bytes are read, through a bounded
+reader on a worker.
+
+Open questions for the design pass: parse in process with a pure-Rust
+crate (=goblin= or =object=, checked with =cargo deny= and for build cost)
+or run =readelf= / =objdump= through =WorkerPermit::run=; how large a
+binary may be before sections are sampled rather than read whole; whether
+shared libraries (=.so=) and object files share the mode; whether
+WebAssembly modules belong here or in their own mode; and how the mode
+answers the generic outline and link capabilities so folds, search and
+link following need no mode-specific code.
+
+Reuse: the mode loader's content detection
+([[file-rev:4cc0453a4:crates/pere-core/src/mode/detection.rs][detection.rs]]),
+generated buffers (as =*help*= and =*log*= are built), the base modes
+package (=crates/pere-modes=, which holds the icon-only image, archive and
+PDF modes this one sits beside), and C1431's link facts.
+
+Origin: Tavis, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a21020-2174-75a3-b17f-d8f98d2c4489
+:ADDED: [2026-11-24 Tue 17:34]
+:END:
+
+Design first: a short design note on this card settling the open
+questions, then implementation cards or tasks. Allowed paths for the
+design: this card only.
+
+Gate for the implementation: opening and previewing an ELF executable, a
+shared library, a static binary and a Nix store wrapper target shows the
+sections above at 100 and 54 columns in tmux, screenshots opened; library
+links open their own view; nothing executes the file (a test with an
+executable that would write a marker file proves it); bounded reads on a
+very large binary; fmt, clippy and the covering tests pass.
+
+* TODO Design note
+:PROPERTIES:
+:ID: org:01a21020-2174-75a3-b17f-d8f871532de2
+:ADDED: [2026-11-24 Tue 17:34]
+:END:
+* TODO Implement the executable mode
+:PROPERTIES:
+:ID: org:01a21020-2174-75a3-b17f-d8f7bf43b2df
+:ADDED: [2026-11-24 Tue 17:34]
+:END:
