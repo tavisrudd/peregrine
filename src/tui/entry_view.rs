@@ -5,6 +5,7 @@ use crate::glyph_width::visible_width;
 use crate::root_policy::RootPolicy;
 use crate::search_pattern::{Orderless, QueryOptions, syntax::Query};
 mod chrome;
+mod history;
 mod publication;
 #[cfg(test)]
 use crate::directory::DirectoryQueryProjection;
@@ -19,6 +20,7 @@ use crate::retirement::retire;
 #[cfg(test)]
 use crate::retirement::{RetirementBatch, TEST_RETIREMENT_CONTENTION};
 use chrome::EntryChrome;
+pub(super) use history::Direction as HistoryDirection;
 use pere_core::mode::MajorMode;
 pub(super) mod speculative;
 use super::{
@@ -966,6 +968,9 @@ struct EntryProviderOptions {
     pick_startup: Option<PickStartup>,
     /// The listing's initial query, typed before the first preparation.
     initial_query: String,
+    /// A history step's saved search: its query, cursor and selection
+    /// replace the initial query and selection before the first projection.
+    saved: Option<EntryScope>,
 }
 
 impl EntryProviderOptions {
@@ -980,6 +985,7 @@ impl EntryProviderOptions {
             invocation: EntryInvocation::default(),
             pick_startup: None,
             initial_query: String::new(),
+            saved: None,
         }
     }
 }
@@ -1102,6 +1108,8 @@ pub(super) struct EntryWindow {
     keep_initial_focus: bool,
     directory_scope: Option<PathBuf>,
     scope_history: Vec<EntryScope>,
+    /// The listings this window showed before and after this one.
+    history: history::DirectoryHistory,
     direct_accept: Option<PathBuf>,
     /// Whether Enter on a shared stem narrows to it before accepting.
     narrows_shared_stems: bool,
@@ -1153,7 +1161,7 @@ struct SelectionDomain {
     scope: Option<std::ffi::OsString>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct EntryScope {
     directory: Option<PathBuf>,
     query: String,
@@ -1322,6 +1330,7 @@ impl EntryWindow {
             keep_initial_focus: false,
             directory_scope: None,
             scope_history: Vec::new(),
+            history: history::DirectoryHistory::default(),
             direct_accept: None,
             narrows_shared_stems: true,
             reset_tree_focus: true,
@@ -1420,6 +1429,7 @@ impl EntryWindow {
         next.search_options = self.search_options;
         next.directory_scope = self.directory_scope.clone();
         next.scope_history = self.scope_history.clone();
+        next.history = self.history.clone();
         next.narrows_shared_stems = self.narrows_shared_stems;
         next.direct_accept = None;
         next.query_key = self.query_facts.as_ref().and(self.query_key.clone());
@@ -1462,6 +1472,11 @@ impl EntryWindow {
         (self.size, &self.projection)
     }
 
+    /// The directory history's earlier and later lengths, and the query.
+    #[cfg(test)]
+    pub(super) fn history_for_test(&self) -> ((usize, usize), &str) {
+        (self.history.lengths(), &self.query)
+    }
     #[cfg(test)]
     pub(super) fn preview_for_test(&mut self) -> &mut AuxiliaryPreview {
         self.dirty |= ENTRY_PREVIEW;
@@ -3173,15 +3188,63 @@ impl EntryWindow {
         Action::Handled
     }
     fn restore_directory_scope(&mut self) {
-        let Some(previous) = self.scope_history.pop() else {
-            return;
-        };
-        self.directory_scope = previous.directory;
-        self.query = previous.query;
-        self.input_cursor = previous.cursor;
-        self.preferred_target = previous.focus;
+        if let Some(previous) = self.scope_history.pop() {
+            self.restore_scope(previous);
+        }
+    }
+    /// Show `scope`'s query, cursor and selection in this listing.
+    fn restore_scope(&mut self, scope: EntryScope) {
+        self.set_scope(scope);
+        self.pending_preview_target = None;
+        self.startup_location = None;
+        self.keep_initial_focus = false;
         self.cancel_accept();
         self.schedule();
+    }
+    /// Take `scope`'s query, cursor and selection without scheduling rows.
+    fn set_scope(&mut self, scope: EntryScope) {
+        self.directory_scope = scope.directory;
+        self.query = scope.query;
+        // Saved with this query text, so it is on a character boundary.
+        self.input_cursor = scope.cursor;
+        self.preferred_target = scope.focus;
+    }
+    /// This listing as a history location; `None` for a listing that is not
+    /// a prepared directory navigation, such as a narrowing menu or a seed.
+    fn history_location(&self) -> Option<history::Location> {
+        if self.unprepared
+            || self.presentation != EntryPresentation::Navigation
+            || self.snapshot.narrows_directories()
+        {
+            return None;
+        }
+        Some(history::Location {
+            mode: self.buffer.mode,
+            root: self.root().to_owned(),
+            root_policy: self.root_policy().cloned(),
+            zoomed: self.root_zoomed,
+            scope: EntryScope {
+                directory: self.directory_scope.clone(),
+                query: self.query.clone(),
+                cursor: self.input_cursor,
+                focus: self
+                    .preferred_target
+                    .clone()
+                    .or_else(|| self.selected_identity()),
+            },
+        })
+    }
+    /// The history a listing that replaces this one in its window starts
+    /// with: this one's, with this listing as the nearest earlier step.
+    /// The stack is the one holding this listing, when it could be recorded.
+    fn departure_history(&self) -> (history::DirectoryHistory, Option<history::Stack>) {
+        let mut history = self.history.clone();
+        let location = self.history_location();
+        let departed = location.is_some().then_some(history::Stack::Earlier);
+        if let Some(location) = location {
+            history.record(location);
+        }
+        (history, departed)
     }
 
     pub(super) fn command(&mut self, command: Command, key: KeyEvent) -> Action {
@@ -3328,6 +3391,10 @@ impl EntryWindow {
                         },
                     )
                 });
+            }
+            EntryOperation::History(direction) => {
+                self.cancel_accept();
+                return Action::History(direction);
             }
             EntryOperation::ToggleRoot => {
                 return if self.root_policy().is_some() {
@@ -3630,7 +3697,15 @@ impl EntryWindow {
         let Some(path) = self.preview.pointer_target(row, column, serial) else {
             return false;
         };
-        if let Some(index) = self.selectable_path_index(&path, true) {
+        let index = self.selectable_path_index(&path, true);
+        // A click that moves the selection or clears the query is a history
+        // step, so `M-,` restores the query, cursor and selection it left.
+        if index != Some(self.selected)
+            && let Some(location) = self.history_location()
+        {
+            self.history.record(location);
+        }
+        if let Some(index) = index {
             self.select_index(index);
         } else {
             self.pending_preview_target = Some(path.clone());
@@ -4114,6 +4189,12 @@ impl EntryCapabilities {
             Command::EntryParent => EntryOperation::Parent,
             Command::ZoxideProjects if self.narrows_directories => EntryOperation::Projects,
             Command::EntryToggleRoot => EntryOperation::ToggleRoot,
+            Command::EntryHistoryBack if !self.narrows_directories => {
+                EntryOperation::History(HistoryDirection::Back)
+            }
+            Command::EntryHistoryForward if !self.narrows_directories => {
+                EntryOperation::History(HistoryDirection::Forward)
+            }
             Command::EntryRefresh => EntryOperation::Refresh,
             Command::EntryHidden => EntryOperation::Hidden,
             Command::EntryIgnore => EntryOperation::Ignore,
@@ -4138,7 +4219,10 @@ impl EntryCapabilities {
             return true;
         }
         match self.operation(command) {
-            Some(EntryOperation::Close | EntryOperation::ToggleRoot) | None => false,
+            Some(
+                EntryOperation::Close | EntryOperation::ToggleRoot | EntryOperation::History(_),
+            )
+            | None => false,
             Some(EntryOperation::Parent) => self.narrows_directories,
             Some(EntryOperation::Edit) if command == Command::InputSelfInsert => false,
             Some(_) => true,
@@ -4166,6 +4250,7 @@ enum EntryOperation {
     Projects,
     OpenListing,
     ToggleRoot,
+    History(HistoryDirection),
     Refresh,
     Hidden,
     Ignore,
@@ -4183,6 +4268,8 @@ pub(super) enum Action {
     EnterDirectory(PathBuf),
     RetryLauncher(EntryLaunch, EntryPolicy),
     ToggleRoot,
+    /// Go back or forward in the window's directory history.
+    History(HistoryDirection),
 }
 
 struct EntryPreparation {
@@ -4332,6 +4419,13 @@ fn prepare_loaded_entry_provider(
         .pick_startup
         .as_ref()
         .map(|startup| startup.query.clone());
+    // A history step's query was valid or recoverable when it was left.
+    let recoverable_query = startup_query.is_some() || options.saved.is_some();
+    // A kept query without a saved selection keeps the root focused.
+    let keeps_initial = options
+        .saved
+        .as_ref()
+        .is_some_and(|saved| saved.focus.is_none());
     let (key, mut buffer) = permit.trace_task("entry-assemble", || {
         assemble_entry_provider(source, mode, load.snapshot, policy, options, size)
     })?;
@@ -4364,7 +4458,7 @@ fn prepare_loaded_entry_provider(
             }) as Arc<dyn EntryQuery>,
             None,
         ),
-        Err(error) if startup_query.is_some() => {
+        Err(error) if recoverable_query => {
             let fallback = match Arc::clone(&entries.snapshot).prepare_query("", options, permit)? {
                 Some(query) => query,
                 None => Arc::new(LegacyQuery {
@@ -4380,15 +4474,33 @@ fn prepare_loaded_entry_provider(
     entries.preview_placement = facts.preview_placement();
     entries.installed_desired_width = facts.query().desired_listing_width();
     entries.adopt_geometry(layout);
-    let pair = entries.allocations(layout);
+    let saved_focus = entries
+        .preferred_target
+        .take()
+        .map(|identity| identity.path);
+    let restores = saved_focus.is_some() || keeps_initial;
     let selected = query_error
         .is_none()
         .then(|| {
             (entries.presentation == EntryPresentation::Navigation)
-                .then(|| entries.snapshot.initial_selection())
+                .then(|| {
+                    saved_focus
+                        .as_deref()
+                        .or(entries.snapshot.initial_selection())
+                })
                 .flatten()
         })
         .flatten();
+    // A restored selection lays the listing out for that selection, as the
+    // root (no preview) or an entry (with one), so installation needs no relayout.
+    let pair = match selected.filter(|_| restores) {
+        Some(path) => entries.listing_geometry(layout).allocate(
+            Some(path == entries.snapshot.root()),
+            entries.preview_placement,
+            entries.installed_desired_width,
+        ),
+        None => entries.allocations(layout),
+    };
     let mut projection = permit.trace_task("entry-project", || {
         facts.project(
             pair.entries.height.max(1),
@@ -4403,6 +4515,10 @@ fn prepare_loaded_entry_provider(
         .and_then(|startup| startup.preferred.as_ref())
     {
         projection.prefer_initial(path.clone());
+    }
+    if keeps_initial && let Some(initial) = entries.snapshot.initial_selection() {
+        projection.prefer_initial(initial.to_owned());
+        entries.keep_initial_focus = true;
     }
     if let Some(location) = startup
         .as_ref()
@@ -4433,6 +4549,8 @@ fn prepare_loaded_entry_provider(
         let mut prepared =
             Prepared::new(0, projection).prepare_chrome(&entries.snapshot, permit)?;
         prepared.desired_width = desired_width;
+        // The rows were laid out for the restored selection's allocation.
+        prepared.size = restores.then_some((pair.entries.width, pair.entries.height));
         entries.install_projection(prepared);
         Ok(())
     })?;
@@ -4444,6 +4562,49 @@ fn prepare_loaded_entry_provider(
         .discovery = load.discovery;
     entries.dirty |= ENTRY_DISCOVERY;
     Ok((key, buffer))
+}
+
+/// The load a re-root opening starts from. An Orderless query can rank a
+/// match found late in discovery above the saved selection, so a saved
+/// non-empty query waits for the complete scan; an empty query lists in tree
+/// order, so the first-frame navigation load serves it, and only a saved
+/// selection that load has not reached yet waits for the complete scan.
+fn load_for_saved(
+    source: &'static dyn EntrySource,
+    root: &Path,
+    policy: EntryPolicy,
+    size: ScreenSize,
+    saved: Option<&EntryScope>,
+    catalog: &pere_core::mode::Catalog,
+    permit: &WorkerPermit,
+) -> Result<EntryLoad, String> {
+    let complete = |permit: &WorkerPermit| {
+        Ok(EntryLoad {
+            snapshot: source.load(root, policy, permit)?,
+            discovery: None,
+        })
+    };
+    if saved.is_some_and(|saved| !saved.query.is_empty()) {
+        return complete(permit);
+    }
+    let budget = size.height.max(1);
+    let load = source.load_navigation(root, policy, budget, permit)?;
+    let focus = saved
+        .and_then(|saved| saved.focus.as_ref())
+        .map(|focus| focus.path.as_path());
+    if let Some(focus) = focus
+        && load.discovery.is_some()
+        && load
+            .snapshot
+            .prepare("", budget, Some(focus), Some(catalog), permit)?
+            .selected
+            .as_deref()
+            != Some(focus)
+    {
+        // Dropping the navigation load cancels its discovery worker.
+        return complete(permit);
+    }
+    Ok(load)
 }
 
 fn load_project_entries(
@@ -4661,7 +4822,8 @@ fn prepare_validated_entry_provider(
     permit: &WorkerPermit,
 ) -> Result<(BufferKey, Buffer), String> {
     let host = options.host.unwrap_or(WindowRef::PRIMARY);
-    if let Some(warmed) = warmed {
+    // A warmed product shows the root's initial search, not a saved one.
+    if let Some(warmed) = warmed.filter(|_| options.saved.is_none()) {
         let (key, mut buffer) = warmed.into_inner(permit);
         buffer.view_mut().bind_window(host);
         let entries = buffer.entry_window().expect("speculative entry window");
@@ -4749,6 +4911,7 @@ fn assemble_entry_provider(
         invocation,
         pick_startup,
         initial_query,
+        saved,
         host,
     } = options;
     let path = source.buffer_path(snapshot.root());
@@ -4772,6 +4935,9 @@ fn assemble_entry_provider(
         root_policy,
     )
     .with_initial_query(initial_query);
+    if let Some(saved) = saved {
+        entries.set_scope(saved);
+    }
     entries.invocation = invocation;
     entries.preview_parent = preview_parent;
     entries.presentation = presentation;
@@ -4832,12 +4998,25 @@ fn prepare_seed_provider(
 pub(super) struct Opening {
     origin: BufferKey,
     window: WindowRef,
+    mode: &'static MajorMode,
     requested_root: PathBuf,
     root_policy: Option<RootPolicy>,
     job: WorkerJob<(BufferKey, Buffer)>,
     root_zoomed: bool,
     selected_initial: bool,
     preserve_query: bool,
+    /// The window's directory history once this listing replaces the one
+    /// on screen; `None` starts the new listing with an empty history.
+    history: Option<history::DirectoryHistory>,
+    /// The history location a back or forward step opens; its search is
+    /// already in the prepared listing.
+    destination: Option<history::Location>,
+    /// The search the worker applied before the first projection.
+    saved: Option<EntryScope>,
+    /// The history stack whose nearest location is the listing on screen
+    /// when the opening started; installation replaces it with that
+    /// listing's state then, so text typed while pending is kept.
+    departed: Option<history::Stack>,
 }
 impl Opening {
     /// Poll a pending entry replacement only while its originating buffer and
@@ -4888,8 +5067,13 @@ impl Opening {
             root_zoomed: false,
             selected_initial: false,
             preserve_query: false,
+            history: None,
+            destination: None,
+            saved: None,
+            departed: None,
             origin,
             window,
+            mode,
             requested_root: requested_root.clone(),
             root_policy: None,
             job: WorkerJob::spawn_waking("entry-launch", move |permit| {
@@ -4950,8 +5134,13 @@ impl Opening {
             root_zoomed: false,
             selected_initial: false,
             preserve_query: false,
+            history: None,
+            destination: None,
+            saved: None,
+            departed: None,
             origin,
             window,
+            mode,
             requested_root,
             root_policy: None,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
@@ -5007,8 +5196,13 @@ impl Opening {
             root_zoomed: false,
             selected_initial,
             preserve_query: false,
+            history: None,
+            destination: None,
+            saved: None,
+            departed: None,
             origin,
             window,
+            mode,
             requested_root,
             root_policy: None,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
@@ -5026,12 +5220,59 @@ impl Opening {
             }),
         })
     }
+    /// Re-root the window's listing at `root`; the listing on screen becomes
+    /// the nearest earlier step of the window's directory history.
     pub(super) fn reroot(
         nav: &mut Navigation,
         mode: &'static MajorMode,
         root: PathBuf,
         root_policy: Option<RootPolicy>,
         size: ScreenSize,
+    ) -> Option<Self> {
+        Self::reroot_selecting(nav, mode, root, root_policy, None, size)
+    }
+
+    /// [`Self::reroot`] with `selection` selected in the new listing once it
+    /// opens, for openings that land on a chosen entry, such as following a
+    /// link to it.
+    pub(super) fn reroot_selecting(
+        nav: &mut Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        root_policy: Option<RootPolicy>,
+        selection: Option<PathBuf>,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let (history, departed) = nav
+            .selected_view_mut()
+            .entry_window()
+            .map(|entries| entries.departure_history())
+            .unzip();
+        let saved = selection.map(|path| EntryScope {
+            focus: Some(EntryIdentity {
+                path,
+                location: None,
+                matched: false,
+            }),
+            ..EntryScope::default()
+        });
+        let mut opening = Self::open_root(nav, mode, root, root_policy, size, saved, history)?;
+        opening.departed = departed.flatten();
+        Some(opening)
+    }
+
+    /// The re-root opening: load `root` on a worker, with `saved`'s query,
+    /// cursor and selection when a step restores or keeps them. A saved
+    /// search waits for the complete scan, so the listing never installs a
+    /// projection of a partly discovered tree that a query then reshapes.
+    fn open_root(
+        nav: &mut Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        root_policy: Option<RootPolicy>,
+        size: ScreenSize,
+        saved: Option<EntryScope>,
+        history: Option<history::DirectoryHistory>,
     ) -> Option<Self> {
         let invocation = nav
             .app
@@ -5073,14 +5314,27 @@ impl Opening {
             root_zoomed,
             selected_initial: false,
             preserve_query: false,
+            history,
+            destination: None,
+            saved: saved.clone(),
+            departed: None,
             origin,
             window,
+            mode,
             requested_root,
             root_policy,
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 let policy = EntryPolicy::default();
                 let load = permit.trace_task("entry-load", || {
-                    source.load_navigation(&root, policy, size.height.max(1), permit)
+                    load_for_saved(
+                        source,
+                        &root,
+                        policy,
+                        size,
+                        saved.as_ref(),
+                        &registry.modes,
+                        permit,
+                    )
                 })?;
                 prepare_validated_entry_provider(
                     source,
@@ -5091,6 +5345,7 @@ impl Opening {
                         host: Some(window),
                         root_policy: job_policy,
                         invocation,
+                        saved,
                         ..EntryProviderOptions::new(registry.clone())
                     },
                     size,
@@ -5148,13 +5403,97 @@ impl Opening {
         });
         let Some(root) = target else { return Ok(None) };
         let policy = entries.root_policy().cloned();
+        // Returning from a zoom keeps the query; the worker applies it.
+        let kept = (zoomed && !entries.query.is_empty()).then(|| EntryScope {
+            directory: entries.directory_scope.clone(),
+            query: entries.query.clone(),
+            cursor: entries.input_cursor,
+            focus: None,
+        });
+        let (history, departed) = entries.departure_history();
         let mode = nav.major_mode();
-        let mut opening = Self::reroot(nav, mode, root?, policy, size);
+        let mut opening = Self::open_root(nav, mode, root?, policy, size, kept, Some(history));
         if let Some(opening) = opening.as_mut() {
+            opening.departed = departed;
             opening.preserve_query = zoomed;
             opening.root_zoomed = false;
         }
         Ok(opening)
+    }
+
+    /// `core/directory-history-back` and `-forward`: step through the
+    /// window's directory history from the listing it shows, or from the
+    /// listing `pending` will show. A step to another listing re-opens it
+    /// through the re-root opening and replaces `pending`; a step back to the
+    /// listing on screen cancels `pending` and restores its search in place.
+    /// At either end the history is unchanged and the error says so.
+    pub(super) fn travel(
+        nav: &mut Navigation,
+        pending: &mut Option<Self>,
+        direction: HistoryDirection,
+        size: ScreenSize,
+    ) -> Result<(), &'static str> {
+        let pending_step = pending
+            .as_ref()
+            .filter(|opening| opening.applicable(nav))
+            .map(|opening| {
+                (
+                    opening.history.clone().unwrap_or_default(),
+                    opening.destination(),
+                )
+            });
+        let Some(entries) = nav.selected_view_mut().entry_window() else {
+            return Ok(());
+        };
+        // An unprepared seed has no listing to leave yet.
+        let Some(shown) = entries.history_location() else {
+            return Err("No directory history until the listing opens");
+        };
+        let pending_live = pending_step.is_some();
+        let (mut history, current) =
+            pending_step.unwrap_or_else(|| (entries.history.clone(), shown.clone()));
+        let target = history
+            .travel(direction, current)
+            .ok_or(direction.end_message())?;
+        if target.same_listing(&shown) {
+            // The listing on screen is prepared, so no seed awaits `pending`.
+            if pending_live {
+                *pending = None;
+            }
+            entries.history = history;
+            entries.restore_scope(target.scope);
+            return Ok(());
+        }
+        let opening = Self::open_root(
+            nav,
+            target.mode,
+            target.root.clone(),
+            target.root_policy.clone(),
+            size,
+            Some(target.scope.clone()),
+            Some(history),
+        );
+        *pending = opening.map(|mut opening| {
+            opening.root_zoomed = target.zoomed;
+            opening.destination = Some(target);
+            // A step from the shown listing left it on the opposite stack.
+            opening.departed = (!pending_live).then(|| direction.departure_stack());
+            opening
+        });
+        Ok(())
+    }
+
+    /// The history location this opening shows once installed.
+    fn destination(&self) -> history::Location {
+        self.destination
+            .clone()
+            .unwrap_or_else(|| history::Location {
+                mode: self.mode,
+                root: self.requested_root.clone(),
+                root_policy: self.root_policy.clone(),
+                zoomed: self.root_zoomed,
+                scope: self.saved.clone().unwrap_or_default(),
+            })
     }
 
     pub(super) fn requested_toggle_root(&self) -> Option<Result<PathBuf, &'static str>> {
@@ -5185,16 +5524,40 @@ impl Opening {
             Ok((key, mut buffer)) => {
                 // Capture the live window at guarded installation, so edits
                 // while the replacement prepares remain in FIFO order.
+                // The worker already applied the query kept at the start.
+                let kept = self
+                    .saved
+                    .as_ref()
+                    .map_or(("", 0), |saved| (saved.query.as_str(), saved.cursor));
                 let query = self
                     .preserve_query
                     .then(|| {
                         nav.app
                             .entries
                             .as_ref()
+                            .filter(|entries| {
+                                (entries.query.as_str(), entries.input_cursor) != kept
+                            })
                             .map(|entries| (entries.query.clone(), entries.input_cursor))
                     })
                     .flatten();
+                // The listing on screen, which this one replaces.
+                let previous = nav.selected_view_mut().entry_window();
+                let departed = self
+                    .departed
+                    .and_then(|stack| Some((stack, previous.as_deref()?.history_location()?)));
                 if let Some(entries) = buffer.entry_window() {
+                    if let Some(history) = &self.history {
+                        entries.history = history.clone();
+                        if let Some((stack, shown)) = departed {
+                            entries.history.replace_nearest(stack, shown);
+                        }
+                    }
+                    // The pane keeps the previous complete preview until the
+                    // new selection's preview is ready.
+                    if let Some(previous) = previous {
+                        entries.preview.carry_shown_from(&mut previous.preview);
+                    }
                     entries.root_zoomed = if self.selected_initial {
                         entries
                             .root_policy()
@@ -5241,20 +5604,33 @@ impl Opening {
                         )
                     });
                 if !nav.switch_buffer(key, buffer, leave) {
-                    if let Some(entries) = &mut nav.app.entries
-                        && entries.opening_pending()
-                    {
-                        entries.fail_opening("Could not install the directory view".to_owned());
+                    if let Some(entries) = &mut nav.app.entries {
+                        if entries.opening_pending() {
+                            entries.fail_opening("Could not install the directory view".to_owned());
+                        } else {
+                            // The shown preview provider moved into the
+                            // rejected listing, which was then dropped, so
+                            // this listing's pane would stay empty: clear the
+                            // stale placement and request its selection's
+                            // preview again.
+                            entries.preview.clear();
+                            entries.select_preview();
+                        }
                     }
                 } else if let Some(record) = destination {
                     crate::event_trace::emit(record);
                 }
             }
             Err(error) => {
-                if let Some(entries) = &mut nav.app.entries
-                    && entries.opening_pending()
-                {
-                    entries.fail_opening(error.clone());
+                if let Some(entries) = &mut nav.app.entries {
+                    if entries.opening_pending() {
+                        entries.fail_opening(error.clone());
+                    }
+                    // A history step that cannot open drops that listing, so
+                    // the next step reaches the ones beyond it.
+                    if let Some(dead) = &self.destination {
+                        entries.history.forget(dead);
+                    }
                 }
                 nav.echo(error);
             }

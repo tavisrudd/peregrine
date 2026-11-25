@@ -127,6 +127,88 @@ the re-root opening with the stored query, cursor and preferred selection.
 At either end the command echoes that there is no earlier or later
 directory.
 
+Delivered: the history lives in the window's entry view
+(=src/tui/entry_view/history.rs=, an earlier and a later stack of root,
+mode, root policy, zoom flag and search scope, bounded per side). Every
+re-root computes the new history when its opening starts (=Opening::reroot=,
+or =Opening::reroot_selecting= for openings that land on a chosen entry,
+such as C1431's follow-link) and the new window adopts it only when the
+opening installs, so a failed or cancelled opening changes nothing. At
+installation the recorded shown listing is replaced by its state then, so
+query text typed while the opening was pending is kept. RET, =C-l=, =M-.=,
+root-segment clicks, zoxide jumps and directory links opened from inside
+the view all pass through that one opening; launcher and project openings
+start empty. A preview click that moves the selection or clears the query
+records a step in place.
+
+Back and forward re-open another listing through the same opening. The
+saved query, cursor and selection travel in =EntryProviderOptions::saved=
+and the worker applies them before the first projection, laid out for the
+restored selection, so the listing installs final rows. A non-empty
+Orderless query waits for the whole tree, because a match found late can
+rank above the saved selection; an empty query lists in tree order, so it
+starts from the first-frame navigation load when that load already reached
+the saved selection, and waits for the whole tree only for a selection the
+first frame did not reach, such as a deep entry. =M-.= from a zoom passes its kept
+query the same way instead of re-running it after install. A target that
+is the listing on screen restores in place through the scope-restore
+method the zoxide menu's narrowing return already used. Installing any
+re-root moves the shown listing's preview into the new listing's empty pane,
+so the pane keeps it until the restored selection's preview is ready; one
+the =M-x= menu had shrunk refits and holds the last complete frame, and a
+listing that lands on its root row keeps none. A step whose opening fails, such as a directory removed since it was
+shown, drops that listing from the history and echoes the error.
+
+Decisions:
+- Repeated steps while an opening is pending chain from that opening's
+  destination, including a pending =M-.= with its kept query; going back
+  while an ordinary re-root is pending cancels it, and forward then reaches
+  the directory it was opening. A step on an unprepared seed echoes that
+  there is no directory history until the listing opens.
+- Lifetime: the history ends when directory mode departs. Directory mode
+  closes its buffer on departure (=close_on_departure=) and discards the
+  query and listing with it, and =x d= already documents a fresh start, so
+  a history that outlived the view would point at views that no longer
+  exist; keeping it beyond the view would also need =WindowState=, outside
+  this card's paths. A split window starts with a copy and keeps its own.
+- =M-.= still selects the root, as its doc string says.
+- Only a restored non-empty query, or a selection the first-frame load has
+  not reached, waits for the complete scan before the restored listing
+  installs; the old listing stays on screen meanwhile.
+
+Paths outside the listed scope, each a minimal hook: the =Action::History=
+arm in =src/tui/commands.rs= (the dispatch site every entry action uses),
+=AuxiliaryPreview::carry_shown_from= in =src/tui/preview.rs=, the CSI-u
+decoding regression in =src/tui/key_input/tests.rs=, the preview click
+history assertions in =src/tui/entry_pointer/tests.rs=, the zoxide scope
+restore assertions in =src/tui/zoxide/tests.rs=, and the recorded
+major-mode binding table.
+
+Performance: the change adds no per-row or per-frame work; a step clones a
+bounded list of paths and query strings once per re-root or history
+command. The fast-tier guard (=scripts/bench_fast.py= from 482c07e64 to
+87c27880d, Org, source and generated buffers at 170x48 and 54x30) passed
+every case with equivalence: instruction ratios within 0.02% of the
+control, inside the A/A null's spread.
+The review fixes (to 3a6323701) were run twice against 482c07e64 while other
+agents kept the host load between 4 and 13. Each run flagged one 54x30 case
+as a regression, a different case each time (=src/tui.rs= first,
+=*interaction-stats*= second, +0.04%), while that case's other run was within
+equivalence; every ratio stayed within +0.04% and below the minimum
+detectable change (0.6 to 1.1%). These motion workloads never open a
+directory listing, so they do not run the changed re-root, preview-carry or
+history code; the flags are read as layout and load noise, not a cost of
+this change. A quiet-host rerun would settle it.
+
+=M-,= latency with an empty query (release builds, a0e72046b against
+626f36357, interaction statistics of six back steps each, from a listing
+entered with =RET= back to its parent with the child selected, two rounds):
+on this repository's root 0.9 to 2.3 ms against 1.2 to 1.9 ms, and on
+=~/src= 1.1 to 1.7 ms against 0.8 to 1.6 ms. The opening installs within
+the key's event (entry-open to admission under 1 ms on =~/src=), while the
+background discovery that the earlier complete-scan version waited for
+takes about 90 ms there.
+
 * TODO Docs and UI check
 :PROPERTIES:
 :ID: org:01a20fa0-e6ac-704f-8691-78b8a8380d43
@@ -135,3 +217,27 @@ directory.
 
 The directory search section of =docs/guide/navigation.md=, the area doc,
 and a tmux check of the round trip at desktop and phone width.
+
+tmux check (private server, 100x30, 54x30 and 30x10): RET into a
+directory, =C-l=, =M-.=, a root segment click and a preview click that
+cleared the query each went back with =M-,= to the right root, query,
+cursor position and selection, with the preview of the restored entry, and
+forward through the CSI-u code for =C-M-,= and through =M-x=; the ends
+echoed "No earlier directory" and "No later directory". Going back onto a
+removed directory echoed the error and the next =M-,= reached the listing
+before it.
+
+Frame replay of the raw terminal output at 100x30 and 54x30, over steps
+from a file preview to a directory preview and back, forward through =M-x=
+(the menu shrinks the preview at phone width), a re-root that lands on its
+root row followed by Down, and a restored 30-match query: every frame kept a
+complete listing (the restored query's rows were final from the first
+frame), the preview pane showed the previous preview until the new one
+arrived, and the root-row landing painted no stale preview; no frame showed
+loading text.
+
+A step from a listing whose root row is selected (so it shows no preview,
+as after =C-l=) to a restored file selection has no previous preview to
+keep, and its first frame shows the new preview pane empty, as typing a
+query from the root row of a fresh listing does on base; that shared
+first-fill behaviour is tracked on C1467.

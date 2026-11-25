@@ -1,5 +1,7 @@
 use super::*;
 use crate::entry_source::EntryPreviewPlacement;
+use crate::tui::ScreenSize;
+use crate::tui::entry_view::{HistoryDirection, Opening};
 
 fn identities() -> [RuntimeId; 2] {
     use crate::tui::buffer_store::{BufferStore, Provisional, ResourceKey};
@@ -1484,6 +1486,33 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
                     (0..30).all(|row| !canvas.row_text(row).contains("alpha.org")),
                     "matching query remains active"
                 );
+            }
+            // The preview click was one history step: back restores the
+            // query and selection it left, in place, and forward returns.
+            let clicked = nav.app.entries.as_ref().unwrap().history_for_test();
+            let after = (clicked.1.to_owned(), path.join("folder").join(target_name));
+            assert_eq!(clicked.0, (1, 0));
+            let size = ScreenSize { width, height: 30 };
+            for (direction, query, selected, lengths) in [
+                (
+                    HistoryDirection::Back,
+                    query.to_owned(),
+                    path.join("folder"),
+                    (0, 1),
+                ),
+                (HistoryDirection::Forward, after.0, after.1, (1, 0)),
+            ] {
+                let mut pending = None;
+                Opening::travel(&mut nav, &mut pending, direction, size).unwrap();
+                assert!(pending.is_none(), "the same listing restores in place");
+                while nav.app.entries.as_ref().unwrap().waiting() {
+                    nav.app.entries.as_mut().unwrap().poll();
+                    assert!(Instant::now() < deadline);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                let entries = nav.app.entries.as_ref().unwrap();
+                assert_eq!(entries.history_for_test(), (lengths, query.as_str()));
+                assert_eq!(entries.selected_target().unwrap().0, selected);
             }
         }
     }

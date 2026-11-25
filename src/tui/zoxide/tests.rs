@@ -505,6 +505,12 @@ fn narrowing_restores_queries_focus_and_rejects_stale_double_enter() {
     menu.command(Command::EntryParent, Some(null_key()));
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(menu.minibuffer_prompt().unwrap().query, "one");
+    // The shared scope restore brings back the cursor and the focus too.
+    assert_eq!(menu.minibuffer_prompt().unwrap().cursor_byte, 3);
+    assert_eq!(
+        menu.entries.selected_target().unwrap().0,
+        root.join("src/b/one")
+    );
     menu.command(Command::EntryParent, Some(null_key()));
     wait_for(&mut menu, |menu| menu.entries.acceptance_ready());
     assert_eq!(menu.minibuffer_prompt().unwrap().query, "b/");

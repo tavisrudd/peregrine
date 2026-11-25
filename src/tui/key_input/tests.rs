@@ -1098,7 +1098,15 @@ use crate::tui::keymap::Command;
 /// terminal read: bytes through the UI decoder, then the document keymap.
 /// Kitty releases and bare modifier presses are dropped as the loop drops them.
 fn commands_for_reads(reads: &[&[u8]]) -> Vec<Command> {
-    use crate::document::mode::ORG_MODE;
+    commands_for_reads_in(reads, &crate::document::mode::ORG_MODE, &[])
+}
+
+/// [`commands_for_reads`] with `mode` and `minors` active in the keymap.
+fn commands_for_reads_in(
+    reads: &[&[u8]],
+    mode: &'static pere_core::mode::MajorMode,
+    minors: &[crate::tui::keymap::Mode],
+) -> Vec<Command> {
     use crate::tui::keymap::{Keymap, Resolution};
     let at = Instant::now() - Duration::from_secs(1);
     let chunks = reads
@@ -1111,7 +1119,7 @@ fn commands_for_reads(reads: &[&[u8]]) -> Vec<Command> {
         .collect();
     let _reader = ingress::install(Box::new(Chunks(chunks)), ESC_WINDOW, false);
     let mut keymap = Keymap::document_defaults(crate::test_fixtures::catalog());
-    keymap.set_modes(&ORG_MODE, &[]);
+    keymap.set_modes(mode, minors);
     let mut decoder = Decoder::default();
     let mut commands = Vec::new();
     while decoder.poll(&mut Terminal, Duration::ZERO).unwrap() {
@@ -1219,5 +1227,29 @@ fn held_arrow_runs_that_change_direction_or_modifier_keep_their_unit() {
             state = next;
         }
         state = at(&canvas, &witness, start);
+    }
+}
+
+/// C1432: directory history forward is `C-M-,`, which only a terminal
+/// reporting CSI-u (kitty keyboard) codes can send; back is `M-,`, sent as
+/// ESC then comma by every terminal. Both reach their commands in directory
+/// mode however the bytes are split across reads.
+#[test]
+fn csi_u_control_meta_comma_reaches_directory_history_forward() {
+    use crate::tui::keymap::Mode;
+    let minors = [Mode::Minibuffer, Mode::EntrySearch];
+    for (stream, expected) in [
+        (&b"\x1b[44;7u"[..], Command::EntryHistoryForward),
+        (&b"\x1b[44;3u"[..], Command::EntryHistoryBack),
+        (&b"\x1b,"[..], Command::EntryHistoryBack),
+    ] {
+        for reads in deliveries(stream) {
+            assert_eq!(
+                commands_for_reads_in(&reads, &crate::mode::DIRECTORY_MODE, &minors),
+                [expected],
+                "{:?}",
+                String::from_utf8_lossy(stream)
+            );
+        }
     }
 }

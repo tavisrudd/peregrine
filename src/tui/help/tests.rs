@@ -32,6 +32,8 @@ fn directory_help_groups_entry_commands_without_org_bindings() {
         Command::EntrySelectOrAcceptRow,
         Command::EntryParent,
         Command::EntryToggleRoot,
+        Command::EntryHistoryBack,
+        Command::EntryHistoryForward,
         Command::EntryRefresh,
         Command::EntryHidden,
         Command::EntryIgnore,

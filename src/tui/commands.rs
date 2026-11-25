@@ -381,6 +381,17 @@ pub(super) fn entry_window(
                 Err(message) => runtime.navigation.echo(message.to_owned()),
             }
         }
+        entry_view::Action::History(direction) => {
+            runtime.cancel_entry_acceptance();
+            if let Err(message) = entry_view::Opening::travel(
+                &mut runtime.navigation,
+                pending_entries,
+                direction,
+                runtime.frame.display.requested,
+            ) {
+                runtime.navigation.echo(message.to_owned());
+            }
+        }
     }
     Some(Redraw)
 }
