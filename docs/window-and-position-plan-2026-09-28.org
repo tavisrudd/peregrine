@@ -1329,6 +1329,14 @@ and colour follow the source-view wrap sigil under card C895).
   when its result is ready to show. The one exception is a timeout: work that
   runs past its deadline may say so.
 
+- <<decision-preview-no-blank>> User direction, 2026-11-24: a preview never
+  blocks and never blanks when it moves from one file's preview to another;
+  the pane keeps the previous file's preview until the new one is ready. This
+  holds across re-roots: a directory history step or any other re-root
+  carries the shown preview into the new listing
+  ([[file:../notes/C1432/index.org][C1432]]). An intentional empty state (the
+  root row selected, an empty directory) is not a blank.
+
 - <<decision-preview-staleness>> User direction, 2026-10-28: a preview may show
   content up to five seconds old. A retained preview (kept, buried or
   prefetched) whose file was loaded or last validated within five seconds is

@@ -1,0 +1,81 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1467
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1432 re-review, 2026-11-24 (pre-existing on main)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+:ID: org:01a2101a-d74a-7384-b993-796bc9a959d6
+:ADDED: [2026-11-24 Tue 17:28]
+:END:
+#+title: C1467 — Preview pane appears empty when selection first leaves the root row
+#+date: 2026-11-24
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2101b-0c9f-7442-9039-e893475e638c
+:ADDED: [2026-11-24 Tue 17:28]
+:END:
+
+Where: directory mode (=core/directory-mode=, =x d=) and the other pickers
+with a preview pane, when the selection first moves off the root row of a
+fresh listing (Down, or typing a query).
+
+Today the root row has no preview by design: the listing takes the full
+window body. Moving to the first child creates the preview pane at once,
+before its first preview is ready, so for about two frames the screen
+shows an empty bordered pane at desktop width, and at phone width a blank
+band of about thirteen rows that pushes the listing down. Main and the
+C1432 branch draw identical frames.
+
+Why it matters: it is a blank flash, which =decision-no-loading-states=
+forbids, and at phone width it moves the whole listing twice. The recorded
+decision =decision-picker-async-preview= allows "a pane with nothing to
+show yet stays empty", which predates =decision-preview-no-blank=; this
+card asks whether the pane should instead appear only with its first
+content.
+
+Target (proposed by the C1432 re-review, needs Tavis's OK): add a query on
+the shared preview such as =AuxiliaryPreview::awaiting_first_fill()=
+(nothing shown and the first-fill flag set). While it holds,
+=EntryWindow::allocations= keeps the full-body listing geometry, as for the
+root row. The preview keeps loading at the pane size it will have, so
+nothing blocks; when it is ready, the pane appears and the listing narrows
+in the same frame, with the narrowed rows laid out in that frame.
+
+Reuse: the shared preview's first-fill flag and readiness
+([[file-rev:4cc0453a4:src/tui/preview.rs][preview.rs]]) and the root-row
+geometry in [[file-rev:4cc0453a4:src/tui/entry_view.rs][entry_view.rs]].
+
+Origin: the C1432 re-review, 2026-11-24.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2101b-0c9f-7442-9039-e892bc9f4fc9
+:ADDED: [2026-11-24 Tue 17:28]
+:END:
+
+Allowed paths: =src/tui/preview.rs=, =src/tui/entry_view.rs=, the file
+picker's layout if it shares the path, their tests,
+=docs/context/navigation-and-pickers.org=, and the decision text in
+=docs/window-and-position-plan-2026-09-28.org= once Tavis decides.
+
+Gate: Tavis's decision recorded; a frame-replay test (raw terminal output)
+at 100 by 30 and 54 by 30 showing no empty pane or blank band between the
+root row and the first preview; a selection that moves on before the
+first preview arrives never shows an empty pane; =bench_ab.py --picker=
+preview latency against main.
+
+* TODO Confirm the direction with Tavis
+:PROPERTIES:
+:ID: org:01a2101b-0c9f-7442-9039-e8918c17c584
+:ADDED: [2026-11-24 Tue 17:28]
+:END:
+* TODO Show the preview pane only with its first content
+:PROPERTIES:
+:ID: org:01a2101b-0c9f-7442-9039-e8903d6c94c5
+:ADDED: [2026-11-24 Tue 17:28]
+:END:
