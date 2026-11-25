@@ -948,3 +948,7 @@ commit card notes only when no worker's fast-forward is pending.
   (`claude-briefs/hostile-review.md`), not the codex-3 review worker. Expect
   Codex to cheat (tests that pass on main, claims without evidence) and to
   duplicate code; check both on every branch. C1329 stays parked.
+- Mark ring follows Emacs (Tavis, 2026-11-25, C1436): model the buffer mark,
+  mark-ring and global-mark-ring on Emacs even where that changes `b` or the
+  mark pickers, and remove the duplicate mark code on the way. Changed
+  assertions name the Emacs behaviour they now follow.
