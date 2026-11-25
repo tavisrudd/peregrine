@@ -2924,6 +2924,7 @@ fn a_link_row_selects_by_its_scanned_kind() {
 fn link_rows_allocate_no_more_than_file_rows() {
     let links = Tree::new();
     let files = Tree::new();
+    let long = Tree::new();
     for index in 0..12 {
         files.file(&format!("entry-{index:02}.rs"));
         files.file(&format!("real/entry-{index:02}.rs"));
@@ -2933,14 +2934,29 @@ fn link_rows_allocate_no_more_than_file_rows() {
             links.0.join(format!("entry-{index:02}.rs")),
         )
         .unwrap();
+        // Nix-store-like targets, longer than the pre-pass presizes for.
+        long.file(&format!("real/entry-{index:02}.rs"));
+        symlink(
+            format!("real/{}entry-{index:02}.rs", "x/../".repeat(30)),
+            long.0.join(format!("entry-{index:02}.rs")),
+        )
+        .unwrap();
+        fs::create_dir_all(long.0.join("real/x")).unwrap();
     }
     let permit = WorkerPermit::for_test();
     let count = |facts: &Facts| {
         facts.summary("", 40, None, &permit).unwrap();
         crate::alloc_count::count_allocations(|| facts.summary("", 40, None, &permit).unwrap()).1
     };
-    // The first summary above warmed the link cache: no read repeats, and
-    // the drawn links' local copy costs its two presized buffers.
-    let (links, files) = (count(&links.facts()), count(&files.facts()));
+    // The first summary above warmed the link cache: no read repeats. The
+    // drawn links' local copy costs its two buffers, presized from the
+    // cache's mean target length, so long targets add no growth.
+    let (links, long, files) = (
+        count(&links.facts()),
+        count(&long.facts()),
+        count(&files.facts()),
+    );
     assert!(links <= files + 2, "links {links}, files {files}");
+    // `real/x/` adds one row to the long tree.
+    assert!(long <= links + 3, "long {long}, links {links}");
 }

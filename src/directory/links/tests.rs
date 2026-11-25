@@ -228,3 +228,14 @@ fn a_link_resolved_for_selection_is_read_once_and_cached() {
         .unwrap();
     assert_eq!(facts.resolve_link(docs, &permit).unwrap(), None);
 }
+
+#[test]
+fn only_a_passing_open_failure_leaves_links_unread() {
+    use rustix::io::Errno;
+    for error in [Errno::MFILE, Errno::NFILE, Errno::NOMEM, Errno::INTR] {
+        assert!(transient(error), "{error:?}");
+    }
+    for error in [Errno::NOENT, Errno::ACCESS, Errno::NOTDIR, Errno::LOOP] {
+        assert!(!transient(error), "{error:?}");
+    }
+}

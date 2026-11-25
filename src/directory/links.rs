@@ -70,6 +70,9 @@ pub(crate) struct LinkCache {
     inner: Mutex<Inner>,
     /// Retained bytes, readable without the lock.
     bytes: AtomicUsize,
+    /// Target text bytes and records, for presizing a projection's copy.
+    text_bytes: AtomicUsize,
+    records: AtomicUsize,
 }
 
 impl LinkCache {
@@ -79,6 +82,14 @@ impl LinkCache {
 
     pub(super) fn retained_bytes(&self) -> usize {
         self.bytes.load(Ordering::Relaxed)
+    }
+
+    /// The mean target length cached so far, at least a typical 64 bytes:
+    /// the room a projection's copy reserves per drawn link.
+    fn typical_text(&self) -> usize {
+        let records = self.records.load(Ordering::Relaxed);
+        let text = self.text_bytes.load(Ordering::Relaxed);
+        (text / records.max(1) + 1).max(64)
     }
 
     #[cfg(test)]
@@ -133,11 +144,17 @@ impl LinkCache {
             text.len() + std::mem::size_of::<(u32, Record)>(),
             Ordering::Relaxed,
         );
+        self.text_bytes.fetch_add(text.len(), Ordering::Relaxed);
+        self.records.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Copy one record, when resolved, into another cache under a new key:
     /// a retained preview reuses what its source facts resolved.
     pub(super) fn copy_to(&self, key: u32, other: &Self, other_key: u32) {
+        // Holding this cache's lock while `insert` takes `other`'s cannot
+        // deadlock: `other` is the fresh cache of facts the retained preview
+        // is still building on this worker, unshared until they are
+        // published, so no thread can hold its lock and wait for this one.
         let inner = self.lock();
         if let Some(record) = inner.records.get(&key) {
             other.insert(
@@ -213,9 +230,10 @@ pub(super) fn resolve_drawn(
     entries: impl Iterator<Item = usize>,
     permit: &WorkerPermit,
 ) -> Result<DrawnLinks, String> {
-    // Presized for `count` links of typical target length.
+    // Presized for `count` links of the cache's mean target length, so a
+    // warm projection's copy does not grow.
     let mut drawn = DrawnLinks {
-        text: String::with_capacity(count * 64),
+        text: String::with_capacity(count * facts.links.typical_text()),
         records: Vec::with_capacity(count),
     };
     let mut reader: Option<LinkReader> = None;
@@ -241,6 +259,12 @@ pub(super) fn resolve_drawn(
             facts.write_path(parent, &mut directory);
             reader.open(&directory);
             open_parent = Some(parent);
+        }
+        if reader.transient {
+            // Out of descriptors or memory, or interrupted: not a fact about
+            // the link. It stays unresolved, its row draws as a plain name,
+            // and a later projection reads it again.
+            continue;
         }
         let resolved = reader.read(OsStr::from_bytes(&facts.names[node.name()]));
         let (text, cut) = link_text(reader.text());
@@ -289,6 +313,9 @@ fn link_text(raw: &[u8]) -> (Cow<'_, str>, bool) {
 #[derive(Default)]
 struct LinkReader {
     directory: Option<rustix::fd::OwnedFd>,
+    /// The directory failed to open for a passing reason (`EMFILE`,
+    /// `ENFILE`, `ENOMEM`, `EINTR`), so its links are left unread.
+    transient: bool,
     /// Room for the longest link text the kernel stores, allocated on the
     /// first link read.
     buffer: Vec<u8>,
@@ -306,12 +333,13 @@ impl LinkReader {
 
     fn open(&mut self, directory: &Path) {
         use rustix::fs::{Mode, OFlags};
-        self.directory = rustix::fs::open(
+        let opened = rustix::fs::open(
             directory,
             OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
             Mode::empty(),
-        )
-        .ok();
+        );
+        self.transient = opened.as_ref().err().is_some_and(|&error| transient(error));
+        self.directory = opened.ok();
     }
 
     /// Read the link `name` in the open directory.
@@ -345,6 +373,16 @@ impl LinkReader {
         self.len = rustix::fs::readlinkat_raw(directory, name, &mut self.buffer[..]).unwrap_or(0);
         self.len != 0
     }
+}
+
+/// Whether a directory failed to open for a passing reason, which says
+/// nothing about its links.
+fn transient(error: rustix::io::Errno) -> bool {
+    use rustix::io::Errno;
+    matches!(
+        error,
+        Errno::MFILE | Errno::NFILE | Errno::NOMEM | Errno::INTR
+    )
 }
 
 /// What the link resolves to. The one stat follows the whole chain but

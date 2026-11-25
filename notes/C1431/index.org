@@ -378,13 +378,27 @@ worker, never on the UI thread.
 :END:
 
 Each drawn link costs one =readlinkat= and one =statx=, read once per facts
-lineage. The control already made one live =metadata= call per link row on
-every projection, so the net added cost is about one =readlinkat= per drawn
-link. A link farm's root-level entries are all drawn (the layout always
-shows the root's entries), so a flat farm still reads every root-level link
-on its first projection; links inside folded directories are never read
-until those rows are drawn. The measurements are under the scan task's
-result.
+lineage. Lazy reading does not make a flat link farm cheaper: the summary
+builds a row for every top-level entry (the layout always shows the root's
+entries, =summary.rs= visible policy), and nothing projects again on scroll,
+so the first projection of =sw/bin= or a profile's =bin= reads every
+top-level link, as the eager scan did. Only links inside folded directories
+are spared until their rows are drawn. The reviewer's interleaved
+measurement with an A/A null puts lazy reading 4 to 6 ms behind main on the
+listing frame, the same as the eager build; the measurements are under the
+scan task's result. Reading only the viewport's links is Tavis's decision
+and is not started.
+
+Parallel reading is deferred. Scoped threads would break the rule that
+background work goes through the one worker pool. If a measurement on a
+slow file system later justifies it: at most three =WorkerJob::spawn= jobs
+on the pool's I/O lane, only above about 64 uncached links, each taking a
+contiguous chunk of entries and polling its own permit, with results
+inserted in entry order under one lock.
+
+A joined link row whose ASCII text exactly fills the row skips name elision
+and loses its =@= cue to the painter's clip; Tavis accepted this clip, as
+for any ordinary row whose name is wider than the row.
 
 ** Faces
 :PROPERTIES:
@@ -435,18 +449,26 @@ read, staged scans whose continuation keeps the first frame's records,
 retained previews that draw from copied records without a read, the stored
 cut, and selection's inline read.
 
-Launch to the first frame that shows listing rows, on a performance core
-(CPU 2), retained release builds interleaved with an A/A null, 15 warm
-rounds per arm, a PTY observer whose overhead is included. The host was
-loaded (load average about 7), so read the arms against each other:
+Launch to the first frame that shows listing rows: the review's measurement
+(retained release builds of =4efab80ff= against this change, interleaved
+with an A/A null; two runs per farm) gives
+
+| Farm                         | Links | Main            | Lazy (this)     |
+|------------------------------+-------+-----------------+-----------------|
+| =/run/current-system/sw/bin= |  1362 | 29.8 / 33.5 ms  | 35.9 / 39.8 ms  |
+| home-manager =home-path/bin= |   493 | 17.3 / 20.7 ms  | 21.5 / 23.3 ms  |
+
+so lazy reading costs about 4 to 6 ms on these flat farms, the same as the
+eager scan of the first version, because every top-level row is built (see
+"Cost"). An earlier run of this agent's on a heavily loaded host (load
+average about 7, CPU 2, 15 rounds) showed no difference and is not reliable:
 
 | Farm                         | Links | Control (=4efab80ff=) | Eager scan | Lazy (this) | Null     |
 |------------------------------+-------+-----------------------+------------+-------------+----------|
 | =/run/current-system/sw/bin= |  1362 | 29.4 ms               | 33.6 ms    | 29.6 ms     | 29.7 ms  |
 | home-manager =home-path/bin= |   493 | 15.9 ms               | 17.7 ms    | 16.1 ms     | 15.8 ms  |
 
-- Lazy reading is within noise of the control on both farms; the eager scan
-  of the first version added 10 to 14%.
+- That loaded run is superseded by the review's numbers above.
 - =sw/bin= is past the 1,024-entry first-frame cap, so its first frame is
   the root row alone and the listing follows discovery, as on the control.
 - System calls to the listing frame (=strace -f=): =readlinkat= rises by

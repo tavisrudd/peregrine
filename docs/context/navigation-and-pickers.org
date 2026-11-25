@@ -2721,9 +2721,20 @@ rightmost cells after a =…= (=cut_start= moves the cut to a =/= or past a
 eight cells or on a content-excerpt row, and =@= with no room for the arrow.
 The last-component face boundary is placed after the cut; a stored cut
 starts the target with =…=; an elided joined link row keeps one cell for its
-=@=. A denied link's target is plain. A file link whose name is its target's
-last component reuses its icon lookup's face. Warm link rows allocate no
-more than file rows apart from the pre-pass's two presized buffers.
+=@= (a joined row whose text exactly fills the row skips elision and loses
+=@= to the painter's clip, an accepted limit). A denied link's target is
+plain. A file link whose name is its target's last component reuses its icon
+lookup's face. Warm link rows allocate no more than file rows apart from the
+pre-pass's two buffers, presized from the cache's mean target length.
+
+Lazy reading spares only links inside folded directories: the summary builds
+a row for every top-level entry and nothing projects again on scroll, so a
+flat link farm (=sw/bin=, a profile's =bin=) reads every top-level link on
+its first projection, about 4 to 6 ms on the listing frame against main.
+A directory that fails to open for a passing reason (=EMFILE=, =ENFILE=,
+=ENOMEM=, =EINTR=) leaves its links unread, so a later projection retries;
+only workers take the cache's lock, and a retained preview copies records
+while holding its source's lock into a fresh, unshared cache.
 
 A scan compiles its ignore rules once (=src/directory/ignore_rules.rs=): the
 global Git excludes file and every directory above the scan root when the
