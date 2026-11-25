@@ -235,6 +235,9 @@ impl App {
                         }
                         matches
                     };
+                    if self.viewport_preview.is_none() {
+                        paint_row_faces(canvas, y, self.view.row_faces(row));
+                    }
                     if let Some(preview) = &self.viewport_preview {
                         if let (Some(witness), Ok(index)) = (
                             position_witness.as_ref(),
@@ -274,9 +277,6 @@ impl App {
                                 },
                             );
                         }
-                    }
-                    if self.viewport_preview.is_none() {
-                        paint_row_faces(canvas, y, self.view.row_faces(row));
                     }
                     canvas.patch_chars(y, &matches, match_patch(false));
                     if let Some(occurrence) = self.search().and_then(|search| {
