@@ -1,3 +1,4 @@
+use super::super::entry_pointer;
 use crate::directory::DirectorySource;
 use crate::faces::DIRECTORY_SEARCH_COUNT;
 use crate::tui::highlight_excerpt;
@@ -1746,6 +1747,13 @@ fn preview_targets_follow_painted_cells_and_scroll_clears_hover() {
     assert!(
         entries
             .preview_row_target(rect.y + 1, rect.x + 52, layout)
+            .is_none(),
+        "drawing alone does not commit row extents"
+    );
+    entry_pointer::commit_window(&mut entries, Some(1));
+    assert!(
+        entries
+            .preview_row_target(rect.y + 1, rect.x + 52, layout)
             .is_some()
     );
     // The clipped wide glyph's cell carries the row's `…`, which hides the
@@ -1755,8 +1763,41 @@ fn preview_targets_follow_painted_cells_and_scroll_clears_hover() {
             .preview_row_target(rect.y + 1, rect.x + 53, layout)
             .is_none()
     );
+    entries.projection.rows[1].text = "b".repeat(54);
+    entries.draw_inner(&mut canvas, layout).unwrap();
+    assert!(
+        entries
+            .preview_row_target(rect.y + 1, rect.x + 53, layout)
+            .is_none(),
+        "an unwritten frame cannot extend accepted hits"
+    );
+    entry_pointer::commit_window(&mut entries, None);
+    assert!(
+        entries
+            .preview_row_target(rect.y + 1, rect.x + 52, layout)
+            .is_none()
+    );
+    entries.draw_inner(&mut canvas, layout).unwrap();
+    entry_pointer::commit_window(&mut entries, Some(2));
+    assert!(
+        entries
+            .preview_row_target(rect.y + 1, rect.x + 53, layout)
+            .is_some()
+    );
     assert!(entries.preview_row_hover(rect.y + 1, rect.x + 1, layout));
     assert!(entries.preview_hover_row.is_some());
+    for _ in 0..2 {
+        entries.draw_inner(&mut canvas, layout).unwrap();
+        entry_pointer::commit_window(&mut entries, Some(3));
+    }
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..20 {
+            canvas.begin_frame(54, 5);
+            entries.draw_inner(&mut canvas, layout).unwrap();
+            entry_pointer::commit_window(&mut entries, Some(3));
+        }
+    });
+    assert_eq!(allocations, 0, "warm committed extents reuse their buffers");
     let top = entries.tree.top;
     entries.scroll_preview(1);
     assert!(entries.tree.top > top);

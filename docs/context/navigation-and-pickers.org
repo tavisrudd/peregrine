@@ -2865,9 +2865,13 @@ preparing its first projection. Candidate readiness still validates the final
 allocation and prepares again if it changes. Directory preview scans stay within 5,000 nodes, 8 MiB of logical facts and depth three;
 directories at the depth boundary fold with the same =…= marker. A preview
 row supplies its entry target through the shared painted-cell pointer interface,
-bounded by the tree painter’s clipped extent. Scrolling or replacing its rows
-clears the retained hover. The host selects the entry through its projection
-and clears an excluding query.
+bounded by the tree painter’s committed clipped extent. Entry rows reuse
+=OutlineTree='s staged and accepted extent buffers; drawing does not
+publish target cells. The entry-pointer presenter commits them after the
+frame is written, and auxiliary previews forward that commit to their
+shown entry provider. Scrolling or replacing rows clears retained hover.
+The host selects the entry through its projection and clears an excluding
+query.
 
 A directory preview first asks the retained snapshot for the needed subtree
 when its source opts in. The shared preview plan consumes its complete children

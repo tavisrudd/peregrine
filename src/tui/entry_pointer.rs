@@ -92,6 +92,7 @@ pub(super) fn stage_window(
 
 /// Commit the same presentation contract for a parked window.
 pub(super) fn commit_window(entries: &mut super::entry_view::EntryWindow, serial: Option<u64>) {
+    entries.tree.commit_paint_extents(serial.is_some());
     entries.pointer_presentation().commit(serial);
 }
 
@@ -109,7 +110,7 @@ pub(super) fn stage(nav: &mut Navigation, layout: FrameLayout) {
 /// The frame coordinator commits only a complete terminal image.
 pub(super) fn commit(nav: &mut Navigation, serial: Option<u64>) {
     if let Some(entries) = &mut nav.app.entries {
-        entries.pointer_presentation().commit(serial);
+        commit_window(entries, serial);
     }
 }
 

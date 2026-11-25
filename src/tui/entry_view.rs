@@ -1039,10 +1039,8 @@ pub(super) struct EntryWindow {
     preferred_target: Option<EntryIdentity>,
     pending_preview_target: Option<PathBuf>,
     preview_hover_row: Option<usize>,
-    preview_painted_ends: Vec<usize>,
-    preview_painted_width: usize,
     startup_location: Option<StartupLocation>,
-    tree: OutlineTree,
+    pub(super) tree: OutlineTree,
     click_target: Option<PathBuf>,
     pending_click_target: Option<PathBuf>,
     job: Option<WorkerJob<Retired<Prepared>>>,
@@ -1269,8 +1267,6 @@ impl EntryWindow {
             preferred_target: None,
             pending_preview_target: None,
             preview_hover_row: None,
-            preview_painted_ends: Vec::new(),
-            preview_painted_width: 0,
             startup_location: None,
             tree: OutlineTree::new(0),
             click_target: None,
@@ -2359,9 +2355,7 @@ impl EntryWindow {
         let context = self.publication.context();
         let reason = self.publication.reason();
         self.clear_preview_row_hover();
-        self.preview_painted_ends.clear();
-        self.preview_painted_ends
-            .resize(prepared.projection.rows.len(), 0);
+        self.tree.commit_paint_extents(false);
         self.root_segments.targets.clear();
         self.root_segments.hover = None;
         self.root_link.clear();
@@ -3643,7 +3637,7 @@ impl EntryWindow {
         )?;
         let entry = self.projection.rows.get(index)?;
         entry.target.as_ref()?;
-        let end = *self.preview_painted_ends.get(index)?;
+        let end = self.tree.painted_end(index, rect.width)?;
         super::segment_targets::hit_painted(local_column, end, [(0, rect.width, index)])
     }
 
@@ -3946,10 +3940,7 @@ impl EntryWindow {
         let mut rows = canvas.region(pair.entries);
         let has_selection = self.selected_target().is_some();
         let root_repainted = self.tree.top == 0 && rows.paints(0);
-        if self.preview_painted_width != pair.entries.width {
-            self.preview_painted_ends.fill(0);
-            self.preview_painted_width = pair.entries.width;
-        }
+        let mut extents = self.tree.take_paint_extents();
         let first_painted = self.tree.draw_recording(
             &selection::MarkedRows {
                 rows: &self.projection,
@@ -3977,13 +3968,12 @@ impl EntryWindow {
                 },
             },
             |row, end| {
-                if end > 0
-                    && let Some(painted) = self.preview_painted_ends.get_mut(row)
-                {
-                    *painted = end;
+                if end > 0 && self.projection.rows[row].target.is_some() {
+                    extents.push((row, end));
                 }
             },
         );
+        self.tree.stage_paint_extents(pair.entries.width, extents);
         if let Some((row, entry)) = self.preview_hover_row.and_then(|index| {
             let row = index.checked_sub(self.tree.top)?;
             (row < pair.entries.height)

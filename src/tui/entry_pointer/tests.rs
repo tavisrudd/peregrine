@@ -1413,6 +1413,16 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
             let row = (preview.y..preview.y + preview.height)
                 .find(|&y| canvas.row_text(y).contains(target_name))
                 .unwrap();
+            assert!(
+                nav.app
+                    .entries
+                    .as_mut()
+                    .unwrap()
+                    .preview_for_test()
+                    .pointer_target(row, preview.x + 4, Some(2))
+                    .is_none(),
+                "an unwritten directory preview has no target"
+            );
             stage(&mut nav, layout);
             commit(&mut nav, Some(2));
             nav.app

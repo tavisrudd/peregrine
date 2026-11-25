@@ -35,6 +35,7 @@ use super::{
     FileMark, Mark,
     async_open::{Latest, LatestWorker},
     buffer::{PickerRows, STYLE_HOLD_LIMIT},
+    entry_pointer,
     file_picker::PickerOrigin,
     navigation::{BufferKey, Navigation, PreviewedBuffer, load_preview},
 };
@@ -1425,6 +1426,14 @@ impl AuxiliaryPreview {
     }
     pub(super) fn commit_paint_at(&mut self, serial: Option<u64>, at: Option<Instant>) {
         self.engine.commit_paint_at(serial, at);
+        let serial = self.engine.painted.as_ref().map(|painted| painted.serial);
+        if let Placement::Auxiliary {
+            shown: Some(shown), ..
+        } = &mut self.engine.placement
+            && let Some(entries) = shown.buffer.view_mut().entry_window()
+        {
+            entry_pointer::commit_window(entries, serial);
+        }
     }
     #[cfg(test)]
     pub(super) fn commit_paint(&mut self, serial: Option<u64>) {
