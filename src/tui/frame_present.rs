@@ -483,6 +483,8 @@ fn compose_once(
             entry_pointer::stage_window(menu.entries_mut(), identity, layout);
         }
     } else {
+        // Borrow frame geometry, not the large copy decorated for this draw.
+        let region_layout = &layout;
         let mut layout = layout;
         layout.input_active = frame.input.overlay.is_none();
         layout.selections = u16::try_from(navigation.selections.len()).unwrap_or(u16::MAX);
@@ -496,7 +498,7 @@ fn compose_once(
             .and_then(|preview| preview.window_highlights());
         let view = navigation.selected_view_mut();
         let region = view
-            .region_paint(&layout, frame.display.canvas.positions.buffer)
+            .region_paint(region_layout, frame.display.canvas.positions.buffer)
             .map(|region| (region, Patch::face(&faces::REGION)));
         frame.display.canvas.set_region_paint(region);
         let drawn = view.draw_window(&mut frame.display.canvas, layout);

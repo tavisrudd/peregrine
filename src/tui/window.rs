@@ -11,6 +11,7 @@ use super::{
     canvas::Canvas,
     cell_map::RegionPaint,
     keymap::Command,
+    mark_ring::MarkRing,
     motion::CursorWindow,
     motion::{Moved, OutlineMotion, PointMotion},
     outline_tree::Companion,
@@ -1502,17 +1503,28 @@ pub(super) trait RegionWindow: CommandEffects + CursorWindow {
         if !marks.active() || !layout.active || layout.tree {
             return None;
         }
-        let witness = self.position_witness(buffer?, *layout)?;
-        let point = self.underlying_point()?.byte;
-        let mark = marks.last()?;
-        let mark = witness.snapshot.position_byte(mark.exact.as_ref()?)?;
-        (point != mark).then_some(RegionPaint {
-            witness,
-            bytes: point.min(mark)..point.max(mark),
-        })
+        active_region_paint(self, marks, layout, buffer?)
     }
 }
 impl<T: CommandEffects + CursorWindow + ?Sized> RegionWindow for T {}
+
+// Keep layout copies and mark cloning behind the atomic check even without LTO.
+#[inline(never)]
+fn active_region_paint(
+    view: &(impl CursorWindow + ?Sized),
+    marks: &MarkRing<Mark>,
+    layout: &FrameLayout,
+    buffer: BufferId,
+) -> Option<RegionPaint> {
+    let witness = view.position_witness(buffer, *layout)?;
+    let point = view.underlying_point()?.byte;
+    let mark = marks.last()?;
+    let mark = witness.snapshot.position_byte(mark.exact.as_ref()?)?;
+    (point != mark).then_some(RegionPaint {
+        witness,
+        bytes: point.min(mark)..point.max(mark),
+    })
+}
 
 pub(super) fn draw_windows(
     view: &mut impl WindowPaint,

@@ -2897,6 +2897,8 @@ impl Canvas {
         }
     }
 
+    // Preserve the original cell loop for the default-only specialization.
+    #[inline(always)]
     fn fill_backgrounds<const N: usize>(
         &mut self,
         y: usize,

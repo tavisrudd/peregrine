@@ -3283,6 +3283,8 @@ activity before locking its current mark, then pairs it with
 =CursorWindow::underlying_point= and the window's snapshot witness once at
 frame composition. It never formats a saved mark. The frame installs the byte
 range and resolved =region= patch only around selected-window drawing.
+The activity guard precedes an out-of-line witness sampler; inactive frames
+do not materialize a decorated layout for region sampling.
 
 =Canvas::capture_positions= admits that effect only for its exact window,
 buffer and snapshot witness. The shared =paint_source_effects= run walk shades
