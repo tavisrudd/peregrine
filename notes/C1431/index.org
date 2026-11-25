@@ -9,13 +9,13 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20f95-a3be-712d-87f6-3953eef412d3
 :ADDED: [2026-11-24 Tue 15:03]
-:CLOCK_SESSION_ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 :END:
 :CLOCK:
 CLOCK: [2026-11-25 Wed 09:58]--[2026-11-25 Wed 10:00] => 0:02
 CLOCK: [2026-11-25 Wed 10:00]--[2026-11-25 Wed 10:51] => 0:51
 CLOCK: [2026-11-25 Wed 11:00]--[2026-11-25 Wed 11:18] => 0:18
-CLOCK: [2026-11-25 Wed 11:21]
+CLOCK: [2026-11-25 Wed 11:21]--[2026-11-25 Wed 11:43] => 0:22
+CLOCK: [2026-11-25 Wed 11:48]--[2026-11-25 Wed 12:15] => 0:27
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:21]
@@ -47,6 +47,15 @@ CLOCK: [2026-11-25 Wed 11:21]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 - Clock-in [2026-11-25 Wed 11:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 11:43]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 11:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 12:15]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 :END:
@@ -570,7 +579,7 @@ examples read =…bat-0.24.0/bin/bat= and =…/vendor/base.toml= as written, and
 =scripts/bench_fast.py= passed for the scan and row commits with no change
 past noise; its workloads hold no links, so it guards only the shared paths.
 
-* TODO Follow command
+* DONE Follow command
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5077fcd1da4
 :ADDED: [2026-11-24 Tue 15:17]
@@ -590,6 +599,18 @@ past noise; its workloads hold no links, so it guards only the shared paths.
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 - State "TODO"       from "DONE" [2026-11-25 Wed 11:21] \\
   Supervisor pane review fixes
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- State "DONE"       from "TODO" [2026-11-25 Wed 11:43] \\
+  Pane review fixes c6f3970fd
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- State "TODO"       from "DONE" [2026-11-25 Wed 11:48] \\
+  Supervisor feedback and discovery review fixes
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- State "DONE"       from "TODO" [2026-11-25 Wed 12:15] \\
+  Feedback/discovery fixes c1904bd45
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 :END:
@@ -708,8 +729,8 @@ descriptor declares its major-mode binding too, as parent/history do, so
 mode-only references retain the command and its key. Both scopes call the
 same named command and shared opening.
 
-The opening commit is =83c983f4b=, with net production growth of 127 lines
-from =scripts/loc_split.py=. The command commit is =8f988c3a9= and adds 24
+The opening commit is =4fe64a896=, with net production growth of 127 lines
+from =scripts/loc_split.py=. The command commit is =69dc3d482= and adds 24
 production lines,
 for 151 in total, below the supervisor's stop threshold.
 
@@ -743,7 +764,7 @@ nix develop .#bench --command choom -n 1000 -- \
 :ID: org:01a213e4-8109-74a6-bd10-88c99d619dee
 :ADDED: [2026-11-25 Wed 11:07]
 :END:
-Review fix commit: =fb4bab33c=, with 13 additional production lines from
+Review fix commit: =0a153a0d7=, with 13 additional production lines from
 =scripts/loc_split.py= (164 in total). Default and =ext= all-target clippy
 and the covering entry, directory, command and zoxide suites pass.
 After rebasing onto current main, fmt, both clippy variants and the full
@@ -777,6 +798,133 @@ export PATH="$HOME/.cargo/bin:$PATH"
 nix develop .#bench --command choom -n 1000 -- \
   python3 scripts/bench_fast.py 17554a05e 908a3eff3 --cpu 17 \
   --label c1431-review-1
+#+end_src
+
+** Pane review fixes
+:PROPERTIES:
+:ID: org:01a213f4-a26c-7524-ba69-4dd1c52754d7
+:ADDED: [2026-11-25 Wed 11:25]
+:END:
+Commit =c6f3970fd= adds 4 production lines by =scripts/loc_split.py=,
+for 168 in total. The entry suite and default and =ext= clippy pass.
+
+The supervisor's second review requires a full-body listing when the kept
+query hides the followed target, and a terminal check of preview failures
+beside the search prompt.
+
+The shared =ListingGeometry::allocate= owner now gives the body to the
+listing when prepared rows have no preview selection. Unopened seeds keep
+their existing reserved geometry, including explicit root previews. This
+touches the same owner proposed by C1467, but does not change first-fill loading, readiness or pane admission
+when a selected target is still loading.
+
+Both the hidden-target follow and repeated history regression fail on the
+pre-fix production code: the listing occupies only 40 of 100 columns.
+They check full-body allocation and no preview rectangle at 100 and 54
+columns. The history fixture makes two back/forward round trips because
+the first can restore the root before a later step loses its selection.
+
+Main also reproduces the empty bordered pane after repeated history with
+an unmatched query. Its retained binary at =17554a05e= has the same Rust
+sources as main =32ca87ba1= at the check (only the supervisor runbook differs).
+The private 100x20 terminal showed the full body on the first restoration
+and an empty right pane on the next back step; both screenshots were
+opened. The new history regression reproduces that same distinction.
+
+Candidate terminal checks at 100x20 and 54x20 show the full-body target
+listing, kept =notes= query and =Query hides guide.org= notice without an
+empty bordered pane or phone preview band. Repeated back/forward restores
+the origin preview and again removes the pane at the hidden destination.
+Broken-link preview and RET report =Preview failed= with the search prompt
+and keep the directory open. The failure text clips to the available
+width; the long message uses the prompt's continuation row. Screenshots
+for both follow and failure states were opened at both widths. No opener
+stub was called. The private server and its viewers have stopped.
+
+Fmt, default and =ext= clippy, the covering entry/pointer/zoxide suites
+and the final full workspace ledger pass at =c6f3970fd=. The branch's
+preview-error precedence introduced a user-visible regression: failed
+previews displace the match count, including common stale zoxide choices.
+The earlier attribution to test scheduling was wrong. The supervisor's
+re-review reproduced the failure in 9/20 tip runs and 0/20 main runs;
+the feedback correction below addresses that regression.
+
+The refreshed fast guard passes all six calibrated cases against main
+=390ae7279= on core 17, =bench-fast= and Rust 1.100.0 (0ef1bc386), at
+170x48 and 54x30. Candidate/control geometric ratios range from 0.999834
+to 1.000148; the largest A/A deviation is 0.1163%. It uses the initial
+guard's pinned corpus and measures warm motion instructions, not follow
+latency.
+
+#+begin_src sh
+export PATH="$HOME/.cargo/bin:$PATH"
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py 390ae7279 c6f3970fd --cpu 17 \
+  --label c1431-review-2
+#+end_src
+
+** Feedback and scan fixes
+:PROPERTIES:
+:ID: org:01a21411-2e12-7618-9823-8959542a5ff5
+:ADDED: [2026-11-25 Wed 11:56]
+:END:
+Commit =c1904bd45= adds 7 production lines by =scripts/loc_split.py=,
+for 175 in total. Fmt, default and =ext= clippy and the covering suites
+pass. The full workspace ledger records the exact tree at =c1904bd45=.
+The tip's zoxide count/header test passes 20 runs with 0 failures.
+
+#+begin_src sh
+export PATH="$HOME/.cargo/bin:$PATH"
+for run in $(seq 1 20); do
+  scripts/guarded-cargo test --lib \
+    tui::zoxide::tests::match_count_is_not_painted_in_the_header_row \
+    -- --exact || exit
+done
+#+end_src
+
+The supervisor's third review identifies two regressions introduced by
+this branch: preview failures displace match counts, and an unmatched
+query collapses the preview allocation while discovery is still running.
+
+The existing feedback owner now keeps the count ahead of preview errors.
+A preview error still reaches the prompt when no count is present. The
+header consumes that owner's count marker so it cannot paint the count
+as an error. The navigation guide states the count precedence.
+
+The shared listing geometry keeps its expected pane while query facts
+are absent or discovery is pending. Provider preparation clears its
+initial discovery probe when the load has no continuation. Completed
+unmatched listings then use the full body, with the existing follow
+allocation regression unchanged. That regression also fails without the
+probe correction, and passes with it.
+
+Both new regressions fail with the production changes reverted. The
+feedback fixture captures a real file, removes it, waits for the preview
+failure, then requires the count in the prompt and no count in the
+header. The scan fixture uses the existing held-discovery worker and
+incomplete facts to require stable allocation before a match is found.
+Both cover desktop and phone widths.
+
+At 100x30 and 54x30 in the private terminal, a zoxide choice removed after
+the menu opens shows a failed preview while =1 matches= stays on the
+prompt. An unfiltered broken-link row still reports its preview failure
+with the search prompt. All four screenshots were opened; no opener stub
+was called, and the private server and viewers have stopped.
+Final hidden-target follow and repeated history checks at 100x20 and
+54x20 retain the full-body listing; both screenshots were opened. The
+100-column root path uses the full width after completed preparation.
+
+The final fast instruction guard passes all six calibrated cases against
+main =390ae7279= on core 17, =bench-fast= and Rust 1.100.0 (0ef1bc386),
+at 170x48 and 54x30. Geometric candidate/control ratios range from
+0.999958 to 1.000250; the largest A/A deviation is 0.0761%. It uses the
+initial guard's pinned corpus and measures warm motion instructions.
+
+#+begin_src sh
+export PATH="$HOME/.cargo/bin:$PATH"
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py 390ae7279 c1904bd45 --cpu 17 \
+  --label c1431-review-3-final
 #+end_src
 
 ** Scope approval
