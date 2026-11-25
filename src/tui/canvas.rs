@@ -2691,6 +2691,13 @@ impl Canvas {
         if region.is_none() && search.is_none() {
             return;
         }
+        let region_row_end = region.map(|_| {
+            runs.iter()
+                .filter(|run| !run.rendered.is_empty())
+                .map(|run| run.rendered.end)
+                .max()
+                .unwrap_or(0)
+        });
         for run in runs {
             if !matches!(run.kind, Kind::Copied | Kind::Replacement) {
                 continue;
@@ -2707,14 +2714,15 @@ impl Canvas {
                     };
                     patch_byte_span(self, row, rendered.start, rendered.end, *patch);
                 }
-                // Only a producer-proved physical line ending extends a row;
-                // a soft wrap or clipped prefix cannot establish one.
+                // A filled row may contain later physical lines. Only its
+                // last visible run can extend a proved newline to the edge.
                 let byte = run.source.end;
                 let newline = snapshot.text(byte..byte.saturating_add(1)) == Some("\n")
                     || snapshot.text(byte..byte.saturating_add(2)) == Some("\r\n");
                 if run.kind == Kind::Copied
                     && newline
                     && region.bytes.contains(&byte)
+                    && Some(run.rendered.end) == region_row_end
                     && run.rendered.end <= self.plain.len()
                 {
                     let column = self

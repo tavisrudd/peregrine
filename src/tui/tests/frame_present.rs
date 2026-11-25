@@ -3,7 +3,7 @@ use crate::directory::DirectorySource;
 use crate::glyph_width::visible_width;
 use crate::tui::highlight_excerpt;
 use super::super::frame_present::{self, PresentFacets};
-use std::{io, time::Instant};
+use std::{io, ops::Range, time::Instant};
 
 use crate::tui::tests::support::TestOutput;
 use crate::tui::{mark_state, canvas::Rect};
@@ -345,7 +345,9 @@ fn warm_complete_frame_presentation_allocates_nothing() {
             }
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..5 {
+                    run_cursor_fixture(&mut session, ViewCommand::ForwardChar, None);
                     present(&mut session, &mut output).unwrap();
+                    assert!(region_cell_count(&session, session.frame.display.presented.rects.body) > 0);
                 }
             });
             assert_eq!(
@@ -3735,6 +3737,34 @@ fn region_cell_count(session: &SessionRuntime, rect: Rect) -> usize {
     }).sum()
 }
 
+/// Exact region cells on a row, including any unwanted trailing shading.
+fn assert_region_columns(runtime: &SessionRuntime, needle: &str, expected: Range<usize>) {
+    let canvas = &runtime.frame.display.canvas;
+    let body = runtime.frame.display.presented.rects.body;
+    let row = (body.y..body.y + body.height)
+        .find(|row| canvas.row_text(*row).contains(needle)).expect("fixture row is visible");
+    let actual: Vec<_> = (body.x..body.x + body.width)
+        .filter(|column| canvas.palette.rgb_of(canvas.row(row)[*column].bg) == faces::REGION.bg)
+        .collect();
+    assert_eq!(actual, expected.collect::<Vec<_>>(), "{needle}");
+}
+
+#[test]
+fn region_filled_paragraph_newline_does_not_shade_later_text() {
+    const TEXT: &str = "* Top\nFirst paragraph.\n\nSecond para one\nsecond para two\n\n* End\nTail.\n";
+    for width in [100, 54] {
+        let fixture = Fixture::new("region-filled-newline");
+        let mut runtime = session_around(document_navigation(TEXT, "filled.org", width), fixture.path(""), width, TEST_MINIMUM);
+        let start = TEXT.find("Second para one").unwrap();
+        runtime.navigation.selected_view_mut().put_character_point(start);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::SetMark, false);
+        runtime.navigation.selected_view_mut().put_character_point(start + "Second para one\n".len());
+        publish_checked(&mut runtime, "region ends inside a filled row");
+        let body = runtime.frame.display.presented.rects.body;
+        assert_region_columns(&runtime, "Second para one second para two", body.x + 2..body.x + 18);
+    }
+}
+
 #[test]
 fn region_frames_follow_point_mark_focus_and_deactivation() {
     for width in [100, 54] {
@@ -3771,6 +3801,24 @@ fn region_frames_follow_point_mark_focus_and_deactivation() {
             publish_checked(&mut runtime, "inactive region clears retained rows");
             assert_eq!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body), 0);
         }
+
+        const TEXT: &str = "* Top\nFirst 界 row.\n\nLast row tail.\n";
+        let fixture = Fixture::new("region-exact-endpoints");
+        let mut runtime = session_around(document_navigation(TEXT, "endpoints.org", width), fixture.path(""), width, TEST_MINIMUM);
+        runtime.navigation.selected_view_mut().put_character_point(TEXT.find("界").unwrap());
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::SetMark, false);
+        runtime.navigation.selected_view_mut().put_character_point(TEXT.find("Last").unwrap() + 4);
+        publish_checked(&mut runtime, "partial point and mark rows");
+        let body = runtime.frame.display.presented.rects.body;
+        assert_region_columns(&runtime, "First 界 row.", body.x + 8..body.x + body.width);
+        assert_region_columns(&runtime, "Last row tail.", body.x + 2..body.x + 6);
+        run_cursor_fixture(&mut runtime, ViewCommand::ForwardChar, None);
+        publish_checked(&mut runtime, "point extends region by one cell");
+        assert_region_columns(&runtime, "Last row tail.", body.x + 2..body.x + 7);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::ExchangePointAndMark, false);
+        publish_checked(&mut runtime, "wide glyph at point edge after exchange");
+        assert_region_columns(&runtime, "First 界 row.", body.x + 8..body.x + body.width);
+        assert_region_columns(&runtime, "Last row tail.", body.x + 2..body.x + 7);
     }
 }
 
@@ -3859,14 +3907,18 @@ fn region_folded_and_narrowed_rows_keep_their_projection_bounds() {
         let fixture = Fixture::new("region-fold-narrow");
         fs::write(fixture.path("a.org"), "#+STARTUP: showall\n* Top\nOpening paragraph.\n** Hidden\nSecret body not on a folded screen.\n** Visible\nVisible paragraph.\n* Outside\nOutside paragraph.\n").unwrap();
         let mut runtime = session(&fixture, width);
-        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::MarkWholeBuffer, false);
+        let text = runtime.navigation.app.buffer.prepared_document().to_string();
+        runtime.navigation.selected_view_mut().put_character_point(text.find("Visible paragraph.").unwrap() + 4);
+        mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::SetMark, false);
         let app = &mut runtime.navigation.app;
         let row = app.view.plain_rows().position(|row| row.contains("Hidden")).unwrap();
         app.set_point_row(row);
         app.set_fold(Some(true));
+        runtime.navigation.selected_view_mut().put_character_point(text.find("Hidden").unwrap() + 2);
         publish_checked(&mut runtime, "region across a fold");
         let body = runtime.frame.display.presented.rects.body;
-        assert!(region_cell_count(&runtime, body) > 0);
+        assert_region_columns(&runtime, "Hidden", body.x + 5..body.x + body.width);
+        assert_region_columns(&runtime, "Visible paragraph.", body.x + 3..body.x + 7);
         assert!((body.y..body.y + body.height).all(|row| !runtime.frame.display.canvas.row_text(row).contains("Secret body")));
         let startup = runtime.navigation.app.buffer.prepared_document().whole();
         super::super::run_narrowing(&mut runtime.navigation, &startup, None,
@@ -3874,7 +3926,7 @@ fn region_folded_and_narrowed_rows_keep_their_projection_bounds() {
         if runtime.navigation.staging() { land_stage(&mut runtime); }
         publish_checked(&mut runtime, "region inside narrowing");
         let body = runtime.frame.display.presented.rects.body;
-        assert!(region_cell_count(&runtime, body) > 0);
+        assert_region_columns(&runtime, "Hidden", body.x + 5..body.x + body.width);
         assert!((body.y..body.y + body.height).all(|row| !runtime.frame.display.canvas.row_text(row).contains("Outside")));
     }
 }

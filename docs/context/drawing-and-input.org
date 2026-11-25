@@ -3291,9 +3291,11 @@ buffer and snapshot witness. The shared =paint_source_effects= run walk shades
 Copied intersections and whole overlapping Replacement spans before search.
 The shared =patch_byte_span= accepts an explicit patch and maps bytes through
 the canvas's existing glyph geometry. Empty copied rows and proved physical
-newlines extend to the body edge; soft wraps do not. Hidden and decorative
-runs grant no shaded cells. Search-only auxiliary capture never paints region,
-even when a heading preview shares the prepared revision.
+newlines extend to the body edge only at the last visible run of a row;
+physical lines filled together do not shade later text. Soft wraps do not
+extend. Hidden and decorative runs grant no shaded cells. Search-only
+auxiliary capture never paints region, even when a heading preview shares
+the prepared revision.
 
 The canvas stages the selected region once per frame and accepts it only
 with a successfully presented surface. Changed bounds, activation or focus
@@ -3306,6 +3308,7 @@ search follows correspondence capture, and document appearance precedes it. Curr
 composition remains last; its shared background fill treats the active region
 background as an underlay while preserving search backgrounds. While searching,
 its full-row face hides region on point's row. Warm complete-frame coverage
-asserts both zero allocations and actual shaded cells. A region is a byte range:
+moves point on every measured frame and asserts both zero allocations and
+actual shaded cells. A region is a byte range:
 generated rows repeating hidden raw text still require C1438's display-order
 correspondence.
