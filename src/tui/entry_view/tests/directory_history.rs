@@ -688,3 +688,57 @@ fn a_landing_on_the_root_row_keeps_no_preview() {
         "zeta.txt's preview was not carried"
     );
 }
+
+/// An empty-query step lists in tree order, so it starts from the
+/// first-frame navigation load when that load already reached the saved
+/// selection, and waits for the complete scan only when it has not.
+#[test]
+fn empty_query_steps_use_the_navigation_load_when_it_reaches_the_selection() {
+    let fixture = FileFixture::new();
+    for index in 0..40 {
+        let deep = fixture.join(format!("d{index:02}/sub/deep"));
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join(format!("needle{index:02}.txt")), "x\n").unwrap();
+    }
+    let root = fixture.path.clone();
+    let small = ScreenSize {
+        width: 100,
+        height: 8,
+    };
+    // Back to a top-level directory: the navigation load reached it.
+    let d02 = root.join("d02");
+    let mut nav = directory_navigation(&root, small);
+    discover(&mut nav);
+    select(&mut nav, &d02);
+    let opening = Opening::reroot(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        root.join("d00"),
+        None,
+        small,
+    );
+    install(&mut nav, opening);
+    let mut pending = None;
+    Opening::travel(&mut nav, &mut pending, HistoryDirection::Back, small).unwrap();
+    poll_opening(&mut nav, pending.as_ref().unwrap());
+    let shown = entries(&mut nav);
+    assert!(!shown.snapshot.discovery_complete(), "no complete scan");
+    assert_eq!(shown.selected_target().unwrap().0, d02);
+    assert!(!shown.pending_rows(), "installed rows are final");
+
+    // A deep entry the first frame does not reach waits for the whole tree.
+    let deep = root.join("d39/sub/deep/needle39.txt");
+    let opening = Opening::reroot_selecting(
+        &mut nav,
+        &crate::mode::DIRECTORY_MODE,
+        root.clone(),
+        None,
+        Some(deep.clone()),
+        small,
+    );
+    poll_opening(&mut nav, opening.as_ref().unwrap());
+    let shown = entries(&mut nav);
+    assert!(shown.snapshot.discovery_complete());
+    assert_eq!(shown.selected_target().unwrap().0, deep);
+    assert!(!shown.pending_rows(), "installed rows are final");
+}

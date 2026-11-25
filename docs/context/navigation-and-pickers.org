@@ -3015,11 +3015,15 @@ A step on an unprepared seed listing does nothing.
 =Opening::travel= steps from the shown listing, or from a pending opening's
 destination when one is pending in the same window, so quick repeated steps
 chain. A step to another listing re-opens it through =Opening::open_root= with
-the saved scope in =EntryProviderOptions::saved=: the worker scans the whole
-tree (=EntrySource::load=, not the first-frame navigation load) and applies
-the query, cursor and selection before the first projection, laid out for
-that selection, so the installed rows are final and the pane keeps its old
-rows until then. A warmed prefetch product is not reused for it. =M-.= from
+the saved scope in =EntryProviderOptions::saved=: the worker applies the
+query, cursor and selection before the first projection, laid out for that
+selection, so the installed rows are final and the pane keeps its old rows
+until then (=load_for_saved= picks the load). A non-empty Orderless query
+waits for the whole tree (=EntrySource::load=), because a match found late
+can rank above the saved selection. An empty query lists in tree order, so
+it starts from the first-frame navigation load when that load already
+reached the saved selection, and waits for the whole tree only when it has
+not, as for a deep entry. A warmed prefetch product is not reused for it. =M-.= from
 a zoom passes its kept query the same way; text typed while it is pending
 is applied at install. A
 step whose target is the listing on screen (a preview-click step, or going

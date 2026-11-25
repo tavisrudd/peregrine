@@ -4546,6 +4546,49 @@ fn prepare_loaded_entry_provider(
     Ok((key, buffer))
 }
 
+/// The load a re-root opening starts from. An Orderless query can rank a
+/// match found late in discovery above the saved selection, so a saved
+/// non-empty query waits for the complete scan; an empty query lists in tree
+/// order, so the first-frame navigation load serves it, and only a saved
+/// selection that load has not reached yet waits for the complete scan.
+fn load_for_saved(
+    source: &'static dyn EntrySource,
+    root: &Path,
+    policy: EntryPolicy,
+    size: ScreenSize,
+    saved: Option<&EntryScope>,
+    catalog: &pere_core::mode::Catalog,
+    permit: &WorkerPermit,
+) -> Result<EntryLoad, String> {
+    let complete = |permit: &WorkerPermit| {
+        Ok(EntryLoad {
+            snapshot: source.load(root, policy, permit)?,
+            discovery: None,
+        })
+    };
+    if saved.is_some_and(|saved| !saved.query.is_empty()) {
+        return complete(permit);
+    }
+    let budget = size.height.max(1);
+    let load = source.load_navigation(root, policy, budget, permit)?;
+    let focus = saved
+        .and_then(|saved| saved.focus.as_ref())
+        .map(|focus| focus.path.as_path());
+    if let Some(focus) = focus
+        && load.discovery.is_some()
+        && load
+            .snapshot
+            .prepare("", budget, Some(focus), Some(catalog), permit)?
+            .selected
+            .as_deref()
+            != Some(focus)
+    {
+        // Dropping the navigation load cancels its discovery worker.
+        return complete(permit);
+    }
+    Ok(load)
+}
+
 fn load_project_entries(
     source: &'static dyn EntrySource,
     file_location: &Path,
@@ -5265,14 +5308,15 @@ impl Opening {
             job: WorkerJob::spawn_waking("entry-open", move |permit| {
                 let policy = EntryPolicy::default();
                 let load = permit.trace_task("entry-load", || {
-                    if saved.is_some() {
-                        Ok(EntryLoad {
-                            snapshot: source.load(&root, policy, permit)?,
-                            discovery: None,
-                        })
-                    } else {
-                        source.load_navigation(&root, policy, size.height.max(1), permit)
-                    }
+                    load_for_saved(
+                        source,
+                        &root,
+                        policy,
+                        size,
+                        saved.as_ref(),
+                        &registry.modes,
+                        permit,
+                    )
                 })?;
                 prepare_validated_entry_provider(
                     source,
