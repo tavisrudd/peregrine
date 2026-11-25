@@ -5343,6 +5343,21 @@ impl Opening {
         Self::reroot_selecting(nav, mode, root, root_policy, None, size)
     }
 
+    /// Re-root from a directory command or root segment. When climbing one
+    /// level, retain the departed directory as the preferred selection.
+    pub(super) fn reroot_from_directory(
+        nav: &mut Navigation,
+        mode: &'static MajorMode,
+        root: PathBuf,
+        root_policy: Option<RootPolicy>,
+        size: ScreenSize,
+    ) -> Option<Self> {
+        let selection = nav.selected_view_mut().entry_window().and_then(|entries| {
+            (entries.root().parent() == Some(root.as_path())).then(|| entries.root().to_owned())
+        });
+        Self::reroot_selecting(nav, mode, root, root_policy, selection, size)
+    }
+
     /// [`Self::reroot`] with `selection` selected in the new listing once it
     /// opens, for openings that land on a chosen entry, such as following a
     /// link to it.
@@ -5554,6 +5569,18 @@ impl Opening {
                         permit,
                     )
                 })?;
+                // An absent saved entry falls back to the ordinary initial root
+                // selection. Link follows retain their preference for the echo.
+                if following.is_none()
+                    && saved.as_ref().is_some_and(|scope| {
+                        scope.query.is_empty()
+                            && scope.focus.as_ref().is_some_and(|focus| {
+                                focus.path != root && load.snapshot.entry_at(&focus.path).is_none()
+                            })
+                    })
+                {
+                    saved = None;
+                }
                 let (key, mut buffer) = prepare_validated_entry_provider(
                     source,
                     mode,

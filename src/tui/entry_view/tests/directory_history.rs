@@ -120,9 +120,11 @@ fn back_and_forward_round_trip_through_enter_and_parent() {
     let Action::Root(parent) = entries(&mut nav).named_command(Command::EntryParent) else {
         panic!("C-l browses the parent");
     };
-    let opening = Opening::reroot(&mut nav, &crate::mode::DIRECTORY_MODE, parent, None, SIZE);
+    let opening =
+        Opening::reroot_from_directory(&mut nav, &crate::mode::DIRECTORY_MODE, parent, None, SIZE);
     install(&mut nav, opening);
     assert_eq!(state(&mut nav).0, root);
+    assert_eq!(state(&mut nav).3, alpha);
     assert_eq!(state(&mut nav).4, (2, 0));
 
     // Back restores alpha with one.txt selected, then the root with its
@@ -615,6 +617,24 @@ fn a_reroot_can_select_a_chosen_entry() {
     install(&mut nav, opening);
     let (shown, _, _, selected, lengths) = state(&mut nav);
     assert_eq!((shown, selected, lengths), (alpha, one, (1, 0)));
+}
+
+#[test]
+fn parent_selection_falls_back_when_the_child_is_hidden() {
+    let fixture = FileFixture::new();
+    let hidden = fixture.join(".config");
+    std::fs::create_dir_all(&hidden).unwrap();
+    let root = fixture.path.clone();
+    let mut nav = directory_navigation(&hidden, SIZE);
+    nav.clear_echo();
+    let Action::Root(parent) = entries(&mut nav).named_command(Command::EntryParent) else {
+        panic!("C-l browses the parent");
+    };
+    let opening =
+        Opening::reroot_from_directory(&mut nav, &crate::mode::DIRECTORY_MODE, parent, None, SIZE);
+    install(&mut nav, opening);
+    assert_eq!(state(&mut nav).3, root);
+    assert!(nav.echo_message().is_none());
 }
 
 const PHONE: ScreenSize = ScreenSize {

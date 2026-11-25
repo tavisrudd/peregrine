@@ -3119,6 +3119,12 @@ each the major mode, root, root policy, zoom flag and an =EntryScope= (query,
 editing cursor, narrowing scope and selected entry). It keeps no rows or
 snapshots and drops its oldest location past a fixed bound.
 
+The shared directory command and root-segment dispatch uses
+=Opening::reroot_from_directory= to prefer the departed root when its immediate
+parent opens. It passes that preference to =Opening::reroot_selecting=. If an
+empty-query saved entry is absent from the loaded listing, the shared opening
+uses the ordinary initial selection instead.
+
 Every re-root goes through =Opening::reroot= (or =Opening::reroot_selecting=,
 which also selects a chosen entry in the new listing, for openings such as
 following a link), which computes the replacement's history when the opening

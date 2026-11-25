@@ -639,6 +639,10 @@ behavior; a partly shown component remains clickable. The worker rereads the
 link, so a changed or missing target reports its current failure. `M-,` returns
 from a segment follow. A segment click does not select or double-click its row.
 
+When `C-l` or a click on the root’s parent segment moves up one directory,
+the listing selects the directory just left when it is visible. Otherwise it
+selects the parent root. The search query is cleared.
+
 Each window remembers the directories it showed, as a browser's back and forward
 buttons do. `M-,` (`core/directory-history-back`) returns to the previous one and
 `C-M-,` (`core/directory-history-forward`) goes forward again. A step is any change
@@ -1630,8 +1634,10 @@ listing and picking continues (a shared stem narrows first, as the table below
 says). `M-RET` (`zoxide-open-listing`) opens the focused directory's ordinary
 listing in any of them, where the `x d` keys keep going: Enter on a child enters
 it, `C-l` moves to the parent, and a click on a root path segment browses that
-ancestor. In `pere pick` and `pere zoxide`, Enter on the listing's focused root
-accepts it. An empty query
+ancestor. Moving to the immediate parent selects the directory just left. To
+choose the parent, type and clear a query to restore the root selection, then
+press Enter. In `pere pick` and `pere zoxide`, Enter on the listing's focused
+root accepts it. An empty query
 focuses the deepest common directory, or the first target when they share only
 the filesystem root. Each query edit focuses the first displayed match; a
 refresh with the same query keeps the selected match. Ancestor rows are

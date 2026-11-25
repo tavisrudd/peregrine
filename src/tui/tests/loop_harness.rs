@@ -4473,6 +4473,15 @@ fn zoxide_unindexed_case(route: &str, width: u16, name: &str) {
                 Step::Frame("other/"),
             ]),
         }
+        if matches!(route, "parent" | "segment") {
+            // Clearing a query restores the root after parent navigation
+            // selected the directory just left.
+            steps.extend([
+                press(KeyCode::Char('x'), KeyModifiers::NONE),
+                press(KeyCode::Char('u'), KeyModifiers::CONTROL),
+                Step::Frame("other/"),
+            ]);
+        }
         steps.extend([enter(), Step::AwaitExit]);
         let output = Rc::new(RefCell::new(TestOutput::new()));
         output.borrow_mut().size = (width, 30);

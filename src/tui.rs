@@ -4123,7 +4123,7 @@ fn start_entry_directory(
     let open = if enter {
         entry_view::Opening::enter_directory
     } else {
-        entry_view::Opening::reroot
+        entry_view::Opening::reroot_from_directory
     };
     open(
         &mut runtime.navigation,
