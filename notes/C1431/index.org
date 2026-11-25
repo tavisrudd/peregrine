@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1431
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24): indicate symlinks and targets in directory-mode and directory previews; eza's symlink display is the model; start with UX design + implementation plan, then a review
 :CREATED_BY: opus-5.5-medium
@@ -23,6 +23,7 @@ CLOCK: [2026-11-25 Wed 12:56]--[2026-11-25 Wed 13:06] => 0:10
 CLOCK: [2026-11-25 Wed 13:07]--[2026-11-25 Wed 13:19] => 0:12
 CLOCK: [2026-11-25 Wed 13:20]--[2026-11-25 Wed 13:52] => 0:32
 CLOCK: [2026-11-25 Wed 13:54]--[2026-11-25 Wed 14:01] => 0:07
+CLOCK: [2026-11-25 Wed 14:10]--[2026-11-25 Wed 14:35] => 0:25
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:21]
@@ -107,6 +108,16 @@ CLOCK: [2026-11-25 Wed 13:54]--[2026-11-25 Wed 14:01] => 0:07
 - Clock-out [2026-11-25 Wed 14:01]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 14:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 14:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Card state STARTED → DONE [2026-11-25 Wed 14:35]
+  Note: follow 4fe64a896..c1904bd45; segments 9e29e4dfd..bdce3cfc1; P3s and UI/doc 90ec1b9a3 51fc38cc8; Opus plan and branch reviews; C1469 split
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1431 — Symlink targets in directory listings
 #+date: 2026-11-24
@@ -1400,16 +1411,105 @@ the signal-reset wrapper, and its full/corpus records name =bdce3cfc1=.
 The prior terminal and fast-guard evidence belongs to the pre-C1436 series
 recorded above; this rebase follow-up changed no feature implementation.
 
-* TODO UI check and area doc
+** Branch review follow-up
+:PROPERTIES:
+:ID: org:01a2148f-8bc7-70d9-8305-e072f8746cde
+:ADDED: [2026-11-25 Wed 14:14]
+:END:
+The supervisor called for one small follow-up commit after segment clicks
+landed at =bdce3cfc1=: preserve hover during motion within one segment,
+prime the double-click regression through a real row press, and reject a
+clicked prefix resolving to a regular file. The final UI task covers only
+directory mode's listing and its own preview; passive and picker previews
+remain on C1469.
+
+The hover regression fails on the landed production code: cleanup and
+redispatch both report a change during motion within the same segment.
+The corrected double-click regression primes both retained click facts
+through =pointer_select= on the main listing's allocated cells, and fails
+when the =dispatch_double= segment guard is removed. The existing prefix
+history regression now includes =file-prefix -> file-link/x= with
+=file-link -> README.md=; removing =following == Some(0)= makes it select
+the file and add history instead of refusing. Each negative variant was
+run, not inferred. The existing guards were restored unchanged.
+
+The fix commit is =90ec1b9a3= (+3 production lines from
+=scripts/loc_split.py=). Fmt, both workspace/all-target clippys and the
+covering segment/history tests pass. The full workspace ledger passed on
+that rebased source. Cargo deny remains at the recorded C1420 URL advisory;
+bans and sources pass, and Cargo.lock is untouched.
+
+Fast guard: =scripts/bench_fast.py 098127c7e 90ec1b9a3 --cpu 17 --label c1431-final-p3=,
+run through =nix develop .#bench --command= with the Rust PATH prefix and
+=choom -n 1000=. The completed quick gate and retained receipt report PASS
+for all six instruction cases, including the interleaved A/A null. The
+largest null deviation is 0.129%, and the largest current MDE is 0.958%.
+The outer runner returned 143 after the completed pass summary; this is
+recorded separately from the retained gate verdict. No additional rounds
+or wall-time comparison were run.
+
+* DONE UI check and area doc
 :PROPERTIES:
 :ID: org:01a20fa2-4667-714f-917d-b5057fe98c6a
 :ADDED: [2026-11-24 Tue 15:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 14:35] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+:END:
 
-tmux check of directory mode and each preview kind at desktop and phone
+tmux check of directory mode and its own preview pane at desktop and phone
 width on the fixture and on a real Nix profile and =sw/bin=; the area doc
 =docs/context/navigation-and-pickers.org= updated where the earlier commits
 did not already.
+
+** Final follow and pointer check
+:PROPERTIES:
+:ID: org:01a2149f-c425-70ce-bc94-d0f8d824351a
+:ADDED: [2026-11-25 Wed 14:32]
+:END:
+Directory mode's listing and its own preview pane were checked in private
+tmux at 100 and 54 columns on the project/dotfiles/profile fixture,
+=~/.nix-profile= and =/run/current-system/sw/bin=. Every screenshot was
+opened. Passive and picker previews remain on C1469.
+
+The fixture checks covered directory and file following, a chained profile,
+main-listing and preview target segments, hover, broken and looping links,
+and =M-,= returns. Keeping =notes= while following =notes.org= shows
+=Query hides guide.org= and a full-width listing with no departed preview
+pane. Broken-link =RET= stays in the listing without opening or hanging.
+With a query, its failed preview leaves the match count visible; with no
+count, preview failure appears beside the prompt. The loop refusal names
+the link and its reason.
+
+On the real profile, root =C-j= follows the profile chain, root target
+segments work, and the =include= listing and its own directory preview
+resolve both complete and left-cut target components. On real =sw/bin=,
+=python3.13-config= previews as a script, its =bin= component follows to the
+store, and whole-file following selects the resolved file. A short =ls=
+query also checks a binary preview refusal without losing the match count.
+=M-,= restores the original roots and kept queries after these steps.
+
+The opened frames show the expected desktop side pane and phone top pane,
+cyan link names, dim leading target components, resolved final-component
+faces, broken-link styling and non-wrapping target cuts. SGR captures
+confirm component hover boldness. The logging openers were never invoked.
+Private viewers were stopped after inspection.
+
+The area doc now describes the shared follow request's worker resolution,
+fresh navigation roots, hidden-versus-unlisted file feedback, pending
+root-toggle refusal, settled root-row geometry, streamed selection geometry
+and count-preserving preview feedback. Its older "blank preview" wording
+now says that the pane is hidden. No C1467 first-fill behavior was changed.
+
+Ready tip: =51fc38cc8= on current main =098127c7e=. The P3 fix is
+=90ec1b9a3=; the area-doc commit is =51fc38cc8= with no production growth.
+The complete branch adds three production lines and 80 test lines by
+=loc_split.py=. Fmt and both clippys pass. The final ledger confirms this
+exact tree already passed: the source has a full workspace pass and the
+updated Org content has its corpus pass. The final rebase is clean and
+there are no uncommitted changes.
 
 ** Display check
 :PROPERTIES:
