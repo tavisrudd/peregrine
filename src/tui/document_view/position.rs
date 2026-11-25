@@ -20,6 +20,7 @@ use crate::{
     document::prepared_text::{PreparedPosition, PreparedRevision},
     position::Affinity,
 };
+use std::ops::Range;
 #[cfg(test)]
 use unicode_width::UnicodeWidthChar;
 
@@ -89,11 +90,15 @@ impl App {
         screen_offset: usize,
     ) -> Option<Mark> {
         let (line, column) = self.buffer_line_column(position.byte())?;
-        let mut exact = self.mark_for_line(
-            line.checked_sub(self.source_line_base)?,
-            visual_row,
-            screen_offset,
-        )?;
+        let local_line = line.checked_sub(self.source_line_base)?;
+        // A trailing newline has an EOF line without a painted source row.
+        let mark_line = if position.byte() == self.buffer.prepared_document().body_text().len() {
+            local_line.min(self.facts.source_line_offsets.len())
+        } else {
+            local_line
+        };
+        let mut exact = self.mark_for_line(mark_line, visual_row, screen_offset)?;
+        exact.source_line = line;
         exact.source_column = column;
         // Generated rows are front matter, whichever drawer line they copy.
         if self.buffer.prepared_document().body_byte(position.byte()) != position.byte() {
@@ -304,7 +309,8 @@ impl App {
             .and_then(crate::position::SnapshotPosition::prepared)
             .filter(|position| {
                 position.revision() == &self.buffer.prepared_document().revision()
-                    && position.byte() == self.buffer.prepared_document().len()
+                    && (position.byte() == self.buffer.prepared_document().body_text().len()
+                        || position.byte() == self.buffer.prepared_document().len())
             })
             .map(|_| self.facts.source_line_offsets.len())
     }
@@ -439,6 +445,10 @@ impl buffer::CommandEffects for App {
             point.byte(),
             point.affinity() == Affinity::After,
         ))
+    }
+    fn command_accessible_range(&self) -> Option<Range<usize>> {
+        let range = self.narrowed_source_range();
+        Some(self.source_byte_base + range.start..self.source_byte_base + range.end)
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         self.buffer
@@ -1012,8 +1022,25 @@ impl App {
         self.viewport_preview = None;
         // Each fold or drawer change may move rows, so the row is found
         // again only after one.
-        let mut found = None;
-        if intent == buffer::MarkLanding::Restore {
+        // The accessible end can be beyond the final painted row, or on the
+        // first row outside a narrowed subtree. Keep its exact boundary while
+        // anchoring the window on the last accessible position-bearing row.
+        let mut found = mark
+            .exact
+            .as_ref()
+            .and_then(crate::position::SnapshotPosition::prepared)
+            .filter(|position| {
+                position.revision() == &self.buffer.prepared_document().revision()
+                    && position.byte() == self.source_byte_base + self.narrowed_source_range().end
+            })
+            .and_then(|_| {
+                let (start, end) = self.content_range();
+                (start..end)
+                    .rev()
+                    .find(|&row| self.row_has_position(row))
+                    .map(|row| MarkRow { row, exact: true })
+            });
+        if found.is_none() && intent == buffer::MarkLanding::Restore {
             found = self.mark_row(mark);
         }
         if found.is_none() {

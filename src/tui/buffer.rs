@@ -29,6 +29,7 @@ use crate::position::Affinity;
 use crate::provenance::{self, Kind, Run};
 use crate::resource::ResourceData;
 use pere_core::mode::MajorMode;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -792,6 +793,11 @@ pub(super) trait CommandEffects {
     /// the text, point's byte in it, and whether point sits after that byte.
     fn command_source(&self) -> Option<(&str, usize, bool)> {
         None
+    }
+
+    /// Accessible source boundaries, in the same coordinates as command point.
+    fn command_accessible_range(&self) -> Option<Range<usize>> {
+        self.command_source().map(|(text, _, _)| 0..text.len())
     }
 
     fn command_accepts_byte(&self, _byte: usize) -> bool {

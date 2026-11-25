@@ -1497,7 +1497,9 @@ uniquely mapped mark into the new text inactive.
 
 `C-x C-x` or `x x` (`core/exchange-point-and-mark`) exchanges point and mark
 and activates the region. `C-x h` or `x h` (`core/mark-whole-buffer`) puts
-point at the beginning and mark at the end. While `core/region-mode` is active,
+point at the accessible beginning and mark at the accessible end, including
+the final character and trailing newline. Narrowing sets those boundaries. While
+`core/region-mode` is active,
 `C-g` and `Esc` run `core/deactivate-mark`, retaining the mark. Search and
 minibuffer cancellation keep their own precedence. Feedback appears in the echo
 row. The `region` face shades the active byte range in the selected contents

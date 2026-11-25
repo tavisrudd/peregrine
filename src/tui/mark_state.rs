@@ -54,15 +54,21 @@ pub(super) fn run(view: &mut dyn SelectedView, command: Command, repeated: bool)
             let Some(origin) = view.command_mark() else {
                 return;
             };
+            let Some(range) = view.command_accessible_range() else {
+                return;
+            };
+            if !view.command_accepts_byte(range.start) || !view.command_accepts_byte(range.end) {
+                return;
+            }
             marks.activate(false);
             view.push_mark(origin);
             marks.activate(true);
             view.set_tree_focus(false);
-            view.selected_named_command(Command::End);
+            view.command_move(range.end, false);
             let Some(end) = view.command_mark() else {
                 return;
             };
-            view.selected_named_command(Command::Start);
+            view.command_move(range.start, false);
             marks.activate(false);
             view.push_mark(end);
             marks.activate(true);
@@ -98,3 +104,6 @@ pub(super) fn jump<V: SelectedView + ?Sized>(view: &mut V, navigate: impl FnOnce
 pub(super) fn edge(view: &mut dyn SelectedView, motion: Move) {
     jump(view, |view| view.apply_move(motion));
 }
+
+#[cfg(test)]
+mod tests;

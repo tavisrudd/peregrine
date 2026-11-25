@@ -9463,6 +9463,9 @@ impl buffer::CommandEffects for SourceView {
             point.affinity() == Affinity::After,
         ))
     }
+    fn command_accessible_range(&self) -> Option<Range<usize>> {
+        Some(0..self.buffer.resource.text().ok()?.len())
+    }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         LiteralPosition::new(&self.buffer.resource, byte, Affinity::Before).is_some()
     }
