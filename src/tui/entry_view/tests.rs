@@ -135,6 +135,7 @@ impl EntrySnapshot for Snapshot {
                     .find_map(|row| row.target.as_ref().map(|target| target.0.clone()))
             });
         Ok(EntryProjection {
+            segments: Vec::new(),
             keyboard_start_row: 1,
             match_face: crate::faces::SEARCH_MATCH,
             matched: rows
@@ -2800,6 +2801,7 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
         .unwrap(),
     );
     let partial = || EntryProjection {
+        segments: Vec::new(),
         keyboard_start_row: 0,
         match_face: crate::faces::SEARCH_MATCH,
         rows: vec![EntryRow {
@@ -4341,6 +4343,7 @@ fn directory_navigation(root: &Path, size: ScreenSize) -> Navigation {
 fn initial_focus_lookup_has_no_per_row_allocations() {
     let initial = PathBuf::from("/initial");
     let mut projection = EntryProjection {
+        segments: Vec::new(),
         keyboard_start_row: 1,
         match_face: crate::faces::SEARCH_MATCH,
         rows: (0..4096)
@@ -6631,6 +6634,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
                 })
                 .map(Path::to_owned);
             Ok(EntryProjection {
+                segments: Vec::new(),
                 keyboard_start_row: 0,
                 match_face: crate::faces::SEARCH_MATCH,
                 matched: rows.len(),

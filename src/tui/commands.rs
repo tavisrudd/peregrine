@@ -395,6 +395,7 @@ pub(super) fn entry_window(
                 &mut runtime.navigation,
                 path,
                 runtime.frame.display.requested,
+                None,
             );
         }
         entry_view::Action::ToggleRoot => {

@@ -2740,6 +2740,24 @@ is the exception: =Scanner::new= reads it and keeps it as plain data
 keeps its last 512 bytes and records the cut. A retained preview copies the
 records its source resolved. =same_discovery= compares the root's link only.
 
+Target segments live in =EntryProjection::segments=, a sorted side list of
+row indices, cell ranges and component indices counted from the target's
+end. =write_link_target= records and orders them while formatting the
+sanitized, possibly cut target; link-cache records carry no new metadata.
+Root-row rebuilding passes its path's end cell into that same formatter
+and splices over the old root spans. Listings without links allocate no
+segment buffer. The entry retention owner charges its capacity with rows.
+
+Directory mode's listing and own preview pane resolve those cells through
+=segment_targets::hit= and the tree's committed painted extent. The main
+pointer arm also requires the complete =Presentation= witness, including
+generation, owner, geometry and terminal serial. Named segment commands
+precede row/double-click behavior, clear both click detectors, and patch
+hover in the existing row painter. The root out-parameter routes a click
+through =Opening::follow_link=; an earlier component extends its typed
+request, while the last component uses ordinary whole-link following.
+Passive and file-picker preview routing is outside this implementation.
+
 The row builder (=summary::format=) writes a link row as its icon and name
 in the =directory-entry-symlink= face, then =write_link_target= appends
 =" -> "= and the target: the leading part in =directory-entry-symlink-target=,

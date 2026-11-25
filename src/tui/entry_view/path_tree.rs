@@ -798,6 +798,7 @@ impl PathTree {
             }
         }
         Ok(EntryProjection {
+            segments: Vec::new(),
             keyboard_start_row: 0,
             match_face: crate::faces::SEARCH_MATCH,
             matched: targets.len(),

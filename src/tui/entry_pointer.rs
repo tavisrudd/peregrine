@@ -8,7 +8,14 @@ use super::{
     window::{FrameLayout, WindowRef},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use std::time::Instant;
+use pere_core::mode::MajorMode;
+use std::{path::PathBuf, time::Instant};
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum RootChange {
+    Directory(PathBuf, bool),
+    Follow(PathBuf, usize),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Witness {
@@ -154,11 +161,12 @@ pub(super) fn clear_root_hover_outside(
     let Some(entries) = nav.app.entries.as_mut() else {
         return false;
     };
-    let cleared = if !entries.preview_contains(layout, mouse.row as usize, mouse.column as usize) {
-        entries.hover_preview_row(mouse, serial)
-    } else {
-        false
-    };
+    let cleared = entries.clear_preview_row_hover()
+        | if !entries.preview_contains(layout, mouse.row as usize, mouse.column as usize) {
+            entries.hover_preview_row(mouse, serial)
+        } else {
+            false
+        };
     if root_column(entries, current.allocation, current.root_painted_end, mouse).is_some() {
         return cleared;
     }
@@ -184,7 +192,7 @@ pub(super) fn dispatch_with_root(
     layout: FrameLayout,
     serial: Option<u64>,
     mouse: MouseEvent,
-) -> (bool, Option<(std::path::PathBuf, bool)>) {
+) -> (bool, Option<RootChange>) {
     if let Some(result) = dispatch_double(nav, keymap, layout, serial, mouse) {
         return result;
     }
@@ -217,7 +225,7 @@ pub(super) fn dispatch_double(
     layout: FrameLayout,
     serial: Option<u64>,
     mouse: MouseEvent,
-) -> Option<(bool, Option<(std::path::PathBuf, bool)>)> {
+) -> Option<(bool, Option<RootChange>)> {
     if mouse.kind != MouseEventKind::Down(MouseButton::Left) || !mouse.modifiers.is_empty() {
         return None;
     }
@@ -232,6 +240,12 @@ pub(super) fn dispatch_double(
     }
     let mode = nav.major_mode();
     let entries = nav.app.entries.as_mut()?;
+    if entries
+        .segment_target((mouse.row as usize, mouse.column as usize), layout, serial)
+        .is_some()
+    {
+        return None;
+    }
     let target = entries
         .pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now())?;
     super::interaction_context::command(Command::EntrySelectOrAcceptRow, entries.root());
@@ -245,7 +259,7 @@ pub(super) fn dispatch_double(
     super::pointer_context::owner(mode, entries.root());
     super::pointer_context::target(&target);
     let root = match entries.accept_pointer_target(target) {
-        super::entry_view::Action::EnterDirectory(path) => Some((path, true)),
+        super::entry_view::Action::EnterDirectory(path) => Some(RootChange::Directory(path, true)),
         _ => None,
     };
     Some((true, root))
@@ -253,7 +267,7 @@ pub(super) fn dispatch_double(
 
 /// Resolve commands for a parked entry window without changing frame focus.
 pub(super) fn dispatch_window(
-    mode: &'static pere_core::mode::MajorMode,
+    mode: &'static MajorMode,
     entries: &mut super::entry_view::EntryWindow,
     keymap: &mut Keymap,
     layout: FrameLayout,
@@ -283,8 +297,8 @@ fn dispatch_entries(
     current: Witness,
     serial: Option<u64>,
     mouse: MouseEvent,
-    root: Option<&mut Option<(std::path::PathBuf, bool)>>,
-    resolve: impl FnOnce(PointerArea) -> Option<(Command, &'static pere_core::mode::MajorMode)>,
+    root: Option<&mut Option<RootChange>>,
+    resolve: impl FnOnce(PointerArea) -> Option<(Command, &'static MajorMode)>,
 ) -> bool {
     if current.owner.frame != layout.frame || current.owner.window != layout.window {
         return false;
@@ -293,6 +307,30 @@ fn dispatch_entries(
     let row = mouse.row as usize;
     let rect = current.allocation;
     let now = Instant::now();
+    if matches!(
+        mouse.kind,
+        MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
+    ) && entries.pointer_presentation().current(current, serial)
+        && let Some((link, segment)) = entries.segment_target((row, column), layout, serial)
+    {
+        let Some((command, _)) = resolve(PointerArea::DirectoryLinkSegment) else {
+            return false;
+        };
+        super::interaction_context::command(command, entries.root());
+        if command == Command::EntryLinkHover {
+            return entries.preview_row_hover(row, column, layout)
+                | entries.hover_preview_row(mouse, serial);
+        }
+        if command == Command::EntryLinkClick {
+            let follow = RootChange::Follow(link.to_owned(), segment.from_end);
+            entries.clear_segment_click();
+            if let Some(root) = root {
+                *root = Some(follow);
+            }
+            return true;
+        }
+        return false;
+    }
     if entries.preview_contains(layout, row, column)
         && matches!(
             mouse.kind,
@@ -333,11 +371,12 @@ fn dispatch_entries(
     } else {
         PointerArea::DirectoryRow
     };
-    let cleared = if area != PointerArea::DirectoryRoot {
-        entries.root_segment_hover(None)
-    } else {
-        false
-    };
+    let cleared = entries.clear_preview_row_hover()
+        | if area != PointerArea::DirectoryRoot {
+            entries.root_segment_hover(None)
+        } else {
+            false
+        };
     let Some((command, mode)) = resolve(area) else {
         return cleared;
     };
@@ -357,7 +396,7 @@ fn dispatch_entries(
             .filter(|path| *path != entries.root())
             && let Some(root) = root
         {
-            *root = Some((path.to_owned(), false));
+            *root = Some(RootChange::Directory(path.to_owned(), false));
         }
         return true;
     }

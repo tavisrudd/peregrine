@@ -630,11 +630,20 @@ While a follow is pending, root toggling is refused. `RET` continues to use the
 link's own path: entering `proj/doclink` keeps that spelling, and `C-l` returns
 to `proj`.
 
+In directory mode's listing and its own preview pane, hover a shown link-target
+component to bold it, or click it to follow that directory while keeping the query.
+This also applies to the linked root row. A final file component selects the file
+in its resolved directory, as `C-j` does. Earlier components of a broken link can
+still lead to existing directories. The arrow and `…` marker keep ordinary row
+behavior; a partly shown component remains clickable. The worker rereads the
+link, so a changed or missing target reports its current failure. `M-,` returns
+from a segment follow. A segment click does not select or double-click its row.
+
 Each window remembers the directories it showed, as a browser's back and forward
 buttons do. `M-,` (`core/directory-history-back`) returns to the previous one and
 `C-M-,` (`core/directory-history-forward`) goes forward again. A step is any change
 of root (`RET` into a directory, `C-j` following a link, `C-l`, `M-.`, a root path
-segment click, a zoxide jump) and any preview click that moves the selection or
+segment click, a link-target segment click, a zoxide jump) and any preview click that moves the selection or
 clears the query.
 Each step restores the root with its query, editing cursor and selected entry,
 and the preview of that entry; the listing on screen stays until the restored one

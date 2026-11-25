@@ -1,5 +1,6 @@
 //! Follow real project links through the re-root and directory-history owner.
 use super::*;
+use crate::mode::DIRECTORY_MODE;
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
@@ -27,7 +28,7 @@ fn project() -> (FileFixture, PathBuf, PathBuf) {
 }
 
 fn follow(nav: &mut Navigation, path: PathBuf) {
-    let opening = Opening::follow_link(nav, path, SIZE);
+    let opening = Opening::follow_link(nav, path, SIZE, None);
     install(nav, opening);
 }
 
@@ -76,7 +77,7 @@ fn file_follow_selects_the_resolved_file_and_keeps_pending_edits() {
     let mut nav = directory_navigation(&project, SIZE);
     search(&mut nav, "guide", 2);
     select(&mut nav, &project.join("guide.org"));
-    let opening = Opening::follow_link(&mut nav, project.join("guide.org"), SIZE).unwrap();
+    let opening = Opening::follow_link(&mut nav, project.join("guide.org"), SIZE, None).unwrap();
     search(&mut nav, "guide ", 3);
     install(&mut nav, Some(opening));
     assert_eq!(
@@ -191,7 +192,7 @@ fn unlisted_resolved_file_echoes_and_keeps_the_new_root() {
 fn pending_follow_refuses_toggle_and_back_cancels_it() {
     let (_fixture, project, dotfiles) = project();
     let mut nav = directory_navigation(&project, SIZE);
-    let mut pending = Opening::follow_link(&mut nav, project.join("docs"), SIZE);
+    let mut pending = Opening::follow_link(&mut nav, project.join("docs"), SIZE, None);
     assert!(matches!(
         Opening::toggle_root(&mut nav, pending.as_ref(), SIZE),
         Err("Cannot toggle roots while following a link")
@@ -271,7 +272,7 @@ fn hidden_follow_target_leaves_the_full_body_for_the_listing() {
         let mut nav = directory_navigation(&project, size);
         search(&mut nav, "notes", 2);
         select(&mut nav, &project.join("notes.org"));
-        let opening = Opening::follow_link(&mut nav, project.join("notes.org"), size);
+        let opening = Opening::follow_link(&mut nav, project.join("notes.org"), size, None);
         install(&mut nav, opening);
         let layout = nav.app.frame_layout();
         let entries = entries(&mut nav);
@@ -284,7 +285,7 @@ fn hidden_follow_target_leaves_the_full_body_for_the_listing() {
 fn follow_segment(nav: &mut Navigation, link: PathBuf, from_end: usize) -> Opening {
     Opening::reroot_selecting(
         nav,
-        &crate::mode::DIRECTORY_MODE,
+        &DIRECTORY_MODE,
         RootRequest::FollowSegment(link, from_end),
         None,
         None,
@@ -305,6 +306,11 @@ fn clicked_prefixes_resolve_raw_components_and_keep_history() {
     fs::create_dir(project.join(raw)).unwrap();
     symlink(Path::new(raw).join("missing"), project.join("raw-link")).unwrap();
     symlink("./../dotfiles/docs", project.join("dots")).unwrap();
+    symlink(
+        Path::new(OsStr::from_bytes(b"../dotfiles/\xffmissing/guide.org")),
+        project.join("raw-target"),
+    )
+    .unwrap();
     for (name, from_end, expected) in [
         ("docs", 2, project.parent().unwrap().to_owned()),
         ("docs", 1, dotfiles.clone()),
@@ -316,6 +322,7 @@ fn clicked_prefixes_resolve_raw_components_and_keep_history() {
             PathBuf::from("/"),
         ),
         ("raw-link", 1, project.join(raw)),
+        ("raw-target", 2, dotfiles.clone()),
         ("dots", 3, project.clone()),
     ] {
         let mut nav = directory_navigation(&project, SIZE);

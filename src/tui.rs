@@ -7145,9 +7145,20 @@ fn run_core_loop(
                             if changed {
                                 runtime.frame.optional_dirty |= frame_state::PREVIEW_READY_DIRTY;
                             }
-                            if let Some((root, enter_directory)) = root {
-                                pending_entries =
-                                    start_entry_directory(runtime, root, enter_directory);
+                            if let Some(root) = root {
+                                pending_entries = match root {
+                                    entry_pointer::RootChange::Directory(root, enter) => {
+                                        start_entry_directory(runtime, root, enter)
+                                    }
+                                    entry_pointer::RootChange::Follow(link, index) => {
+                                        entry_view::Opening::follow_link(
+                                            &mut runtime.navigation,
+                                            link,
+                                            runtime.frame.display.requested,
+                                            Some(index),
+                                        )
+                                    }
+                                };
                                 runtime.frame.display.redraw.request();
                             }
                             break 'turn Ok(Continue);

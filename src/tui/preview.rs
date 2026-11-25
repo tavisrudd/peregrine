@@ -36,6 +36,7 @@ use super::{
     async_open::{Latest, LatestWorker},
     buffer::{PickerRows, STYLE_HOLD_LIMIT},
     entry_pointer,
+    entry_view::Segment,
     file_picker::PickerOrigin,
     navigation::{BufferKey, Navigation, PreviewedBuffer, load_preview},
 };
@@ -1556,6 +1557,19 @@ impl AuxiliaryPreview {
             .buffer
             .view()
             .pointer_target(row, column, painted.layout)
+    }
+    pub(super) fn segment_target(
+        &self,
+        at: (usize, usize),
+        serial: Option<u64>,
+    ) -> Option<Segment<'_>> {
+        let painted = self.painted_auxiliary(serial)?;
+        self.committed_selection(serial).then_some(())?;
+        self.engine
+            .auxiliary_shown()?
+            .buffer
+            .view()
+            .segment_target(at, painted.layout)
     }
     /// Hover shares the ordinary buffer capability and rejects a replaced,
     /// resized or unpublished provider before reading its cached row facts.

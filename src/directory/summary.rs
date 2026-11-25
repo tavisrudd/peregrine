@@ -1,5 +1,6 @@
-use super::links::{LinkView, resolve_drawn};
+use super::links::{LinkView, link_components, resolve_drawn};
 use super::{Children, ContentScope, EntryKind, Facts, LinkTarget, QueryFacts};
+use crate::entry_source::EntrySegment;
 use crate::event_trace;
 use crate::faces::{OUTLINE_FRONT_MATTER, OUTLINE_PATH, SEARCH_LINE, SyntaxColours, SyntaxTheme};
 use crate::glyph_width::visible_width;
@@ -11,6 +12,7 @@ use pere_core::faces::FaceRef;
 use pere_core::mode::{Catalog, Icon, MajorMode};
 use std::{
     collections::{HashSet, VecDeque},
+    ffi::OsStr,
     fmt::Write,
     mem::size_of,
     ops::{Range, RangeInclusive},
@@ -41,6 +43,7 @@ pub(crate) struct Row {
 
 #[derive(Debug)]
 pub(crate) struct Summary {
+    pub(crate) segments: Vec<EntrySegment>,
     pub(crate) rows: Vec<Row>,
     pub(crate) matched: usize,
     pub(crate) selected: Option<usize>,
@@ -341,6 +344,7 @@ pub(super) fn format(
     drop(link_stage);
     let _rows_stage = event_trace::stage("directory summary rows");
     let mut rows = Vec::with_capacity(*used);
+    let mut segments = Vec::new();
     // Each item carries the displayed level of its row: a compacted chain
     // shares one row, so its entries below the first take no level. The
     // last item is the entry whose name starts the row: the item itself, or
@@ -644,7 +648,15 @@ pub(super) fn format(
                 columns.saturating_sub(visible_width(&text))
             };
             let bare = query.content(tree.source(tail)).is_some();
-            write_link_target(&mut text, link, room, bare, catalog, file_face);
+            write_link_target(
+                &mut text,
+                link,
+                room,
+                bare,
+                catalog,
+                file_face,
+                (&mut segments, rows.len(), 0),
+            );
         }
         // Each segment's spans are sorted and unique within its label, and
         // the segments follow one another: the row's spans need no sort.
@@ -705,6 +717,7 @@ pub(super) fn format(
         }
     }
     Ok(Summary {
+        segments,
         overflow: rows.len() > budget,
         rows,
         matched: *matched,
@@ -1232,6 +1245,7 @@ pub(crate) fn write_link_target(
     bare: bool,
     catalog: &Catalog,
     file_face: Option<FaceRef>,
+    segments: (&mut Vec<EntrySegment>, usize, usize),
 ) {
     let resolved = link.resolved;
     let broken = matches!(resolved, LinkTarget::Broken | LinkTarget::Unreadable);
@@ -1263,6 +1277,29 @@ pub(crate) fn write_link_target(
         let _ = write!(text, "{OUTLINE_FRONT_MATTER}@\x1b[0m");
         return;
     };
+    let (segments, row, offset) = segments;
+    let first = segments.len();
+    if resolved != LinkTarget::Unreadable {
+        let base =
+            offset + visible_width(text) + LINK_ARROW_CELLS + usize::from(start > 0 || stored_cut);
+        let mut end = target.len();
+        for (from_end, part) in link_components(OsStr::new(target)).rev().enumerate() {
+            let name = target[..end].trim_end_matches('/');
+            let begin = name.len().saturating_sub(part.len());
+            if end > start && !(stored_cut && part == OsStr::new("/")) {
+                let left = base + visible_width(&target[start..begin.max(start)]);
+                let right =
+                    base + visible_width(&target[start..end]) + usize::from(from_end == 0) * slash;
+                segments.push(EntrySegment {
+                    row,
+                    cells: left..right,
+                    from_end,
+                });
+            }
+            end = begin;
+        }
+    }
+    segments[first..].reverse();
     let _ = write!(text, " {arrow}->\x1b[0m ");
     if start > 0 || stored_cut {
         let _ = write!(text, "{OUTLINE_FRONT_MATTER}…\x1b[0m");

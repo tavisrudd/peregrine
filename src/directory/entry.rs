@@ -6,7 +6,7 @@ use super::{
 };
 use crate::entry_source::{
     EntryPolicy, EntryPreviewPlacement, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
-    EntrySnapshot, PreviewSearchQuery, QuerySession, RowSelects,
+    EntrySegment, EntrySnapshot, PreviewSearchQuery, QuerySession, RowSelects,
 };
 use crate::faces::{DIRECTORY_SEARCH_MATCH, settings};
 use crate::position::SourceHint;
@@ -63,12 +63,26 @@ impl EntrySnapshot for Facts {
     fn initial_selection(&self) -> Option<&Path> {
         Some(&self.root)
     }
-    fn root_link_text(&self, catalog: &Catalog, room: usize) -> Option<String> {
+    fn root_link_text(
+        &self,
+        catalog: &Catalog,
+        room: usize,
+        base: usize,
+        segments: &mut Vec<EntrySegment>,
+    ) -> Option<String> {
         // The root's own link was read with the scan: no lock, no system
         // call, so the UI thread may ask.
         let link = self.root_link()?;
         let mut text = String::new();
-        write_link_target(&mut text, link.view(), room, false, catalog, None);
+        write_link_target(
+            &mut text,
+            link.view(),
+            room,
+            false,
+            catalog,
+            None,
+            (segments, 0, base),
+        );
         Some(text)
     }
     fn prepare(
@@ -425,6 +439,7 @@ fn project_occurrences(
                 .and_then(|row| row.target.as_ref().map(|target| target.0.clone()))
         });
     Ok(EntryProjection {
+        segments: Vec::new(),
         keyboard_start_row: 0,
         match_face: DIRECTORY_SEARCH_MATCH,
         overflow: rows.len() > budget,
@@ -497,6 +512,7 @@ fn project_directory(
         });
     }
     Ok(EntryProjection {
+        segments: summary.segments,
         keyboard_start_row: 1,
         match_face: DIRECTORY_SEARCH_MATCH,
         selected: summary.selected.map(|id| facts.path(id)),

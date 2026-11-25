@@ -2,6 +2,7 @@
 use crate::directory::link_components;
 use crate::entry_source::EntryPreviewPlacement;
 use crate::entry_source::PreviewSearchQuery;
+use crate::faces::BOLD;
 use crate::glyph_width::visible_width;
 use crate::paths::{absolute_from_working_directory, display_home_path};
 use crate::root_policy::RootPolicy;
@@ -14,7 +15,8 @@ use crate::directory::DirectoryQueryProjection;
 use crate::entry_source::SnapshotOwner;
 use crate::entry_source::{
     EntryLoad, EntryPolicy, EntryProjection, EntryQuery, EntryRow, EntrySearchOptions,
-    EntrySnapshot, EntrySource, NavigationContinuation, OwnedSnapshot, QuerySession, RowSelects,
+    EntrySegment, EntrySnapshot, EntrySource, NavigationContinuation, OwnedSnapshot, QuerySession,
+    RowSelects,
 };
 use crate::mode::ModeCapabilities as _;
 use crate::retirement::Retired;
@@ -28,7 +30,7 @@ use rustix::io::Errno;
 pub(super) mod speculative;
 use super::{
     App, ScreenSize,
-    canvas::{Canvas, Rect},
+    canvas::{Canvas, Patch, Rect},
     keymap::Command,
     motion::{OutlineLevels, PointMotion},
     navigation::{Buffer, BufferKey, DocumentBuffer, Leave, Navigation, OwnedBuffer},
@@ -53,6 +55,7 @@ use std::{
     collections::VecDeque,
     fs,
     io::{self, ErrorKind},
+    mem::size_of,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -621,8 +624,8 @@ impl<K: PartialEq, D, V> BoundedQueryHistory<K, D, V> {
     fn admit_value(&mut self, key: K, domain: D, value: V, bytes: usize) {
         let bytes = bytes
             // Include vector spare capacity, Arc headers and owner bookkeeping.
-            .saturating_add(4 * std::mem::size_of::<CompletedQuery<K, D, V>>())
-            .saturating_add(std::mem::size_of::<Self>() + 128);
+            .saturating_add(4 * size_of::<CompletedQuery<K, D, V>>())
+            .saturating_add(size_of::<Self>() + 128);
         if bytes > QUERY_HISTORY_BYTES || QUERY_HISTORY_ENTRIES == 0 {
             self.clear();
             return;
@@ -1040,6 +1043,7 @@ pub(super) struct EntryWindow {
     preferred_target: Option<EntryIdentity>,
     pending_preview_target: Option<PathBuf>,
     preview_hover_row: Option<usize>,
+    segment_hover: Option<(usize, usize, usize)>,
     startup_location: Option<StartupLocation>,
     pub(super) tree: OutlineTree,
     click_target: Option<PathBuf>,
@@ -1253,6 +1257,7 @@ impl EntryWindow {
             query: String::new(),
             input_cursor: 0,
             projection: EntryProjection {
+                segments: Vec::new(),
                 keyboard_start_row: 1,
                 match_face: crate::faces::SEARCH_MATCH,
                 rows: Vec::new(),
@@ -1268,6 +1273,7 @@ impl EntryWindow {
             preferred_target: None,
             pending_preview_target: None,
             preview_hover_row: None,
+            segment_hover: None,
             startup_location: None,
             tree: OutlineTree::new(0),
             click_target: None,
@@ -2390,11 +2396,21 @@ impl EntryWindow {
             );
             // The target takes the cells the path leaves on the listing.
             let columns = prepared.size.map_or(self.size.0, |size| size.0);
-            let room = columns.saturating_sub(start + visible_width(&self.root_path.text));
+            let base = start + visible_width(&self.root_path.text);
+            let room = columns.saturating_sub(base);
+            let mut segments = Vec::new();
             self.root_link = self
                 .registry()
-                .and_then(|registry| self.snapshot.root_link_text(&registry.modes, room))
+                .and_then(|registry| {
+                    self.snapshot
+                        .root_link_text(&registry.modes, room, base, &mut segments)
+                })
                 .unwrap_or_default();
+            let end = prepared
+                .projection
+                .segments
+                .partition_point(|segment| segment.row == 0);
+            prepared.projection.segments.splice(..end, segments);
             row.text =
                 Self::root_row_text(&self.root_path, icon, &self.root_segments, &self.root_link);
         }
@@ -2910,6 +2926,7 @@ impl EntryWindow {
         self.notice = error;
         self.pointer_generation = self.pointer_generation.wrapping_add(1);
         self.projection = EntryProjection {
+            segments: Vec::new(),
             keyboard_start_row: 0,
             match_face: crate::faces::SEARCH_MATCH,
             rows: Vec::new(),
@@ -3025,6 +3042,7 @@ impl EntryWindow {
         let old = std::mem::replace(
             &mut self.projection,
             EntryProjection {
+                segments: Vec::new(),
                 keyboard_start_row: 1,
                 match_face: crate::faces::SEARCH_MATCH,
                 rows: Vec::new(),
@@ -3601,12 +3619,20 @@ impl EntryWindow {
         column: usize,
         layout: FrameLayout,
     ) -> bool {
-        let next = self.preview_row_at(row, column, layout);
-        super::segment_targets::update(&mut self.preview_hover_row, next)
+        let segment = self
+            .segment_target((row, column), layout, None)
+            .map(|(_, segment)| (segment.row, segment.cells.start, segment.cells.end));
+        let next = segment
+            .is_none()
+            .then(|| self.preview_row_at(row, column, layout))
+            .flatten();
+        super::segment_targets::update(&mut self.segment_hover, segment)
+            | super::segment_targets::update(&mut self.preview_hover_row, next)
     }
 
     pub(super) fn clear_preview_row_hover(&mut self) -> bool {
-        super::segment_targets::update(&mut self.preview_hover_row, None)
+        super::segment_targets::update(&mut self.segment_hover, None)
+            | super::segment_targets::update(&mut self.preview_hover_row, None)
     }
 
     pub(super) fn hover_preview_row(
@@ -3619,9 +3645,10 @@ impl EntryWindow {
 
     /// Resolve a real listing row, excluding empty space and omission rows.
     fn preview_row_at(&self, row: usize, column: usize, layout: FrameLayout) -> Option<usize> {
-        if self.presentation != EntryPresentation::Preview {
-            return None;
-        }
+        (self.presentation == EntryPresentation::Preview).then_some(())?;
+        self.painted_row_at(row, column, layout)
+    }
+    fn painted_row_at(&self, row: usize, column: usize, layout: FrameLayout) -> Option<usize> {
         let rect = self.allocations(layout).entries;
         let local_column = column.checked_sub(rect.x)?;
         if local_column >= rect.width {
@@ -3642,6 +3669,28 @@ impl EntryWindow {
         super::segment_targets::hit_painted(local_column, end, [(0, rect.width, index)])
     }
 
+    pub(super) fn segment_target(
+        &self,
+        at: (usize, usize),
+        frame: FrameLayout,
+        serial: Option<u64>,
+    ) -> Option<Segment<'_>> {
+        let Some(row) = self.painted_row_at(at.0, at.1, frame) else {
+            return self.preview.segment_target(at, serial);
+        };
+        let column = at.1.checked_sub(self.allocations(frame).entries.x)?;
+        let segments = &self.projection.segments;
+        let first = segments.partition_point(|segment| segment.row < row);
+        let segment = super::segment_targets::hit(
+            column,
+            segments[first..]
+                .iter()
+                .take_while(|segment| segment.row == row)
+                .map(|segment| (segment.cells.start, segment.cells.end, segment)),
+        )?;
+        let entry = &self.projection.rows[row];
+        Some((&entry.target.as_ref()?.0, segment))
+    }
     pub(super) fn preview_row_target(
         &self,
         row: usize,
@@ -3894,6 +3943,10 @@ impl EntryWindow {
         self.select_index(index);
         true
     }
+    pub(super) fn clear_segment_click(&mut self) {
+        self.click_target = None;
+        self.tree.last_click = None;
+    }
     pub(super) fn pointer_double_click(
         &mut self,
         cell: (usize, usize),
@@ -3985,8 +4038,13 @@ impl EntryWindow {
                 row,
                 0,
                 visible_width(&entry.text).min(pair.entries.width),
-                super::canvas::Patch::face(&crate::faces::BOLD),
+                Patch::face(&BOLD),
             );
+        }
+        if let Some((row, start, end)) = self.segment_hover
+            && let Some(row) = row.checked_sub(self.tree.top)
+        {
+            rows.patch(row, start, end, Patch::face(&BOLD));
         }
         if root_repainted {
             self.root_painted_end = first_painted
@@ -4703,14 +4761,15 @@ fn prepare_speculative_load(
         return Ok(None);
     }
     let mut retained = fact_bytes
-        .saturating_add(entries.projection.rows.capacity() * std::mem::size_of::<EntryRow>())
-        .saturating_add(entries.selectable.capacity() * std::mem::size_of::<usize>())
-        .saturating_add(entries.matches.capacity() * std::mem::size_of::<usize>());
+        .saturating_add(entries.projection.rows.capacity() * size_of::<EntryRow>())
+        .saturating_add(entries.projection.segments.capacity() * size_of::<EntrySegment>())
+        .saturating_add(entries.selectable.capacity() * size_of::<usize>())
+        .saturating_add(entries.matches.capacity() * size_of::<usize>());
     for row in &entries.projection.rows {
         permit.check()?;
         retained = retained
             .saturating_add(row.text.capacity())
-            .saturating_add(row.highlights.capacity() * std::mem::size_of::<(usize, usize)>())
+            .saturating_add(row.highlights.capacity() * size_of::<(usize, usize)>())
             .saturating_add(
                 row.target
                     .as_ref()
@@ -5014,6 +5073,7 @@ fn prepare_seed_provider(
 
 /// Re-root requests share preparation and installation; only a followed link
 /// needs its destination and fresh project endpoints resolved on the worker.
+pub(super) type Segment<'a> = (&'a Path, &'a EntrySegment);
 pub(super) enum RootRequest {
     Directory(PathBuf),
     FollowLink(PathBuf),
@@ -5331,15 +5391,15 @@ impl Opening {
         nav: &mut Navigation,
         link: PathBuf,
         size: ScreenSize,
+        segment: Option<usize>,
     ) -> Option<Self> {
-        Self::reroot_selecting(
-            nav,
-            nav.major_mode(),
-            RootRequest::FollowLink(link),
-            None,
-            None,
-            size,
-        )
+        let index = segment.unwrap_or(0);
+        let request = if index == 0 {
+            RootRequest::FollowLink(link)
+        } else {
+            RootRequest::FollowSegment(link, index)
+        };
+        Self::reroot_selecting(nav, nav.major_mode(), request, None, None, size)
     }
 
     /// The re-root opening: load `root` on a worker, with `saved`'s query,

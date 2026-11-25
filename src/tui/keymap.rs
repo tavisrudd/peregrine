@@ -126,6 +126,7 @@ pub(super) enum PointerArea {
     /// A selectable row in a generated directory tree.
     DirectoryRow,
     DirectoryRoot,
+    DirectoryLinkSegment,
     DirectoryPreview,
     /// The filename cells in a window's modeline.
     ModelineFilename,
@@ -310,6 +311,8 @@ pub(crate) enum Command {
     EntrySelectOrAcceptRow,
     EntryRootClick,
     EntryRootHover,
+    EntryLinkClick,
+    EntryLinkHover,
     EntryPreviewClick,
     EntryPreviewHover,
     EntryParent,
@@ -1232,6 +1235,14 @@ impl Keymap {
             ("ESC", Command::BuryBuffer),
             ("C-g", Command::BuryBuffer),
             ("C-r", Command::EntryPreviousMatch),
+            (
+                "<directory-link-segment> <down-mouse-1>",
+                Command::EntryLinkClick,
+            ),
+            (
+                "<directory-link-segment> <mouse-motion>",
+                Command::EntryLinkHover,
+            ),
             ("<directory-root> <down-mouse-1>", Command::EntryRootClick),
             ("<directory-root> <mouse-motion>", Command::EntryRootHover),
             (
@@ -2192,6 +2203,8 @@ builtin_identities! {
     EntrySelectOrAcceptRow => Id::in_mode(Mode::EntrySearch, "select-or-accept-row"),
     EntryRootClick => Id::in_mode(Mode::EntrySearch, "root-click"),
     EntryRootHover => Id::in_mode(Mode::EntrySearch, "root-hover"),
+    EntryLinkClick => Id::in_mode(Mode::EntrySearch, "link-segment-click"),
+    EntryLinkHover => Id::in_mode(Mode::EntrySearch, "link-segment-hover"),
     EntryPreviewClick => Id::in_mode(Mode::EntrySearch, "preview-click"),
     EntryPreviewHover => Id::in_mode(Mode::EntrySearch, "preview-hover"),
     EntryParent => Id::global("directory-parent"),
@@ -2512,6 +2525,10 @@ impl Command {
             Self::EntrySelectOrAcceptRow => {
                 "Select the clicked directory row; double click to accept it."
             }
+            Self::EntryLinkClick => {
+                "Follow the clicked symbolic-link target segment, keeping the query."
+            }
+            Self::EntryLinkHover => "Highlight the symbolic-link target segment under the pointer.",
             Self::EntryRootClick => {
                 "Browse the clicked root path directory; the current root stays unchanged."
             }
@@ -2988,6 +3005,8 @@ impl Command {
                 | Self::EntrySelectOrAcceptRow
                 | Self::EntryRootClick
                 | Self::EntryRootHover
+                | Self::EntryLinkClick
+                | Self::EntryLinkHover
                 | Self::EntryPreviewClick
                 | Self::EntryPreviewHover
                 | Self::EntryParent
@@ -3132,6 +3151,8 @@ impl Command {
             }
             Self::EntryRootClick
             | Self::EntryRootHover
+            | Self::EntryLinkClick
+            | Self::EntryLinkHover
             | Self::EntryPreviewClick
             | Self::EntryPreviewHover
             | Self::EntrySearch
@@ -3359,6 +3380,10 @@ impl KeyChord {
                 out.push_str("<directory-preview>");
                 return out;
             }
+            ChordKey::Area(PointerArea::DirectoryLinkSegment) => {
+                out.push_str("<directory-link-segment>");
+                return out;
+            }
             ChordKey::Area(PointerArea::DirectoryRoot) => {
                 out.push_str("<directory-root>");
                 return out;
@@ -3542,6 +3567,12 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
     if lower == "directory-preview" {
         return Ok(KeyChord {
             key: ChordKey::Area(PointerArea::DirectoryPreview),
+            modifiers,
+        });
+    }
+    if lower == "directory-link-segment" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::DirectoryLinkSegment),
             modifiers,
         });
     }

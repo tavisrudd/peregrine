@@ -544,7 +544,10 @@ fn clicks_land_on_painted_rows_while_replacement_rows_prepare() {
                 click(rect.x + ancestor_col, rect.y)
             )
             .1
-            .map(|(path, _)| path),
+            .map(|change| match change {
+                RootChange::Directory(path, _) => path,
+                _ => panic!("directory reroot"),
+            }),
             Some(ancestor),
             "width {width}: the click follows the painted root segment"
         );
@@ -648,12 +651,12 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
                     && let super::super::entry_view::Action::EnterDirectory(path) =
                         entries.named_command(Command::MenuAccept)
                 {
-                    root = Some((path, true));
+                    root = Some(RootChange::Directory(path, true));
                 }
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
-            assert_eq!(root, Some((path.join(name), true)));
+            assert_eq!(root, Some(RootChange::Directory(path.join(name), true)));
         } else {
             assert!(second.1.is_none());
             let entries = nav.app.entries.as_mut().unwrap();
@@ -927,7 +930,10 @@ fn root_segments_use_painted_witness_and_named_pointer_commands() {
             )
             .1
             .as_ref()
-            .map(|(path, _)| path.as_path()),
+            .map(|change| match change {
+                RootChange::Directory(path, _) => path.as_path(),
+                _ => panic!("directory reroot"),
+            }),
             Some(ancestor)
         );
         assert!(
@@ -996,7 +1002,10 @@ fn truncated_root_row_only_routes_visible_proved_segments() {
         )
         .1
         .as_ref()
-        .map(|(path, _)| path.as_path()),
+        .map(|change| match change {
+            RootChange::Directory(path, _) => path.as_path(),
+            _ => panic!("directory reroot"),
+        }),
         Some(ancestor)
     );
     assert_eq!(
@@ -1527,3 +1536,5 @@ fn directory_preview_click_uses_keymap_and_clears_excluding_query() {
         }
     }
 }
+
+mod segment_clicks;

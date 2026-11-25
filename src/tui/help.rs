@@ -426,7 +426,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Directory trees",
-        intro: "x f and C-x C-f open the temporary directory view at the project root or invocation directory; modeline path segments open their directory and the filename opens its containing directory; M-. and C-x C-f within it share the root-toggle and directory-zoom return action. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter or a double click opens files or reroots at directories. C-j follows a symbolic link to its fully resolved directory, or selects its resolved file in the containing directory, keeping the query. Hover a root path segment to highlight it; click an ancestor segment to browse it. The current root segment does nothing. M-, goes back to the directory this window showed before (after Enter into a directory, C-l, M-., a root segment click or a preview click), restoring its query, cursor and selection; C-M-, goes forward again where the terminal reports it, and M-x reaches it elsewhere. The selected path in the modeline has the same hover; clicking a directory segment browses it in this view, and its basename does nothing. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
+        intro: "x f and C-x C-f open the temporary directory view at the project root or invocation directory; modeline path segments open their directory and the filename opens its containing directory; M-. and C-x C-f within it share the root-toggle and directory-zoom return action. It filters with Orderless terms. Preview appears above the tree on narrow screens and to its right on wide screens. Enter or a double click opens files or reroots at directories. C-j follows a symbolic link to its fully resolved directory, or selects its resolved file in the containing directory, keeping the query. Hover or click link-target components in the listing or its preview to follow them, keeping the query; M-, returns. Hover a root path segment to highlight it; click an ancestor segment to browse it. The current root segment does nothing. M-, goes back to the directory this window showed before (after Enter into a directory, C-l, M-., a root segment click or a preview click), restoring its query, cursor and selection; C-M-, goes forward again where the terminal reports it, and M-x reaches it elsewhere. The selected path in the modeline has the same hover; clicking a directory segment browses it in this view, and its basename does nothing. Escape or C-g closes the view and returns to its invoking buffer. The query remains while this view is active, including under overlays; C-u clears it. A new x d starts fresh.",
         commands: &[
             Command::EntrySearch,
             Command::EntryNextMatch,
@@ -437,6 +437,8 @@ const AREAS: &[Area] = &[
             Command::EntryPreviewHover,
             Command::EntryRootClick,
             Command::EntryRootHover,
+            Command::EntryLinkClick,
+            Command::EntryLinkHover,
             Command::EntryParent,
             Command::EntryToggleRoot,
             Command::EntryFollowLink,

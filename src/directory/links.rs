@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 /// Raw slash-separated components, preserving dots and the absolute root.
-pub(crate) fn link_components(path: &OsStr) -> impl Iterator<Item = &OsStr> {
+pub(crate) fn link_components(path: &OsStr) -> impl DoubleEndedIterator<Item = &OsStr> {
     let bytes = path.as_bytes();
     bytes
         .starts_with(b"/")

@@ -2852,11 +2852,15 @@ fn a_root_that_is_a_link_reads_name_arrow_target() {
     let catalog = &crate::test_fixtures::CATALOG;
     assert_eq!(
         facts
-            .root_link_text(catalog, usize::MAX)
+            .root_link_text(catalog, usize::MAX, 0, &mut Vec::new())
             .map(|text| pere_text::strip_ansi(&text)),
         Some(" -> real/".to_owned())
     );
-    assert_eq!(tree.facts().root_link_text(catalog, usize::MAX), None);
+    assert_eq!(
+        tree.facts()
+            .root_link_text(catalog, usize::MAX, 0, &mut Vec::new()),
+        None
+    );
 }
 
 #[test]
@@ -2921,7 +2925,7 @@ fn a_link_row_selects_by_its_scanned_kind() {
 }
 
 #[test]
-fn link_rows_allocate_no_more_than_file_rows() {
+fn link_rows_share_one_segment_buffer() {
     let links = Tree::new();
     let files = Tree::new();
     let long = Tree::new();
@@ -2950,13 +2954,50 @@ fn link_rows_allocate_no_more_than_file_rows() {
     };
     // The first summary above warmed the link cache: no read repeats. The
     // drawn links' local copy costs its two buffers, presized from the
-    // cache's mean target length, so long targets add no growth.
+    // cache's mean target length. Segment cells share one growing side list.
     let (links, long, files) = (
         count(&links.facts()),
         count(&long.facts()),
         count(&files.facts()),
     );
-    assert!(links <= files + 2, "links {links}, files {files}");
+    assert!(links <= files + 6, "links {links}, files {files}");
     // `real/x/` adds one row to the long tree.
-    assert!(long <= links + 3, "long {long}, links {links}");
+    assert!(long <= links + 8, "long {long}, links {links}");
+}
+
+#[test]
+fn link_segments_name_only_visible_target_components() {
+    let (tree, _) = link_fixture();
+    let facts = tree.facts();
+    let summary = facts
+        .summary("", 40, None, &WorkerPermit::for_test())
+        .unwrap();
+    assert!(
+        summary
+            .segments
+            .windows(2)
+            .all(|pair| (pair[0].row, pair[0].cells.start) < (pair[1].row, pair[1].cells.start))
+    );
+    for name in ["doclink", "raw", "ctl", "long", "outside", "nested/uplink"] {
+        let entry = facts.entry_at(&tree.0.join(name)).unwrap();
+        let targets: Vec<_> = summary
+            .segments
+            .iter()
+            .filter(|target| summary.rows[target.row].entry == Some(entry))
+            .collect();
+        assert!(!targets.is_empty(), "{name}");
+        for target in targets {
+            let text = pere_text::strip_ansi(&summary.rows[target.row].text);
+            assert!(target.cells.start >= visible_width(text.split(" -> ").next().unwrap()) + 4);
+            assert!(target.cells.end <= visible_width(&text));
+        }
+    }
+    assert!(
+        Tree::new()
+            .facts()
+            .summary("", 10, None, &WorkerPermit::for_test())
+            .unwrap()
+            .segments
+            .is_empty()
+    );
 }

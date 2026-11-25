@@ -15,7 +15,7 @@ use std::{
     collections::HashMap,
     ffi::OsString,
     mem::take,
-    ops::Deref,
+    ops::{Deref, Range},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -136,7 +136,13 @@ pub(crate) trait EntrySnapshot: Send + Sync + Any {
     /// When the listed root is itself a link: the styled ` -> target` its
     /// root row shows after the name, given `room` cells after the name.
     /// Read from facts a worker already gathered; no file system call.
-    fn root_link_text(&self, _catalog: &Catalog, _room: usize) -> Option<String> {
+    fn root_link_text(
+        &self,
+        _catalog: &Catalog,
+        _room: usize,
+        _base: usize,
+        _segments: &mut Vec<EntrySegment>,
+    ) -> Option<String> {
         None
     }
     fn prepare_scoped_query(
@@ -340,7 +346,14 @@ pub(crate) struct EntryRow {
     pub target: Option<(PathBuf, bool)>,
     pub location: Option<SourceHint>,
 }
+#[derive(Clone, Debug)]
+pub(crate) struct EntrySegment {
+    pub row: usize,
+    pub cells: Range<usize>,
+    pub from_end: usize,
+}
 pub(crate) struct EntryProjection {
+    pub segments: Vec<EntrySegment>,
     /// Rows before this boundary are available only through explicit pointer selection.
     pub keyboard_start_row: usize,
     /// The face of match spans on rows other than the selected one, which
@@ -366,7 +379,7 @@ impl EntryProjection {
 impl Drop for EntryProjection {
     fn drop(&mut self) {
         if !self.rows.is_empty() {
-            retire(take(&mut self.rows));
+            retire((take(&mut self.rows), take(&mut self.segments)));
         }
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::alloc_count::count_allocations;
 
 #[test]
 fn sparse_projection_matches_dense_oracle() {
@@ -206,7 +207,7 @@ fn selection_lookup_descends_without_allocating_for_other_entries() {
         let path = tree.0.join("z-target/selected.txt");
         let mut retained = vec![true; facts.len()];
         super::super::PATH_LOOKUP_VISITS.with(|visits| visits.set(0));
-        let (selected, allocations) = crate::alloc_count::count_allocations(|| {
+        let (selected, allocations) = count_allocations(|| {
             selected_entry(
                 &Tree {
                     facts: &facts,
@@ -294,6 +295,7 @@ fn link_text(target: &str, resolved: LinkTarget, room: usize, bare: bool) -> Str
         bare,
         &crate::test_fixtures::CATALOG,
         None,
+        (&mut Vec::new(), 0, 0),
     );
     pere_text::strip_ansi(&text)
 }
@@ -375,6 +377,7 @@ fn a_cut_through_a_wide_character_drops_it_and_faces_follow_the_cut() {
         false,
         &crate::test_fixtures::CATALOG,
         None,
+        (&mut Vec::new(), 0, 0),
     );
     assert!(
         !styled.contains(DIRECTORY_ENTRY_SYMLINK_TARGET.ansi),
@@ -473,6 +476,7 @@ fn a_denied_target_is_plain_and_a_stored_cut_starts_with_an_ellipsis() {
         false,
         &crate::test_fixtures::CATALOG,
         None,
+        (&mut Vec::new(), 0, 0),
     );
     assert!(
         !text.contains(DIRECTORY_ENTRY_SYMLINK_TARGET.ansi),
@@ -492,6 +496,7 @@ fn a_denied_target_is_plain_and_a_stored_cut_starts_with_an_ellipsis() {
             false,
             &crate::test_fixtures::CATALOG,
             None,
+            (&mut Vec::new(), 0, 0),
         );
         pere_text::strip_ansi(&text)
     };
@@ -499,4 +504,85 @@ fn a_denied_target_is_plain_and_a_stored_cut_starts_with_an_ellipsis() {
     // The `…` takes a cell of its own when the whole stored text shows.
     assert_eq!(cut(4 + 23), " -> …tail/of/a/long/target/");
     assert_eq!(cut(4 + 22), " -> …/of/a/long/target/");
+}
+
+#[test]
+fn target_segment_cells_survive_cuts_without_admitting_the_ellipsis() {
+    for (target, cut, room, plain, expected) in [
+        (
+            "../dotfiles/docs",
+            false,
+            usize::MAX,
+            " -> ../dotfiles/docs/",
+            vec![(4..7, 2), (7..16, 1), (16..21, 0)],
+        ),
+        (
+            "/docs",
+            false,
+            usize::MAX,
+            " -> /docs/",
+            vec![(4..5, 1), (5..10, 0)],
+        ),
+        (
+            "tail/docs",
+            true,
+            usize::MAX,
+            " -> …tail/docs/",
+            vec![(5..10, 1), (10..15, 0)],
+        ),
+        (
+            "configuration/docs",
+            false,
+            18,
+            " -> …uration/docs/",
+            vec![(5..13, 1), (13..18, 0)],
+        ),
+        (
+            "/dotfiles/docs",
+            false,
+            14,
+            " -> …/docs/",
+            vec![(5..6, 1), (6..11, 0)],
+        ),
+    ] {
+        let mut text = String::with_capacity(256);
+        let mut cells = Vec::with_capacity(8);
+        let link = super::super::links::LinkView {
+            text: target,
+            resolved: LinkTarget::Directory,
+            cut,
+        };
+        write_link_target(
+            &mut text,
+            link,
+            room,
+            false,
+            &crate::test_fixtures::CATALOG,
+            None,
+            (&mut cells, 0, 0),
+        );
+        assert_eq!(pere_text::strip_ansi(&text), plain, "{target}");
+        assert_eq!(
+            cells
+                .iter()
+                .map(|segment| (segment.cells.clone(), segment.from_end))
+                .collect::<Vec<_>>(),
+            expected,
+            "{target}"
+        );
+        let (_, allocations) = count_allocations(|| {
+            text.clear();
+            cells.clear();
+            write_link_target(
+                &mut text,
+                link,
+                room,
+                false,
+                &crate::test_fixtures::CATALOG,
+                None,
+                (&mut cells, 0, 0),
+            );
+        });
+        assert_eq!(allocations, 0);
+    }
 }

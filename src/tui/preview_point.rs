@@ -10,6 +10,7 @@ use super::{
     buffer_store::BufferId,
     canvas::Canvas,
     cell_map::Witness,
+    entry_view::Segment,
     motion::{CursorWindow, PointMotion, VisualPoint, WindowRows},
     navigation::BufferKey,
     window::{FrameLayout, WindowPaint, WindowRef},
@@ -70,6 +71,9 @@ pub(super) trait PreviewPoint:
     ) -> Option<std::path::PathBuf> {
         None
     }
+    fn segment_target(&self, _at: (usize, usize), _frame: FrameLayout) -> Option<Segment<'_>> {
+        None
+    }
     fn prepared_action(
         &self,
         _position: &PreparedPosition,
@@ -123,6 +127,9 @@ impl PreviewPoint for App {
             .map(std::path::Path::to_owned)
     }
 
+    fn segment_target(&self, at: (usize, usize), frame: FrameLayout) -> Option<Segment<'_>> {
+        self.entries.as_ref()?.segment_target(at, frame, None)
+    }
     fn prepared_action(
         &self,
         position: &PreparedPosition,
