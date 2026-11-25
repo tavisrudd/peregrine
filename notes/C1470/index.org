@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1470
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1437 worker observation, 2026-11-25
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a214ab-e6c4-726d-af7f-b7cb62efc6c5
 :ADDED: [2026-11-25 Wed 14:45]
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 15:43]--[2026-11-25 Wed 15:48] => 0:05
+CLOCK: [2026-11-25 Wed 15:49]--[2026-11-25 Wed 16:00] => 0:11
+CLOCK: [2026-11-25 Wed 16:08]--[2026-11-25 Wed 16:20] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-25 Wed 15:42]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 15:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+- Clock-out [2026-11-25 Wed 15:48]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+- Clock-in [2026-11-25 Wed 15:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+- Clock-out [2026-11-25 Wed 16:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+- Clock-in [2026-11-25 Wed 16:08]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+- Clock-out [2026-11-25 Wed 16:20]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+- Card state STARTED → DONE [2026-11-25 Wed 16:28]
+  Note: 1cf6919a2 3de1ebd37 8c85b1ca2 (cherry-picked over C1437; full ledger on combined main); Opus review and re-review
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
@@ -62,11 +89,68 @@ Gate: a test in an Org note, a Markdown file and a Rust file that =C-x h=
 puts the mark after the last character (fails on main); region drawing
 covers the last row in a terminal check at 100 and 54 columns.
 
-* TODO Mark at the buffer's true end
+* DONE Mark at the buffer's true end
 :PROPERTIES:
 :ID: org:01a214ab-e6c4-726d-af7f-b7c8429e8ba5
 :ADDED: [2026-11-25 Wed 14:45]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 16:00] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a214e0-0e9c-7060-98cb-cc773f2bc484
+:END:
 
 Reproduce, record the failing regression on main, then fix through the
 shared end position.
+
+The shared mark command captures =Command::End=, which is a row motion.
+The existing =CommandEffects= capability supplies source text and validated
+byte movement for both document and source buffers. Extend the shared mark
+command to use that capability for the exact end; keep the existing start
+movement and mark-ring ordering. Regression coverage uses the existing window
+fixtures for Org, Markdown and Rust.
+
+On baseline =636909725=, the Org regression exchanges to byte 10 (the
+last row start) instead of byte 27 (the end after the final character).
+Markdown reproduces the same 10 versus 27 boundary; Rust exchanges to
+byte 3351 rather than 3353, omitting its closing brace and newline.
+
+
+The shared command now marks the accessible byte range, preserving narrowing
+and the exact trailing newline boundary. Org, Markdown and Rust regressions
+pass, as does a narrowed Org case. At 100 and 54 columns, exchanging point and
+mark in each mode landed after the last character; screen text and screenshots
+were inspected. Formatting, both clippy configurations, focused tests and the
+full workspace ledger passed. Cargo deny retains the recorded C1420 advisory
+baseline. Implementation: =1cf6919a2=.
+
+
+Review fixes =3de1ebd37= and =8c85b1ca2= restore fold reveal for EOF
+marks, reveal the final accessible line before narrowed-end landing, remove
+the redundant source override, and report missing mark positions. Regressions
+cover trailing newlines, generated title rows, trailing blank lines and folded
+end marks. At 100 and 54 columns, =b= reopened the folded last heading and
+landed on its final paragraph; screen text and screenshots were inspected.
+Formatting, both clippy configurations, focused tests and the full workspace
+ledger passed. Cargo deny retains the recorded C1420 advisory baseline.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a214e5-6ad4-72b1-959b-21f70c460493
+:ADDED: [2026-11-25 Wed 15:48]
+:END:
+The three baseline regressions fail as expected. A shared command-source
+length and move fixes the unrestricted cases, but source length is the whole
+buffer. The existing mark contract specifies the accessible end when a
+document is narrowed; that approach would move past it. The shared position
+interfaces do not expose the accessible byte range. The document window owns
+=narrowed_source_range= in =src/tui.rs=, while its position adapter is in
+=src/tui/document_view/position.rs=. May the scope include those files and
+the shared position capability to expose that range, with the source adapter
+providing its full range? The speculative move was removed; the failing
+regression tests remain uncommitted in the worktree.
+
+Supervisor approved the shared accessible-byte-range capability. Its default
+is the whole source; the document adapter supplies its narrowed range, and
+the source adapter supplies its full range. Both mark endpoints respect the
+accessible range, matching Emacs.
