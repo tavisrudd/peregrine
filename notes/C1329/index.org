@@ -19,6 +19,7 @@ CLOCK: [2026-11-17 Tue 17:54]--[2026-11-17 Tue 18:07] => 0:13
 CLOCK: [2026-11-17 Tue 18:43]--[2026-11-17 Tue 19:16] => 0:33
 CLOCK: [2026-11-17 Tue 19:22]--[2026-11-17 Tue 19:32] => 0:10
 CLOCK: [2026-11-17 Tue 20:11]--[2026-11-17 Tue 21:03] => 0:52
+CLOCK: [2026-11-21 Sat 22:18]--[2026-11-21 Sat 23:02] => 0:44
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-17 Tue 16:25]
@@ -72,6 +73,12 @@ CLOCK: [2026-11-17 Tue 20:11]--[2026-11-17 Tue 21:03] => 0:52
 - Clock-out [2026-11-17 Tue 21:03]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a1ebd5-159e-7a12-9a58-3ea374145bc4
+- Clock-in [2026-11-21 Sat 22:18]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201b0-7249-7851-9fde-3ec02c5a59c0
+- Clock-out [2026-11-21 Sat 23:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201b0-7249-7851-9fde-3ec02c5a59c0
 :END:
 #+title: C1329 — Spike: terminal image preview for PNG and JPEG
 #+date: 2026-11-17
@@ -147,9 +154,8 @@ this card and its report.
 Allowed paths: =notes/C1329/= (card and =report--image-preview.org=); a
 prototype on the worker's branch anywhere in the tree, never merged.
 
-Out of scope: landing an image mode; formats other than PNG and JPEG
-(GIF, WebP, SVG, PDF later); animation; image editing or zoom controls
-beyond fit-to-pane.
+Out of scope: landing an image mode; PDF; animation playback; image editing or
+zoom controls beyond fit-to-pane.
 
 Done when:
 - The report compares the protocols and yazi's approach, recommends one
@@ -382,3 +388,28 @@ fallback. Formatting, focused regressions, workspace clippy and the full
 workspace ledger pass on this final tip. A clean release binary is retained
 for Tavis's physical three-arm comparison. Nothing is merged or deployed;
 Blink full-clear acceptance and new file-transfer pixels remain pending.
+
+* DONE Extend image formats
+:PROPERTIES:
+:ID: org:01a201b0-ef99-74c7-a0d0-0318d63c66e2
+:ADDED: [2026-11-21 Sat 22:18]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-21 Sat 23:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a201b0-7249-7851-9fde-3ec02c5a59c0
+:END:
+
+The branch-only change =31e40b3d2= supports PNG, JPEG, GIF, WebP, BMP, TIFF,
+ICO, AVIF, HEIC/HEIF, JPEG XL, QOI and SVG. ImageMagick on this host converted
+each fixture; no requested format failed. Animated GIF coverage compares the
+first frame with the resulting thumbnail. SVG uses the fitted pixel bounds.
+Failed preview conversion retains its visible error and records its reason in
+=*log*= through the shared preview engine.
+
+At 100 and 54 columns, private tmux checks showed the image placeholder for
+each fixture and the image icon on every directory row. Opened screenshots
+showed intact image modelines and listing layout. A JPEG XL container also
+opened at both widths. These checks do not verify rendered terminal pixels.
+Formatting, workspace clippy, focused regressions and the full workspace
+ledger pass on the rebased branch. No measurement was run.

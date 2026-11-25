@@ -10,6 +10,16 @@
 :ID: org:01a20fc7-4f3d-733e-9c48-100202b9d563
 :ADDED: [2026-11-24 Tue 15:57]
 :GROUPS: C1461
+:CLOCK_SESSION_ID: 01a213b7-8d16-7450-9589-aba016471771
+:END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 10:19]--[2026-11-25 Wed 10:21] => 0:02
+CLOCK: [2026-11-25 Wed 10:25]--[2026-11-25 Wed 10:25] => 0:00
+CLOCK: [2026-11-25 Wed 10:26]--[2026-11-25 Wed 10:36] => 0:10
+CLOCK: [2026-11-25 Wed 10:36]--[2026-11-25 Wed 10:39] => 0:03
+CLOCK: [2026-11-25 Wed 10:40]--[2026-11-25 Wed 10:44] => 0:04
+CLOCK: [2026-11-25 Wed 10:44]--[2026-11-25 Wed 11:17] => 0:33
+CLOCK: [2026-11-25 Wed 11:22]
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -18,6 +28,45 @@
 - Card state TODO → STARTED [2026-11-25 Wed 10:18]
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 10:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 10:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 10:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 10:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 10:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 10:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 10:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 10:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 10:40]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 10:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 10:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-out [2026-11-25 Wed 11:17]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
+- Clock-in [2026-11-25 Wed 11:22]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213b7-8d16-7450-9589-aba016471771
 :END:
 #+title: C1436 — Buffer mark state and region commands
 #+date: 2026-11-24
@@ -83,6 +132,789 @@ messages are the visible check.
 
 * TODO Mark state and commands
 :PROPERTIES:
-:ID: org:01a20fc8-05c0-7005-b691-f71d14b9bf40
-:ADDED: [2026-11-24 Tue 15:58]
+:ID: org:01a213eb-eb54-7676-870b-165594afd6a9
+:ADDED: [2026-11-25 Wed 11:15]
 :END:
+** Tavis's decision
+:PROPERTIES:
+:ID: org:01a213eb-eb54-7676-870b-1654976e1e4a
+:ADDED: [2026-11-25 Wed 11:15]
+:END:
+On 2026-11-25 Tavis directed: "model the mark ring after Emacs even if that
+is a change, and clean up dups." This supersedes the supervisor's
+membership-bit authorization and the earlier requirement that b and the
+mark pickers remain unchanged. Every changed assertion must name the Emacs
+behavior it now checks.
+
+Implementation work stopped. Commit 6ae3dba preserves the superseded work
+as WIP after implementation 11ba0eaed and ownership validation 3b5a996ad;
+the worktree is clean. The queued ledger was terminated before it acquired
+the build lock. This is a plan review, not an implementation-ready report.
+
+The superseded production candidate's fast guard compared 17554a05e with
+11ba0eaed on core 18, Cargo/Rust 1.100.0, bench-fast, with an interleaved
+A/A null. Five cases passed; Rust motion at 54x30 was classified regress:
+paired geometric ratio 1.00019060, about 27 extra instructions per key,
+adjusted p=0.00658. Row writes were unchanged. This is a measured cost,
+not a speedup or a passed guard; the revised final implementation will
+need its own required comparison. Both clippy configurations and focused
+mark/region coverage passed on the WIP; a full final ledger is outstanding.
+
+** Plan (Emacs model)
+:PROPERTIES:
+:ID: org:01a213eb-eb54-7676-870b-1653928c3eae
+:ADDED: [2026-11-25 Wed 11:15]
+:END:
+This plan replaces the earlier Plan and its subsequent storage contracts.
+No redesign code will be written before review. Decisions requested below
+are explicit; the proposed behavior is not an authorization claim.
+
+*** Model and references
+:PROPERTIES:
+:ID: org:01a213eb-eb54-7676-870b-1652310fc8c4
+:ADDED: [2026-11-25 Wed 11:15]
+:END:
+The reference contract is [[id:org:01a20fba-c8aa-70a1-8b46-b1cde63e98c5][C1434: Mark ring and global mark ring]].
+I checked [[https://github.com/emacs-mirror/emacs/blob/emacs-31/lisp/simple.el#L6911-L7054][Emacs simple.el: local/global rings and mark commands]]
+and [[https://github.com/emacs-mirror/emacs/blob/emacs-31/lisp/simple.el#L7185-L7206][simple.el: pop-global-mark]].
+The [[https://github.com/emacs-mirror/emacs/blob/emacs-31/doc/emacs/mark.texi][Emacs manual source]]
+also describes inactive marks, independent window points and local/global
+ring navigation.
+Emacs has a buffer-local current mark and a bounded ring of older marks.
+Push saves the previous mark, installs the new one, and adds a global entry
+only if the newest global entry belongs to another buffer. Both defaults
+are 16; history is not globally deduplicated. Local pop jumps to current
+mark then rotates older marks and deactivates; singleton current survives.
+Global pop rotates its own ring and skips dead buffers. Set-mark repeats
+toggle activation; exchange swaps point/mark without pushing history.
+Whole-buffer pushes original point, pushes accessible end, then moves to
+accessible start. These are the source behaviors to implement.
+
+Proposed storage extends MarkRing's existing shared inner: current
+Option<Mark>, older bounded marks, and stored active flag. Remove
+in_history, destructive pop, export/take and the two-projection snapshot
+scheme. The current mark stays set when inactive; only killing its buffer
+or failure to map its position can remove it. Point remains per window.
+Use 16 older entries plus the current mark, and 16 global entries.
+A push can repeat a saved location; command-level set-mark at an already
+marked point merely activates it. Picker display deduplication does not
+change storage. Automatic jump writers skip push while active; explicit
+set and whole-buffer commands may replace the anchor.
+
+GlobalMarkRing remains the one session owner with a shared handle. Keep
+FileMark entries (including Retained(BufferId)); add no new entry type. Bind a weak handle and buffer identity to the existing
+local ring at UI admission/installation (including initial and reload
+installation). One push operation on that owner publishes local and global
+changes together; no event queue, per-view global push, per-frame scan or
+position side table. A weak session reference avoids a retention cycle.
+Private preparations and previews must not publish pushes. Capability
+implementations answer text/position facts only.
+
+Bury leaves current, older ring, active flag and global ring untouched.
+Kill and eviction destroy local state. Generated global entries disappear;
+file global entries retain path/revision/line/column and lose exact snapshot
+references so they can reopen the file. This is the supervisor-approved
+departure from Emacs; keep the existing killed-file regression unchanged.
+No BufferRecord changes. q is core/kill-buffer; [ is the non-destructive buffer-return command.
+
+Reload preserves current versus older membership explicitly, maps retained
+positions through the existing document/source mappers, and installs the
+current mark inactive. Do not infer current by taking the last successfully
+mapped older entry. Extend BufferLayout's mark capture to a typed snapshot;
+leave global entries to existing visit-time line/column fallback. Workers
+never write the session global ring. Existing
+capture equality/applicability protects publication; no generation counter
+or second mapper. An ambiguous current drops current, not an arbitrary
+older mark into its place. Exact reload versus revert semantics is called
+out below because Emacs's editable markers have no exact viewer analogue.
+
+*** Commands and picker behavior
+:PROPERTIES:
+:ID: org:01a213eb-eb54-7676-870b-16518f5ed125
+:ADDED: [2026-11-25 Wed 11:15]
+:END:
+Keep one generic implementation in mark_state over SelectedView and the
+existing point, landing and motion capabilities:
+- core/set-mark-command: C-SPC and v; first invocation sets/activates,
+  consecutive repetition toggles the stored activity without moving it.
+- core/pop-to-mark-command: C-u C-SPC and, provisionally, b; land at current,
+  then rotate and deactivate. Failure leaves ring/point unchanged. Remove
+  the extra core/rotate-mark identity and route all local pops here.
+- core/exchange-point-and-mark: C-x C-x / x x; swap selected window point
+  and buffer mark, activate, and leave both older/global rings untouched.
+- core/mark-whole-buffer: C-x h / x h; save original point, push accessible
+  end, activate, move to accessible start. Compose existing Start/End
+  motions and command_mark while suppressing their automatic push side
+  effects; do not add an endpoint API or another motion implementation.
+- core/deactivate-mark: region-mode C-g / ESC; activity only. Search and
+  minibuffer ownership still wins; minibuffer C-u still clears its input.
+- core/pop-global-mark: C-x C-SPC; rotate global ring, show that live buffer
+  and land at its saved position. Local mark/ring are unchanged. Navigation
+  owns asynchronous visit/rollback; failed or cancelled visits restore the
+  original global order, with no insertion pretending to be a new push.
+
+Provisional b is a phone alias for local pop only. Following a link pushes
+its origin, never a destination landing marker. Cross-file back moves to
+existing [ (previous-buffer, non-destructive) or C-x C-SPC (global
+mark history, which can name an earlier push in that origin buffer).
+Thus b no longer implicitly switches files or undoes a fold-return record;
+local mark landing still reveals folds as needed. This change is Q1 below.
+
+For g m, list current mark followed by this buffer's older marks, newest
+first, including marks retained across all visits. This follows
+[[https://github.com/abo-abo/swiper/blob/master/counsel.el#L4071-L4127][counsel-mark-ring]],
+which includes current mark alongside older history and browses without
+consuming it. r lists only the session global ring, newest first, following
+[[https://github.com/minad/consult/blob/main/consult.el#L3343-L3385][consult-global-mark]].
+Neither picker combines local and global rings, exports local history,
+clears local state, removes the accepted entry, or promotes candidates in
+storage. Preview/cancel is observational; acceptance lands at the selected
+position. Generated buffers with a live BufferId participate like Emacs
+non-file buffers; unsupported views, including directory windows, retain
+the default "No mark set in this buffer" capability response.
+
+*** Duplicate inventory and shared owners
+:PROPERTIES:
+:ID: org:01a213eb-eb54-7676-870b-1650e6700b70
+:ADDED: [2026-11-25 Wed 11:15]
+:END:
+Concept searches covered push, pop, take/export/drain, landing and return
+special cases in the WIP and main. The following are the planned removals:
+- mark_ring.rs: insert/raw push/destructive pop/undo_pop/membership-aware
+  snapshot/take duplicate history policy. Replace them with one local
+  push, rotation, current accessor and typed capture in MarkRing. Keep
+  SameLocation as the one location-comparison implementation.
+- GlobalMarkRing::leave_source_with, leave_source, leave_file,
+  source_landing, discard_current_at and destructive take duplicate or
+  synthesize publication. Remove them and Navigation::leave_marks plus
+  its preserve/no-peer branch. Global push happens only in the shared
+  push writer; global rotate is distinct from local rotate.
+- tui.rs App::push_mark and SourceView::push_mark are parallel insertion
+  adapters. Remove their policy and use the shared capability writer.
+  Move duplicated before/after jump recording (App::edge_with_mark,
+  jump_with_mark, SourceView::edge_with_mark and show_line_with_mark)
+  into one generic command wrapper over command_mark, the existing motion
+  capability and SameLocation. Keep mode-specific coordinate production.
+- tui.rs App::discard_current_mark, App::record_link_landing,
+  SourceView::record_landing_mark, both link_landing fields and source
+  pop_source_mark's skip/clear branches are destination-history tricks.
+  Delete them. Keep link pulse production at the existing pulse owner.
+- App::pop_mark_with_intent, SourceView::pop_source_mark and run_pop_mark
+  repeat local-pop policy and special-case source/global fallbacks.
+  Replace policy with mark_state's generic local pop and Navigation's
+  one global command. Remove the b fold-return special gate if Q1 wins;
+  it must not survive in another per-view command branch.
+- BufferMarks::own_marks/clear_marks on document and source are identical
+  ring adapters. Use capability defaults for readers and remove the
+  picker-driven clear capability. Remove source mark_snapshot/take_marks.
+- MarkPicker::new merges both rings then scope-filters; acceptance copies,
+  promotes, pops, exports and clears them again in Navigation::accept_mark.
+  Select the appropriate owner's read-only candidate snapshot once and
+  accept through existing shared preview/visit landing. Remove
+  promote_mark when its last production use disappears.
+- Three main document push-then-pop landings were at position.rs,
+  mark_picker.rs and navigation.rs. The WIP already replaces all three
+  with App::land_at_mark; retain this extraction and keep it ring-free.
+  Source LandOnMark already restores directly: retain its coordinate
+  adapter, not a second command policy. WIP rg marks().push( finds only
+  test setup; rerun the search after every migration.
+- Reload's document/source position mappers remain their existing owners.
+  Share the new capture/installation shape in MarkRing/BufferLayout;
+  do not copy mapping or global publication policy into the two views.
+
+*** Assertion changes and gate coverage
+:PROPERTIES:
+:ID: org:01a213eb-eb54-7676-870b-164f043090cc
+:ADDED: [2026-11-25 Wed 11:15]
+:END:
+These are the planned existing-test behavior changes, conditional on the
+choices below. Each changed assertion will be identified in the commit
+message with the stated behavior, rather than silently weakened:
+- global_mark_ring_retains_order_and_file_identity and
+  distinct_marks_on_one_displayed_row_survive_the_global_ring: replace
+  export/destructive-global-pop expectations with push-time publication,
+  suppression of consecutive pushes from the same buffer and rotation.
+- leaving_a_buffer_keeps_distinct_marks_on_one_displayed_row: those local
+  positions remain in that buffer; bury does not publish them globally.
+- marks_of_a_killed_buffer_release_its_document_and_still_reopen_it:
+  keep every assertion: file markers deliberately remain reopenable.
+- shared_mark_ring_keeps_source_and_outline_marks: remove landing/export
+  setup; create explicit pushes in both buffers and assert global rotation
+  with independent local histories.
+- named_mark_pop_returns_across_files_then_uses_local_marks: test explicit
+  global pop for the cross-file leg and local rotating b for the local leg.
+  Cross-file return stays covered through [ previous-buffer.
+- document_mark_insertion_retains_viewport_rows_and_newest_locations and
+  source_mark_insertion_uses_exact_proof_and_bounded_storage: test current
+  plus 16 older marks and repeated push behavior, preserving exact byte,
+  affinity, viewport and warm bounded-insertion allocation coverage.
+- mark_ring_pops_jumps_in_order_without_recording_scrolls,
+  accepted_search_and_tree_jump_push_marks_but_cancel_does_not,
+  pop_mark_resolves_fold_return_before_a_resize_stage and
+  pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point:
+  replace destructive-empty assertions with precise retained current/older
+  rotation. Preserve all point, geometry and peer-fold assertions that
+  still describe local mark landing.
+- b_after_fold_uses_fold_return_and_preserves_mark_ring: under Q1, b runs
+  local pop; folding itself does not manufacture a mark. Preserve separate
+  fold-state restoration coverage under the appropriate existing command.
+- source_marks_support_back: retain first two landing/pulse assertions;
+  add wraparound proving non-destructive local rotation.
+- link_marks_keep_both_ends_and_skip_current_landing and
+  source_link_marks_skip_landing_only_while_still_there: expect origin-only
+  mark pushes, no destination marker, no skip branch; b rotates origins.
+- resolved_source_open_keeps_landing_mark_and_only_pulses_for_a_landing:
+  replace destination-mark presence with origin push and unchanged pulse
+  assertions; opening a buffer does not itself push-mark there.
+- Backlink/landing tests listed below delete explicit discard-current setup;
+  direct rotating local pop returns to the saved origin with the same
+  exact point/affinity assertions.
+- r_is_left_to_the_loop_and_the_view_lists_its_own_marks: remove picker
+  clear semantics; browsing leaves current and older entries present.
+  boundary_palette_commands_use_source_marks_with_rebound_keys keeps its
+  cancellation assertions; independent phases reset a fixture authority
+  explicitly instead of calling a removed history-export helper.
+- g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit and
+  g_m_in_a_source_view_previews_restores_and_accepts_its_marks: local picker
+  candidates come only from current+older; acceptance retains all entries,
+  including the accepted one. Change their counts/order/empty-after-accept
+  assertions together, preserving label/query/point/cancel checks.
+- mark_picker_promotes_selected_mark_without_reordering_others: replace
+  storage promotion with read-only acceptance; candidate storage/order
+  stays unchanged, following counsel browsing.
+- inspection_marks_keep_retained_identity_and_stay_buffer_local: live
+  generated buffers may publish global marks by BufferId, as non-file
+  buffers do in Emacs; killed identities cannot be reopened by a marker.
+- region_history_rotation_export_and_reload_keep_one_current_mark and
+  region_survives_nonpreserving_burial_and_picker_order_stays_stable are
+  WIP tests: remove export/membership assumptions; pin independent current,
+  older and global histories across actual no-peer bury/return and reload.
+
+The affected exact-position tests are:
+prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anchor
+org_enter_and_click_share_destination_marks_and_landing
+companion_click_opens_the_proved_source_column_and_restores_intent_on_return
+
+Tests whose guarantees remain valid stay intact, including cancellation,
+exact positions, no scroll pushes, sharing, stored activity and allocation
+ceilings. Fixtures needing multiple same-buffer global entries will push
+from an intervening live buffer, instead of bypassing push policy. Before
+changing any additional semantic assertion, record its test name and Emacs
+behavior under this plan; do not turn an unexpected failure into a pass.
+
+New gate regressions extend the existing realistic Org-note/Rust fixtures:
+- activation/repeat/deactivation, exchange without history push, and whole
+  buffer's two pushes with correct accessible endpoints and original point;
+- singleton and multi-entry local rotation, repeated same-location pushes,
+  bounds, active automatic-jump suppression and failed landing rollback;
+- shared buffer mark with independent split-window points; inactive mark
+  and complete older ring across no-peer burial without global mutation;
+- A,A,B,B,A pushes produce one global entry per buffer run at push time;
+  global rotation switches live buffers without changing local marks;
+- kill versus bury, generated-buffer identity, reopen with fresh identity,
+  reload of current/older/global entries and ambiguous-current refusal;
+- both pickers' exact independent candidate sets, browsing acceptance and
+  cancellation without history mutation; C-x C-SPC and all existing new
+  region keys, null-event inertness and minibuffer C-u precedence;
+- warm dispatch/activity reads allocate zero with region on/off at both
+  widths, and bounded full-ring insertion keeps its allocation ceiling.
+For each new regression, run it against main or revert its corresponding
+production change and record the observed failure; existing tests that
+already pass main remain compatibility coverage, not new defect proofs.
+Run fmt, both all-target clippy configurations (including ext), focused
+checks per commit, a final rebase and full ledger, docs/goldens and real
+private-terminal checks/screenshots at 100 and 54 columns. Preserve the
+C1420 deny baseline and keep CARGO_TARGET_DIR in this worktree. Run the
+required fast guard on core 18 against final code and record any loss.
+
+*** Supervisor's approved changes
+:PROPERTIES:
+:ID: org:01a213f3-a2fe-7728-b11c-7aeef88992ad
+:ADDED: [2026-11-25 Wed 11:24]
+:END:
+On 2026-11-25 the supervisor approved with changes under Tavis's latitude.
+b is the local rotating pop; [ returns to the previous buffer, and q kills.
+Losing b fold undo is accepted; TAB restores. Eviction acts as kill; do not
+edit buffer_store.rs. Killed file marks stay reopenable, generated marks
+drop. Map current and older marks on reload, current inactive; defer global
+remapping. r lists only the global ring, a named behavior change in the
+commit message and docs. Add x SPC for global pop if the regenerated golden
+confirms it is unbound (the current golden has no x SPC or C-x C-SPC).
+
+Threading rule before code: lock local ring then global ring, never reverse.
+Global readers take a snapshot or finish their global mutation before any
+local lookup; navigation.rs's release_unloaded_marks iteration must not
+borrow local state under a global guard. A cloned/prepared mark handle has
+no global publication binding. Bind only real UI handles; same-buffer
+preview and retained-provider preview must explicitly suspend publication.
+Neither worker preparation nor preview can acquire a publisher implicitly.
+
+Binding install inventory: Navigation::new's initial document;
+Navigation::show (initial source, new/admitted files, buried returns,
+registered/returned providers, mode replacement, primary reload);
+Navigation::attach_window (real peer); install_reload_windows (fresh peer);
+document install_prepared_stage (carry the previous UI binding before
+publishing returned marks); source commit_worker_view on UI return.
+Preview restoration restores the original binding; preview acceptance goes
+through show before binding. Fresh reload authorities start unbound.
+Route preparation/geometry.rs:190 and commands/effects.rs:130 through the
+same generic push writer, and prove a prepared-stage push cannot publish.
+
+Green commit order, net production estimates relative to the WIP:
+1. Generic local pop for both views, b and C-u C-SPC, remove destructive
+   pop/skip/fold-undo policy; relevant assertion changes: -70 to -110.
+2. One push-time global writer; delete leave/export and picker mutation;
+   typed local reload capture; lifecycle and isolation coverage: -20 to +30.
+3. Finish commands/region mode, global pop C-x C-SPC and x SPC,
+   help/docs/goldens: +30 to +60. Target final growth 100–200 over main;
+   report beyond 320. Record every changed assertion and its Emacs behavior,
+   including staged_mark_pop_stays_a_mark_after_a_later_fold,
+   an_open_mark_picker_keeps_pop_mark and
+   resize_and_reflow_keep_the_source_point_and_saved_mark if changed.
+Rebase after C1431 lands, regenerate golden then, run final ledger and both
+clippy configurations, and rerun fast guard with per-key cost recorded.
+No redesign implementation-ready claim is made by this approved plan.
+
+** Superseded outcome
+:PROPERTIES:
+:ID: org:01a213dc-e16e-7592-9cca-55130bbcf804
+:ADDED: [2026-11-25 Wed 10:59]
+:END:
+The final supervisor contract is implemented: one buffer mark slot and one
+history-membership bit, destructive existing b, rotation only on C-u C-SPC,
+and one generic command implementation for document and source windows.
+The existing history and picker assertions remain unchanged. Earlier questions
+below are superseded by the supervisor's membership call.
+
+The existing mark-focused workspace coverage passes, including all six
+named conflicts. Warm activity reads and dispatch allocate nothing with
+region mode both on and off at desktop and phone widths. Selective
+production reversions made every new regression fail; reverting export
+to its destructive main behavior specifically loses the retained anchor
+in the non-preserving burial regression.
+
+Real private-terminal checks at 100 and 54 columns covered C-SPC toggling,
+phone v, whole-buffer selection, exchange, deactivation through C-g and
+Escape, Org/source round trips, minibuffer C-u precedence and rotation
+versus destructive b. Both opened screenshots show complete contents,
+ordinary modelines and the expected mark echo. Full branch-tip verification
+and the fast instruction guard remain before ready.
+
+Fermi estimate for that guard: one borrowed capability query and atomic
+activity read add roughly 20–40 instructions per input turn; no new row
+or frame loop runs. Mark/history mutations stay at their explicit writers.
+The comparison checks for a regression; no speedup is claimed.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a213ba-398f-767a-92fe-ae899ce23860
+:ADDED: [2026-11-25 Wed 10:21]
+:END:
+Proposed implementation awaits review and the scope decision below. No
+production code has changed. The toolchain reports Cargo 1.100.0; builds
+will use the assigned worktree target directory.
+
+Existing owners found by concept search:
+- [[file-rev:17554a05e:src/tui/mark_ring.rs][MarkRing]] owns shared local storage,
+  bounded deduplicating insertion and global history adapters. Both
+  interpretations already hold its shared handle. Automatic jump pushes
+  converge on its =insert= method; raw =push= also serves temporary landing
+  and failed-pop restoration and must retain those semantics.
+- [[file-rev:17554a05e:src/tui/document_view/interpretation.rs][DocumentInterpretation]] and
+  [[file-rev:17554a05e:src/tui/source_view/interpretation.rs][SourceInterpretation]] own
+  buffer facts, folds and local marks. Attached windows clone authorities;
+  burial retains the interpretation. There is no separate buffer registry
+  state needed for this feature.
+- [[file-rev:17554a05e:src/tui/buffer.rs][SelectedView]] already exposes
+  =CommandEffects::command_mark=, =command_source=, =command_move= and
+  =LandOnMark=. Point remains on each window's App or SourceView. Extend
+  this capability boundary with mark-state access and endpoint facts;
+  implement command behavior once in the new mark-state module.
+- [[file-rev:17554a05e:src/tui/input_orchestration.rs][MinorModeFacts and active_minor_modes]]
+  are the single activation rule. Searches and overlays own cancellation
+  before ordinary buffer maps. Region activation must enter this rule,
+  above companion/buffer maps when contents owns input, without another
+  dispatch rule or a manually toggled window mode.
+- [[file-rev:17554a05e:src/tui/frame_state.rs][FrameInput::admit_command]] already
+  records previous command identity and returns the repeat fact.
+  [[file-rev:17554a05e:src/tui/commands.rs][The shared executor]] receives named
+  invocations after admission. Pass that repeat fact to the region command;
+  do not infer repetition from time, point equality or physical keys.
+- [[file-rev:17554a05e:src/tui/state_transfer.rs][BufferLayout]] captures shared
+  folds and marks once. The existing document and source reload maps prove
+  unique mark correspondence on workers; reuse them for the active slot.
+
+The mark belongs to one shared buffer authority, retained with the existing
+local mark owner, independent of draining/exporting history. Store the
+optional saved Mark, active flag, temporary kind (explicit, shift or mouse)
+and generation there. Interpretation sharing carries the same authority;
+no per-window mark or BufferId side table. Automatic insertion never
+activates and preserves an active anchor. Preserve the current history
+stack's observable =b= and picker ordering rather than introducing a second
+history stack. Explicit set/exchange/whole-buffer/deactivate, automatic
+inactive pushes, and accepted replacement are its mutation points. Only
+these writers update activity and generation. Later drawing reads stored
+facts directly; this card adds no per-frame reconstruction or row loop.
+
+Relayout and burial keep mark identity and activation. Content reload
+captures the mark with the existing shared buffer capture, maps it once
+through the existing unique saved-mark mapper, and installs it inactive
+on the replacement authority shared by peers. An ambiguous or removed
+position drops the mark. Capture applicability includes mark generation,
+so a command during preparation rejects an obsolete replacement. No
+worker writes the live old authority.
+
+Commands and keys: global =core/set-mark-command= on =C-SPC= and =v=,
+=core/exchange-point-and-mark= on =C-x C-x= and =x x=,
+=core/mark-whole-buffer= on =C-x h= and =x h=; retain
+=core/pop-to-mark-command= on =b= and add =C-u C-SPC=. The state-driven
+=core/region-mode= binds =C-g= and =ESC= to =core/deactivate-mark=.
+Bind only the string =C-SPC=, leaving the internal null event alone.
+Search found no production binding for =v=, =x x= or =x h=; verify every
+mode's effective maps and regenerate the existing binding golden. Whole
+buffer uses producer-proved buffer endpoints, including generated text;
+exchange reuses saved-mark landing and publishes a changed anchor only
+after landing succeeds. Empty/missing positions leave a clear echo.
+
+Proposed commits, subject to scope approval:
+1. Shared mark authority, lifecycle and reload regression coverage:
+   expected net production addition about 180–260 lines.
+2. Generic commands, minor-mode activation, bindings, echo/help/docs and
+   integration regressions: expected net production addition about 180–250
+   lines. No region painting, copying, shift handling or mouse selection.
+
+Gate coverage will extend realistic Org-note and Rust-file fixtures:
+- Activation, consecutive toggle, exchange, whole buffer and deactivation:
+  named executor tests with exact point/mark and echo assertions, including
+  missing mark, EOF, Unicode and intervening commands.
+- Sharing and retention: split windows with distinct points share one
+  anchor; changing it in either window is observed by its peer; burial
+  and return preserve activity. Reload retains a uniquely mapped inactive
+  mark, rejects ambiguity and rejects a superseded capture.
+- History compatibility: automatic jumps preserve an active anchor and
+  never activate an inactive one; existing =b=, fold-return and both mark
+  picker acceptance/cancellation cases retain their behavior and order.
+- Dispatch: effective keys in every built-in mode, search/overlay =C-g=
+  precedence, internal null inertness, help and binding goldens, and the
+  existing warm dispatch allocation ceilings with region mode on/off.
+- For each added regression, revert its corresponding production change,
+  run the exact case, observe failure, restore the change and record the
+  result. No test will merely compare copied implementation logic.
+
+Validation after implementation: fmt, both workspace clippy configurations
+(including =--features ext=), focused tests per commit and the full test
+ledger on the rebased tip. Preserve the documented C1420 deny baseline.
+Use the fast instruction guard on core 18 if existing dispatch paths change.
+Check echo and surrounding navigation in the private terminal at 100 and
+54 columns, opening both screenshots. No drawing work is part of this card.
+
+*** Supervisor's call
+:PROPERTIES:
+:ID: org:01a213be-143a-7097-8665-a57c3fff09c7
+:ADDED: [2026-11-25 Wed 10:25]
+:END:
+After the skeptical plan review, the supervisor approved with changes on
+2026-11-25. These instructions supersede the proposed design above:
+- Store current mark and active flag inside MarkRing's existing shared
+  inner owner, alongside older marks. No second mark store. Automatic
+  insertion while active preserves the anchor and never activates it.
+- Snapshot includes the current mark as newest; fresh installation rebuilds
+  it inactive. Existing reload mapping suffices. Add no reload machinery,
+  temporary kind, generation or superseded-capture rejection.
+- Whole-buffer selection composes existing Start/End named motions and
+  command_mark. Unsupported views use the default capability and echo
+  "No mark set in this buffer"; document this limitation.
+- Keep the proposed keys. Test that minibuffer C-u outranks the new global
+  prefix. Region-mode activation reads only the stored activity fact;
+  measure warm dispatch allocations both active and inactive.
+- Test non-preserving burial with no peer showing the buffer, active-anchor
+  insertion protection, and b / both mark pickers across burial and return.
+- Target 220–280 net production lines; stop past 320. No following cards.
+- Scope additionally permits buffer.rs (one default capability), commands.rs
+  (dispatch), input_orchestration.rs (fact and activation), tui.rs (module
+  declaration and repeat forwarding), document_view/position.rs and
+  source_view.rs (capability adapters), plus their tests. The existing
+  interpretation modules remain allowed. No constructor, shared-state,
+  state_transfer or reload module edits. Rebase for C1431 before ledger.
+
+*** Storage operation contract
+:PROPERTIES:
+:ID: org:01a213be-143a-7097-8665-a57b4d34d5f9
+:ADDED: [2026-11-25 Wed 10:25]
+:END:
+Before implementation, the proposed operation rules are:
+- snapshot returns older marks in oldest-to-newest order followed by the
+  current mark. It leaves activation unchanged. Fresh From<Vec<Mark>>
+  installation splits off the newest mark and starts inactive.
+- take exports that same order, drains older history, and retains the
+  current mark and activation for a non-preserving burial. The exported
+  current mark is cloned, so returning still has the buffer's mark.
+- insert deduplicates against the current mark and retains the existing
+  capacity policy. While active it changes nothing. Otherwise it moves
+  the previous current mark into older history and installs the new mark
+  inactive. Explicit activation writes through the same owner.
+- pop returns the current mark, promotes the newest older mark, and
+  rotates the returned current mark to the oldest end, deactivating.
+  The singleton case retains that mark inactive.
+- Raw push must support temporary landing and failed-pop restoration
+  without accidentally rotating synthetic landing positions into history.
+  The existing landing implementation makes this last rule incompatible
+  with unconditional rotation in pop; see the scope question below.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a213be-143a-7097-8665-a57aed279ad7
+:ADDED: [2026-11-25 Wed 10:25]
+:END:
+The approved rotating pop requires one additional change inside tui.rs,
+beyond module declaration and repeat forwarding. May I extract the
+existing positioning body of App::pop_mark_with_intent into the allowed
+document_view/position.rs landing method, leaving pop as history policy
+plus a call to that positioning primitive?
+
+Exact existing sites: tui.rs:1362–1415 contains pop_mark_with_intent;
+document_view/position.rs:949 temporarily pushes the supplied mark and
+immediately invokes that pop method. With older marks A,B and current C,
+landing D currently uses raw push(D), then pop(). A rotating pop instead
+leaves older D,A,B and current C: it inserts the temporary destination into
+history. During an active region it also temporarily replaces the anchor.
+Raw push cannot both act as an ordinary stack insertion for this caller
+and undo rotation for the failed-pop restoration in tui.rs:1367 and :1414
+without another operation or stored transaction state.
+
+The proposed extraction reuses the existing positioning implementation,
+keeps landing independent of history mutation, and lets failed-pop
+restoration use an explicit inverse operation on the sole ring owner.
+No new reload or constructor changes are needed. No production code has
+changed while this exact scope issue awaits the supervisor's decision.
+
+*** Supervisor's landing call
+:PROPERTIES:
+:ID: org:01a213be-b910-713e-ace7-58fc7cda0609
+:ADDED: [2026-11-25 Wed 10:26]
+:END:
+The supervisor approved the landing extraction on 2026-11-25. Move the
+positioning body into one ring-free primitive in document_view/position.rs.
+Document pop calls it after rotation and uses an explicit inverse on
+failure. Direct document landing, mark preview and Navigation landing call
+that same primitive. The latter two files are allowed for repointing only.
+Check source landing for the equivalent trick; remove production temporary
+push/pop landing sequences. This supersedes the preceding scope question.
+Raw push remains an actual history insertion; failed-pop recovery uses a
+separate inverse that removes the rotated oldest entry and reinstalls it
+as current. Snapshot and take ordering will be pinned by tests.
+
+** Implementation checkpoint
+:PROPERTIES:
+:ID: org:01a213c7-b904-7003-ac39-5b324649b7a2
+:ADDED: [2026-11-25 Wed 10:36]
+:END:
+The shared mark authority and generic commands are implemented in the worker
+branch's uncommitted diff. The constructors, sharing adapters and reload
+modules are unchanged. Document, preview and Navigation landings now call
+one ring-free positioning primitive; source external landing already
+restores directly. Production search finds no remaining marks().push call.
+The new command regressions pass for Org and Rust: activation, toggling,
+exchange, whole buffer, split-window sharing and non-preserving burial with
+picker order retained. Activity reads and history comparison allocate zero.
+The broader mark suite exposed an existing cross-file b regression caused
+by rotating the special landing skip, described below. No commit or ready
+claim has been made; other verification remains unfinished.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a213c7-b904-7003-ac39-5b3197e1040e
+:ADDED: [2026-11-25 Wed 10:36]
+:END:
+Rotating pop breaks the existing cross-file b gate at a different caller:
+tui.rs:1131, App::discard_current_mark, uses pop to discard the current
+link-landing marker before run_pop_mark checks whether local history is
+empty. With a singleton landing marker, rotating pop retains it, so b
+stays in the destination rather than returning to the origin. The existing
+regression named_mark_pop_returns_across_files_then_uses_local_marks fails
+with destination b.org instead of a.org. The source equivalent is the
+skip at source_view.rs:5748; its actual mark-pop remains at :5751.
+
+May I add a distinct discard-current operation to the existing ring owner
+and repoint only those two skip calls? It would remove the current entry,
+promote the newest older mark without rotation, and leave normal pop's
+rotation unchanged. This extends tui.rs beyond the approved extraction and
+repeat forwarding. The scope requires a question before making that edit.
+The two picker regressions also assert an empty local ring after burial;
+those assertions need to reflect the retained current mark, while keeping
+their existing candidate order and acceptance assertions.
+
+*** Supervisor's discard call
+:PROPERTIES:
+:ID: org:01a213c8-5162-764b-bb23-50d6ca0fe013
+:ADDED: [2026-11-25 Wed 10:37]
+:END:
+The supervisor approved one discard-current operation on 2026-11-25:
+remove current, promote newest older, never rotate. Repoint exactly the
+document and source landing-skip calls; normal pop still rotates. Keep
+named_mark_pop_returns_across_files_then_uses_local_marks unchanged.
+Only the two picker assertions about an empty local ring after burial may
+change to assert its retained mark; keep candidate order and acceptance
+assertions unchanged and name those two assertions in the commit message.
+No other existing assertion may be weakened without asking.
+
+** Picker membership question
+:PROPERTIES:
+:ID: org:01a213ca-be0b-7039-9215-8b9655b7bc2f
+:ADDED: [2026-11-25 Wed 10:39]
+:END:
+The approved discard operation is implemented. The unchanged
+named_mark_pop_returns_across_files_then_uses_local_marks now passes.
+The two approved picker assertions now verify the retained current mark.
+Their unchanged later candidate assertions fail: Org returns lines
+8,129 instead of 129; source returns two candidates instead of one.
+
+Cause: Navigation::accept_mark clears the local history and removes the
+accepted entry from global history. The retained current mark is then
+included again by BufferMarks::own_marks, which calls snapshot. Both
+pickers consequently relist the just-accepted entry. Retaining the mark
+and preserving these candidate assertions requires distinguishing current
+mark existence from local history membership.
+
+May I add one listed flag beside the current mark in the existing shared
+ring owner, set it on insertion and clear it on take/clear, and expose a
+history snapshot for BufferMarks::own_marks? The regular snapshot would
+still include the current slot for unchanged reload mapping. Only the two
+existing own_marks adapters would switch to the history snapshot. This
+adds no mark copy or per-frame work and changes no picker candidate or
+acceptance assertion. Those adapter changes need scope confirmation.
+
+There are also existing empty-container assertions incompatible with the
+approved rotating-pop/retained-slot contract. I have restored them pending
+permission rather than weaken them. May these assert the exact retained
+state instead, while keeping every point/viewport assertion unchanged?
+- global_mark_ring_retains_order_and_file_identity: current mark remains
+  after take, matching the new burial contract.
+- r_is_left_to_the_loop_and_the_view_lists_its_own_marks: the proposed
+  history snapshot should preserve the original assertion unchanged.
+- boundary_palette_commands_use_source_marks_with_rebound_keys: after
+  prior back commands, cancellation preserves the exact existing ring.
+- mark_ring_pops_jumps_in_order_without_recording_scrolls: both visited
+  entries remain in their exact rotated order after two back commands.
+- accepted_search_and_tree_jump_push_marks_but_cancel_does_not: cancelled
+  search preserves the already retained current mark from the prior pop.
+- pop_mark_resolves_fold_return_before_a_resize_stage and
+  pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point:
+  successful singleton pop retains its mark, and all fold/point/deferred
+  command checks remain unchanged.
+
+The source insertion test resets its ring between independent fixture
+phases rather than using clear as destruction; its existing byte,
+affinity, capacity and allocation assertions are unchanged. No commit
+or completion claim has been made.
+
+*** Supervisor's pop correction
+:PROPERTIES:
+:ID: org:01a213cc-2c96-74dd-8cc1-d4d2fa83f98e
+:ADDED: [2026-11-25 Wed 10:41]
+:END:
+The supervisor corrected the pop contract on 2026-11-25. Existing pop and
+all its callers, including b, retain destructive behavior. Rotation is a
+separate operation for C-u C-SPC only. This supersedes earlier rotation
+approval. Keep the ring-free landing extraction; remove the discard helper
+when ordinary pop suffices. No listed flag or second history snapshot.
+Restore existing assertions and consolidate every remaining burial conflict
+into one question before adding state or changing an assertion.
+
+** Consolidated contract question
+:PROPERTIES:
+:ID: org:01a213ce-e103-75ff-b0c0-42c2173b1c12
+:ADDED: [2026-11-25 Wed 10:44]
+:END:
+This is the single remaining contract question and supersedes the earlier
+unapproved questions. Existing pop is now destructive, rotation is a
+separate operation for C-u C-SPC, and the discard helper is removed. The
+ring-free landing extraction remains. Every existing assertion and fixture
+has been restored unchanged. No membership flag or history projection was
+added. No code is committed.
+
+The mark-focused workspace suite passes its cross-file b regression and
+all previous pop/fold/search regressions unchanged. Its remaining failures
+all concern the retained current slot surviving history export or clearing:
+
+- =global_mark_ring_retains_order_and_file_identity= asserts
+  =first.buffer.marks().is_empty()= after take exports the local ring.
+  Retaining its current mark makes that assertion false. This directly
+  conflicts with the burial gate when ring emptiness includes the slot.
+  Smallest design satisfying both: retain the position but mark it as no
+  longer a member of local navigation history; is_empty reads membership.
+- =g_m_lists_the_marks_of_the_buffer_on_screen_from_every_visit= asserts
+  =nav.app.buffer.marks().is_empty()= after picker acceptance. Its later
+  unchanged candidate assertion requires only Gamma, excluding accepted
+  Beta. The retained Beta slot makes the empty assertion fail and relists
+  Beta if it is merely changed. This conflicts with preserving both the
+  buffer mark and existing picker acceptance/order. Smallest design:
+  retain Beta's position while excluding its exported history membership
+  from the existing picker-facing query.
+- =g_m_in_a_source_view_previews_restores_and_accepts_its_marks= asserts
+  =view.own_marks().is_empty()= after acceptance; its next picker must have
+  one candidate. Retaining the accepted slot makes it report another
+  candidate. Gate conflict and smallest design are the same as for Org:
+  preserve the position but remove its local history membership.
+- =r_is_left_to_the_loop_and_the_view_lists_its_own_marks= asserts
+  =view.own_marks().is_empty()= after clear_marks. Retaining the current
+  slot exposes it through own_marks. The shared clear path serves picker
+  acceptance, so changing that assertion conflicts with the unchanged
+  picker gate. Smallest design: clear history membership while retaining
+  the position; own_marks reads history membership.
+- =source_mark_insertion_uses_exact_proof_and_bounded_storage= asserts
+  ring length two after clearing and inserting two distinct exact bytes.
+  It observes three because the retained old slot is pushed into older
+  history by the next insertion. This is the same lifetime conflict at
+  the writer. Smallest design: replacement of a retained, exported slot
+  does not reinsert it into older history. No assertion change is needed.
+- =boundary_palette_commands_use_source_marks_with_rebound_keys= asserts
+  =view.as_ref().unwrap().marks.is_empty()= after cancellation on its next
+  pass; the prior pass explicitly cleared history. A retained current
+  slot violates that assertion. Smallest design: history emptiness remains
+  true after clear, independently of the persistent position. Cancellation
+  still changes neither point nor history.
+
+These are one underlying conflict, not six independent features. A single
+slot cannot represent both persistent position and destructive history
+membership using only Option<Mark> plus the active flag: an inactive mark
+must also survive burial, and history can be empty while that mark exists.
+The smallest shared design for all observed conflicts is one membership
+bit on that same slot, with history readers excluding an exported slot and
+reload/region readers retaining it. This keeps one position store and one
+owner, but requires the membership distinction and picker-facing history
+projection that the supervisor explicitly prohibited. I have not added it.
+
+May that minimal distinction be authorized, or should the burial gate be
+narrowed instead? Retaining only active marks would use the existing flag
+and spare these legacy cases, but would lose an explicitly deactivated
+mark across burial; that would be a product-contract change, not an
+implementation choice. I am stopped here rather than selecting it.
+
+*** Supervisor's membership call
+:PROPERTIES:
+:ID: org:01a213d0-5acb-72eb-9586-292a62482ab8
+:ADDED: [2026-11-25 Wed 10:45]
+:END:
+The supervisor authorized the minimal membership distinction on 2026-11-25.
+Keep exactly one boolean beside the existing current slot. History readers
+include that slot only while the boolean is set; export/clear unset it but
+keep the position. Replacing an exported slot does not push it into older
+history. Use at most one additional accessor for retained-position readers,
+including reload and region commands. Keep all six legacy assertions;
+add inactive burial regression coverage and explain the rule in the ring's
+module documentation. The burial gate is unchanged.
+
+** Ownership validation
+:PROPERTIES:
+:ID: org:01a213e2-2321-71c1-8bb6-aafa11f23064
+:ADDED: [2026-11-25 Wed 11:05]
+:END:
+The full workspace run found one new-command classification mismatch:
+the ownership audit inferred that a command bound only in a minor map
+must be named after that mode. As with its existing ToggleFold exception,
+core/deactivate-mark is a generic buffer command whose default keys are
+activated by a minor mode. The check now validates that new command's
+exact required global name, global registration and Region-only default
+binding owner. Its assertions for every existing command remain unchanged.
+The six history and picker regressions pass without changed assertions.

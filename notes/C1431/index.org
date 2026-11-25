@@ -9,6 +9,13 @@
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20f95-a3be-712d-87f6-3953eef412d3
 :ADDED: [2026-11-24 Tue 15:03]
+:CLOCK_SESSION_ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+:END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 09:58]--[2026-11-25 Wed 10:00] => 0:02
+CLOCK: [2026-11-25 Wed 10:00]--[2026-11-25 Wed 10:51] => 0:51
+CLOCK: [2026-11-25 Wed 11:00]--[2026-11-25 Wed 11:18] => 0:18
+CLOCK: [2026-11-25 Wed 11:21]
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-24 Tue 15:21]
@@ -21,6 +28,27 @@
 - Card state TODO → STARTED [2026-11-25 Wed 09:57]
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 09:58]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 10:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 10:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 10:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 11:00]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-out [2026-11-25 Wed 11:18]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- Clock-in [2026-11-25 Wed 11:21]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
 :END:
 #+title: C1431 — Symlink targets in directory listings
 #+date: 2026-11-24
@@ -92,6 +120,8 @@ Allowed paths: =src/directory.rs=, =src/directory/*=, =src/mode.rs=,
 =src/mode/packages.rs=, =src/tui/entry_view.rs=, =src/tui/entry_pointer.rs=,
 =src/tui/segment_targets.rs=, =src/tui/keymap.rs=, =src/tui/help.rs=,
 =src/tui.rs= (pointer area dispatch only), the tests of each,
+=src/tui/commands.rs= and its tests (follow action arm only; supervisor
+approval, 2026-11-25),
 =src/tui/theme/tests.rs=, =docs/guide/navigation.md=,
 =docs/guide/configuration.md=, =docs/context/navigation-and-pickers.org=, this
 card.
@@ -545,12 +575,221 @@ past noise; its workloads hold no links, so it guards only the shared paths.
 :ID: org:01a20fa2-4667-714f-917d-b5077fcd1da4
 :ADDED: [2026-11-24 Tue 15:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 10:50] \\
+  a2961bf02, 1fe7ee072
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- State "TODO"       from "DONE" [2026-11-25 Wed 11:03] \\
+  Supervisor review fixes
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- State "DONE"       from "TODO" [2026-11-25 Wed 11:18] \\
+  Review fixes fb4bab33c
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+- State "TODO"       from "DONE" [2026-11-25 Wed 11:21] \\
+  Supervisor pane review fixes
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a213a4-1fa1-70e3-9592-7a37e4cb0d7d
+:END:
 
 =core/directory-follow-link= on =C-j=, its doc string and help area, and
 the resolving =Opening= constructor. Tests for a directory link, a file
 link, a chain, the root row's link, a broken link, a non-link row, a file
 missing from its directory's listing, and that the query is kept. Needs
 C1432 for the way back; the round trip with =M-,= is tested here.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a213a6-a58d-762d-b441-c1feb87b3210
+:ADDED: [2026-11-25 Wed 10:00]
+:END:
+The supervisor approved this plan and extended the allowed paths to
+=src/tui/commands.rs= and its tests for the follow action arm only.
+The work has two commits: resolving opening request and regression tests,
+then command, binding, help, dispatch arm and user-facing guide. Each
+commit records its net production lines from =scripts/loc_split.py=.
+Production growth beyond about 200 lines is a stop/report condition.
+The existing background path requires the fast instruction guard against
+main on core 17, with no quiet-host hold.
+Expected net production growth is about 140 to 200 lines; tests and prose
+are additional. Target segment clicks and the later UI/doc task stay queued.
+
+Concept searches found these existing owners to extend:
+- [[file-rev:c692c8e1a:src/tui/entry_view.rs][Entry opening and selection]]:
+  =reroot_selecting= records departure; =open_root= owns prefetch admission,
+  one waking worker and preparation; =load_for_saved= chooses staged versus
+  complete discovery; =prepare_loaded_entry_provider= applies saved scope
+  and selection before projection. Extend that path with a typed resolving
+  request, exposed by the follow constructor, rather than another loader.
+- The same owner's =Opening::poll= owns origin/window admission, retained
+  preview transfer, live query/cursor preservation, history and publication.
+  Extend its query preservation to retain an explicit preferred selection,
+  its completion to carry resolved zoom state, and =toggle_root= to refuse
+  while the destination is unresolved. Keep failure echoes on =nav.echo=.
+- [[file-rev:c692c8e1a:src/directory.rs][Directory navigation roots]]:
+  reuse =navigation_roots= for fresh target endpoints. Link display facts
+  hold sanitized, truncated text and cannot resolve navigation. The existing
+  worker must check =symlink_metadata=, read the raw link and canonicalize
+  its absolute path with the standard filesystem operation; no new path
+  canonicalization or root-policy helper is needed.
+- [[file-rev:c692c8e1a:src/tui/commands.rs][Entry command dispatch]]:
+  this is the single owner that cancels acceptance and puts a root command's
+  opening in the frame's existing pending slot. It needs a follow action
+  arm. Its path is outside this card's allowed paths.
+- [[file-rev:c692c8e1a:src/tui/keymap.rs][Command metadata]] owns command
+  identity, documentation and availability. The directory descriptor owns
+  the command and default key; the shadowing entry-input map routes the
+  same key during live query input, as parent/history keys already do.
+  The directory help area lists the command. No hosted
+  zoxide binding or entry-source interface change is needed.
+
+Tests will extend the entry tests' existing =FileFixture= and history
+helpers, with a project/docs link, a relative dotfiles link and a
+Nix-profile-style chain. Cover directory/file/root links, physical parents,
+fresh project endpoints, kept query and cursor, explicit file selection,
+missing-file echo, broken/non-link refusal, pending toggle refusal,
+supersession and =M-,= round trips. Verify each regression fails with its
+production change reverted and record that evidence. Reuse the existing
+opening and worker barriers rather than sleeps or another worker owner.
+
+Validation after approval: fmt, both default and =ext= workspace clippy,
+focused workspace tests, docs search and the final test ledger. The known
+url advisory remains the deny baseline. Review performance applicability
+against the shared-opening diff before deciding whether the fast guard is
+required. The later task retains its terminal UI gate.
+
+** Implementation notes
+:PROPERTIES:
+:ID: org:01a213ad-5597-7323-a9c2-3406dd14f396
+:ADDED: [2026-11-25 Wed 10:07]
+:END:
+Broken link rows previously had no navigation path, so the entry controller
+could not focus them for =C-j=. The existing directory projection now keeps
+their path while =RowSelects::Nothing= still prevents collection as a file.
+This extends the projection's existing target/kind decision, without adding
+an entry-source method or filesystem access on the UI thread.
+
+The resolving request shares the existing worker, saved-scope preparation,
+admission and installation. Saved selections use that existing load and
+projection path without an additional preference pass. Query-hidden and
+undiscovered-file notices are decided from snapshot membership on the
+opening worker.
+
+Opening regression evidence: the directory/file, chain/root, refusal,
+missing-file and pending/history groups all fail with the production files
+restored to the card base. A test-only constructor bridge called the base's
+ordinary re-root so those tests still compiled; it supplied no resolution
+or query-preservation behavior. The updated broken-row projection and
+filesystem-adapter assertions fail on that same restored production code.
+All pass with the resolving request and row-path change restored.
+
+Late link-kind resolution feeds the same navigation and collection
+decision as the drawn record. Its regression reuses the link fixture,
+removes the prepared kind and proves that a broken link remains navigable
+without becoming a collected file. It fails with that projection change
+reverted and passes with the shared resolved kind restored.
+
+Follow query capture borrows Navigation's selected entry capability; the
+view-branch guard retains its existing ceiling.
+
+The worker uses the existing startup-path absolutizer before filesystem
+resolution, and the source's navigation-root capability supplies fresh
+endpoints. There is no new canonicalization or root-policy helper.
+
+Command regression evidence: the effective-key binding check, generated
+help check and frame-slot follow/back check all fail when the binding,
+help placement and dispatch effects are reverted. Command enum metadata
+was retained solely so the behavior tests still compiled. The restored
+wiring passes those groups. The effective binding is in the shadowing
+entry-input map. The directory
+descriptor declares its major-mode binding too, as parent/history do, so
+mode-only references retain the command and its key. Both scopes call the
+same named command and shared opening.
+
+The opening commit is =83c983f4b=, with net production growth of 127 lines
+from =scripts/loc_split.py=. The command commit is =8f988c3a9= and adds 24
+production lines,
+for 151 in total, below the supervisor's stop threshold.
+
+Validation: fmt, default and =ext= all-target workspace clippy, the
+covering directory/entry/command/keymap/help suites and the full workspace
+ledger pass. The ledger records the final commit's exact tree. The supplied
+=C1420= deny advisory for url 2.5.8 remains; =Cargo.lock= is unchanged.
+The later terminal UI and area-doc task remains unstarted.
+
+The initial fast guard compares main =17554a05e= with =1fe7ee072= on
+core 17, =bench-fast=, Rust 1.100.0 (0ef1bc386), with kernel waits at
+170x48 and 54x30. All calibrated cases pass equivalence; geometric
+candidate/control ratios range from 0.999786 to 1.000028, and the largest
+A/A deviation is 0.0471%. User-mode instruction counters were fully enabled.
+This covers existing warm motion paths, not cold follow-link latency.
+The physical Org/Rust inputs are pinned at =62a2537607b9=; their sorted
+path/hash-pair digest is
+=6cadc0bdfdaa4bf9108e8f3a7baf8d8302619c907548df34babef3a2726ac0ff=.
+The generated statistics case uses the same Org seed.
+
+#+begin_src sh
+# Rebuild the committed arms and run the calibrated guard.
+export PATH="$HOME/.cargo/bin:$PATH"
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py 17554a05e 1fe7ee072 --cpu 17 \
+  --label c1431-follow-final
+#+end_src
+
+** Review fixes
+:PROPERTIES:
+:ID: org:01a213e4-8109-74a6-bd10-88c99d619dee
+:ADDED: [2026-11-25 Wed 11:07]
+:END:
+Review fix commit: =fb4bab33c=, with 13 additional production lines from
+=scripts/loc_split.py= (164 in total). Default and =ext= all-target clippy
+and the covering entry, directory, command and zoxide suites pass.
+After rebasing onto current main, fmt, both clippy variants and the full
+workspace ledger pass for the exact tree at =fb4bab33c=.
+
+The supervisor's call keeps the query when a followed file's resolved
+name does not match it. The opening worker distinguishes a target present
+in the snapshot from one absent from it: the first says =Query hides=
+and names the target; the second retains the not-in-the-listing notice.
+The extra saved-focus projection preference pass is removed.
+
+Canonicalization failures name the link and distinguish a broken link
+from a link loop. The discarded raw-link read is removed. Refusal cases
+clear the echo before each request and assert each case's specific text.
+
+The broken-row regression clears the preview before RET, requires a fresh
+failure in the prompt, and checks that no provider opens or keeps waiting.
+Preview errors reach the prompt and header through the existing shared
+feedback owner. The new hidden-query, fresh-refusal and broken-row tests
+all fail on the pre-fix production code and pass with the fixes applied.
+
+The refreshed fast instruction guard passes all six calibrated cases on
+core 17 against main =17554a05e=. Candidate =908a3eff3= is the pre-rebase
+fix commit; the rebase onto =32ca87ba1= changes only the supervisor runbook,
+so the measured Rust tree is unchanged. Geometric ratios range from
+0.999914 to 1.000066; the largest A/A deviation is 0.1131%. This uses the
+same pinned inputs and instruction-only recipe as the initial guard.
+
+#+begin_src sh
+export PATH="$HOME/.cargo/bin:$PATH"
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py 17554a05e 908a3eff3 --cpu 17 \
+  --label c1431-review-1
+#+end_src
+
+** Scope approval
+:PROPERTIES:
+:ID: org:01a213a6-a58d-762d-b441-c1fd4a37b4c8
+:ADDED: [2026-11-25 Wed 10:00]
+:END:
+The supervisor approved the plan on 2026-11-25 and added
+=src/tui/commands.rs= and its tests for the follow action arm only. Its
+=entry_window= function is the existing owner of acceptance cancellation
+and the frame's pending opening slot. The implementation extends that
+owner rather than adding keyboard handling to the pointer-only allowance
+for =src/tui.rs=.
 
 * TODO Target segment clicks
 :PROPERTIES:
