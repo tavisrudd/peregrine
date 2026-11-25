@@ -3,7 +3,7 @@
 //!
 //! Every route that changes the file on screen goes through
 //! [`Navigation::switch_buffer`]: following a link or an xref result, `q`
-//! through window buffer order, `b` and the mark picker, and the file picker.
+//! through window buffer order, global marks, the mark and file pickers.
 //! The buffer being left is buried whole, with its folds, point, scroll
 //! position, zoom, drawer visibility and search state, and
 //! [`Navigation::reuse`] hands it back exactly as it was left. Only a file
@@ -15,6 +15,7 @@
 
 use super::buffer::CommandEffects;
 use super::mark_ring::ReturnTarget;
+use super::mark_state;
 use crate::position::Snapshot;
 use crate::retirement::{Retired, Retirement};
 pub(in crate::tui) mod reload;
@@ -2575,7 +2576,7 @@ impl Navigation {
     /// mode commands do, keeping point on its source line. A mode with a
     /// document shows the file's text as that document at once; any other
     /// shows it in the source view once its rows are highlighted, as a
-    /// pending visit. The buffer's marks move to the global ring. A special
+    /// pending visit. Local and global marks remain independent. A special
     /// buffer, whose text the session makes, keeps its mode.
     pub(super) fn set_major_mode(
         &mut self,
@@ -3988,7 +3989,7 @@ impl Navigation {
             let before = self.app.current_mark();
             self.revisit_in_place(&key, true);
             self.app.pulse_link_target("");
-            self.app.record_link_jump(before);
+            self.app.push_mark_if_point_changed(before);
             return Follow::Shown;
         }
         Follow::Open(self.document_job(link.clone(), None, width, height))
@@ -4331,7 +4332,7 @@ impl Navigation {
             target.as_ref().map(|t| (t, whole)),
             pulse.as_deref(),
         )? {
-            self.app.record_link_jump(before);
+            self.app.push_mark_if_point_changed(before);
             return Ok(());
         }
         let mut next = App::from_document_with_runtime(
@@ -4347,7 +4348,7 @@ impl Navigation {
             pulse.as_deref(),
         )?;
         next.buffer.transfer_marks_from(&mut self.app.buffer);
-        next.record_link_jump(before);
+        next.push_mark_if_point_changed(before);
         self.app.carry_window_state(&mut next);
         self.app = next;
         self.switched_source = Some(contents);
@@ -4376,8 +4377,9 @@ impl Navigation {
                 }
                 if let Some(line) = view.link_line(&link) {
                     let line = line?;
-                    view.push_mark(view.mark());
-                    view.land_on_link(line, link.search.as_deref(), link.column);
+                    mark_state::jump(view, |view| {
+                        view.land_on_link(line, link.search.as_deref(), link.column);
+                    });
                     self.revisit_in_place(&key, true);
                     return Ok(Follow::Shown);
                 }

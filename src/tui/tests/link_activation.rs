@@ -5,7 +5,7 @@ use crate::document::literals::Literals;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::Snapshot;
-use crate::tui::buffer::SelectedView;
+use crate::tui::buffer::{CommandEffects, SelectedView};
 use crate::tui::{App, FileLink, SourceView};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use pere_syntax::prog::FUNDAMENTAL_MODE;
@@ -817,7 +817,7 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
     let origin = app.current_mark().unwrap();
     app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
         .unwrap();
-    app.record_link_jump(Some(origin));
+    app.push_mark_if_point_changed(Some(origin));
     app.pulse_link_target("* Target");
     let pulse = app.link_flash.as_ref().unwrap();
     assert_eq!(pulse.line, 3);
@@ -833,7 +833,7 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
     app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
         .unwrap();
     let origin = app.mark_for_line(2, 0, 0);
-    app.record_link_jump(origin);
+    app.push_mark_if_point_changed(origin);
     app.set_point_row(
         app.view
             .source_lines

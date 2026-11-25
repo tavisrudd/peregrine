@@ -308,7 +308,7 @@ fn b_after_fold_keeps_the_mark_local_and_tab_restores_the_fold() {
 }
 
 #[test]
-fn pop_mark_resolves_fold_return_before_a_resize_stage() {
+fn local_mark_pop_stays_resolved_across_a_resize_stage() {
     use crate::tui::{
         ScreenSize, navigation::Navigation, run_visibility_command, run_waiting_command,
         spawn_view_update,

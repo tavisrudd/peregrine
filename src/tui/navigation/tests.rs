@@ -22,7 +22,7 @@ fn test_panel_layout(screen: crate::tui::ScreenSize) -> crate::tui::window::Fram
 use super::*;
 use crate::tui::preview::PreviewOptions;
 use crate::tui::search_ui::SearchSelection;
-use crate::tui::window::{FrameId, WindowId};
+use crate::tui::window::{FrameId, WindowId, WindowRef};
 use crate::tui::{
     file_link_target,
     file_picker::FilePicker,
@@ -30,6 +30,7 @@ use crate::tui::{
     message_log::{self, EchoKind, MessageLog},
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use pere_syntax::prog::TEXT_MODE;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -4188,6 +4189,18 @@ fn xref_and_source_links_keep_source_folds() {
     assert_eq!((point, now_folded), (83, vec![0]));
     assert!(nav.source_view.as_ref().unwrap().companion().unwrap().shown);
 
+    let local = nav.selected_view().region_marks().unwrap().capture();
+    let same_target = file_link_target(&origin, &result).unwrap();
+    assert!(matches!(
+        nav.follow_source_link(same_target, WIDTH, HEIGHT).unwrap(),
+        Follow::Shown
+    ));
+    assert_eq!(
+        nav.selected_view().region_marks().unwrap().capture(),
+        local,
+        "following a source target already at point pushes no origin"
+    );
+
     // Leave for an Org file, then follow an xref result back.
     nav.follow_now(&link_to(&files.b, None)).unwrap();
     assert!(nav.source_view.is_none());
@@ -6960,7 +6973,7 @@ fn mode_switch_in_a_split_keeps_the_peer_global_mark_writer() {
     for switch_mode in [false, true] {
         let files = Files::new("peer-mark-mode-switch");
         let mut nav = navigation_at(&files.a);
-        let reference = super::super::window::WindowRef {
+        let reference = WindowRef {
             frame: FrameId(0),
             window: WindowId::at(2),
         };
@@ -6972,7 +6985,7 @@ fn mode_switch_in_a_split_keeps_the_peer_global_mark_writer() {
             nav.app.current_mark().unwrap(),
         ));
         if switch_mode {
-            let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
+            let visit = nav.set_major_mode(&TEXT_MODE, WIDTH, HEIGHT);
             finish_pending_visit(&mut nav, visit);
         }
         assert!(nav.select_parked(reference));
@@ -6994,14 +7007,14 @@ fn live_mark_writers_survive_window_installation_operations() {
     let files = Files::new("live-mark-writer-windows");
     let mut nav = navigation_at(&files.a);
     let left = nav.selected_window_ref();
-    let right = super::super::window::WindowRef {
+    let right = WindowRef {
         frame: FrameId(0),
         window: WindowId::at(2),
     };
     nav.assert_live_mark_writers_bound();
     nav.attach_window(right, 54, HEIGHT).unwrap();
     nav.assert_live_mark_writers_bound();
-    let visit = nav.set_major_mode(&pere_syntax::prog::TEXT_MODE, WIDTH, HEIGHT);
+    let visit = nav.set_major_mode(&TEXT_MODE, WIDTH, HEIGHT);
     finish_pending_visit(&mut nav, visit);
     nav.assert_live_mark_writers_bound();
     assert!(nav.select_parked(right));

@@ -745,13 +745,16 @@ window owners.
   and orphan adoption; reload binds fresh peer installations. A test-only
   invariant checks every applicable live window after split/focus, mode
   switch, reload, parked interpretation restoration and preview return.
-  Prepared geometry carries the previous UI binding at installation. Source worker
-  preparation detaches it. Preview retains only binding metadata while
+  Prepared geometry carries the previous UI binding at installation.
+  Source worker preparation detaches it. Preview retains only binding metadata while
   suspending same-buffer and retained-provider writers, restoring permission
   on cancellation; acceptance binds through real installation.
   =mark_state::pop= lands through the window capability before rotating
   current and older marks and deactivating. Both b and C-u C-SPC use it;
-  failed landing changes no ring state. b has no fold-undo or cross-file
+  failed landing changes no ring state. Exchange and pop use the same
+  local-landing capability and saved viewport hint; link/picker landing
+  keeps its external FileMark normalization and context placement. b has no
+  fold-undo or cross-file
   fallback; TAB restores folds and [ selects the previous buffer.
   =core/pop-global-mark= (C-x C-SPC or x SPC) visits then rotates global
   history independently, undoing that rotation on failed/cancelled visits.

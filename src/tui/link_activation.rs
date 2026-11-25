@@ -793,7 +793,7 @@ fn execute_prepared_here(
                 }
             }
             nav.app.widen_to_cursor();
-            nav.app.record_link_jump(before);
+            nav.app.push_mark_if_point_changed(before);
             nav.app.pulse_link_target(&link);
             nav.app.echo_message = None;
             if let Some((mouse, body)) = pointer {

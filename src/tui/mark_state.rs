@@ -1,7 +1,6 @@
 //! Generic region commands over the existing selected-window capabilities.
 use super::buffer::SelectedView;
 use super::keymap::Command;
-use super::mark_ring::FileMark;
 use super::motion::Move;
 use super::pulse::LinkPulse;
 
@@ -44,17 +43,12 @@ pub(super) fn run(view: &mut dyn SelectedView, command: Command, repeated: bool)
             let Some(point) = view.command_mark() else {
                 return;
             };
-            let target = FileMark::source(view.position_path(), None, mark);
-            if !view.land_on_mark(&target) {
+            if !view.land_local_mark(&mark) {
                 return;
             }
             marks.replace_mark(point);
             marks.activate(true);
-            if marks.active() {
-                "Mark activated"
-            } else {
-                "Mark deactivated"
-            }
+            "Mark activated"
         }
         Command::MarkWholeBuffer => {
             let Some(origin) = view.command_mark() else {

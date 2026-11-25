@@ -1158,10 +1158,6 @@ impl App {
             .map(|mark| LinkPulse::new(mark.source_line, String::new()));
     }
 
-    fn record_link_jump(&mut self, before: Option<Mark>) {
-        self.push_mark_if_point_changed(before);
-    }
-
     /// Run the window-owned part of a named command without inventing a key
     /// event. Commands that need frame, navigation, or overlay state remain
     /// with their shared owner.
