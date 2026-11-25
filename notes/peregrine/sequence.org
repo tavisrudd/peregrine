@@ -86,17 +86,11 @@ startup slot and open entry point run before the crate moves (supervisor's
 call); the order below is the plan on C1351's grooming.
 
 - [[file:../C1351/index.org][C1351]] — Architectural clarity epic: one buffer model, Org below the viewer (Tavis, 2026-11-19).
-- [[file:../C1357/index.org][C1357]] — Layer guard for the generic set (after C1364, C1406 and C1412).
-- [[file:../C1388/index.org][C1388]] — Visibility, survey and fill-column capabilities (after C1374 and C1387).
-- [[file:../C1411/index.org][C1411]] — One saved mark type for document and source windows (after C1374 and C1387).
-- [[file:../C1410/index.org][C1410]] — One echo-clearing spelling in the source view (after C1374).
 - [[file:../C1366/index.org][C1366]] — One startup slot for every view (after C1374).
 - [[file:../C1367/index.org][C1367]] — One open entry point for every route (after C1366; one route family per slice).
 - [[file:../C1375/index.org][C1375]] — One contents-search lifecycle (plan; after C1374 and C1395).
-- [[file:../C1376/index.org][C1376]] — One reload restoration transaction (after C1411; before C1367's reload slice).
 - [[file:../C1413/index.org][C1413]] — Display runs to pere-render and glyph geometry to pere-text (first quiet window after C1374, C1387 and C1395).
 - [[file:../C1358/index.org][C1358]] — pere-buffer crate (slice boundary once C1357's debt list is empty).
-- [[file:../C1414/index.org][C1414]] — Org capability declarations leave the mode module (after C1357).
 - [[file:../C1308/index.org][C1308]] — pere-org crate (after C1358 and C1414; quiet window).
 - [[file:../C1348/index.org][C1348]] — Viewport-first preparation for every mode (after C1308; slices 3 and 4).
 - [[file:../C1363/index.org][C1363]] — Inversion plan: the viewer stops naming pere-org (after C1308 and C1395).
@@ -178,16 +172,12 @@ The uniform rows migration (Tavis approved the C1077 design, 2026-11-09)
 comes first in this group, in slice order.
 
 - [[file:../C1337/index.org][C1337]] — Investigate pere pick as a minor mode (Tavis, 2026-11-18; research, design for decision).
-- [[file:../C1431/index.org][C1431]] — Symlink targets: follow command and target segment clicks (display landed; after C1432).
 - [[file:../C1466/index.org][C1466]] — Read symlink targets only for rows on screen, with a scroll hold (after C1431).
 - [[file:../C1467/index.org][C1467]] — Preview pane appears only with its first content (Tavis, 2026-11-24).
 - [[file:../C1468/index.org][C1468]] — Executable mode for binary executables (Tavis, 2026-11-24; design first).
-- [[file:../C1431/index.org][C1431]] — Symlink targets: follow command and target segment clicks (display landed; after C1432).
-- [[file:../C1466/index.org][C1466]] — Read symlink targets only for rows on screen, with a scroll hold (after C1431).
 - [[file:../C1433/index.org][C1433]] — Kind filter counts links to directories as directories (after C1431's scan facts).
 - [[file:../C1463/index.org][C1463]] — Directory content search skips links to files (after C1431).
 - [[file:../C1464/index.org][C1464]] — A broken link counts as a match but selects nothing (after C1431).
-- [[file:../C1465/index.org][C1465]] — Mode line names a linked root by its store name at narrow widths.
 - [[file:../C1459/index.org][C1459]] — C-l selects the directory it came from (after C1432).
 - [[file:../C1461/index.org][C1461]] — Visible mark and region group (members C1436–C1442).
 - [[file:../C1436/index.org][C1436]] — Buffer mark state and region commands (Tavis, 2026-11-24; decision-region).
@@ -264,7 +254,6 @@ comes first in this group, in slice order.
 - [[file:../C1130/index.org][C1130]] — M-. in document and generated views.
 - [[file:../C1122/index.org][C1122]] — Binary wrapper instead of a Bash script for pere (about 2.3 ms per launch, no security cost).
 - [[file:../C1136/index.org][C1136]] — Browser demo full check fails on Alt-z and a stale face.
-- [[file:../C1418/index.org][C1418]] — Retained-render theme ABA test fails when run alone.
 - [[file:../C1120/index.org][C1120]] — Flaky body mouse source tree and header clicks test.
 - [[file:../C1462/index.org][C1462]] — Flaky input listener test: worker wake while the reader is paused.
 - [[file:../C1188/index.org][C1188]] — Flaky allocation test: warmed source horizontal and vertical event loop.

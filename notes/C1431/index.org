@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1431
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   User request (Tavis, 2026-11-24): indicate symlinks and targets in directory-mode and directory previews; eza's symlink display is the model; start with UX design + implementation plan, then a review
 :CREATED_BY: opus-5.5-medium
@@ -18,6 +18,9 @@
   Note: Display steps landed (db081febf); follow and segment clicks wait for C1432; on-screen-only reading split to C1466
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state TODO → STARTED [2026-11-25 Wed 09:57]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1431 — Symlink targets in directory listings
 #+date: 2026-11-24
