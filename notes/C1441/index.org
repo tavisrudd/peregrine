@@ -12,6 +12,10 @@
 :GROUPS: C1461
 :DEPENDS_ON: C1437
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 18:57]--[2026-11-25 Wed 18:59] => 0:02
+CLOCK: [2026-11-25 Wed 19:02]--[2026-11-25 Wed 19:20] => 0:18
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
@@ -22,6 +26,18 @@
 - Card state TODO → STARTED [2026-11-25 Wed 18:56]
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 18:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-25 Wed 18:59]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-in [2026-11-25 Wed 19:02]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-25 Wed 19:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
 :END:
 #+title: C1441 — Mouse selection with drag and multi-click
 #+date: 2026-11-24
@@ -76,3 +92,113 @@ motion. Depends on C1437.
 :ID: org:01a20fc8-0626-760b-ab0d-102c44c7595a
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21594-2118-740b-8b47-8cb5edb13e83
+:ADDED: [2026-11-25 Wed 18:59]
+:END:
+Supervisor approval with changes, 2026-11-25. These calls supersede the
+initial proposal; they are the supervisor's decisions.
+
+- Preserve the shared owners identified during review: body routing in
+  =selected_body_mouse=, painted-cell proof in =cursor_dispatch= and
+  =PresentedCells=, selection policy in =mark_state=, frame drag capture,
+  and the tree's existing 400 ms click rule. No per-mode implementation.
+- Execute mouse-set-point, mouse-drag-region and mouse-extend-region through
+  =commands::execute=. Extract C1440's push-mark/temporary-activation
+  sequence once for keyboard and mouse. Plain click deliberately deactivates
+  even an explicit C-SPC region, unlike C1440's plain keyboard motion, per
+  Tavis's =decision-region-click=.
+- Motion stores only the latest pointer; the generalized frame apply
+  changes point and region once per frame, following the divider rule.
+  One frame counter stores only cell/time/count/owner. The tree retains its
+  first-row payload. Word/line selection is deferred to C1473; do not edit
+  cursor_motion or extract line boundaries in motion.
+- Edge scrolling uses a 50 ms interval and the existing loop deadline set.
+  Outside-body rows supply direction only. Reveal at most one row per due
+  turn through =reveal_cell_edge=, then land only on a successfully painted
+  edge row. Retire deadlines on cancellation, release or a file boundary;
+  do not spin or expose unpainted point authority.
+- Body links and Org anchor backlinks follow on release without drag,
+  retaining their accepted origin and target. Companion tree links,
+  directory segment clicks, preview content and prepared-action buttons
+  remain press-to-act. Document these exceptions in navigation.md.
+- Six commits: (a) generalized drag owner, divider tests unchanged;
+  (b) frame click counter; (c) body area, set-point and region drag;
+  (d) Shift click; (e) release links/anchors; (f) edge scroll. Estimated net
+  production growth: 40 + 100 + 200 + 40 + 100 + 130 = 610 lines. Report
+  each commit's actual net; stop and report beyond 900 lines.
+- Add realistic Org/Markdown/source regressions for each new gate, failing
+  on main. Cover both drag directions, stale and failed paint authority,
+  active/inactive plain and Shift clicks, release links and anchors,
+  link-origin drags, edge deadlines/cancellation, tree/divider preservation
+  and zero warm pointer allocations. No word/line selection gate here.
+  Fermi model: one bounded owner and cell proof per motion, at most one
+  reveal per armed deadline, no file-size scan or new worker/cache.
+- Verify screen text and opened screenshots at 100 and 54 columns on the
+  private pere-codex-1 server with opener stubs. Kitty and foot reserve
+  Shift-click for terminal selection: injected tmux Shift-click proves the
+  code path, not physical reachability. Run fmt, focused tests, clippy
+  including ext, docs checks, fast instruction guard with A/A on core 17,
+  and the exact-tip workspace ledger after rebasing on C1439. Keep edits
+  in shared files minimal; keep Cargo.lock unchanged (C1420 baseline).
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21594-2118-740b-8b47-8cb4a14e6b5f
+:ADDED: [2026-11-25 Wed 18:59]
+:END:
+Scope resolved by supervisor approval, 2026-11-25: mark_state,
+cursor_dispatch, help, mechanical frame_present changes, commands, and
+existing tree call sites plus tests are allowed. The frame counter must
+hold no tree payload. motion line extraction and cursor_motion are excluded.
+
+** Implementation
+:PROPERTIES:
+:ID: org:01a2159c-54a2-7636-bb1a-3b894d255548
+:ADDED: [2026-11-25 Wed 19:08]
+:END:
+The divider-only refactor is committed as the first planned step. It
+introduces FrameDrag and apply_drag without changing divider behavior.
+Net production growth: 42 lines. Divider regressions, fmt and workspace
+clippy with ext pass. The frame click-counter step is also committed as 44a0308d9, with 30 net
+production lines. Click regressions and workspace clippy with ext pass.
+
+** Progress note
+:PROPERTIES:
+:ID: org:01a215a7-ee78-75e8-b76e-832dcb229388
+:ADDED: [2026-11-25 Wed 19:20]
+:END:
+Session-end handoff at 41c239381, a WIP explicitly marked not yet green.
+
+- Done: d1aaa037c generalizes the frame drag owner (+42 net production
+  lines); 44a0308d9 moves timing/count/cell/owner to the frame (+30).
+  Tree first-row payload remains local. Divider, frame and click suites
+  passed, as did workspace clippy with ext for those commits.
+- WIP: 41c239381 adds body keymap/release/drag chords and named set-point
+  and drag-region execution through commands::execute (+278 net production
+  lines; cumulative +350). Plain clicks deactivate both active kinds;
+  captured motion stores only the latest pointer and apply_drag installs
+  once per frame. Generic temporary activation and point helpers live in
+  mark_state. Org/Markdown/Rust regressions at both widths cover deferred
+  mutation, retained anchor, warm zero allocations and failed-paint refusal.
+- Checks: body-loop regressions and the new drag regression passed before
+  the final small validity/input guards. Clippy then rejected the inline
+  drag enum's variant sizes; a local documented allowance keeps its bounded
+  record inline to avoid allocation per press. The rerun and final focused
+  test were queued on the shared build lock and stopped for session end.
+  Fmt and diff checks pass. No known failing behavioral test remains, but
+  the WIP tip has no completed green check set or workspace ledger pass.
+- Next: finish/check commit (c), including real-terminal verification, then
+  (d) Shift click reusing start_temporary from the keyboard policy,
+  (e) release-only body links and anchor backlinks, and (f) 50 ms edge
+  scrolling through existing deadlines and painted edge authority. Links
+  still follow on press in this WIP. Word/line selection remains C1473.
+- Remaining gates: more click-state/cancellation/owner regressions, private
+  terminal checks and opened screenshots, ext clippy, fast guard on core
+  17, docs check and exact-tip ledger. Rebase after C1439 lands. No rebase
+  has been performed yet. No open scope question remains.
+
+No private tmux server was started. The empty scratch directory was removed;
+no cache artifacts or background checks from this session remain.

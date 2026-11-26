@@ -12,6 +12,10 @@
 :GROUPS: C1461
 :DEPENDS_ON: C1436 C1437 C1438
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 18:28]--[2026-11-25 Wed 18:30] => 0:02
+CLOCK: [2026-11-25 Wed 18:33]--[2026-11-25 Wed 19:20] => 0:47
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
@@ -22,6 +26,18 @@
 - Card state TODO → STARTED [2026-11-25 Wed 18:27]
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 18:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21577-6145-7bb3-9b48-b1a0c49a8727
+- Clock-out [2026-11-25 Wed 18:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21577-6145-7bb3-9b48-b1a0c49a8727
+- Clock-in [2026-11-25 Wed 18:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21577-6145-7bb3-9b48-b1a0c49a8727
+- Clock-out [2026-11-25 Wed 19:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21577-6145-7bb3-9b48-b1a0c49a8727
 :END:
 #+title: C1439 — Copy the region as rendered with M-w
 #+date: 2026-11-24
@@ -82,3 +98,277 @@ C1438.
 :ID: org:01a20fc8-05fa-73a8-8999-7412026d6926
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21579-2f12-770a-831b-aeb363784b69
+:ADDED: [2026-11-25 Wed 18:29]
+:END:
+
+Approved with the supervisor's review changes below. The original proposal
+is retained for comparison; those changes govern implementation. The
+rendered-text decision supersedes raw Org/Markdown copying.
+
+- Existing owners: [[file-rev:edbe15fff:src/tui/kill.rs][kill_new]]
+  owns clipboard feedback;
+  the presenter owns OSC 52 and its 64 KiB base64 payload limit (48 KiB of
+  text). Region painting in the
+  [[file-rev:edbe15fff:src/tui/canvas.rs][canvas]]
+  already intersects Copied runs
+  linearly and takes an entire overlapping Replacement. Hidden,
+  Decoration and Appearance supply no copied text. Provenance owns run
+  slicing/composition; there is no existing region text collector.
+  SelectedView/CommandEffects supplies marks, point and accessible bytes,
+  but no rendered-row capture. SearchRows supplies displayed text and
+  boundary proofs, not classified runs; it cannot implement copy alone.
+- One new region command module owns range-to-rendered-text collection,
+  generic over a small rendered-row producer interface on the existing
+  selected window/buffer capabilities. Native adapters lend/capture rows,
+  correspondence, snapshot, layout, drawer policy and folds; they contain
+  no copy policy. No mode capability is needed: modes already supply the
+  prepared projection and literal rendering. Extract the canvas's run
+  intersection into the existing provenance owner and have painting and
+  copying call it. Do not repeat that calculation in the collector.
+- M-w renders a private captured projection with folds cleared, retaining
+  the current drawer policy. Visible copy retains captured folds; visible
+  means unfolded buffer text, including offscreen rows, rather than the
+  terminal viewport. Reuse PositionRenderer and the existing literal row
+  producer, including their sanitation, links and generated metadata rows.
+  No live folds or window rows change. Join hard line ends, not soft wraps;
+  retain rendered whitespace replacements, blank lines and selected EOF
+  newlines. Omit borders, gutters, connectors and styling. Included text
+  comes from its prepared occurrence, never a disk reread or origin remap.
+- Validate both endpoints against one snapshot, order them and intersect
+  with the window's accessible byte range before collection. Reuse the
+  document's narrowing accessor; source needs an override derived from its
+  existing zoom extent and line starts (its current default is whole-file).
+  Success echoes clamping explicitly. Pass the result to kill_new with
+  CopyKind::Region; return its outcome so only successful clipboard writes
+  deactivate the mark. Size refusal and write failure preserve activation
+  and send no successful-copy notice. No truncation or kill ring storage.
+- Bind M-w globally and w/y in region-mode to core/kill-ring-save;
+  core/copy-region-visible is available through M-x. Today M-w is unbound
+  and copies nothing without an active region. Keep the no-copy behavior:
+  refuse inactive/missing regions with an echo, never copy a line. Search
+  and overlays keep their existing higher-priority maps.
+- Capture immutable inputs and perform potentially large projection work
+  with WorkerJob/WorkerPermit, retaining the last complete frame. Admit
+  completion against originating window, buffer, snapshot and request;
+  cancellation or stale completion must neither copy nor deactivate marks.
+  Copy costs O(rendered region input plus output), only on invocation.
+  No new per-frame work is intended. Sharing the canvas intersection does
+  touch drawing: run the required fast instruction guard on core 18 and
+  the existing warm allocation coverage if that extraction is authorized.
+- Regression fixtures reuse the real document/session fixture builders:
+  an Org note with described links, emphasis, Unicode, folded child and
+  included file; Markdown links/emphasis; Rust with tabs, CRLF and a folded
+  symbol; a card with generated Title/Groups/Depends rows and d toggled.
+  Assert exact plain copied strings through both commands, including
+  partial/reversed regions, hard versus soft breaks, generated-before-body
+  order, and distinct raw drawer bytes. Command tests capture actual OSC 52,
+  verify clamp echoes in Org and Rust, successful deactivation, inactive
+  no-copy, payload boundary/refusal, failed write and stale completion.
+  These copy assertions fail on main, which has no region copy commands;
+  demonstrate failures before implementation. At 100 and 54 columns use
+  the private server pere-codex-2, inspect clipboard bytes and screen text,
+  open screenshots, and check adjacent mark/fold/narrowing interactions.
+- Proposed commits: shared row/run contract and collector with regressions
+  (estimated net +180 to +280 production lines); command integration,
+  bindings, docs and clipboard regressions (net +100 to +180). Report
+  actual net production lines per commit. Before final readiness rebase
+  onto main to include codex-1, run fmt, clippy including --features ext,
+  focused tests and the exact-tip test-ledger. The recorded url advisory
+  remains baseline; Cargo.lock stays untouched.
+
+*** Approved review changes
+:PROPERTIES:
+:ID: org:01a2157c-f940-7331-a5f8-cdfa156a0388
+:ADDED: [2026-11-25 Wed 18:34]
+:END:
+
+Supervisor approval, 2026-11-25, supersedes the conflicting plan bullets:
+Run gets the shared rendered intersection beside source_slice; canvas and
+copy both call it, with the fast guard. Factor RegionWindow's existing
+byte-range capture for copy; add no endpoint-validation implementation.
+
+Reuse the installed whole folded document render directly for visible
+copy and for M-w when no fold intersects the region. Only an intersecting
+fold causes a fold-cleared region-slice render through PositionRenderer,
+following viewport preview preparation, never the search corpus renderer.
+Copy runs synchronously, stops when output exceeds the clipboard bound,
+and refuses a fold-cleared input slice above STAGED_FOLD_BYTES. No worker
+or tui.rs completion code. Prefer extending SearchRows with run access
+if that avoids a second row interface.
+
+Tables and indentation await Tavis's decision. Isolate their rule in one
+small function and add table and nested-list fixtures now. At 54 columns,
+check the wrap-space run and assert a preserved word separator. Source
+narrowing must also fix mark-whole-buffer's accessible range, with a
+regression and commit explanation. kill_new returns success; only success
+calls activate(false). Clamp and Copied feedback use one echo.
+
+Scope now includes provenance (method), canvas (caller), window (region
+capture), buffer (one CommandEffects method), document projection/position,
+source_view, commands and affected context docs. tui.rs stays excluded.
+Rebase after C1440 lands and test copying temporary Shift selection.
+Target net +280 to +460 production lines; stop above +500.
+
+** Question for supervisor
+
+The original scope question below was answered by the approved review
+changes. One registration path remains outside the explicit allowed list:
+=src/tui/keymap/registry.rs=. Its existing GLOBAL slice must gain
+KillRingSave and CopyRegionVisible so M-x and help expose both commands.
+The concrete change is those two entries beside the existing mark commands;
+no registry behavior changes. Permission requested while the independent
+Shift-selection and terminal checks continue. Table/indentation policy
+also remains pending Tavis's decision.
+
+:PROPERTIES:
+:ID: org:01a21579-2f11-71d1-81a2-a4de1197576c
+:ADDED: [2026-11-25 Wed 18:29]
+:END:
+
+The clean shared implementation exceeds the allowed paths. Please extend
+scope for the provenance run intersection, canvas caller, selected-window
+row capability and its document/source adapters, command registration and
+worker completion integration. Concretely this needs src/provenance.rs,
+src/tui/canvas.rs, src/tui/buffer.rs, src/tui/document_view/position.rs,
+src/tui/source_view.rs, src/tui/commands.rs and src/tui.rs, with tests;
+projection/preparation integration may also need their existing modules.
+Their affected context docs must be allowed too. Without this extension,
+copying would duplicate the canvas walk or require per-view copiers, both
+forbidden. No production code has been written.
+
+** Implementation
+:PROPERTIES:
+:ID: org:01a2158d-f1c2-7025-9baf-e0a8be5a2b7c
+:ADDED: [2026-11-25 Wed 18:52]
+:END:
+
+The common collector and both commands are implemented. Table separators
+and nested-list indentation still await Tavis's decision; their provisional
+source-bearing-only rule is isolated in copy_span. The source and document
+adapters extend the existing search producer with classified run access,
+without another row interface or a mode capability.
+
+Copy exposed two accessible-boundary defects. Generated rows were omitted
+from the document's accessible start. Including them also requires landing
+the leading non-painted separator on the first displayed row, preserving
+its exact byte without revealing raw drawers. Source whole-buffer marking
+used the whole file under symbol narrowing; its end now remains an exact
+boundary on the last accessible line without widening. Regressions cover
+both cases, alongside the existing retained-frame checks.
+
+The phone paragraph fixture confirms that hidden wrap whitespace must be
+restored between output rows. Default copy includes folded content using a
+private bounded PositionRenderer slice; installed folded rows are reused
+otherwise. Both copy variants preserve the buffer's fold and drawer state.
+
+Fermi estimate: the canvas extraction replaces the same two intersections
+and linear/atomic selection with an inlinable Run method; it adds no frame
+loop or allocation. Collection is invocation-only with at most 48 KiB of
+text; fold-cleared input is bounded by STAGED_FOLD_BYTES. Source-point
+lookup's narrowed-end fallback runs only when its ordinary line match
+fails. The fast instruction guard will cover the existing paths.
+
+The M-w binding assertion failed before the new binding and passed after
+it. The focused region suite, including real Org/Markdown/source and
+include fixtures, generated rows, raw drawers, payload refusal and failed
+writes, passes before integration with C1440. Final checks and the
+Shift-selection clipboard regression follow the rebase.
+
+*** Terminal copy checks
+:PROPERTIES:
+:ID: org:01a2159a-60d3-73aa-87c3-e6632038cfd3
+:ADDED: [2026-11-25 Wed 19:06]
+:END:
+
+At 100 and 54 columns, the private-terminal checks decode the actual OSC 52
+clipboard payload for Org, Markdown and Rust. Org copies the generated title,
+link descriptions and the rendered body hidden by a children fold; the live
+fold remains closed. Markdown copies descriptions and emphasis text. Rust
+copies its full literal text with indentation and line breaks.
+
+All six captured screenshots were opened: the active Org region is shaded
+at each width, successful copying clears the shading, link styling and fold
+markers remain correct, and the Rust body retains syntax colors and
+indentation. The copy echo fits the terminal row. The private server and
+all its viewers are stopped. Visible-copy terminal checks await the global
+command registration entry.
+
+The implementation commit after rebasing onto C1440 is c02fa2b1c, with
+net +432 production source lines.
+
+*** Instruction guard
+:PROPERTIES:
+:ID: org:01a215a5-2497-74ff-a890-6505f1c16423
+:ADDED: [2026-11-25 Wed 19:17]
+:END:
+
+The fast instruction guard passes on measurement core 18, comparing clean
+9c945c5f2 against clean c02fa2b1c with Rust 1.100.0 and the bench-fast
+profile. All default motion cases pass equivalence with interleaved A/A
+nulls. Median candidate/control ratios range from 1.00004 to 1.00052;
+null medians stay within 0.00016 of 1.0. This detects no ordinary-path
+regression and makes no speed or latency claim. It covers the shared Run
+intersection move and region capture; later literal-context work is confined
+to the invoked copy path, with viewport's existing block-cap value retained.
+
+Reproduce with the documented pyte-enabled Python environment and the
+committed harness:
+
+#+begin_src sh
+# The script retains clean arms and selects the default instruction guard.
+python3 scripts/bench_fast.py 9c945c5f2 c02fa2b1c --cpu 18 --label C1439
+#+end_src
+
+*** Shift and literal context
+:PROPERTIES:
+:ID: org:01a215a5-2496-72d2-bdcf-2c448ec6db6a
+:ADDED: [2026-11-25 Wed 19:17]
+:END:
+
+The executor regression copies a temporary region made by resolved
+Shift-arrow keys in Org and Rust at desktop and phone widths. It publishes
+real frames between motions and checks actual OSC 52 text plus cleared
+active and temporary flags. Copy deactivates only through activate(false).
+
+Fold-cleared slices retain complete source blocks at their boundaries,
+using the published block ranges and the existing whole_block_end helper
+with an explicit cap. Partial literal stars stay literal. An oversized
+surrounding block is refused before rendering, even for a small selection.
+The focused copy fixtures pass these cases. Final full-workspace readiness
+still awaits global registration and the table/indentation decision.
+
+** Progress
+:PROPERTIES:
+:ID: org:01a215a7-38a1-7755-8305-474fc363438b
+:ADDED: [2026-11-25 Wed 19:20]
+:END:
+
+Session-end checkpoint: branch codex/codex-2/C1439 is clean at
+71da42f00. The final commit is a red WIP containing the pending M-x
+registration regression. Earlier commits are c02fa2b1c (copy commands,
+net +432 production lines), f70f0f461 (literal context, net +15), and
+7d2865099 (Shift-selection clipboard test, no production lines).
+
+Done: shared Run intersection and region capture; both copy collectors;
+fold-aware retained-row reuse and bounded private slices; clipboard bound,
+clamp echo and success-only deactivation; region-mode bindings; generated
+rows, raw drawers, source narrowing and literal block context. Rebased onto
+main with C1440. Default and ext clippy pass. Focused copy, projection and
+real-frame Shift-selection tests pass. The fast instruction guard passes.
+Private tmux OSC 52 checks pass in Org, Markdown and Rust at 100 and 54
+columns; all screenshots were opened. Private viewers and server stopped.
+
+Failing test: region_copy_commands_are_available_to_m_x_for_every_text_mode
+fails because GLOBAL in src/tui/keymap/registry.rs lacks KillRingSave and
+CopyRegionVisible. That production file was not explicitly granted; the
+scope request remains open. The concrete fix is those two GLOBAL entries.
+
+Next: obtain registry scope and Tavis's table/indentation decision, finish
+that one policy function, test visible copy through M-x in the terminal,
+rebase onto current main, and run the exact-tip full test-ledger. No final
+readiness pass is recorded. Cargo.lock is unchanged; the supplied URL
+advisory remains baseline. Cache artifacts are recorded in scratch.org.
