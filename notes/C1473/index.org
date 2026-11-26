@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1473
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Split from C1441 at its plan review, 2026-11-25
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:ID: org:01a21596-c08e-7355-8c09-6884250f577d
+:ADDED: [2026-11-25 Wed 19:02]
+:DEPENDS_ON: C1441
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1441 [2026-11-25 Wed 19:02]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:END:
+#+title: C1473 — Double-click word and triple-click line selection in the body
+#+date: 2026-11-25
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a21596-c08e-7355-8c09-68832ff4c8f2
+:ADDED: [2026-11-25 Wed 19:02]
+:END:
+
+Where: global; the body text of contents windows (Org, Markdown, source
+files, generated buffers).
+
+Today, after C1441, a body press sets point, a drag selects a temporary
+region and a Shift click extends it; double and triple clicks do nothing
+special in the body (the tree keeps its own double click).
+
+Why it matters: the region design (=decision-region=) asks for double click
+to select a word and triple click a line, as in Emacs and every terminal.
+
+Target: a double click selects the word under the pointer and a triple click
+selects a line, each as a temporary region extendable by a drag, using the
+click counter C1441 moves to the frame. Open question for Tavis: what "line"
+means in rendered text. Selection follows what is rendered, and a filled Org
+paragraph or a soft-wrapped line spans several screen rows, while =C-a= and
+=C-e= are row-based. The candidates are the screen row, the rendered logical
+line (up to the next rendered line break), or the source line; no generic
+logical-line boundary exists today.
+
+Reuse: the shared click counter and drag owner from C1441, the existing word
+motion in =src/tui/cursor_motion.rs= (its =word()= and continuations) for
+word bounds at a cell, the C1440 temporary-region state, and painted-cell
+admission.
+
+Origin: split from C1441 at its plan review, 2026-11-25 (supervisor's call),
+to keep C1441 to drag, click and link-release behaviour.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a21596-c08e-7355-8c09-68821cf645e3
+:ADDED: [2026-11-25 Wed 19:02]
+:END:
+
+Allowed paths: =src/tui/cursor_motion.rs= (a word-bounds-at-cell entry over
+the existing word motion), the line boundary owner chosen with Tavis, the
+body mouse commands from C1441, their tests, =docs/guide/navigation.md=.
+
+Gate: Tavis's answer on "line" recorded; double and triple click in Org,
+Markdown and source at 100 and 54 columns, extended by drag; tests that fail
+on main.
+
+* TODO Word and line click units
+:PROPERTIES:
+:ID: org:01a21596-c088-7369-b52e-424ed9311670
+:ADDED: [2026-11-25 Wed 19:02]
+:END:
+
+Ask Tavis the line question first; then plan.

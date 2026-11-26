@@ -181,6 +181,7 @@ comes first in this group, in slice order.
 - [[file:../C1461/index.org][C1461]] — Visible mark and region group (members C1436–C1442).
 - [[file:../C391/index.org][C391]] — Persistent kill ring and pere clips (the ring C1472 builds on; after C1439).
 - [[file:../C1472/index.org][C1472]] — Kill ring browser and M-w line copy without a region (Tavis, 2026-11-25; after C391 and C1439).
+- [[file:../C1473/index.org][C1473]] — Double-click word and triple-click line selection in the body (after C1441; split from it).
 - [[file:../C1457/index.org][C1457]] — Version-control status group (members C1443–C1456).
 - [[file:../C1443/index.org][C1443]] — Version-control interface and Git status (Tavis, 2026-11-24; decision-vc-status).
 - [[file:../C1444/index.org][C1444]] — Repository roots in directory scan facts (after C1431 and C1443).
