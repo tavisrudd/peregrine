@@ -185,12 +185,22 @@ impl App {
             // Complete boundary lines retain inline syntax, as viewport slices do.
             let local = range.start.saturating_sub(base)
                 ..range.end.saturating_sub(base).min(self.source.len());
-            let first = self.source[..local.start]
+            let mut first = self.source[..local.start]
                 .rfind('\n')
                 .map_or(0, |at| at + 1);
             let last = self.source[local.end..]
                 .find('\n')
                 .map_or(self.source.len(), |at| local.end + at + 1);
+            let blocks = &self.facts.source_blocks;
+            if let Some(&(start, end)) = blocks.get(
+                blocks
+                    .partition_point(|(start, _)| *start <= first)
+                    .wrapping_sub(1),
+            ) && first < end
+            {
+                first = start;
+            }
+            let last = self.whole_block_end(first, last, usize::MAX, usize::MAX);
             if last - first > STAGED_FOLD_BYTES {
                 return Err(
                     "Not copied: folded region exceeds the synchronous render limit".to_owned(),
@@ -394,8 +404,12 @@ impl App {
             .copied()
             .unwrap_or(self.source.len())
             .min(narrowing.end);
-        let last_byte =
-            self.whole_block_end(first_byte, last_byte, top_line + self.viewport_height());
+        let last_byte = self.whole_block_end(
+            first_byte,
+            last_byte,
+            top_line + self.viewport_height(),
+            PREVIEW_BLOCK_CAP,
+        );
         // A slice without an element's opener cannot apply that element's
         // fold. Do not expose its body by dropping an earlier item/drawer
         // fold in the same heading. Without a bounded proof of its end, hold
@@ -615,13 +629,14 @@ impl App {
     /// Where a viewport preview ending at `last_byte` ends so that no block
     /// is cut in two: before a block that starts below the visible rows
     /// (`visible_end_line` bounds them), after one that starts within them,
-    /// as long as that block is no larger than `PREVIEW_BLOCK_CAP`. A block
+    /// as long as that block is no larger than `block_cap`. A block
     /// cut in two would render as plain text, with no code-block frame.
     fn whole_block_end(
         &self,
         first_byte: usize,
         last_byte: usize,
         visible_end_line: usize,
+        block_cap: usize,
     ) -> usize {
         let blocks = &self.facts.source_blocks;
         let Some(&(start, end)) = blocks
@@ -636,7 +651,7 @@ impl App {
         let start_line = offsets.partition_point(|offset| *offset <= start);
         if start_line > visible_end_line && start > first_byte {
             start
-        } else if end - start <= PREVIEW_BLOCK_CAP {
+        } else if end - start <= block_cap {
             end.min(self.narrowed_source_range().end).max(last_byte)
         } else {
             last_byte

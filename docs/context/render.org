@@ -983,8 +983,12 @@ bases or absolute/home-relative links retain their existing target behavior.
 
 Region copy reuses the installed whole folded =RenderOutput=. Default copy
 expands only a region meeting a fold, using =PositionRenderer= on a private
-slice with complete boundary lines and cleared folds. It preserves the current
-drawer policy, prepared literals and generated metadata. A slice above
+slice with complete boundary lines and cleared folds. Published block ranges
+and the existing =whole_block_end= policy keep intersected source blocks whole,
+so partial code selections retain literal syntax. Viewport preview keeps its
+ordinary block cap; copy requests the whole block then applies its smaller
+synchronous input bound. Copy preserves the current drawer policy, prepared
+literals and generated metadata. A slice above
 =STAGED_FOLD_BYTES= is refused synchronously; copy changes no live folds or
 render cache. The shared search producer lends classified row runs to the one
 region collector. Accessible bytes include generated metadata before the body

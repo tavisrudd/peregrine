@@ -82,8 +82,11 @@ fn preview_keeps_fundamental_text_inside_org_markers_as_ordinary_rows() {
     let org = OutlineDocument::from_source(&ORG_MODE, source, path);
     let plain_app = App::from_document(&plain, path, 54, 30);
     let org_app = App::from_document(&org, path, 54, 30);
-    assert_eq!(plain_app.whole_block_end(0, inside, 30), inside);
-    assert!(org_app.whole_block_end(0, inside, 30) > inside);
+    assert_eq!(
+        plain_app.whole_block_end(0, inside, 30, PREVIEW_BLOCK_CAP),
+        inside
+    );
+    assert!(org_app.whole_block_end(0, inside, 30, PREVIEW_BLOCK_CAP) > inside);
 }
 
 #[test]

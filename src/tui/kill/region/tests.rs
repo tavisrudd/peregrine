@@ -330,3 +330,38 @@ fn body_and_children_folds_use_the_same_full_and_visible_copy_policies() {
         );
     }
 }
+
+#[test]
+fn a_partial_folded_code_block_keeps_its_literal_rendering_context() {
+    let text = "* Packing\n#+begin_src rust\nlet note = \"*literal stars*\";\n#+end_src\n* Work\nReview.\n";
+    let mut view = App::new(text, Path::new("literal.org"), 54, 30);
+    view.folded
+        .set(text.find("#+begin_src").unwrap(), Some(Fold::Block));
+    view.reflow(54, 30);
+    let start = text.find("*literal").unwrap();
+    let end = start + "*literal stars*".len();
+    assert_eq!(
+        view.command_region_text(start..end, false).unwrap(),
+        "*literal stars*"
+    );
+    assert_eq!(view.command_region_text(start..end, true).unwrap(), "");
+}
+
+#[test]
+fn partial_copy_refuses_an_oversized_folded_block_context() {
+    let text = format!(
+        "* Packing\n#+begin_src rust\nlet note = \"*literal stars*\";\n{}#+end_src\n",
+        "let boots = true;\n".repeat(20000)
+    );
+    let mut view = App::new(&text, Path::new("large-block.org"), 54, 30);
+    view.folded
+        .set(text.find("#+begin_src").unwrap(), Some(Fold::Block));
+    view.reflow(54, 30);
+    let start = text.find("*literal").unwrap();
+    let end = start + "*literal stars*".len();
+    assert!(
+        view.command_region_text(start..end, false)
+            .unwrap_err()
+            .contains("synchronous render limit")
+    );
+}
