@@ -793,7 +793,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             wheel_ramp: WheelRamp::default(),
             wheel_window: None,
             page_ramp: PageRamp::default(),
-            divider_drag: None,
+            drag: None,
             divider_hover: None,
             hover_window: None,
         },
@@ -4277,10 +4277,10 @@ fn a_configured_minimum_governs_split_clamp_and_hide() {
     assert_eq!(leaf_widths(&session), [50, 50]);
     session.divider_input(mouse(MouseEventKind::Down(Left), 50, 5));
     session.divider_input(mouse(MouseEventKind::Drag(Left), 99, 9));
-    session.apply_divider_drag();
+    session.apply_drag();
     assert_eq!(leaf_widths(&session), [85, 15]);
     session.divider_input(mouse(MouseEventKind::Drag(Left), 0, 9));
-    session.apply_divider_drag();
+    session.apply_drag();
     assert_eq!(leaf_widths(&session), [15, 85]);
     session.lay_out_windows(ScreenSize {
         width: 30,
@@ -4307,7 +4307,7 @@ fn two_windows_compose_at_the_minimum_and_at_21_columns() {
             let divider = session.frame.display.dividers[0].x;
             session.divider_input(mouse(MouseEventKind::Down(Left), divider as u16, 5));
             session.divider_input(mouse(MouseEventKind::Drag(Left), 0, 9));
-            session.apply_divider_drag();
+            session.apply_drag();
             assert_eq!(leaf_widths(&session)[0], 10, "dragged to the minimum");
             refit(&mut session);
             land_other_window(&mut session);
@@ -4569,7 +4569,7 @@ fn dragging_the_divider_resizes_both_windows_and_keeps_their_places() {
         !session.divider_input(mouse(MouseEventKind::Down(Left), 59, 5)),
         "a press beside the divider belongs to the window"
     );
-    assert!(session.frame.input.divider_drag.is_none());
+    assert!(session.frame.input.drag.is_none());
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
     assert_eq!(session.frame.selection.selected(), first);
     // Motion only records the pointer: the frame lays out once.
@@ -4577,17 +4577,17 @@ fn dragging_the_divider_resizes_both_windows_and_keeps_their_places() {
         assert!(session.divider_input(mouse(MouseEventKind::Drag(Left), column, 9)));
     }
     assert_eq!(leaf_widths(&session), [60, 60]);
-    assert!(session.apply_divider_drag());
+    assert!(session.apply_drag());
     assert_eq!(leaf_widths(&session), [75, 45]);
-    assert!(!session.apply_divider_drag(), "nothing new to apply");
+    assert!(!session.apply_drag(), "nothing new to apply");
     assert_eq!(session.frame.display.requested.width, 75);
     // The divider stops where the right window would go below 40.
     session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 9));
-    session.apply_divider_drag();
+    session.apply_drag();
     assert_eq!(leaf_widths(&session), [80, 40]);
     // The release moves it and ends the drag.
     assert!(session.divider_input(mouse(MouseEventKind::Up(Left), 30, 9)));
-    assert!(session.frame.input.divider_drag.is_none());
+    assert!(session.frame.input.drag.is_none());
     assert_eq!(leaf_widths(&session), [40, 80]);
     assert!(
         !session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 9)),
@@ -4715,7 +4715,7 @@ fn divider_drag_harness() {
     for step in 1..=steps {
         let started = Instant::now();
         session.divider_input(mouse(MouseEventKind::Drag(Left), (start + step) as u16, 5));
-        layouts += usize::from(session.apply_divider_drag());
+        layouts += usize::from(session.apply_drag());
         let requested = session.frame.display.requested;
         fit_active_view(
             requested,
@@ -4816,11 +4816,17 @@ fn dragging_a_tree_border_keeps_its_width_per_window() {
     // The press lands on the tree's divider, not the window's.
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 36, 5)));
     assert_eq!(
-        session.frame.input.divider_drag.map(|drag| drag.line),
+        session
+            .frame
+            .input
+            .drag
+            .as_ref()
+            .and_then(super::FrameDrag::divider)
+            .map(|drag| drag.line),
         Some(window::MouseTarget::CompanionLine(first))
     );
     session.divider_input(mouse(MouseEventKind::Drag(Left), 50, 5));
-    assert!(session.apply_divider_drag());
+    assert!(session.apply_drag());
     assert_eq!(tree_width(&session), Some(50));
     // The contents wait for rows at their new width as a ghost: their
     // old rows in their own faces, drawn as without a ghost.
@@ -4867,10 +4873,10 @@ fn dragging_a_tree_border_keeps_its_width_per_window() {
     assert_eq!(leaf_widths(&session), [120, 120], "only the tree moved");
     // The tree keeps 28 columns and the contents 40.
     session.divider_input(mouse(MouseEventKind::Drag(Left), 110, 5));
-    session.apply_divider_drag();
+    session.apply_drag();
     assert_eq!(tree_width(&session), Some(79));
     session.divider_input(mouse(MouseEventKind::Drag(Left), 3, 5));
-    session.apply_divider_drag();
+    session.apply_drag();
     assert_eq!(tree_width(&session), Some(28));
     session.divider_input(mouse(MouseEventKind::Up(Left), 60, 5));
     assert_eq!(tree_width(&session), Some(60));
@@ -5004,7 +5010,7 @@ fn a_drag_shows_waiting_windows_as_ghosts_until_their_rows_land() {
     );
     session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
     session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
-    assert!(session.apply_divider_drag());
+    assert!(session.apply_drag());
     // The loop then fits the selected view, which starts its stage.
     let requested = session.frame.display.requested;
     fit_active_view(
@@ -5113,7 +5119,7 @@ fn a_press_on_the_divider_runs_whatever_its_binding_names() {
         .bind_kbd("<vertical-line> <down-mouse-1>", ViewCommand::OtherWindow)
         .unwrap();
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
-    assert!(session.frame.input.divider_drag.is_none());
+    assert!(session.frame.input.drag.is_none());
     assert_eq!(
         session.frame.input.deferred_command,
         Some(ViewCommand::OtherWindow)
@@ -5163,7 +5169,7 @@ fn the_divider_is_highlighted_while_hovered_and_dragged() {
     assert_eq!(divider(&mut session, 60), plain, "the pointer left it");
     session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
     session.divider_input(mouse(MouseEventKind::Drag(Left), 70, 5));
-    session.apply_divider_drag();
+    session.apply_drag();
     assert!(session.ghosting());
     assert_eq!(
         divider(&mut session, 70),
@@ -5197,21 +5203,21 @@ fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
     ));
     // The confirmation window covers the divider and takes the press.
     assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
-    assert!(session.frame.input.divider_drag.is_none());
+    assert!(session.frame.input.drag.is_none());
     assert!(!session.divider_input(mouse(MouseEventKind::Moved, 60, 5)));
     assert!(session.frame.input.divider_hover.is_none());
     // A drag under way ends when the confirmation window opens.
     session.frame.input.overlay = Overlay::None;
     session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5));
-    assert!(session.frame.input.divider_drag.is_some());
+    assert!(session.frame.input.drag.is_some());
     session.frame.input.overlay = Overlay::Confirm(Confirmation::new(
         ConfirmAction::OpenUrl("https://example.com".into()),
         Instant::now(),
     ));
     assert!(!session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
-    assert!(session.frame.input.divider_drag.is_none());
+    assert!(session.frame.input.drag.is_none());
     session.divider_input(mouse(MouseEventKind::Drag(Left), 75, 5));
-    assert!(!session.apply_divider_drag());
+    assert!(!session.apply_drag());
     assert_eq!(leaf_widths(&session), [60, 60]);
     // A picker opened during a drag ends it; the layout stays.
     session.frame.input.overlay = Overlay::None;
@@ -5221,10 +5227,10 @@ fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
         &session.frame.input.keymap,
         &crate::document::mode::ORG_MODE,
     ));
-    assert!(!session.apply_divider_drag());
-    assert!(session.frame.input.divider_drag.is_none());
+    assert!(!session.apply_drag());
+    assert!(session.frame.input.drag.is_none());
     assert!(!session.divider_input(mouse(MouseEventKind::Drag(Left), 90, 5)));
-    assert!(!session.apply_divider_drag());
+    assert!(!session.apply_drag());
     assert_eq!(leaf_widths(&session), [60, 60]);
     // From M-x there is no divider to drag.
     session.frame.input.overlay = Overlay::None;
@@ -5243,7 +5249,7 @@ fn the_divider_does_not_drag_while_a_prompt_or_picker_is_open() {
         .keymap
         .set_modes(&crate::document::mode::ORG_MODE, &[KeyMode::Minibuffer]);
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
-    assert!(session.frame.input.divider_drag.is_some());
+    assert!(session.frame.input.drag.is_some());
 }
 
 #[test]
@@ -6940,7 +6946,7 @@ fn a_divider_press_ends_link_hover_in_both_windows() {
     // A press on the divider, with no motion before it, then a drag.
     session.frame.display.redraw.clear();
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), divider as u16, 5)));
-    assert!(session.frame.input.divider_drag.is_some());
+    assert!(session.frame.input.drag.is_some());
     assert!(session.frame.display.redraw.pending());
     assert!(session.navigation.app.hovered_link.is_none());
     assert!(session.navigation.app.echo_message.is_none());
@@ -7537,12 +7543,12 @@ fn row_boundary_drag_preserves_focus_point_and_filename_input() {
     );
     assert!(runtime.divider_input(mouse(MouseEventKind::Down(Left), 95, row)));
     assert!(runtime.divider_input(mouse(MouseEventKind::Drag(Left), 95, row + 2)));
-    assert!(runtime.apply_divider_drag());
+    assert!(runtime.apply_drag());
     assert_eq!(runtime.frame.display.leaves[0].1.height, row as usize + 3);
     assert_eq!(runtime.frame.selection.selected(), first);
     assert_eq!(runtime.navigation.app.source_point(), point.as_ref());
     assert!(runtime.divider_input(mouse(MouseEventKind::Up(Left), 95, 1000)));
-    assert!(runtime.frame.input.divider_drag.is_none());
+    assert!(runtime.frame.input.drag.is_none());
     assert_eq!(
         runtime.frame.display.leaves[1].1.height,
         window::MIN_WINDOW_ROWS

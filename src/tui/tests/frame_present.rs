@@ -1792,7 +1792,7 @@ fn modeline_divider_hover_leave_and_drag_end_match_a_full_repaint() {
     let line = window::MouseTarget::HorizontalLine(owner);
     for (hover, dragging) in [(true, false), (false, false), (true, true), (false, false)] {
         session.frame.input.divider_hover = hover.then_some(line);
-        session.frame.input.divider_drag = dragging.then_some(frame_state::DividerDrag { line, position: None });
+        session.frame.input.drag = dragging.then_some(frame_state::FrameDrag::Divider(frame_state::DividerDrag { line, position: None }));
         publish_checked(&mut session, "modeline hover/drag transition");
     }
 }

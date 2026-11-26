@@ -1242,7 +1242,7 @@ pub(super) fn initialize<'a>(
                 wheel_ramp,
                 wheel_window,
                 page_ramp,
-                divider_drag: None,
+                drag: None,
                 divider_hover: None,
                 hover_window: None,
             },

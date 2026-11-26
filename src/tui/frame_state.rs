@@ -229,7 +229,7 @@ pub(super) struct FrameInput {
     pub wheel_window: Option<window::MouseTarget>,
     pub page_ramp: PageRamp,
     /// A row, column or companion boundary drag in progress.
-    pub divider_drag: Option<DividerDrag>,
+    pub drag: Option<FrameDrag>,
     /// The window or companion boundary under the pointer.
     pub divider_hover: Option<window::MouseTarget>,
     /// The window other than the selected one whose link the pointer
@@ -763,6 +763,24 @@ impl FrameInput {
             }
             self.interaction_timing
                 .cancel_pending(interaction_statistics::Outcome::Cancelled, Instant::now());
+        }
+    }
+}
+
+/// Frame-owned pointer capture, shared by all drag targets.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum FrameDrag {
+    Divider(DividerDrag),
+}
+impl FrameDrag {
+    pub(super) fn divider(&self) -> Option<&DividerDrag> {
+        match self {
+            Self::Divider(drag) => Some(drag),
+        }
+    }
+    fn divider_mut(&mut self) -> Option<&mut DividerDrag> {
+        match self {
+            Self::Divider(drag) => Some(drag),
         }
     }
 }
@@ -1505,7 +1523,7 @@ impl SessionRuntime {
             self.frame.input.overlay,
             Overlay::Confirm(_) | Overlay::FileInfo(_)
         ) {
-            self.frame.input.divider_drag = None;
+            self.frame.input.drag = None;
             if self.frame.input.divider_hover.take().is_some() {
                 self.frame.display.redraw.request();
             }
@@ -1514,9 +1532,16 @@ impl SessionRuntime {
         // A picker or prompt opened during a drag ends it: it keeps the
         // window layout it opened with.
         if !self.frame.input.overlay.is_none() {
-            self.frame.input.divider_drag = None;
+            self.frame.input.drag = None;
         }
-        if let Some(line) = self.frame.input.divider_drag.as_ref().map(|drag| drag.line) {
+        if let Some(line) = self
+            .frame
+            .input
+            .drag
+            .as_ref()
+            .and_then(FrameDrag::divider)
+            .map(|drag| drag.line)
+        {
             super::pointer_context::route(
                 self.frame.display.presented,
                 self.frame.display.presenter.presented_serial(),
@@ -1524,7 +1549,13 @@ impl SessionRuntime {
                 mouse,
             );
         }
-        if let Some(drag) = self.frame.input.divider_drag.as_mut() {
+        if let Some(drag) = self
+            .frame
+            .input
+            .drag
+            .as_mut()
+            .and_then(FrameDrag::divider_mut)
+        {
             match mouse.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
                     drag.position = Some(match drag.line {
@@ -1539,8 +1570,8 @@ impl SessionRuntime {
                         window::MouseTarget::HorizontalLine(_) => mouse.row as usize,
                         _ => column,
                     });
-                    self.apply_divider_drag();
-                    self.frame.input.divider_drag = None;
+                    self.apply_drag();
+                    self.frame.input.drag = None;
                     self.frame.input.divider_hover = None;
                     self.frame.display.redraw.request();
                     return true;
@@ -1552,8 +1583,8 @@ impl SessionRuntime {
                 // The release went elsewhere (outside the terminal): the
                 // drag ends where it was, and this input acts as usual.
                 _ => {
-                    self.apply_divider_drag();
-                    self.frame.input.divider_drag = None;
+                    self.apply_drag();
+                    self.frame.input.drag = None;
                     self.frame.display.redraw.request();
                 }
             }
@@ -1617,10 +1648,10 @@ impl SessionRuntime {
                     mouse,
                 ) {
                     Some(ViewCommand::MouseDragVerticalLine | ViewCommand::MouseDragModeLine) => {
-                        self.frame.input.divider_drag = Some(DividerDrag {
+                        self.frame.input.drag = Some(FrameDrag::Divider(DividerDrag {
                             line,
                             position: None,
-                        });
+                        }));
                         true
                     }
                     // Another command bound there runs as a key bound to
@@ -1650,11 +1681,17 @@ impl SessionRuntime {
     /// Move the dragged boundary to the pointer's latest coordinate and lay the
     /// windows out for it, as a resize of the frame does: the drawing path
     /// calls this once per frame. True when the windows changed.
-    pub(super) fn apply_divider_drag(&mut self) -> bool {
+    pub(super) fn apply_drag(&mut self) -> bool {
         if !self.frame.input.overlay.is_none() {
-            self.frame.input.divider_drag = None;
+            self.frame.input.drag = None;
         }
-        let Some(drag) = self.frame.input.divider_drag.as_mut() else {
+        let Some(drag) = self
+            .frame
+            .input
+            .drag
+            .as_mut()
+            .and_then(FrameDrag::divider_mut)
+        else {
             return false;
         };
         let (line, Some(position)) = (drag.line, drag.position.take()) else {
@@ -3253,7 +3290,9 @@ impl FrameRuntime {
         // one dragged, or else the one under the pointer, is highlighted.
         let hot_line = self
             .input
-            .divider_drag
+            .drag
+            .as_ref()
+            .and_then(FrameDrag::divider)
             .map(|drag| drag.line)
             .or(self.input.divider_hover);
         for index in 0..self.display.dividers.len() {

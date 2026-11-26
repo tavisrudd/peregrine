@@ -6090,7 +6090,7 @@ fn run_core_loop(
                 // A divider drag moves the windows once per frame, to the
                 // pointer's latest column; the loop then fits both windows'
                 // views to their new columns before this frame is drawn.
-                if early_event.is_none() && runtime.apply_divider_drag() {
+                if early_event.is_none() && runtime.apply_drag() {
                     break 'turn Ok(Continue);
                 }
                 if early_event.is_none() {

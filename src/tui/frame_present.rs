@@ -1,6 +1,7 @@
 //! Complete-frame drawing, presentation and producer-witness publication.
 //! The runner retains pacing, readiness and navigation effects after success.
 use super::canvas::Patch;
+use super::frame_state::FrameDrag;
 use super::presenter::FrameOutput;
 use super::window::RegionWindow;
 use super::{
@@ -447,7 +448,9 @@ fn compose_once(
     }
     frame.display.canvas.hot_line = frame
         .input
-        .divider_drag
+        .drag
+        .as_ref()
+        .and_then(FrameDrag::divider)
         .map(|drag| drag.line)
         .or(frame.input.divider_hover);
     if ghosting {

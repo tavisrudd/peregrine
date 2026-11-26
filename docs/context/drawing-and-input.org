@@ -1464,12 +1464,12 @@ Tree-only views and viewport previews answer with their selected position.
   binds, as a key bound to it would, and goes on as usual when nothing is
   bound; nothing runs while a picker or prompt is open, and opening one ends a
   drag. =core/mouse-drag-vertical-line= and =core/mouse-drag-mode-line=
-  start =FrameInput::divider_drag= for column and row boundaries respectively.
+  start =FrameInput::drag= (the =FrameDrag::Divider= variant) for column and row boundaries respectively.
   A row boundary is the unused part of its upper modeline; filename cells retain
   their ordinary named chrome binding. Both selected and parked views answer
   this hit through =PreviewView= and its =ModelineData= capability.
   Drag motion records the pointer coordinate, and
-  =apply_divider_drag= moves the divider (=WindowTree::set_trailing_edge=, an
+  =apply_drag= moves the divider (=WindowTree::set_trailing_edge=, an
   exact ratio clamped to both minima) and lays the windows out at most once per
   drawn frame, after the pacing wait, before the loop fits the views; the
   release applies the last coordinate and ends the drag. =draw_other_windows= paints
