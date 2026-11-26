@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1472
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-25
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:ID: org:01a21544-a5e3-75f3-9bf4-1bb64bb65281
+:ADDED: [2026-11-25 Wed 17:32]
+:DEPENDS_ON: C391 C1439
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C391 [2026-11-25 Wed 17:32]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- DEPENDS_ON C391 → C391 C1439 [2026-11-25 Wed 17:32]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+:END:
+#+title: C1472 — Kill ring browser and M-w line copy without a region
+#+date: 2026-11-25
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a21544-a5e3-75f3-9bf4-1bb5561c93e2
+:ADDED: [2026-11-25 Wed 17:32]
+:END:
+
+Where: global; every contents window (Org, Markdown, source files and
+generated buffers such as =*log*= and =*help*=), plus a new generated buffer
+that lists the kill ring.
+
+Today the viewer copies only fixed things (an Org link through store-link,
+picker selections) straight to the clipboard through OSC 52, and nothing
+remembers them. =M-w= does nothing without the region work: C1439 makes it
+copy an active region as rendered, but with no active region it still does
+nothing.
+
+Why it matters: the user wants copies kept and re-copyable, as in Emacs, and
+the commonest copy is "this line", which should not need a region first.
+
+Target (Tavis, 2026-11-25):
+- Every copy goes into the kill ring: =M-w= (=core/kill-ring-save=) region
+  copies from C1439, line copies below, and the existing link and picker
+  copies.
+- =M-w= with no active region copies the current line, as rendered (the
+  same rendered-text rule as C1439: what the user sees, without hidden
+  markup or decoration), echoes what it copied, and adds it to the ring and
+  the clipboard. This matches the common Emacs habit
+  (=whole-line-or-region=, =easy-kill=) of copying the line when no region
+  is active.
+- =core/browse-kill-ring= opens a generated =*Kill Ring*= buffer listing the
+  entries newest first, as the Emacs =browse-kill-ring= package does: each
+  entry's text (multi-line entries shown whole, separated), with its age and
+  source. =RET= on an entry copies it again (moving it to the front, as
+  =kill-new= does with duplicates); a key visits the entry's source when the
+  file still exists. The buffer uses the ordinary generated-buffer
+  machinery, so movement, search and the region work there too.
+
+Reuse:
+- C391 (persistent kill ring and =pere clips=) owns the ring itself: the
+  =kill-ring.jsonl= storage in the state directory, the 200-entry limit, the
+  lock, the entry fields (time, kind, text, raw, file, buffer, mode,
+  position) and the =M-y= picker. This card builds on that ring, so C391
+  lands first, or the two land together if that is smaller.
+- C1439's rendered-text copy for the line case.
+- The existing clipboard path in [[file-rev:86386c9a4:src/tui/kill.rs][kill.rs]] (OSC 52 with its size
+  limit).
+- Generated buffers such as =*log*= and =*help*= for the =*Kill Ring*= view.
+
+Origin: Tavis, 2026-11-25 ("add a kill-ring and browse-kill-ring. M-w copies
+to it. if no region active, M-w copies line").
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a21544-a5e3-75f3-9bf4-1bb47887c09f
+:ADDED: [2026-11-25 Wed 17:32]
+:END:
+
+Allowed paths: =src/tui/kill.rs=, the region command module from C1439,
+a new generated-buffer mode for =*Kill Ring*= in the mode package that holds
+the other generated buffers, =src/tui/keymap.rs=, =src/tui/help.rs=,
+=docs/guide/navigation.md=, =docs/context/navigation-and-pickers.org=, their
+tests. Depends on C391 (the ring) and C1439 (=M-w= region copy).
+
+Gate: =M-w= with no region copies the current line as rendered in Org,
+Markdown and a source file, to the clipboard and the ring; with a region it
+still copies the region (C1439); =core/browse-kill-ring= lists entries newest
+first with age and source, =RET= re-copies and moves the entry to the front,
+and the visit key opens the source; tests that fail on main; a tmux check at
+100 and 54 columns with screenshots opened.
+
+* TODO Line copy and the kill ring browser
+:PROPERTIES:
+:ID: org:01a21544-a5e3-75f3-9bf4-1bb311479e6a
+:ADDED: [2026-11-25 Wed 17:32]
+:END:
+
+Plan first: name the ring owner from C391, how the line copy shares C1439's
+rendered-text path, and the generated-buffer pieces reused for =*Kill Ring*=.
