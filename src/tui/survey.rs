@@ -363,21 +363,19 @@ pub(super) fn save_with(
         nav.echo("This buffer has no file to save".to_owned());
         return;
     };
-    let body_start = app.buffer.prepared_document().body_range().start;
-    if edit.landing < body_start
-        || edit
-            .replacements
-            .iter()
-            .any(|replacement| replacement.range.start < body_start)
-    {
+    let document = app.buffer.prepared_document();
+    let translated = (|| {
+        edit.landing = document.body_offset(edit.landing)?;
+        for replacement in &mut edit.replacements {
+            replacement.range = document.body_offset(replacement.range.start)?
+                ..document.body_offset(replacement.range.end)?;
+        }
+        Some(())
+    })();
+    if translated.is_none() {
         nav.echo("Saving needs file body text".to_owned());
         return;
     }
-    for replacement in &mut edit.replacements {
-        replacement.range.start -= body_start;
-        replacement.range.end -= body_start;
-    }
-    edit.landing -= body_start;
     let origin = Origin::capture(nav, owner);
     let text: Arc<str> = edit.apply_valid(text_of(&resource)).into();
     let landing = Landing {
