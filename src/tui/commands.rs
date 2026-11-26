@@ -71,6 +71,10 @@ pub(super) fn execute(
     }
     let runtime = &mut *ex.runtime;
     match command {
+        MouseSetPoint | MouseDragRegion => {
+            runtime.mouse_point_command(command);
+            Ok(Some(Redraw))
+        }
         SetMark | ExchangePointAndMark | MarkWholeBuffer | DeactivateMark => {
             mark_state::run(
                 runtime.navigation.selected_view_mut(),

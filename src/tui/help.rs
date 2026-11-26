@@ -339,6 +339,8 @@ const AREAS: &[Area] = &[
         commands: &[
             Command::KillRingSave,
             Command::CopyRegionVisible,
+            Command::MouseSetPoint,
+            Command::MouseDragRegion,
             Command::SetMark,
             Command::ExchangePointAndMark,
             Command::MarkWholeBuffer,

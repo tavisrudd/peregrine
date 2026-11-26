@@ -795,6 +795,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             page_ramp: PageRamp::default(),
             drag: None,
             clicks: Default::default(),
+            body_pointer: None,
             divider_hover: None,
             hover_window: None,
         },
@@ -9221,4 +9222,112 @@ fn frame_click_counter_retains_only_timing_count_cell_and_owner() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+fn region_pointer(runtime: &SessionRuntime, end: bool) -> (MouseEvent, motion::VisualPoint) {
+    let witness = runtime
+        .navigation
+        .position_witness(runtime.frame.display.presented)
+        .unwrap();
+    let cell = runtime
+        .frame
+        .display
+        .canvas
+        .positions
+        .keyboard()
+        .edge_cell(&witness, !end)
+        .unwrap();
+    let point = cursor_dispatch::pointer_point(runtime, cell.row, cell.column).unwrap();
+    (
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: cell.column as u16,
+            row: cell.row as u16,
+            modifiers: KeyModifiers::NONE,
+        },
+        point,
+    )
+}
+
+#[test]
+fn body_mouse_region_motion_waits_for_frame_and_keeps_one_anchor_without_allocating() {
+    let fixture = Fixture::new("region-drag");
+    let paragraph = "Select α界é across the rendered body and its wrapped continuation. ".repeat(4);
+    for (file, text) in [
+        (
+            "region.org",
+            format!("* Heading\n{paragraph}\n\nOther paragraph.\n"),
+        ),
+        (
+            "region.md",
+            format!("# Heading\n{paragraph}\n\nOther paragraph.\n"),
+        ),
+        (
+            "region.rs",
+            "fn example() {\n    let message = \"Select α界é\";\n    println!(\"{message}\");\n}\n"
+                .to_owned(),
+        ),
+    ] {
+        std::fs::write(fixture.path(file), text).unwrap();
+        for width in [100, 54] {
+            let mut runtime = if file.ends_with(".rs") {
+                rust_session_from_path(&fixture, width, fixture.path(file))
+            } else {
+                session_on(&fixture, file, width, TEST_MINIMUM)
+            };
+            present_cursor_frame(&mut runtime, width);
+            let (press, start) = region_pointer(&runtime, false);
+            let (mut motion, end) = region_pointer(&runtime, true);
+            assert_ne!(start.target.hit, end.target.hit);
+            let marks = runtime
+                .navigation
+                .selected_view()
+                .region_marks()
+                .unwrap()
+                .clone();
+            mark_state::run(
+                runtime.navigation.selected_view_mut(),
+                ViewCommand::SetMark,
+                false,
+            );
+            assert!(marks.active());
+            runtime.frame.input.body_pointer = Some((press, start.clone()));
+            runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+            assert!(!marks.active(), "a plain click ends an explicit region");
+            let anchor = runtime.navigation.selected_view().command_mark().unwrap();
+            motion.kind = MouseEventKind::Drag(MouseButton::Left);
+            assert!(runtime.divider_input(motion));
+            assert_eq!(
+                cursor_hit(&runtime),
+                Some(start.target.hit),
+                "motion only records the pointer"
+            );
+            runtime.apply_drag();
+            assert!(marks.temporary());
+            assert_eq!(marks.last(), Some(anchor.clone()));
+            assert_eq!(cursor_hit(&runtime), Some(end.target.hit));
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    runtime.divider_input(motion);
+                    runtime.apply_drag();
+                }
+            });
+            assert_eq!(allocations, 0, "warm {file} motion at {width}");
+            motion.kind = MouseEventKind::Up(MouseButton::Left);
+            runtime.divider_input(motion);
+            runtime.apply_drag();
+            assert!(runtime.frame.input.drag.is_none());
+            assert_eq!(marks.last(), Some(anchor));
+            assert!(marks.temporary());
+            runtime.frame.input.body_pointer = Some((press, start));
+            runtime.frame.display.canvas.positions.failed();
+            let before = cursor_hit(&runtime);
+            runtime.mouse_point_command(ViewCommand::MouseSetPoint);
+            assert!(
+                marks.temporary(),
+                "failed paint cannot deactivate the region"
+            );
+            assert_eq!(cursor_hit(&runtime), before);
+        }
+    }
 }

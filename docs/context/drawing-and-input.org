@@ -736,19 +736,18 @@ Tree-only views and viewport previews answer with their selected position.
   point/viewport state, accepted/current projection comparisons and pending replay
   state before the owner changes. The shared message log stores the report once;
   ordinary echo text is marked covered so it cannot add a duplicate INFO entry.
-- Body mouse input: =selected_body_mouse= in =src/tui.rs= serves documents and
-  source views alike, called where each view's input arrives today (a source
-  view's before the text-prompt handler, which keeps document presses). On a
-  left press it takes the pointer point and records its Contents target, runs
-  a prepared-action button or inspection, closes an explicit preview, moves the
-  hover, then resolves the document-link binding, which ends a pending key
-  prefix as =Keymap::mouse_command= documents. A link found through
-  =PresentedLinks::presented_link= opens through =link_activation=; the
-  other-window binding on text that is not a link is consumed and leaves point
-  where it was. Otherwise the view's =SelectedView::body_mouse= handles the
-  event and says whether the pressed point becomes its cursor stop. The
-  document-only steps are =SelectedView= default methods that a source view
-  leaves alone. The pointer point is computed only for left presses.
+- Body mouse input: =selected_body_mouse= in =src/tui.rs= serves documents
+  and source views alike. Prepared actions, previews and companion routing
+  retain their existing owners. Plain body presses resolve the global body
+  keymap area and run =core/mouse-drag-region= through =commands::execute=;
+  =core/mouse-set-point= is the point-only alternative. Both use the existing
+  painted-cell proof and shared stop installation. A plain accepted click
+  deactivates explicit and temporary regions, unlike plain keyboard motion.
+  =FrameInput::drag= captures region and divider gestures. Region motion only
+  stores the latest pointer; =apply_drag= installs at most one endpoint per
+  frame. The first extension installs a temporary mark once, retaining its
+  anchor across later motion and release. Unproved cells cannot change point
+  or activation. Unrelated input and overlays cancel capture.
 - Paragraph motion (=core/forward-paragraph=, =core/backward-paragraph=, =C-<down>=,
   =C-<up>=, =M-}= and =M-{=): =motion::move_paragraph_in= is the one implementation, a scan
   over =CursorWindow::buffer_text= (borrowed) and the buffer's

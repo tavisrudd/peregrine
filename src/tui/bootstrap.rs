@@ -1244,6 +1244,7 @@ pub(super) fn initialize<'a>(
                 page_ramp,
                 drag: None,
                 clicks: Default::default(),
+                body_pointer: None,
                 divider_hover: None,
                 hover_window: None,
             },

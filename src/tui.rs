@@ -3849,12 +3849,13 @@ fn open_location_choice(
 /// explicit-preview closing and links, then the view's own handler. `None`
 /// leaves the turn to the caller with the view's repaint already requested.
 fn selected_body_mouse(
-    runtime: &mut frame_state::SessionRuntime,
-    startup: &OutlineDocument,
+    executor: &mut commands::Executor<'_>,
     mouse: MouseEvent,
     target: window::MouseTarget,
     tree_link: &mut Option<buffer::SelectedLink>,
-) -> Option<frame_state::Turn> {
+) -> commands::Executed {
+    let startup = executor.source;
+    let runtime = &mut *executor.runtime;
     use crate::event_trace::PointerRegion;
     use frame_state::Turn::{Continue, Redraw};
     let press = mouse.kind == MouseEventKind::Down(MouseButton::Left);
@@ -3892,7 +3893,7 @@ fn selected_body_mouse(
                 runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                     KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
                 )));
-                return Some(Continue);
+                return Ok(Some(Continue));
             }
             let region = PointerRegion::PreparedAction;
             pointer_context::capture(layout, serial, region, Some(byte), Some(id));
@@ -3903,7 +3904,7 @@ fn selected_body_mouse(
                 cursor_dispatch::install_stop(view, point, moved);
             }
             runtime.frame.display.redraw |= view.inspect_action_at(byte);
-            return Some(Continue);
+            return Ok(Some(Continue));
         }
         if !companion
             && action.is_none()
@@ -3938,9 +3939,9 @@ fn selected_body_mouse(
         let Some(link) = link else {
             // The other-window press on no link is consumed, not a point move.
             if link_command == Some(ViewCommand::OpenLinkOtherWindow) {
-                return Some(Continue);
+                return Ok(Some(Continue));
             }
-            return selected_view_body_mouse(runtime, mouse, target, point, moved);
+            return execute_body_point(executor, mouse, target, point, moved);
         };
         let (area, region) = if link.anchor {
             (keymap::PointerArea::DocumentAnchor, PointerRegion::Anchor)
@@ -3959,12 +3960,12 @@ fn selected_body_mouse(
             Some(ViewCommand::OrgAnchorBacklinks) => {
                 runtime.admit_command(ViewCommand::OrgAnchorBacklinks);
                 start_anchor_backlinks(runtime, link);
-                return Some(Redraw);
+                return Ok(Some(Redraw));
             }
             Some(command @ (ViewCommand::MouseFollowLink | ViewCommand::OpenLinkOtherWindow)) => {
                 command
             }
-            _ => return Some(Continue),
+            _ => return Ok(Some(Continue)),
         };
         runtime.admit_command(command);
         let activation = LinkActivation {
@@ -3990,9 +3991,58 @@ fn selected_body_mouse(
             runtime.frame.echo.clear_notice();
             runtime.navigation.pending_source_open = Some(job);
         }
-        return Some(Redraw);
+        return Ok(Some(Redraw));
     }
-    selected_view_body_mouse(runtime, mouse, target, point, moved)
+    execute_body_point(executor, mouse, target, point, moved)
+}
+
+fn execute_body_point(
+    executor: &mut commands::Executor<'_>,
+    mouse: MouseEvent,
+    target: window::MouseTarget,
+    point: Option<motion::VisualPoint>,
+    moved: bool,
+) -> commands::Executed {
+    let runtime = &mut *executor.runtime;
+    if matches!(target, window::MouseTarget::Window(_))
+        && runtime.frame.input.overlay.is_none()
+        && !runtime.navigation.selected_view().viewport_preview_shown()
+        && runtime
+            .navigation
+            .selected_view()
+            .selected_input_mode()
+            .is_none()
+        && !runtime.frame.display.presented.panel_input(target)
+        && let Some(point) = point.as_ref()
+    {
+        let command = runtime
+            .frame
+            .input
+            .keymap
+            .mouse_command(keymap::PointerArea::Body, mouse);
+        if let Some(command) = command {
+            runtime.frame.input.body_pointer = Some((mouse, point.clone()));
+            runtime.admit_command(command);
+            let result = commands::execute(
+                command,
+                commands::Invocation {
+                    repeated: false,
+                    shift_translated: false,
+                    key: None,
+                    pointer_column: Some(mouse.column as usize),
+                    cancelled_step: None,
+                    cancelled_mode_toggle: false,
+                },
+                executor,
+            );
+            executor.runtime.frame.input.body_pointer = None;
+            return result;
+        }
+        return Ok(Some(frame_state::Turn::Continue));
+    }
+    Ok(selected_view_body_mouse(
+        runtime, mouse, target, point, moved,
+    ))
 }
 
 /// The view's own body handler, then the pressed point as its cursor stop.
@@ -6956,6 +7006,9 @@ fn run_core_loop(
                         input_orchestration::Normalised::Route(input) => input,
                         input_orchestration::Normalised::End(turn) => break 'turn Ok(turn),
                     };
+                    if !matches!(input, Event::Mouse(_)) {
+                        runtime.frame.input.drag = None;
+                    }
                     // Queued terminal input is routed once, after startup waits, through
                     // the geometry of the completed frame. All handlers below read local
                     // coordinates; the frame's menus retain their own target and origin.
@@ -7996,9 +8049,14 @@ fn run_core_loop(
             {
                 // A text prompt keeps document presses; a source view takes them.
                 if let Event::Mouse(mouse) = input {
-                    let target =
+                    let mouse_body_target =
                         mouse_target.expect("mouse input was routed against the presented frame");
-                    let turn = selected_body_mouse(runtime, source, mouse, target, &mut tree_link);
+                    let turn = try_io!('turn, selected_body_mouse(&mut commands::Executor {
+                        runtime, source, target: target.as_ref(), output,
+                        pending_visit: &mut pending_visit, pending_entries: &mut pending_entries,
+                        root_path: &root_path, recent_files: &recent_files,
+                        picker_command: &mut picker_command, admitted_scroll: &mut admitted_scroll,
+                    }, mouse, mouse_body_target, &mut tree_link));
                     break 'turn Ok(turn.unwrap_or(Continue));
                 }
                 if let Some(view) = runtime.navigation.source_view.as_mut() {
@@ -8157,10 +8215,15 @@ fn run_core_loop(
             match input {
                 Event::Key(_) => {}
                 Event::Mouse(mouse) => {
-                    let target =
+                    let mouse_body_target =
                         mouse_target.expect("mouse input was routed against the presented frame");
-                    if let Some(turn) =
-                        selected_body_mouse(runtime, source, mouse, target, &mut tree_link)
+                    if let Some(turn) = try_io!('turn,
+                        selected_body_mouse(&mut commands::Executor {
+                        runtime, source, target: target.as_ref(), output,
+                        pending_visit: &mut pending_visit, pending_entries: &mut pending_entries,
+                        root_path: &root_path, recent_files: &recent_files,
+                        picker_command: &mut picker_command, admitted_scroll: &mut admitted_scroll,
+                    }, mouse, mouse_body_target, &mut tree_link))
                     {
                         break 'turn Ok(turn);
                     }

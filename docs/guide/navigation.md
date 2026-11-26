@@ -1488,6 +1488,13 @@ a failed restoration names the affected window and buffer in the echo area.
 
 ## Marks
 
+A plain body click moves point and deactivates any active region, including
+one set with `C-SPC`. Drag from body text to select a temporary region. The
+selection extends to painted text only and stays active after release.
+`core/mouse-drag-region` owns the body gesture; `core/mouse-set-point` moves
+point without starting a drag. Plain keyboard motion keeps an explicit
+`C-SPC` region active.
+
 Hold Shift while moving point to start a temporary region, then keep holding
 Shift to extend or shrink it. Arrow, word, paragraph, line-edge, buffer-edge
 and page motions participate when the shifted key has no explicit binding.

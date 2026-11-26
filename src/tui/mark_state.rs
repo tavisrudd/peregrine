@@ -1,11 +1,12 @@
 //! Generic region commands over the existing selected-window capabilities.
+use super::Mark;
 use super::buffer::SelectedView;
 use super::commands::Invocation;
 use super::cursor_dispatch;
 use super::frame_state::SessionRuntime;
 use super::keymap::Command;
 use super::mark_ring::MarkRing;
-use super::motion::Move;
+use super::motion::{Move, VisualPoint};
 use super::pulse::LinkPulse;
 
 /// Apply interactive selection once against the landed selected buffer.
@@ -69,6 +70,22 @@ fn handle_active_shift_selection(
         marks.activate(false);
     }
     false
+}
+
+/// A plain body click deliberately deactivates explicit regions too.
+pub(super) fn mouse_set_point(view: &mut dyn SelectedView, point: VisualPoint, moved: bool) {
+    if let Some(marks) = view.region_marks() {
+        marks.activate(false);
+    }
+    cursor_dispatch::install_stop(view, point, moved);
+}
+
+pub(super) fn start_temporary(view: &mut dyn SelectedView, anchor: Mark) {
+    let Some(marks) = view.region_marks().cloned().filter(|marks| !marks.active()) else {
+        return;
+    };
+    view.push_mark(anchor);
+    marks.activate_temporarily();
 }
 
 pub(super) fn run(view: &mut dyn SelectedView, command: Command, repeated: bool) {

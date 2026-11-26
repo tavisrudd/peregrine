@@ -85,6 +85,8 @@ enum ChordKey {
     /// A button press, numbered as Emacs numbers them: 1 left, 2 middle,
     /// 3 right.
     DownMouse(u8),
+    UpMouse(u8),
+    DragMouse(u8),
     MouseMotion,
     WheelUp,
     WheelDown,
@@ -98,6 +100,8 @@ impl ChordKey {
             Self::Key(_) | Self::Paste => false,
             Self::Area(_)
             | Self::DownMouse(_)
+            | Self::UpMouse(_)
+            | Self::DragMouse(_)
             | Self::MouseMotion
             | Self::WheelUp
             | Self::WheelDown => true,
@@ -117,6 +121,7 @@ pub(super) enum BindingInputs {
 /// A screen area that is not a window's text, as a mouse prefix key.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum PointerArea {
+    Body,
     DocumentLink,
     DocumentAnchor,
     PreparedAction,
@@ -225,6 +230,8 @@ pub(crate) enum Command {
     ModelineHoverPath,
     /// Resize side-by-side windows by dragging the divider between them.
     MouseDragVerticalLine,
+    MouseSetPoint,
+    MouseDragRegion,
     ShowLog,
     InteractionStats,
     RefreshInteractionStats,
@@ -1014,6 +1021,13 @@ impl Keymap {
             Command::MouseDragVerticalLine,
         )
         .unwrap();
+        for (keys, command) in [
+            ("<body> <down-mouse-1>", Command::MouseDragRegion),
+            ("<body> <mouse-1>", Command::MouseSetPoint),
+            ("<body> <drag-mouse-1>", Command::MouseDragRegion),
+        ] {
+            map.bind_kbd(keys, command).unwrap();
+        }
         // Preserve the existing document click modifier contract through the map.
         for bits in 0..32 {
             let mut modifiers = KeyModifiers::NONE;
@@ -1751,6 +1765,16 @@ impl Keymap {
                 MouseButton::Middle => 2,
                 MouseButton::Right => 3,
             }),
+            MouseEventKind::Up(button) => ChordKey::UpMouse(match button {
+                MouseButton::Left => 1,
+                MouseButton::Middle => 2,
+                MouseButton::Right => 3,
+            }),
+            MouseEventKind::Drag(button) => ChordKey::DragMouse(match button {
+                MouseButton::Left => 1,
+                MouseButton::Middle => 2,
+                MouseButton::Right => 3,
+            }),
             MouseEventKind::Moved => ChordKey::MouseMotion,
             MouseEventKind::ScrollUp => ChordKey::WheelUp,
             MouseEventKind::ScrollDown => ChordKey::WheelDown,
@@ -2151,6 +2175,8 @@ builtin_identities! {
     ModelineHoverPath => Id::global("modeline-hover-path"),
     MouseDragModeLine => Id::global("mouse-drag-mode-line"),
     MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
+    MouseSetPoint => Id::global("mouse-set-point"),
+    MouseDragRegion => Id::global("mouse-drag-region"),
     ShowLog => Id::global("messages"),
     ClosePreview => Id::global("close-preview"),
     InspectAction => Id::global("inspect-action"),
@@ -2403,6 +2429,12 @@ impl Command {
             }
             Self::MouseDragModeLine => {
                 "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected."
+            }
+            Self::MouseSetPoint => {
+                "Move point to the painted body position and deactivate any active region."
+            }
+            Self::MouseDragRegion => {
+                "Move point to the painted body position; drag to select a temporary region."
             }
             Self::MouseDragVerticalLine => {
                 "Drag the divider between two side-by-side windows to resize them, keeping each at least the window minimum width (10 columns by default, `windows.min-width`); the selected window stays selected."
@@ -3141,6 +3173,8 @@ impl Command {
         let outline = ordinary && context.supports(registry::Requirement::Outline);
         match self {
             Self::MouseFollowLink
+            | Self::MouseSetPoint
+            | Self::MouseDragRegion
             | Self::MouseDragVerticalLine
             | Self::MouseDragModeLine
             | Self::WhichKeyPreviousPage
@@ -3434,6 +3468,10 @@ impl KeyChord {
         let mut out = modifier_label(self.modifiers);
         let code = match self.key {
             ChordKey::Key(code) => code,
+            ChordKey::Area(PointerArea::Body) => {
+                out.push_str("<body>");
+                return out;
+            }
             ChordKey::Area(PointerArea::PreviewHost) => {
                 out.push_str("<preview-host>");
                 return out;
@@ -3500,6 +3538,14 @@ impl KeyChord {
             }
             ChordKey::Paste => {
                 out.push_str("<paste>");
+                return out;
+            }
+            ChordKey::UpMouse(button) => {
+                out.push_str(&format!("<mouse-{button}>"));
+                return out;
+            }
+            ChordKey::DragMouse(button) => {
+                out.push_str(&format!("<drag-mouse-{button}>"));
                 return out;
             }
             ChordKey::DownMouse(button) => {
@@ -3611,6 +3657,28 @@ fn parse_chord(token: &str) -> Result<KeyChord, String> {
             key: ChordKey::Area(PointerArea::PreviewHost),
             modifiers,
         });
+    }
+    if lower == "body" {
+        return Ok(KeyChord {
+            key: ChordKey::Area(PointerArea::Body),
+            modifiers,
+        });
+    }
+    for (prefix, drag) in [("drag-mouse-", true), ("mouse-", false)] {
+        if let Some(button) = lower
+            .strip_prefix(prefix)
+            .and_then(|button| button.parse::<u8>().ok())
+            .filter(|button| (1..=3).contains(button))
+        {
+            return Ok(KeyChord {
+                key: if drag {
+                    ChordKey::DragMouse(button)
+                } else {
+                    ChordKey::UpMouse(button)
+                },
+                modifiers,
+            });
+        }
     }
     if lower == "prepared-action" {
         return Ok(KeyChord {

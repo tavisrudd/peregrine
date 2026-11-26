@@ -231,6 +231,7 @@ pub(super) struct FrameInput {
     /// A row, column or companion boundary drag in progress.
     pub drag: Option<FrameDrag>,
     pub clicks: ClickCounter,
+    pub body_pointer: Option<(MouseEvent, motion::VisualPoint)>,
     /// The window or companion boundary under the pointer.
     pub divider_hover: Option<window::MouseTarget>,
     /// The window other than the selected one whose link the pointer
@@ -795,21 +796,34 @@ impl ClickCounter {
 }
 
 /// Frame-owned pointer capture, shared by all drag targets.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+// One bounded record per frame avoids allocating capture storage on each press.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum FrameDrag {
     Divider(DividerDrag),
+    Region(RegionDrag),
 }
 impl FrameDrag {
     pub(super) fn divider(&self) -> Option<&DividerDrag> {
         match self {
             Self::Divider(drag) => Some(drag),
+            Self::Region(_) => None,
         }
     }
     fn divider_mut(&mut self) -> Option<&mut DividerDrag> {
         match self {
             Self::Divider(drag) => Some(drag),
+            Self::Region(_) => None,
         }
     }
+}
+
+pub(super) struct RegionDrag {
+    origin: motion::VisualPoint,
+    anchor: Option<Mark>,
+    pressed: (u16, u16),
+    latest: Option<(u16, u16)>,
+    moved: bool,
+    released: bool,
 }
 
 /// The boundary being dragged and its latest axis coordinate, which the
@@ -1560,6 +1574,108 @@ impl SessionRuntime {
         }
     }
 
+    /// Named body commands enter only with a currently painted point proof.
+    pub(super) fn mouse_point_command(&mut self, command: ViewCommand) {
+        let Some((mouse, point)) = self.frame.input.body_pointer.take() else {
+            return;
+        };
+        if self
+            .navigation
+            .position_witness(self.frame.display.presented)
+            .as_ref()
+            != Some(&point.witness)
+            || !self.frame.display.canvas.positions.current(&point.witness)
+        {
+            return;
+        }
+        let moved = cursor_dispatch::point_changes_cell(
+            self.navigation.selected_view(),
+            &self.frame.display.canvas.positions,
+            &point,
+        );
+        let view = self.navigation.selected_view_mut();
+        if !view.cell_point_valid(&point) {
+            return;
+        }
+        mark_state::mouse_set_point(view, point.clone(), moved);
+        if command == ViewCommand::MouseDragRegion {
+            self.frame.input.drag = Some(FrameDrag::Region(RegionDrag {
+                origin: point,
+                anchor: view.command_mark(),
+                pressed: (
+                    mouse
+                        .column
+                        .saturating_add(self.frame.display.presented.rects.total.x as u16),
+                    mouse
+                        .row
+                        .saturating_add(self.frame.display.presented.rects.total.y as u16),
+                ),
+                latest: None,
+                moved: false,
+                released: false,
+            }));
+        }
+        self.frame.display.redraw.request();
+    }
+
+    fn region_drag_input(&mut self, mouse: MouseEvent) -> bool {
+        let Some(FrameDrag::Region(drag)) = self.frame.input.drag.as_mut() else {
+            return false;
+        };
+        match mouse.kind {
+            MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left) => {
+                let at = (mouse.column, mouse.row);
+                drag.moved |= at != drag.pressed;
+                drag.latest = Some(at);
+                drag.released = mouse.kind == MouseEventKind::Up(MouseButton::Left);
+                self.frame.display.redraw.request();
+                true
+            }
+            _ => {
+                self.frame.input.drag = None;
+                false
+            }
+        }
+    }
+
+    fn apply_region_drag(&mut self) {
+        let Some(FrameDrag::Region(mut drag)) = self.frame.input.drag.take() else {
+            return;
+        };
+        let current = self
+            .navigation
+            .position_witness(self.frame.display.presented);
+        if current
+            .as_ref()
+            .is_none_or(|witness| drag.origin.content_row(witness).is_none())
+        {
+            return;
+        }
+        if let Some((column, row)) = drag.latest.take().filter(|_| drag.moved) {
+            let origin = self.frame.display.presented.rects.total;
+            if let Some(point) = (row as usize)
+                .checked_sub(origin.y)
+                .zip((column as usize).checked_sub(origin.x))
+                .and_then(|(row, column)| cursor_dispatch::pointer_point(self, row, column))
+            {
+                let view = self.navigation.selected_view_mut();
+                if view.cell_point_valid(&point)
+                    && let Some(marks) = view.region_marks().cloned()
+                {
+                    if !marks.active()
+                        && let Some(anchor) = drag.anchor.take()
+                    {
+                        mark_state::start_temporary(view, anchor);
+                    }
+                    cursor_dispatch::install_stop(view, point, true);
+                }
+            }
+        }
+        if !drag.released {
+            self.frame.input.drag = Some(FrameDrag::Region(drag));
+        }
+    }
+
     /// Mouse input on the divider between two windows, or any mouse input
     /// while a divider is dragged. A press on the divider runs the command
     /// the keymap binds there (`<vertical-line> <down-mouse-1>` runs
@@ -1585,6 +1701,9 @@ impl SessionRuntime {
         // window layout it opened with.
         if !self.frame.input.overlay.is_none() {
             self.frame.input.drag = None;
+        }
+        if self.region_drag_input(mouse) {
+            return true;
         }
         if let Some(line) = self
             .frame
@@ -1736,6 +1855,10 @@ impl SessionRuntime {
     pub(super) fn apply_drag(&mut self) -> bool {
         if !self.frame.input.overlay.is_none() {
             self.frame.input.drag = None;
+        }
+        if matches!(self.frame.input.drag, Some(FrameDrag::Region(_))) {
+            self.apply_region_drag();
+            return false;
         }
         let Some(drag) = self
             .frame
