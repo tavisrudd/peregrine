@@ -92,6 +92,14 @@ After C1439 is on main, add =fn accessible_range(&self) -> Range<usize>= to =Nar
 =command_accessible_range= at it, and delete the =CommandEffects= method and both overrides.
 Extend the mark-whole-buffer test to a narrowed source view.
 
+C1439's review (2026-11-26) found more boundary special cases outside =Narrowing= that
+this task folds into the one range check: the =byte == 0= fallbacks in the document's
+=position.rs= point and mark paths, the generated-start block in =land_at_mark= (a third
+near-duplicate beside the narrowed-end and end-of-file blocks), and the narrowed-end checks in
+the source view's point snapshot and =restore_mark=. The test
+=region_narrowed_source_whole_buffer_and_copy_use_the_symbol_extent= covers the source
+checks. The no-growth gate counts all of them, not only the override.
+
 * TODO One end-of-range check in land_at_mark
 :PROPERTIES:
 :ID: org:01a219f7-98bd-7033-92ac-88735bd96cc4
