@@ -435,9 +435,22 @@ pub(super) enum ResolvedMap {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct ResolutionEvidence {
     pub map: ResolvedMap,
-    /// Complete chord count, including the prefix, before it is consumed.
-    pub sequence_len: usize,
+    /// Chord count, including the prefix, saturated to the trace's range.
+    pub sequence_len: u32,
     pub shift_translated: bool,
+}
+
+impl ResolutionEvidence {
+    #[inline]
+    fn new(map: ResolvedMap, sequence_len: usize, shift_translated: bool) -> Self {
+        Self {
+            map,
+            // Trace lengths already saturate at u32::MAX; u32 leaves room for
+            // the translation flag without widening this hot copied record.
+            sequence_len: u32::try_from(sequence_len).unwrap_or(u32::MAX),
+            shift_translated,
+        }
+    }
 }
 
 /// Bounded normalized keyboard description of the command's actual sequence.
@@ -1686,11 +1699,7 @@ impl Keymap {
         }
         Some((
             control,
-            ResolutionEvidence {
-                map: ResolvedMap::Scope(Scope::Minor(Mode::WhichKey)),
-                sequence_len: 1,
-                shift_translated: false,
-            },
+            ResolutionEvidence::new(ResolvedMap::Scope(Scope::Minor(Mode::WhichKey)), 1, false),
         ))
     }
 
@@ -1707,11 +1716,11 @@ impl Keymap {
         self.last_key_sequence = None;
         let command = self.override_lookup(chord)?;
         self.cancel();
-        self.last_resolution = Some(ResolutionEvidence {
-            map: ResolvedMap::Scope(Scope::Override),
-            sequence_len: 1,
-            shift_translated: false,
-        });
+        self.last_resolution = Some(ResolutionEvidence::new(
+            ResolvedMap::Scope(Scope::Override),
+            1,
+            false,
+        ));
         self.last_key_sequence = ResolvedKeySequence::capture(&[chord]);
         Some(command)
     }
@@ -1819,11 +1828,7 @@ impl Keymap {
             {
                 return Some((
                     command,
-                    ResolutionEvidence {
-                        map: ResolvedMap::Scope(scope),
-                        sequence_len: keys.len(),
-                        shift_translated: false,
-                    },
+                    ResolutionEvidence::new(ResolvedMap::Scope(scope), keys.len(), false),
                 ));
             }
             if matches!(scope, Scope::Minor(mode) if mode.shadows_later_maps()) {
@@ -1848,11 +1853,11 @@ impl Keymap {
         if let Some(command) = self.override_lookup(key.into()) {
             return (
                 Resolution::Command(command),
-                Some(ResolutionEvidence {
-                    map: ResolvedMap::Scope(Scope::Override),
-                    sequence_len: 1,
-                    shift_translated: false,
-                }),
+                Some(ResolutionEvidence::new(
+                    ResolvedMap::Scope(Scope::Override),
+                    1,
+                    false,
+                )),
             );
         }
         let resolved = self.resolve_with_evidence(std::iter::once(key.into()));
@@ -1872,11 +1877,7 @@ impl Keymap {
             {
                 return Some((
                     command,
-                    ResolutionEvidence {
-                        map: ResolvedMap::Fallback(*mode),
-                        sequence_len: 1,
-                        shift_translated: false,
-                    },
+                    ResolutionEvidence::new(ResolvedMap::Fallback(*mode), 1, false),
                 ));
             }
         }
@@ -1900,11 +1901,11 @@ impl Keymap {
             Some((scope, node, shift_translated)) => match node.command {
                 Some(command) => (
                     Resolution::Command(command),
-                    Some(ResolutionEvidence {
-                        map: ResolvedMap::Scope(scope),
+                    Some(ResolutionEvidence::new(
+                        ResolvedMap::Scope(scope),
                         sequence_len,
                         shift_translated,
-                    }),
+                    )),
                 ),
                 None => (Resolution::Prefix, None),
             },

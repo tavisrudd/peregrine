@@ -4,6 +4,8 @@ use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::mode::LOG_MODE;
 use pere_lang::modes::RUST_MODE;
 use pere_syntax::prog::FUNDAMENTAL_MODE;
+#[cfg(target_pointer_width = "64")]
+use std::mem::size_of;
 
 #[test]
 fn resolved_keyboard_sequence_preserves_prefix_and_explicit_truncation() {
@@ -3514,4 +3516,20 @@ fn shift_selection_ordinary_and_translated_resolution_allocate_nothing() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn shift_selection_evidence_keeps_original_record_size() {
+    assert_eq!(
+        size_of::<ResolutionEvidence>(),
+        size_of::<(ResolvedMap, usize)>()
+    );
+}
+
+#[test]
+fn shift_selection_evidence_saturates_trace_length() {
+    let evidence = ResolutionEvidence::new(ResolvedMap::Scope(Scope::Global), usize::MAX, true);
+    assert_eq!(evidence.sequence_len, u32::MAX);
+    assert!(evidence.shift_translated);
 }

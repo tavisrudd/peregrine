@@ -174,7 +174,8 @@ pub(super) fn resolution_for(
         id,
         kind,
         mode,
-        sequence_len: evidence.sequence_len.min(u32::MAX as usize) as u32,
+        // Evidence already stores the trace's saturated u32 length.
+        sequence_len: evidence.sequence_len,
     });
 }
 
