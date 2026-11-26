@@ -12,6 +12,13 @@
 :GROUPS: C1461
 :DEPENDS_ON: C1436
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 16:30]--[2026-11-25 Wed 16:33] => 0:03
+CLOCK: [2026-11-25 Wed 16:37]--[2026-11-25 Wed 16:49] => 0:12
+CLOCK: [2026-11-25 Wed 16:52]--[2026-11-25 Wed 17:50] => 0:58
+CLOCK: [2026-11-25 Wed 17:50]--[2026-11-25 Wed 18:19] => 0:29
+CLOCK: [2026-11-25 Wed 18:19]--[2026-11-25 Wed 18:35] => 0:16
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
@@ -22,6 +29,36 @@
 - Card state TODO → STARTED [2026-11-25 Wed 16:30]
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 16:30]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-out [2026-11-25 Wed 16:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-in [2026-11-25 Wed 16:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-out [2026-11-25 Wed 16:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-in [2026-11-25 Wed 16:52]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-out [2026-11-25 Wed 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-in [2026-11-25 Wed 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-out [2026-11-25 Wed 18:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-in [2026-11-25 Wed 18:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-out [2026-11-25 Wed 18:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
 :END:
 #+title: C1440 — Shift selection
 #+date: 2026-11-24
@@ -67,3 +104,168 @@ reporting. Depends on C1436.
 :ID: org:01a20fc8-0611-749a-8857-6c5928dfd86d
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21512-fe4b-70b5-b0ba-069ee1982d10
+:ADDED: [2026-11-25 Wed 16:38]
+:END:
+
+Approved with changes by the supervisor after skeptical review, 2026-11-25.
+This replaces the initial proposal. Scope includes the integration paths
+named in the supervisor's approval; the production-line stop is +220.
+The supervisor also approved only the two default FrameInput field
+initializers in =src/tui/bootstrap.rs= (named =src/bootstrap.rs= in the call).
+
+- Eligibility has one declaration owner: builtin_identities! generates the
+  constant Command::shift_select match; registered commands read
+  descriptor.interactive.shift_select. No KeyNode eligibility copy.
+  Character, word, paragraph, line, line-edge, buffer-edge and page motions
+  participate. Outline motions are deferred by the supervisor's call.
+- The existing resolver first preserves exact bindings, then retries an
+  unbound shifted final chord without Shift, accepting declared motions
+  only. One translation flag accompanies resolution evidence and Invocation.
+  Keep feed, immutable lookup and page-burst recognition consistent.
+- One handle_shift_selection call at the top of commands::execute owns the
+  policy. Search motion returns before execute; directory entry windows
+  also return earlier. Neither selects contents. The generic tree_focused
+  capability excludes focused trees.
+- A declared motion admitted during staging waits with its translation flag.
+  The policy runs on replay, before movement, never at admission. Carry the
+  flag through stage_wait and held/deferred command ownership. No handled
+  bit: translated extension is idempotent under an active temporary region.
+  Other deferred_command writers stay untouched.
+- MarkRing's one AtomicU8 stores inactive, explicit or temporary activation.
+  Existing activate(true) establishes explicit activation. First translated
+  motion pushes through insert, including global publication; subsequent
+  motion preserves the origin. Unshifted motion ends only temporary
+  activation. C-SPC regions survive both shifted and unshifted motion.
+  This deliberately differs from Emacs handle-shift-selection, per the card.
+- Preserve BackTab, S-<backtab>, uppercase and shifted punctuation bindings.
+  Only DISAMBIGUATE_ESCAPE_CODES is enabled at startup, so normal shifted
+  arrows use legacy CSI reporting. Raw script-decoder tests cover legacy
+  shifted Down/Home/End and both ESC [ Z and ESC [ 9 ; 2 u for Shift-Tab.
+  Shift-Tab cannot retry to TAB/org-cycle because that is not a declared
+  shift-selection motion. Test CSI-u alongside legacy xterm input.
+- Extend existing resolver, region, mark-ring and loop fixtures. New defect
+  cases must fail on main: translated Down resolution; temporary start,
+  anchored extension and unshifted termination; explicit-region preservation;
+  and shifted motion held during a stage. Check b and global history retain
+  one entry per selection. Preserve existing BackTab controls.
+- One coherent commit targets net +120 to +180 production lines, with tests
+  and docs. Stop beyond +220. Run fmt, focused tests, workspace clippy with
+  ext, exact-tip test ledger, docs/card checks and the default fast instruction
+  guard on core 17 with A/A null. Cargo.lock stays untouched (C1420 baseline).
+  Check real private tmux at 100 and 54 columns with both input encodings and
+  open screenshots. Report actual production delta with the commit.
+
+Existing owner search found no shifted-motion fallback or temporary mark
+kind. KeyChord::from owns printed-Shift normalization; resolved_node and
+resolve_with_evidence own map precedence; builtin_identities! and
+InteractiveSpec own declarations; mark_state and MarkRing::insert own
+region operations and mark publication. Extend these shared owners only.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a2151c-fb0d-767f-a03f-aaf90ca18c6a
+:ADDED: [2026-11-25 Wed 16:49]
+:END:
+
+Resolved by the supervisor's compact-record approval under Performance review. The one
+interaction_context initializer edit is approved. A residual at or below
+about +0.05 percent, attributed to code layout or the remaining flag check,
+is accepted after one repeated guard; no further optimization is requested.
+
+
+Supervisor's call, 2026-11-25: approved the two default FrameInput field
+initializers at approximately line 1217 of =src/tui/bootstrap.rs= only.
+The approval names =src/bootstrap.rs=; the exhaustive constructor identified
+in the question is [[file-rev:e56a3a038:src/tui/bootstrap.rs][src/tui/bootstrap.rs]].
+The two defaults are installed; no other bootstrap behavior changes.
+
+** Results
+:PROPERTIES:
+:ID: org:01a2152a-c335-72aa-91ca-a069f0f0e995
+:ADDED: [2026-11-25 Wed 17:04]
+:END:
+
+Functional implementation is complete through rebased tip =fb63ab5db=. The compact
+record refinement removes two production code lines, for net +165 against
+main, and restores ResolutionEvidence to its original 48-byte size. The
+new constructor owns the saturating u32 length conversion for every writer;
+the trace emitter uses that value directly. The one requested guard and exact-tip ledger are complete; the handoff is
+ready for review with the residual qualification below.
+
+
+Shift motion starts and extends a temporary region through the shared command
+policy. Ordinary motion ends it; explicit C-SPC regions survive both motion
+kinds, deliberately differing from Emacs as required by this card. Explicit
+shifted bindings and BackTab retain priority. Staged motion preserves the
+translation and cursor admission until replay against the landed buffer.
+
+The implementation adds 165 production code lines and 420 test code lines
+according to the repository's module-aware counter. Four defect tests fail
+against the assigned main baseline: shifted Down resolution, temporary
+activation, staged selection and raw Shift reporting. The explicit-region
+preservation control passes there. New regressions cover origin retention,
+local/global history, cancellation, exclusive maps, prefixes, immutable
+lookup parity, registered declarations and zero-allocation warm resolution.
+Exclusive minibuffers preserve exact modifiers even for shared page commands,
+including Shift-PageDown in the mark picker.
+
+Private tmux checks pass at 100 and 54 columns in text, Org, Markdown and
+Rust. Legacy shifted Down/Home/End and CSI-u keypad Down reporting select;
+Shift-PageUp and Shift-PageDown also move and select in all four modes.
+Raw decoder tests additionally cover CSI-u Control-Shift-f and both BackTab
+encodings. Selection extends and shrinks, ordinary motion deactivates only
+temporary activation, and C-g cancels explicit and temporary regions.
+All eight screenshots were opened, plus the final desktop Org and phone
+Rust page-selection captures: the intended row shades to the body edge,
+the next row keeps its point marker and the narrow modeline fits its basename.
+
+Default and ext workspace clippy, focused regressions, formatting and diff
+whitespace checks pass. Cargo deny has only the supplied C1420 advisory
+failure for url 2.5.8; Cargo.lock is unchanged. Related regression coverage and
+the final-tip full workspace ledger passes on =fb63ab5db=. The instruction
+guard qualification and supervisor's nominal limit are recorded below.
+
+** Performance review
+:PROPERTIES:
+:ID: org:01a2157a-2115-71fc-b451-ebd5c336fcbd
+:ADDED: [2026-11-25 Wed 18:30]
+:END:
+
+Supervisor's call, 2026-11-25: approved the one sequence_len initializer
+change in =src/tui/interaction_context.rs=, with a checked or saturating
+conversion and a comment on why u32 suffices. After one repeated guard,
+a residual at or below about +0.05 percent attributed to layout or the
+remaining flag check is accepted under the runbook noise floor. Do not
+optimize or compare further; rebase, ledger and report ready for review.
+
+The one final guard on pre-rebase =19e8b85c8= reports +0.0226 to +0.0624
+percent, with five statistical regression flags. Three cases are slightly
+above the nominal +0.05 percent limit and remain explicit for review.
+The record is back to 48 bytes; ordinary keys do not run eligibility or
+the active policy. Remaining work is flag transport and the inline generic
+guard's one relaxed load, with possible compiler layout effects. No claim
+is made that the residual is exclusively layout noise.
+
+[[file:report--shift-selection-performance.org][Performance attribution and comparisons]] retain the gained functions,
+per-case before/after values and A/A maxima, the source/build identity,
+reproduction recipe, scope approvals, residual limit and final rebase map.
+The final source tip is =fb63ab5db= on main =edbe15fff= (including C1438).
+The C1440 delta remains +165 production and +420 test lines. Final-tip
+ledger, clippy and terminal results are recorded here before handoff.
+
+Final verification on =fb63ab5db= passes: fmt, default and ext all-target
+clippy, and the exact-tree full workspace ledger. Private-terminal input
+checks pass at 100 and 54 columns in text, Org, Markdown and Rust after
+rebasing onto C1438. The desktop Org and phone Rust page-selection captures
+were opened; selection spans and the narrow modeline remain correct.
+The private UI server and viewers have stopped. Cargo.lock is unchanged;
+the only deny issue remains the supplied C1420 url advisory.
+
+This is the requested qualified ready-for-review handoff. The task stays
+open for review of the three over-nominal performance cases; it is not
+reported as an unqualified passing instruction guard. No further tuning or
+comparison was performed after the single compact-record run.
