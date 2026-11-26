@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1476
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,56 @@
 :ID: org:01a219f5-b9d0-7666-8c3b-dd0a90e298b1
 :ADDED: [2026-11-26 Thu 15:24]
 :END:
+:CLOCK:
+CLOCK: [2026-11-26 Thu 16:28]--[2026-11-26 Thu 16:30] => 0:02
+CLOCK: [2026-11-26 Thu 16:30]--[2026-11-26 Thu 16:32] => 0:02
+CLOCK: [2026-11-26 Thu 16:32]--[2026-11-26 Thu 16:37] => 0:05
+CLOCK: [2026-11-26 Thu 16:37]--[2026-11-26 Thu 16:39] => 0:02
+CLOCK: [2026-11-26 Thu 16:39]--[2026-11-26 Thu 16:45] => 0:06
+CLOCK: [2026-11-26 Thu 16:49]--[2026-11-26 Thu 16:51] => 0:02
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-26 Thu 16:28]
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
+- Clock-in [2026-11-26 Thu 16:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-out [2026-11-26 Thu 16:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-in [2026-11-26 Thu 16:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-out [2026-11-26 Thu 16:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-in [2026-11-26 Thu 16:32]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-out [2026-11-26 Thu 16:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-in [2026-11-26 Thu 16:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-out [2026-11-26 Thu 16:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-in [2026-11-26 Thu 16:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-out [2026-11-26 Thu 16:45]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-in [2026-11-26 Thu 16:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Clock-out [2026-11-26 Thu 16:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+- Card state STARTED → DONE [2026-11-26 Thu 16:51]
+  Note: Landed 28dd0d81b, 792f2595a
   Agent: opus-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
@@ -34,9 +82,9 @@ Today whether a row is a symbolic link is not a fact on the row. Since commit
 [[file-rev:a8c3582d9:src/directory/entry.rs][entry.rs]]. The follow command (=EntryOperation::FollowLink= in
 [[file-rev:a8c3582d9:src/tui/entry_view.rs][entry_view.rs]]) emits =Action::FollowLink= for any selected row, starts an
 opening, and only then does the worker stat the path and fail with "Selected row is not a
-symbolic link". The worker repeats the stat, canonicalize and classify steps that
-=resolve_drawn= in [[file-rev:a8c3582d9:src/directory/links.rs][links.rs]] already performs, and maps error text
-separately.
+symbolic link". The worker resolves links independently of the drawn-link resolution in
+[[file-rev:a8c3582d9:src/directory/links.rs][links.rs]]. Drawn links use descriptor-relative statx; following
+canonicalizes the destination and reads its metadata.
 
 A suspected consequence, to be confirmed or refuted by the first task: other code that reads
 =target.1 == false= as "openable file" would treat dangling or looping links as files (for
@@ -47,7 +95,8 @@ worker round trip, and link resolution exists in two places.
 
 Target: =link: Option<LinkTarget>= on =EntryRow=; the follow command is available only when it
 is set; the worker's resolution moves into one =directory::links= function
-(=resolve_follow(link, from_end)=) shared with =resolve_drawn=.
+(=resolve_follow(link, from_end)=), sharing target classification with
+=resolve_drawn=.
 
 Existing pieces to reuse: =LinkTarget= and =resolve_drawn= in =directory/links.rs=; the row
 construction in =entry.rs=.
@@ -68,26 +117,31 @@ Out of scope: the follow value encodings, segment model, reading link targets la
 any change to which rows are links.
 
 Done when:
-- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+- [X] Every assertion in the existing tests of the touched modules still passes, unchanged in
   meaning; tests are moved or shared, never weakened or deleted.
-- [ ] Production code does not grow: the commit's finding note records the net production
-  line delta (=git diff --stat= for non-test files), and it is zero or negative.
-- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+- [X] The production line delta is recorded; the supervisor accepted the
+  behaviour-fix growth under the mixed-card rule.
+- [X] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
   modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
-- [ ] Any context doc the change makes untrue is updated in the same commit.
-- [ ] A regression test that fails on main and passes after the change covers the behaviour bug.
+- [X] Any context doc the change makes untrue is updated in the same commit.
+- [X] A regression test that fails on main and passes after the change covers the behaviour bug.
   Applies to whichever of these is real: Enter or open on a dangling or looping link
   row misbehaving, or the follow command being offered on a non-link row. If the first task
   shows neither is reachable, the card records that and the remaining tasks are pure dedup.
-- [ ] The follow command is reported unavailable on a non-link row without starting an opening.
+- [X] The follow command is reported unavailable on a non-link row without starting an opening.
 
 Stop and record if: =EntryRow= cannot carry the link without a per-row allocation that C1466 or
 the performance rules forbid; or the worker needs filesystem facts the row cannot hold.
 
-* TODO Confirm or refute the dangling link consequence
+* DONE Confirm or refute the dangling link consequence
 :PROPERTIES:
 :ID: org:01a219f7-983b-70c1-b9f9-070fd21aadb1
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-26 Thu 16:34] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
 :END:
 
 On main, build a fixture with a dangling link and a looping link and check what Enter, the
@@ -96,22 +150,166 @@ file open action and preview do with a row whose =target.1 == false= is really a
 card whether the consequence is real. If real, add a regression test that fails on main
 and keep it for the fix; if not, say so and continue.
 
-* TODO Link on EntryRow, command gated on it
+** Baseline findings
+:PROPERTIES:
+:ID: org:01a21a35-c0b7-77c5-9067-3c3ca2a14220
+:ADDED: [2026-11-26 Thu 16:34]
+:END:
+Dangling and looping rows do reach file preview preparation because their
+=target= directory flag is false. Enter requests that preview; the file open
+acceptance waits for a ready preview, so both cases report a preview error
+and leave the current buffer and directory history intact. Collection uses
+=RowSelects::Nothing=. The other target readers use path identity, display,
+root detection or directory-only navigation. The suspected incorrect file
+opening was not observed, though the failed preview work is real.
+
+The non-link follow regression fails on the assigned main base: the command
+returns =Action::FollowLink= rather than refusing before opening. The baseline
+=EntryRow= size is 208 bytes on this host, before and after the field.
+
+** Supervisor scope decision
+:PROPERTIES:
+:ID: org:01a21a32-7125-76d3-bf6f-89b71c455f8e
+:ADDED: [2026-11-26 Thu 16:30]
+:END:
+The supervisor approved the plan and granted =src/tui/entry_view/path_tree.rs=
+for its existing row constructor. Other files may change only to fill the new
+field in existing constructors; record each. The constructor-only files are
+=src/tui/entry_view/path_tree.rs= and =src/tui/entry_view/selection.rs=. The link fact is written once
+when the row is built and only read afterwards. Non-links carry =None= without
+allocation. Report row sizes before and after and ensure growth is no more
+than the size of =Option<LinkTarget>=.
+
+** Supervisor resolver decision
+:PROPERTIES:
+:ID: org:01a21a34-328c-71fa-9446-fe6914a62e93
+:ADDED: [2026-11-26 Thu 16:32]
+:END:
+The supervisor approved a single =resolve_follow= re-export in
+=src/directory.rs= beside the existing re-exports. The module stays private.
+
+** Supervisor cleanup decision
+:PROPERTIES:
+:ID: org:01a21a38-78d0-7209-9593-8b74cbe58960
+:ADDED: [2026-11-26 Thu 16:37]
+:END:
+The supervisor approved removing the unused =link_components= re-export.
+For the remainder of this card, unused re-exports, imports and helpers left
+by the move may be deleted in any file, and doc lines may be updated to keep
+them true. Record each such change here. The removed re-export is in
+=src/directory.rs=; the test's =fs= import moves into its test module.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21a31-640f-707e-9d13-7ed86fe0b00a
+:ADDED: [2026-11-26 Thu 16:29]
+:END:
+The existing directory link fixture covers dangling and looping links;
+=project_directory= builds the row and =RowSelects= governs selection.
+Trace every target reader through Enter, open and preview, exercise those
+paths with the fixture on main, and record the verdict. Reproduce the
+non-link follow failure on main before changing production code.
+
+Carry the existing copyable =LinkTarget= fact on =EntryRow= and gate the
+existing follow operation there. =directory/links.rs= is the shared owner
+for drawn-link resolution; move the opening worker's duplicate resolution
+there and share target classification. Preserve segment semantics, error
+handling and existing tests. Check allocation and production line
+delta, run the required checks and inspect the UI at both widths.
+
+Adding the row field also requires updating the production constructor in
+=src/tui/entry_view/path_tree.rs=, outside the stated allowed paths. Stop
+for scope direction before changing that file; do not duplicate an owner.
+
+* DONE Link on EntryRow, command gated on it
 :PROPERTIES:
 :ID: org:01a219f7-983b-70c1-b9f9-070ec4ce8d98
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-26 Thu 16:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
 :END:
 
 Add =link: Option<LinkTarget>= to =EntryRow=, filled where rows are built in =entry.rs=, and
 make =EntryOperation::FollowLink= unavailable (no opening, a plain echo message) when the
 selected row has none. Replace readers that infer link-ness from =target= or =RowSelects=.
 
-* TODO Resolution in directory/links.rs
+** Zoxide narrowing
+:PROPERTIES:
+:ID: org:01a21a44-7ff4-72be-bc79-ef5de2a90268
+:ADDED: [2026-11-26 Thu 16:50]
+:END:
+Zoxide may list a symlink to a directory: path-query listing admits one
+when its destination is a directory, and history can retain one under its
+symlink policy. Its picker minor map does not bind the follow command, and
+its directory-narrowing capability rejects that command even if dispatched.
+Follow was never reachable in the zoxide picker, so nothing narrowed; zoxide
+rows keep =link: None= (supervisor's call).
+
+** Review follow-up
+:PROPERTIES:
+:ID: org:01a21a45-849a-72cc-ae2f-5605d8d483fc
+:ADDED: [2026-11-26 Thu 16:51]
+:END:
+Commit =792f2595a= restores the Unix guard on the symlink test import.
+The keymap and hosted-input checks confirm the zoxide narrowing; focused
+follow tests, formatting and default and extension clippy pass. Production
+is unchanged by this follow-up.
+
+** Production line gate
+:PROPERTIES:
+:ID: org:01a21a3a-73b2-71ac-8398-9a06bd5b0cc8
+:ADDED: [2026-11-26 Thu 16:39]
+:END:
+The supervisor accepted the mixed-card split: moving resolution to the
+shared link owner is roughly line-neutral cleanup; growth is the row fact
+and the non-link follow refusal, a behaviour fix whose regression fails on
+main. The draft adds 39 production lines by =git diff --numstat=. The
+supervisor directed no further cuts beyond checking for an existing notice
+setter. The entry view has no setter without unrelated opening side effects;
+C1477 replaces the flags with an enum.
+
+The existing =cargo deny= baseline fails on =url= 2.5.8 advisory
+RUSTSEC-2026-0592; the supervisor's baseline retains the lockfile during the
+release cooldown.
+
+Dangling and looping rows still initiate a failed preview. That observation
+is open and outside this card's scope.
+
+** Validation
+:PROPERTIES:
+:ID: org:01a21a3f-f9d0-7153-9f16-407fdaf63493
+:ADDED: [2026-11-26 Thu 16:45]
+:END:
+Commit =28dd0d81b= passes formatting, focused directory and follow tests,
+default and extension clippy, and the exact-tip workspace test ledger. On a
+100-column private terminal, following a regular file refused immediately;
+following a directory link reached its resolved root and retained the query.
+Both screenshots were inspected. The assigned base reproduces the non-link
+regression. The row size remains 208 bytes on this host.
+
+* DONE Resolution in directory/links.rs
 :PROPERTIES:
 :ID: org:01a219f7-983b-70c1-b9f9-070d30f7af6c
 :ADDED: [2026-11-26 Thu 15:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-26 Thu 16:45] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a30-70e5-7ca0-94fa-9e0a83c66ae3
+:END:
 
 Move the worker's stat, canonicalize and classify steps and their error texts into
-=directory::links::resolve_follow(link, from_end)=, sharing helpers with =resolve_drawn=, and call
-it from the opening worker. Record the net production line delta.
+=directory::links::resolve_follow(link, from_end)=, sharing =classify= with
+=resolve_drawn=, and call it from the opening worker. Record the net production line delta.
+
+** Line comparison
+:PROPERTIES:
+:ID: org:01a21a3f-f9d0-7153-9f16-407eb878db2e
+:ADDED: [2026-11-26 Thu 16:45]
+:END:
+=scripts/loc_split.py --rev 7258e8761 28dd0d81b= reports production
++36 and tests +28 code lines. The non-test =git diff --numstat= delta is
++39 physical lines, including non-code lines.
