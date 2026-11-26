@@ -1,3 +1,4 @@
+use super::registry::CommandStack;
 use super::*;
 use crate::alloc_count::count_allocations;
 use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
@@ -3559,4 +3560,21 @@ fn region_copy_has_a_global_alt_w_binding() {
         map.feed(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE)),
         Resolution::Command(Command::InputSelfInsert)
     );
+}
+
+#[test]
+fn region_copy_commands_are_available_to_m_x_for_every_text_mode() {
+    let map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    for mode in [&ORG_MODE, &MARKDOWN_MODE, &RUST_MODE, &LOG_MODE] {
+        let context = CommandContext::for_mode(mode);
+        let stack = CommandStack::new(&context, map.registry());
+        for command in [Command::KillRingSave, Command::CopyRegionVisible] {
+            assert!(
+                stack.registers(command),
+                "{command:?} in {}",
+                mode.name.local
+            );
+            assert!(command.available(&context));
+        }
+    }
 }

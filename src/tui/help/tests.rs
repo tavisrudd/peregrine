@@ -468,6 +468,7 @@ fn unbound_rows(path: &str) -> Vec<String> {
 #[test]
 fn unbound_rows_of_org_rust_and_directory_help() {
     let common = [
+        "copy-region-visible",
         "directory-refresh",
         "directory-search",
         "disable-theme",
