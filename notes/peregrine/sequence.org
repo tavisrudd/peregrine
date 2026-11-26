@@ -163,7 +163,6 @@ lowest risk to highest.
 - [[file:../C1479/index.org][C1479]] — Accessible range has one owner on the Narrowing trait (after C1439).
 - [[file:../C1482/index.org][C1482]] — Every jump records its origin through mark_state::jump (after C1441).
 - [[file:../C1480/index.org][C1480]] — Shift translation travels with the resolved command (after C1441).
-- [[file:../C1476/index.org][C1476]] — Directory rows carry their link facts.
 - [[file:../C1475/index.org][C1475]] — One follow value for directory link openings.
 - [[file:../C1474/index.org][C1474]] — Directory link segments use the shared path-target model.
 - [[file:../C1477/index.org][C1477]] — One miss policy for directory selection restore.

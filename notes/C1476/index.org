@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1476
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
 :SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
 :ID: org:01a219f5-b9d0-7666-8c3b-dd0a90e298b1
 :ADDED: [2026-11-26 Thu 15:24]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-11-26 Thu 16:28]
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
 #+title: C1476 — Directory rows carry their link facts
 #+date: 2026-11-26
