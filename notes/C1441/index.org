@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1441
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -19,6 +19,9 @@
 - DEPENDS_ON (none) → C1437 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
+- Card state TODO → STARTED [2026-11-25 Wed 18:56]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1441 — Mouse selection with drag and multi-click
 #+date: 2026-11-24
