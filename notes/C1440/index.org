@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1440
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -11,7 +11,6 @@
 :ADDED: [2026-11-24 Tue 15:57]
 :GROUPS: C1461
 :DEPENDS_ON: C1436
-:CLOCK_SESSION_ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
 :END:
 :CLOCK:
 CLOCK: [2026-11-25 Wed 16:30]--[2026-11-25 Wed 16:33] => 0:03
@@ -19,7 +18,7 @@ CLOCK: [2026-11-25 Wed 16:37]--[2026-11-25 Wed 16:49] => 0:12
 CLOCK: [2026-11-25 Wed 16:52]--[2026-11-25 Wed 17:50] => 0:58
 CLOCK: [2026-11-25 Wed 17:50]--[2026-11-25 Wed 18:19] => 0:29
 CLOCK: [2026-11-25 Wed 18:19]--[2026-11-25 Wed 18:35] => 0:16
-CLOCK: [2026-11-25 Wed 18:45]
+CLOCK: [2026-11-25 Wed 18:45]--[2026-11-25 Wed 18:54] => 0:09
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -64,6 +63,13 @@ CLOCK: [2026-11-25 Wed 18:45]
 - Clock-in [2026-11-25 Wed 18:45]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Clock-out [2026-11-25 Wed 18:54]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
+- Card state STARTED → DONE [2026-11-25 Wed 18:54]
+  Note: d35f41c24..fb63ab5db, follow-up a549b918c; Opus plan and branch reviews; guard +0.023-0.062% accepted
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
 #+title: C1440 — Shift selection
 #+date: 2026-11-24
@@ -104,10 +110,15 @@ Gate: =S-<down>= and friends start, extend and end a temporary region;
 =S-<backtab>= unchanged; checked in tmux with CSI-u and legacy xterm Shift
 reporting. Depends on C1436.
 
-* TODO Shift selection
+* DONE Shift selection
 :PROPERTIES:
 :ID: org:01a20fc8-0611-749a-8857-6c5928dfd86d
 :ADDED: [2026-11-24 Tue 15:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 18:54] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2150b-ab96-7252-a70e-e4b31599bc0d
 :END:
 
 ** Plan
@@ -270,7 +281,58 @@ were opened; selection spans and the narrow modeline remain correct.
 The private UI server and viewers have stopped. Cargo.lock is unchanged;
 the only deny issue remains the supplied C1420 url advisory.
 
-This is the requested qualified ready-for-review handoff. The task stays
-open for review of the three over-nominal performance cases; it is not
-reported as an unqualified passing instruction guard. No further tuning or
-comparison was performed after the single compact-record run.
+The supervisor subsequently landed this implementation after branch
+review, resolving the performance handoff. The figures above remain the
+recorded guard outcome. The small P3 follow-up below is the only remaining
+review work; no further performance comparison was performed.
+
+** Review follow-up
+:PROPERTIES:
+:ID: org:01a21588-df05-76b2-a737-2d352d166aa8
+:ADDED: [2026-11-25 Wed 18:47]
+:END:
+
+Supervisor's branch review landed =fb63ab5db= on main and requested one
+small follow-up for three P3 findings. Pin the unshifted paragraph motion
+stage replay through the deferred command and shared executor, rather than
+run_waiting_command, with a behavior regression and an explicit commit
+message. A held cursor continuation can bypass stage_wait creation; retain
+the translated flag only when that wait actually owns the command, with a
+regression failing before the fix. Document that a C-SPC region surviving
+shifted motion deliberately differs from Emacs handle-shift-selection.
+
+The existing shared owners remain cursor_dispatch::replay_stage_command,
+mark_state's staging policy and Navigation::wait_for_stage; no new replay,
+admission or per-command selection implementation is added. Existing
+session/Locals region fixtures cover both regressions.
+
+The new held-cursor regression fails on landed main because a translated
+flag is stamped while stage_wait is empty. The guard now stamps that flag
+only when stage_wait owns the same command. The cursor engine's existing
+continuation and admission behavior stays unchanged. The paragraph replay
+control passes on landed main and pins the broader deferred/execute route
+for unshifted forward and backward paragraph motion at both widths.
+
+Preserving a C-SPC region under shifted motion deliberately differs from
+Emacs's handle-shift-selection. This rule is now explicit in the navigation
+guide as well as the card.
+
+The follow-up is =a549b918c= on landed main =793f7fef2=. Its commit message
+names staged paragraph replay via execute. The change adds two production
+code lines; only the staging flag write is conditional. The added paragraph
+control and held-cursor regression pass alongside existing stage replay and
+region coverage. Default and ext clippy pass. The final rebase changes only
+Org bookkeeping relative to the tested commit; runtime source is identical.
+The exact-tip workspace ledger and terminal check are recorded before ready.
+
+Final follow-up verification passes on =a549b918c=: exact-tip full workspace
+ledger, fmt, default and ext clippy, and the focused stage/region regressions.
+The held-cursor test fails before the two-line production fix; the unshifted
+paragraph control pins the existing landing through the deferred executor.
+Private tmux checks at 100 and 54 columns confirm temporary deactivation,
+explicit-region preservation under Shift and paragraph motion, and ordinary
+paragraph movement without selection. Both captures were opened: the region
+covers the intended text and wrapped continuation, and the phone modeline
+fits. The private server and viewers have stopped. The follow-up is one
+commit above main; Cargo.lock is unchanged and C1420 remains the supplied
+deny baseline. This stage-only fix uses the requested supervisor diff check.
