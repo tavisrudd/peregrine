@@ -1,10 +1,10 @@
 //! Generic generated entry buffers: immutable facts, window search and previews.
-use crate::directory::link_components;
+use crate::directory::{LinkTarget, resolve_follow};
 use crate::entry_source::EntryPreviewPlacement;
 use crate::entry_source::PreviewSearchQuery;
 use crate::faces::BOLD;
 use crate::glyph_width::visible_width;
-use crate::paths::{absolute_from_working_directory, display_home_path};
+use crate::paths::display_home_path;
 use crate::root_policy::RootPolicy;
 use crate::search_pattern::{Orderless, QueryOptions, syntax::Query};
 mod chrome;
@@ -26,7 +26,6 @@ use crate::retirement::{RetirementBatch, TEST_RETIREMENT_CONTENTION};
 use chrome::EntryChrome;
 pub(super) use history::Direction as HistoryDirection;
 use pere_core::mode::MajorMode;
-use rustix::io::Errno;
 pub(super) mod speculative;
 use super::{
     App, ScreenSize,
@@ -53,8 +52,7 @@ use crossterm::event::KeyEvent;
 use std::{
     borrow::Cow,
     collections::VecDeque,
-    fs,
-    io::{self, ErrorKind},
+    io,
     mem::size_of,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -3423,9 +3421,18 @@ impl EntryWindow {
             }
             EntryOperation::FollowLink => {
                 self.cancel_accept();
-                return self.selected_target().map_or(Action::Handled, |(path, _)| {
-                    Action::FollowLink(path.clone())
-                });
+                let row = self
+                    .selectable
+                    .get(self.selected)
+                    .map(|&row| &self.projection.rows[row]);
+                if let Some(row) = row.filter(|row| row.link.is_some())
+                    && let Some((path, _)) = &row.target
+                {
+                    return Action::FollowLink(path.clone());
+                }
+                self.notice = "Selected row is not a symbolic link".to_owned();
+                self.notice_is_error = true;
+                self.notice_is_match_count = false;
             }
             EntryOperation::History(direction) => {
                 self.cancel_accept();
@@ -5493,42 +5500,10 @@ impl Opening {
                 let (root, job_policy) = match request {
                     RootRequest::Directory(root) => (root, job_policy),
                     RootRequest::FollowLink(link) | RootRequest::FollowSegment(link, _) => {
-                        let link = absolute_from_working_directory(&link);
-                        permit.check()?;
-                        let metadata = fs::symlink_metadata(&link).map_err(|e| e.to_string())?;
-                        if !metadata.file_type().is_symlink() {
-                            return Err("Selected row is not a symbolic link".to_owned());
-                        }
-                        let destination = if let Some(index) = following.filter(|index| *index > 0)
-                        {
-                            let raw = fs::read_link(&link).map_err(|e| e.to_string())?;
-                            let count = link_components(raw.as_os_str()).count();
-                            let keep = count.checked_sub(index).filter(|keep| *keep > 0).ok_or(
-                                "Link target has fewer components than the clicked segment",
-                            )?;
-                            let prefix: PathBuf =
-                                link_components(raw.as_os_str()).take(keep).collect();
-                            link.parent().ok_or("Link has no parent")?.join(prefix)
-                        } else {
-                            link.clone()
-                        };
-                        let target = fs::canonicalize(&destination).map_err(|error| {
-                            let reason = match error.kind() {
-                                ErrorKind::NotFound | ErrorKind::NotADirectory => {
-                                    "broken link".to_owned()
-                                }
-                                _ if error.raw_os_error() == Some(Errno::LOOP.raw_os_error()) => {
-                                    "link loop".to_owned()
-                                }
-                                _ => error.to_string(),
-                            };
-                            format!("Cannot follow {}: {reason}", display_home_path(&link))
-                        })?;
-                        permit.check()?;
-                        let metadata = fs::metadata(&target).map_err(|e| e.to_string())?;
-                        let root = if metadata.is_dir() {
+                        let (target, kind) = resolve_follow(&link, following, permit)?;
+                        let root = if kind == LinkTarget::Directory {
                             target.clone()
-                        } else if metadata.is_file() && following == Some(0) {
+                        } else if kind == LinkTarget::File && following == Some(0) {
                             if let Some(saved) = &mut saved {
                                 saved.focus = Some(EntryIdentity {
                                     path: target.clone(),

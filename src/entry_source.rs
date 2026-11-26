@@ -1,4 +1,5 @@
 //! Mode-facing facts for generated entry buffers.
+use crate::directory::LinkTarget;
 use crate::faces::FaceId;
 use crate::position::SourceHint;
 use crate::resource::NavigationContext;
@@ -335,6 +336,7 @@ pub(crate) struct EntryRow {
     /// listing's selection marks are keyed by.
     pub entry: Option<usize>,
     pub selects: RowSelects,
+    pub link: Option<LinkTarget>,
     /// The one-based line and column (Unicode scalar values) of the row's
     /// content-search hit.
     pub hit_line_column: Option<(usize, usize)>,

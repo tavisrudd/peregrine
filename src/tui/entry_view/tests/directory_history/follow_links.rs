@@ -235,33 +235,51 @@ fn kept_query_reports_a_hidden_target_separately_from_an_unlisted_file() {
 fn broken_row_preview_and_ret_report_failure_without_opening_or_waiting() {
     let (_fixture, project, _dotfiles) = project();
     let mut nav = directory_navigation(&project, SIZE);
-    select(&mut nav, &project.join("broken"));
-    let before = state(&mut nav);
+    for name in ["broken", "loop-a"] {
+        select(&mut nav, &project.join(name));
+        let before = state(&mut nav);
+        let entries = entries(&mut nav);
+        entries.preview.clear();
+        assert!(matches!(
+            entries.named_command(Command::MenuAccept),
+            Action::Handled
+        ));
+        settle(entries);
+        let error = entries
+            .preview
+            .error()
+            .expect("a fresh preview failure")
+            .to_owned();
+        assert!(!error.is_empty());
+        assert_eq!(
+            entries
+                .minibuffer_notice()
+                .expect("echo the preview failure")
+                .text,
+            error
+        );
+        assert!(entries.take_accept(SIZE.width, SIZE.height).is_none());
+        assert!(!entries.accepting && !entries.pending_accept);
+        assert!(!entries.preview.waiting());
+        assert!(entries.preview.frame_layout().is_none());
+        assert_eq!(state(&mut nav), before);
+    }
+}
+
+#[test]
+fn non_link_follow_is_refused_before_opening() {
+    let (_fixture, project, _) = project();
+    let mut nav = directory_navigation(&project, SIZE);
+    select(&mut nav, &project.join("README.md"));
     let entries = entries(&mut nav);
-    entries.preview.clear();
     assert!(matches!(
-        entries.named_command(Command::MenuAccept),
+        entries.named_command(Command::EntryFollowLink),
         Action::Handled
     ));
-    settle(entries);
-    let error = entries
-        .preview
-        .error()
-        .expect("a fresh preview failure")
-        .to_owned();
-    assert!(!error.is_empty());
     assert_eq!(
-        entries
-            .minibuffer_notice()
-            .expect("echo the preview failure")
-            .text,
-        error
+        entries.minibuffer_notice().map(|notice| notice.text),
+        Some("Selected row is not a symbolic link")
     );
-    assert!(entries.take_accept(SIZE.width, SIZE.height).is_none());
-    assert!(!entries.accepting && !entries.pending_accept);
-    assert!(!entries.preview.waiting());
-    assert!(entries.preview.frame_layout().is_none());
-    assert_eq!(state(&mut nav), before);
 }
 
 #[test]

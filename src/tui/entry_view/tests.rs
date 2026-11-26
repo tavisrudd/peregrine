@@ -12,6 +12,7 @@ use crate::retirement::Retirement;
 use crossterm::event::{KeyCode, KeyModifiers};
 use pere_test_support::FixtureDir;
 #[cfg(unix)]
+use std::fs;
 use std::os::unix::fs::symlink;
 use std::time::{Duration, Instant};
 
@@ -76,6 +77,7 @@ impl EntrySnapshot for Snapshot {
         let mut rows = vec![EntryRow {
             entry: None,
             selects: RowSelects::Nothing,
+            link: None,
             hit_line_column: None,
             candidate: None,
             matched: false,
@@ -93,6 +95,7 @@ impl EntrySnapshot for Snapshot {
                 rows.push(EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
+                    link: None,
                     hit_line_column: None,
                     candidate: None,
                     matched: true,
@@ -111,6 +114,7 @@ impl EntrySnapshot for Snapshot {
                 rows.push(EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
+                    link: None,
                     hit_line_column: None,
                     candidate: None,
                     matched: false,
@@ -197,6 +201,7 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
                 projection.rows.push(EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
+                    link: None,
                     hit_line_column: None,
                     candidate: None,
                     text: name.to_owned(),
@@ -2807,6 +2812,7 @@ fn pending_resume_survives_two_partial_projections_without_accepting_another_row
         rows: vec![EntryRow {
             entry: None,
             selects: RowSelects::Nothing,
+            link: None,
             hit_line_column: None,
             candidate: Some(crate::directory::candidate_for(
                 other.clone(),
@@ -4350,6 +4356,7 @@ fn initial_focus_lookup_has_no_per_row_allocations() {
             .map(|index| EntryRow {
                 entry: None,
                 selects: RowSelects::Nothing,
+                link: None,
                 hit_line_column: None,
                 candidate: None,
                 text: String::new(),
@@ -4633,6 +4640,7 @@ fn an_accepting_exit_from_the_listing_with_nothing_selected_returns_the_focused_
     entries.projection.rows.push(EntryRow {
         entry: entries.snapshot.entry_at(&file),
         selects: RowSelects::Location,
+        link: None,
         hit_line_column: Some((1, 3)),
         candidate: None,
         text: String::new(),
@@ -5401,6 +5409,7 @@ fn pointer_selection_ignores_omissions_and_cancels_acceptance_for_real_rows() {
     entries.projection.rows.push(EntryRow {
         entry: None,
         selects: RowSelects::Nothing,
+        link: None,
         hit_line_column: None,
         candidate: None,
         matched: false,
@@ -6617,6 +6626,7 @@ fn changed_domain_movement_precedes_deferred_acceptance() {
                 .map(|name| EntryRow {
                     entry: None,
                     selects: RowSelects::Nothing,
+                    link: None,
                     hit_line_column: None,
                     candidate: None,
                     text: (*name).to_owned(),
@@ -7435,6 +7445,7 @@ fn tab_selects_file_and_directory_rows_from_their_targets() {
     window.projection.rows.push(EntryRow {
         entry: window.snapshot.entry_at(&path),
         selects: RowSelects::Location,
+        link: None,
         hit_line_column: Some((1, 3)),
         candidate: None,
         text: String::new(),

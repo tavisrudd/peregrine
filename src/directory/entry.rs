@@ -366,6 +366,9 @@ fn project_occurrences(
     for (entry, hits) in query.content_groups() {
         permit.check()?;
         let path = snapshot.path(entry);
+        let link = (snapshot.kind(entry) == EntryKind::Symlink)
+            .then(|| snapshot.resolve_link(entry, permit).ok().flatten())
+            .flatten();
         let icon = catalog.listing_icon(&path, false);
         let prefix_width = icon.glyph.chars().count() + 1;
         let file_level = hits.len() == 1 && hits[0].file_level;
@@ -373,6 +376,7 @@ fn project_occurrences(
             candidate: None,
             entry: Some(entry),
             selects: RowSelects::File,
+            link,
             hit_line_column: None,
             text: format!(
                 "{}{} {}\x1b[0m",
@@ -414,6 +418,7 @@ fn project_occurrences(
                 candidate: None,
                 entry: Some(entry),
                 selects: RowSelects::Location,
+                link,
                 hit_line_column: Some((hit.line, hit.column)),
                 text,
                 highlights,
@@ -497,6 +502,7 @@ fn project_directory(
             candidate: None,
             entry: row.entry,
             selects,
+            link,
             hit_line_column: hit.map(|hit| (hit.line, hit.column)),
             matched: matches!(row.kind, RowKind::Match),
             target,

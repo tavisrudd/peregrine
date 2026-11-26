@@ -30,7 +30,7 @@ use std::{
 };
 
 pub(crate) use content::{ContentMatch, ContentScope};
-pub(crate) use links::link_components;
+pub(crate) use links::resolve_follow;
 use links::{LinkCache, ResolvedLink};
 pub(crate) use query::{
     Narrowing, QueryFacts, RetainedContent, candidate_for, directory_candidate_for,

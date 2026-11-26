@@ -718,6 +718,7 @@ impl EntryQuery for ReviewQuery {
                 candidate: Some(candidate.clone()),
                 entry: None,
                 selects: RowSelects::Nothing,
+                link: None,
                 hit_line_column: None,
                 text: candidate.label.clone(),
                 highlights: Vec::new(),

@@ -666,6 +666,7 @@ impl PathTree {
             } else {
                 RowSelects::Nothing
             },
+            link: None,
             hit_line_column: None,
             text: styled,
             highlights,

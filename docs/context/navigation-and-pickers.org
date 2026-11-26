@@ -2198,10 +2198,10 @@ outline or symbol path, enclosing Org ID, line or row text), the time, a running
 order and an empty annotation slot. They are captured only when a selection is
 made and count toward the 8 MiB retained-data limit with the candidate.
 
-Query projection never touches the selections: a listing row carries only its
-target, its stable entry index (=EntryRow::entry=) and what selecting it takes
-(=RowSelects=), and its =Candidate= is built from them only when it is
-selected (=TAB=, or acceptance in =pere pick=). Each =EntryWindow= keeps a
+Query projection never touches the selections: a listing row carries its
+target, link fact, stable entry index (=EntryRow::entry=) and what selecting
+it takes (=RowSelects=). Its =Candidate= is built from those facts only when
+it is selected (=TAB=, or acceptance in =pere pick=). Each =EntryWindow= keeps a
 =SelectionMarks= overlay: the selected members as sorted (entry, position
 byte) keys, found once each through the provider's path index
 (=EntrySnapshot::entry_at=: =Facts::entry_at= for directories,
@@ -3170,9 +3170,11 @@ preserves dots and the absolute root, and canonicalizes that prefix before
 loading. Indexed prefixes must resolve to directories; whole-target follows
 also select regular files through the shared preferred-selection path.
 
-=core/directory-follow-link= (=C-j=) uses that same resolving opening and
-keeps the query and its editing cursor. The worker computes fresh navigation
-roots at the resolved destination. For a file target, it checks membership
+=core/directory-follow-link= (=C-j=) checks the selected row's retained link
+fact before starting the resolving opening; a non-link row reports a refusal
+immediately. The directory link owner resolves both drawn and followed links
+on workers. The opening keeps the query and its editing cursor and computes
+fresh navigation roots at the resolved destination. For a file target, it checks membership
 in the loaded snapshot separately from query visibility: a hidden listed
 file reports =Query hides NAME=, while a genuinely unlisted file reports
 that it is absent. Broken links and loops name the link in their refusal;
