@@ -441,7 +441,7 @@ fn actual_wrapped_paragraph_separators_keep_consumed_source_endpoints() {
                     .unwrap();
                 assert!(row > 1, "prefix must force paragraph wrapping");
                 let mut runs = Vec::new();
-                output.row_position_runs(&document, row, 0, &mut runs);
+                output.row_position_runs::<false>(&document, row, 0, &mut runs);
                 assert!(runs.iter().any(|run| run.kind == Kind::Replacement
                     && run.rendered == (column + 5..column + 6)
                     && run.source == (alpha + 5..beta)));
@@ -745,13 +745,13 @@ fn c307_expanded_label_endpoints_choose_first_and_last_wrapped_fragments() {
             > 1
     );
     let mut rows = Vec::new();
-    output.row_position_runs(&document, first, 0, &mut rows);
+    output.row_position_runs::<false>(&document, first, 0, &mut rows);
     let run = rows
         .iter()
         .find(|run| run.kind == Kind::Replacement)
         .unwrap();
     assert_eq!(run.boundary(run.rendered.start, false), start);
-    output.row_position_runs(&document, last, 0, &mut rows);
+    output.row_position_runs::<false>(&document, last, 0, &mut rows);
     let run = rows
         .iter()
         .find(|run| run.kind == Kind::Replacement)
@@ -1037,7 +1037,7 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
             }
             assert_eq!(output.plain_row(1), "");
             let mut runs = Vec::new();
-            output.row_position_runs(&document, 1, 0, &mut runs);
+            output.row_position_runs::<false>(&document, 1, 0, &mut runs);
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0].kind, Kind::Copied);
             assert_eq!(runs[0].rendered, 0..0);
@@ -1051,7 +1051,7 @@ fn c307_preserved_blank_rows_have_explicit_source_boundaries() {
             );
             let ((), allocations) = count_allocations(|| {
                 for _ in 0..100 {
-                    output.row_position_runs(&document, 1, 0, &mut runs);
+                    output.row_position_runs::<false>(&document, 1, 0, &mut runs);
                 }
             });
             assert_eq!(allocations, 0);
@@ -1835,4 +1835,53 @@ fn transformed_chrome_keeps_classification_without_source_authority() {
     compose_classified(&mut classified, &transformed, &appearance);
     assert_eq!(classified[0].kind, Kind::Appearance);
     assert!(!conversion::Conversion::validates("x", &classified, "", 0));
+}
+
+#[test]
+fn copy_row_runs_include_hidden_syntax_without_changing_paint_runs() {
+    let source = "*bold* and [[https://example.com/x][link]].";
+    let document = OutlineDocument::from_source(&ORG_MODE, source, Path::new("copy.org"));
+    for color in [false, true] {
+        let folds = Folds::new();
+        let input = document_input(
+            source,
+            &document,
+            ParagraphLayout::for_mode(&ORG_MODE),
+            18,
+            color,
+            &folds,
+        );
+        let mut output = RenderOutput::default();
+        PositionRenderer::default().render_document(&document, 0, &input, &mut output, None, false);
+        let mut paint = Vec::new();
+        let mut copy = Vec::new();
+        let mut hidden = Vec::new();
+        for row in 0..output.row_count() {
+            output.row_position_runs::<false>(&document, row, 0, &mut paint);
+            output.row_position_runs::<true>(&document, row, 0, &mut copy);
+            assert_eq!(
+                copy.iter()
+                    .filter(|run| run.kind != Kind::Hidden)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+                paint
+            );
+            assert!(
+                copy.windows(2)
+                    .all(|pair| pair[0].rendered.start <= pair[1].rendered.start)
+            );
+            for run in copy.iter().filter(|run| run.kind == Kind::Hidden) {
+                assert!(run.rendered.is_empty());
+                hidden.push(run.source.clone());
+            }
+            let ((), allocations) = count_allocations(|| {
+                for _ in 0..100 {
+                    output.row_position_runs::<true>(&document, row, 0, &mut copy);
+                }
+            });
+            assert_eq!(allocations, 0);
+        }
+        assert!(hidden.contains(&(0..1)), "{hidden:?}");
+        assert!(hidden.contains(&(5..6)), "{hidden:?}");
+    }
 }

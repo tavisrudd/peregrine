@@ -37,7 +37,7 @@ impl crate::tui::search_ui::SearchTextProducer for DocumentSearchProducer<'_> {
 
     fn displayed_runs(&self, runs: &mut Vec<Run>) {
         self.view
-            .row_position_runs(self.document, self.row, self.base, runs);
+            .row_position_runs::<true>(self.document, self.row, self.base, runs);
     }
 
     fn proved_row_start(&self) -> Option<crate::position::SnapshotPosition> {

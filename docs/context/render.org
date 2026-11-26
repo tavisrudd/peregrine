@@ -991,7 +991,9 @@ synchronous input bound. Copy preserves the current drawer policy, prepared
 literals and generated metadata. A slice above
 =STAGED_FOLD_BYTES= is refused synchronously; copy changes no live folds or
 render cache. The shared search producer lends classified row runs to the one
-region collector. Accessible bytes include generated metadata before the body
+region collector. =row_position_runs= has a compile-time Hidden-run option:
+copy includes zero-width syntax coverage in rendered order; painting and chrome
+omit it without executing that coverage work. Accessible bytes include generated metadata before the body
 when the whole document is available; subtree narrowing excludes that prefix.
 
 * Current implementation and debt

@@ -514,7 +514,7 @@ impl App {
         }
         let plain = rows.plain_row(0);
         let mut runs = Vec::new();
-        rows.row_position_runs(&document, 0, start, &mut runs);
+        rows.row_position_runs::<false>(&document, 0, start, &mut runs);
         let title_min = runs
             .iter()
             .find(|run| {

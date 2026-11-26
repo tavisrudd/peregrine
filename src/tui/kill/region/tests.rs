@@ -87,6 +87,35 @@ fn wrap_space_is_preserved_at_phone_width() {
 }
 
 #[test]
+fn emphasized_words_keep_their_wrap_separators() {
+    let plain = "A walker carries warm clothes and a map while following the river through the valley to the cabin.";
+    let marked = plain
+        .split(' ')
+        .map(|word| format!("*{word}*"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    for width in [54, 45] {
+        let mut view = App::new(&marked, Path::new("walk.org"), width, 30);
+        assert!(view.view.row_count() > 1);
+        for visible in [false, true] {
+            assert_eq!(all(&mut view, visible), plain, "width {width}");
+        }
+    }
+}
+
+#[test]
+fn a_link_at_a_wrap_keeps_its_word_separator() {
+    let plain = "A walker carries warm clothes and a map while following the river through the valley to the cabin.";
+    let marked = plain.replace("to the cabin", "[[https://example.com/x][to the cabin]]");
+    for width in [45, 54] {
+        let mut view = App::new(&marked, Path::new("walk.org"), width, 30);
+        for visible in [false, true] {
+            assert_eq!(all(&mut view, visible), plain, "width {width}");
+        }
+    }
+}
+
+#[test]
 fn generated_rows_precede_body_and_raw_drawer_is_distinct() {
     let text = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1439\n:TODO_STATE: TODO\n:GROUPS: C1461 C1472\n:DEPENDS_ON: C1438\n:END:\n#+title: Copy *notes*\n* Work\nKeep this body.\n";
     for width in [100, 54] {

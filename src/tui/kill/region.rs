@@ -36,18 +36,31 @@ pub(in crate::tui) fn collect(
         };
         runs.clear();
         producer.displayed_runs(&mut runs);
+        let row_start = runs
+            .iter()
+            .find(|run| run.kind.has_source())
+            .map(|run| run.source.start.max(range.start));
+        let row_previous = previous;
         let mut started = false;
-        for run in &runs {
+        for run in runs.iter().filter(|run| run.kind.has_source()) {
             let selected = copy_span(run, &range);
             let blank = run.kind == Kind::Copied
                 && run.source.is_empty()
                 && range.contains(&run.source.start);
+            if run.source.start < range.end && range.start < run.source.end {
+                let mut end = run.source.end.min(range.end);
+                // Hidden physical line endings still separate literal rows.
+                if run.kind == Kind::Hidden {
+                    let hidden = &source[run.source.start.max(range.start)..end];
+                    end -= hidden.len() - hidden.trim_end_matches(['\r', '\n']).len();
+                }
+                previous = Some(end);
+            }
             if selected.is_none() && !blank {
                 continue;
             }
-            let start = run.source.start.max(range.start);
             if !started {
-                if let Some(end) = previous {
+                if let Some((end, start)) = row_previous.zip(row_start) {
                     let gap = source.get(end..start).unwrap_or("");
                     if gap.contains('\n') {
                         append(&mut output, "\n")?;
@@ -60,7 +73,6 @@ pub(in crate::tui) fn collect(
             if let Some(span) = selected {
                 append(&mut output, &producer.displayed_text()[span])?;
             }
-            previous = Some(run.source.end.min(range.end));
         }
     }
     if previous.is_some_and(|end| {

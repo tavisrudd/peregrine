@@ -1371,7 +1371,9 @@ impl RenderOutput {
     }
     /// Convert producer runs into plain byte runs for just the addressed row.
     /// Source order is irrelevant: lookup follows the rendered order.
-    pub(crate) fn row_position_runs(
+    /// INCLUDE_HIDDEN preserves zero-width syntax coverage for copying. False
+    /// retains painting's runs and compiles out the extra coverage work.
+    pub(crate) fn row_position_runs<const INCLUDE_HIDDEN: bool>(
         &self,
         document: &crate::document::OutlineDocument,
         row: usize,
@@ -1399,7 +1401,9 @@ impl RenderOutput {
                     source: run.source.start..run.source.end,
                 });
             }
-            return;
+            if !INCLUDE_HIDDEN {
+                return;
+            }
         }
         let first = self
             .index
@@ -1429,10 +1433,19 @@ impl RenderOutput {
             let first = self
                 .provenance
                 .partition_point(|run| run.rendered.end < raw_start);
-            for run in self.provenance[first..]
-                .iter()
-                .take_while(|run| run.rendered.start < raw_end)
-            {
+            for run in self.provenance[first..].iter().take_while(|run| {
+                run.rendered.start < raw_end || (INCLUDE_HIDDEN && run.rendered.start == raw_end)
+            }) {
+                if INCLUDE_HIDDEN && run.kind == provenance::Kind::Hidden {
+                    if let Some((_, boundary)) = self.plain_boundary_at(row, run.rendered.start) {
+                        runs.push(provenance::Run {
+                            kind: run.kind,
+                            rendered: boundary..boundary,
+                            source: run.source.clone(),
+                        });
+                    }
+                    continue;
+                }
                 if run.kind != provenance::Kind::Copied
                     || !run.rendered.is_empty()
                     || !run.source.is_empty()
@@ -1458,6 +1471,9 @@ impl RenderOutput {
                     }
                 }
             }
+        }
+        if INCLUDE_HIDDEN {
+            runs.sort_unstable_by_key(|run| (run.rendered.start, run.source.start));
         }
     }
     fn blank_row_run(&self, row: usize) -> Option<&provenance::Run> {

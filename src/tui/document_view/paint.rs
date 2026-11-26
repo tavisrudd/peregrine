@@ -248,7 +248,7 @@ impl App {
                                 Some(witness),
                                 &witness.snapshot,
                                 |runs| {
-                                    preview.projection.row_position_runs(
+                                    preview.projection.row_position_runs::<false>(
                                         self.buffer.prepared_document(),
                                         index,
                                         self.source_byte_base + preview.source_start,
@@ -268,7 +268,7 @@ impl App {
                                 position_witness.as_ref(),
                                 snapshot,
                                 |runs| {
-                                    self.view.row_position_runs(
+                                    self.view.row_position_runs::<false>(
                                         self.buffer.prepared_document(),
                                         row,
                                         self.source_byte_base,
