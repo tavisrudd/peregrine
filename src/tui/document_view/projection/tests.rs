@@ -1409,3 +1409,21 @@ fn worker_renders_keep_the_files_fill_column() {
         assert_eq!(app.paragraph_layout.fill_column(), 50, "{command:?}");
     }
 }
+
+#[test]
+fn copy_row_range_is_bounded_to_the_selected_paragraph() {
+    let text = (0..200)
+        .map(|n| format!("* Heading {n}\nBody {n}.\n"))
+        .collect::<String>();
+    let app = App::new(&text, Path::new("copy.org"), 54, 30);
+    assert!(app.view.row_count() > 3);
+    let range = text.find("Body 0").unwrap()..text.find("Body 0").unwrap() + 4;
+    let rows = region_rows(
+        &app.view,
+        app.buffer.prepared_document(),
+        app.source_byte_base,
+        &range,
+    );
+    assert_eq!(rows.len(), 1);
+    assert!(app.view.plain_row(rows.start).contains("Body 0"));
+}

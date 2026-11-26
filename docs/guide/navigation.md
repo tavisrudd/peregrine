@@ -1534,7 +1534,8 @@ The terminal clipboard uses OSC 52, with a maximum of 48 KiB of UTF-8 text;
 a larger copy is refused. Copying folded bodies also refuses a region slice
 larger than 64 KiB before rendering it, including a surrounding source block
 needed to preserve literal text. Refusal or a clipboard write failure keeps the
-region active.
+region active. Copy also refuses while the document render is incomplete;
+it never copies just the prepared prefix.
 
 Directory windows and other views without text marks report "No mark set in
 this buffer" for these commands. `b` and `C-u C-SPC`

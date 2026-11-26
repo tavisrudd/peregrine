@@ -116,6 +116,42 @@ fn a_link_at_a_wrap_keeps_its_word_separator() {
 }
 
 #[test]
+fn a_partial_document_refuses_copy_without_writing_the_clipboard() {
+    let fixture = Fixture::new("region-partial");
+    let text = (0..200)
+        .map(|n| format!("* Heading {n}\nBody {n}.\n"))
+        .collect::<String>();
+    fs::write(fixture.path("a.org"), text).unwrap();
+    let mut runtime = session(&fixture, 54);
+    mark_state::run(
+        runtime.navigation.selected_view_mut(),
+        Command::MarkWholeBuffer,
+        false,
+    );
+    runtime.navigation.app.partial_render = true;
+    for visible in [false, true] {
+        let mut output = Vec::new();
+        run(&mut runtime, &mut output, visible);
+        assert!(
+            output.is_empty(),
+            "partial rendering must never copy a prefix"
+        );
+        assert!(
+            runtime
+                .navigation
+                .selected_view()
+                .region_marks()
+                .unwrap()
+                .active()
+        );
+        assert_eq!(
+            runtime.navigation.selected_view().echo_message().unwrap().0,
+            "Not copied: document rendering is incomplete"
+        );
+    }
+}
+
+#[test]
 fn generated_rows_precede_body_and_raw_drawer_is_distinct() {
     let text = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1439\n:TODO_STATE: TODO\n:GROUPS: C1461 C1472\n:DEPENDS_ON: C1438\n:END:\n#+title: Copy *notes*\n* Work\nKeep this body.\n";
     for width in [100, 54] {

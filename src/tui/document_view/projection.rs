@@ -6,9 +6,11 @@ use super::position::line_at_or_above;
 use super::search::DocumentSearchRows;
 use super::viewport_preview::PreviewGeometry;
 use super::*;
+use crate::document::OutlineDocument;
 use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 use crate::org_scan::fold_hides;
+use crate::position::Affinity;
 use crate::render::{PositionRenderer, RenderInput, heading_fold_hidden};
 use crate::tui::kill::region::collect;
 use std::ops::Range;
@@ -136,12 +138,33 @@ impl CompanionSettings {
     }
 }
 
+fn region_rows(
+    view: &RenderOutput,
+    document: &OutlineDocument,
+    base: usize,
+    range: &Range<usize>,
+) -> Range<usize> {
+    let row = |byte, affinity| {
+        let point = document.position(byte, affinity)?;
+        let point = view
+            .nearest_visible_position(document, base, &point)
+            .unwrap_or(point);
+        view.row_for_position(document, base, &point)
+    };
+    let first = row(range.start, Affinity::Before).unwrap_or(0);
+    let end = row(range.end, Affinity::After).map_or(view.row_count(), |row| row + 1);
+    first.min(end)..end
+}
+
 impl App {
     pub(in crate::tui) fn region_text(
         &self,
         range: Range<usize>,
         visible: bool,
     ) -> Result<String, String> {
+        if self.partial_render {
+            return Err("Not copied: document rendering is incomplete".to_owned());
+        }
         let document = self.buffer.prepared_document();
         let meets_fold = !visible
             && self.folded.iter().any(|(offset, fold)| {
@@ -228,7 +251,7 @@ impl App {
             view,
             document,
             base,
-            row_range: 0..view.row_count(),
+            row_range: region_rows(view, document, base, &range),
             permit: None,
         };
         collect(&mut rows, document.position_text(), range)
