@@ -2,6 +2,7 @@
 use super::{
     buffer_store::{ProviderIdentity, RuntimeId},
     canvas::Rect,
+    entry_view::Follow,
     keymap::{Command, Keymap, PointerArea},
     navigation::Navigation,
     outline_tree::TreeViewport,
@@ -14,7 +15,7 @@ use std::{path::PathBuf, time::Instant};
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum RootChange {
     Directory(PathBuf, bool),
-    Follow(PathBuf, usize),
+    Follow(Follow),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -325,7 +326,10 @@ fn dispatch_entries(
                 | entries.hover_preview_row(mouse, serial);
         }
         if command == Command::EntryLinkClick {
-            let follow = RootChange::Follow(link.to_owned(), segment.from_end);
+            let follow = RootChange::Follow(Follow {
+                link: link.to_owned(),
+                from_end: segment.from_end,
+            });
             entries.clear_segment_click();
             if let Some(root) = root {
                 *root = Some(follow);

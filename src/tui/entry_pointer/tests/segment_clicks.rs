@@ -177,7 +177,13 @@ fn root_target_spans_follow_the_rebuilt_path_prefix() {
         Some(7),
         scene.press,
     );
-    assert_eq!(change, Some(RootChange::Follow(root, 0)));
+    assert_eq!(
+        change,
+        Some(RootChange::Follow(Follow {
+            link: root,
+            from_end: 0
+        }))
+    );
 }
 
 #[test]
@@ -274,7 +280,10 @@ fn segment_press_is_not_a_row_acceptance_or_a_double_click() {
         );
         assert_eq!(
             change,
-            Some(RootChange::Follow(scene._fixture.0.join("docs"), 1))
+            Some(RootChange::Follow(Follow {
+                link: scene._fixture.0.join("docs"),
+                from_end: 1
+            }))
         );
         assert!(
             scene
@@ -375,7 +384,10 @@ fn directory_preview_segments_require_its_committed_frame() {
         );
         assert_eq!(
             change,
-            Some(RootChange::Follow(scene._fixture.0.join("docs"), 1))
+            Some(RootChange::Follow(Follow {
+                link: scene._fixture.0.join("docs"),
+                from_end: 1
+            }))
         );
     }
 }

@@ -401,9 +401,11 @@ pub(super) fn entry_window(
             runtime.cancel_entry_acceptance();
             *pending_entries = entry_view::Opening::follow_link(
                 &mut runtime.navigation,
-                path,
+                entry_view::Follow {
+                    link: path,
+                    from_end: 0,
+                },
                 runtime.frame.display.requested,
-                None,
             );
         }
         entry_view::Action::ToggleRoot => {

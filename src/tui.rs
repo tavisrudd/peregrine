@@ -7150,12 +7150,11 @@ fn run_core_loop(
                                     entry_pointer::RootChange::Directory(root, enter) => {
                                         start_entry_directory(runtime, root, enter)
                                     }
-                                    entry_pointer::RootChange::Follow(link, index) => {
+                                    entry_pointer::RootChange::Follow(follow) => {
                                         entry_view::Opening::follow_link(
                                             &mut runtime.navigation,
-                                            link,
+                                            follow,
                                             runtime.frame.display.requested,
-                                            Some(index),
                                         )
                                     }
                                 };

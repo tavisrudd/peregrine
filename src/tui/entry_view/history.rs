@@ -4,7 +4,7 @@
 //! The history belongs to the window's entry view and moves to each listing
 //! that replaces it in that window. It keeps paths and query text only;
 //! returning re-opens a root through the ordinary re-root opening.
-use super::EntryScope;
+use super::{EntryScope, Follow};
 use crate::root_policy::RootPolicy;
 use pere_core::mode::MajorMode;
 use std::path::PathBuf;
@@ -41,8 +41,7 @@ impl Direction {
 pub(super) struct Location {
     pub(super) mode: &'static MajorMode,
     pub(super) root: PathBuf,
-    /// A pending follow's component (zero for the whole target) to replay.
-    pub(super) follow_link: Option<usize>,
+    pub(super) follow: Option<Follow>,
     /// The remembered project and invocation roots.
     pub(super) root_policy: Option<RootPolicy>,
     /// Whether the root was a zoom below the project root (`M-.` returns).
@@ -56,7 +55,7 @@ impl Location {
     pub(super) fn same_listing(&self, other: &Self) -> bool {
         std::ptr::eq(self.mode, other.mode)
             && self.root == other.root
-            && self.follow_link == other.follow_link
+            && self.follow == other.follow
             && self.root_policy == other.root_policy
     }
 }

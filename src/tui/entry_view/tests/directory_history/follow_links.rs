@@ -28,7 +28,14 @@ fn project() -> (FileFixture, PathBuf, PathBuf) {
 }
 
 fn follow(nav: &mut Navigation, path: PathBuf) {
-    let opening = Opening::follow_link(nav, path, SIZE, None);
+    let opening = Opening::follow_link(
+        nav,
+        Follow {
+            link: path,
+            from_end: 0,
+        },
+        SIZE,
+    );
     install(nav, opening);
 }
 
@@ -77,7 +84,15 @@ fn file_follow_selects_the_resolved_file_and_keeps_pending_edits() {
     let mut nav = directory_navigation(&project, SIZE);
     search(&mut nav, "guide", 2);
     select(&mut nav, &project.join("guide.org"));
-    let opening = Opening::follow_link(&mut nav, project.join("guide.org"), SIZE, None).unwrap();
+    let opening = Opening::follow_link(
+        &mut nav,
+        Follow {
+            link: project.join("guide.org"),
+            from_end: 0,
+        },
+        SIZE,
+    )
+    .unwrap();
     search(&mut nav, "guide ", 3);
     install(&mut nav, Some(opening));
     assert_eq!(
@@ -192,7 +207,14 @@ fn unlisted_resolved_file_echoes_and_keeps_the_new_root() {
 fn pending_follow_refuses_toggle_and_back_cancels_it() {
     let (_fixture, project, dotfiles) = project();
     let mut nav = directory_navigation(&project, SIZE);
-    let mut pending = Opening::follow_link(&mut nav, project.join("docs"), SIZE, None);
+    let mut pending = Opening::follow_link(
+        &mut nav,
+        Follow {
+            link: project.join("docs"),
+            from_end: 0,
+        },
+        SIZE,
+    );
     assert!(matches!(
         Opening::toggle_root(&mut nav, pending.as_ref(), SIZE),
         Err("Cannot toggle roots while following a link")
@@ -290,7 +312,14 @@ fn hidden_follow_target_leaves_the_full_body_for_the_listing() {
         let mut nav = directory_navigation(&project, size);
         search(&mut nav, "notes", 2);
         select(&mut nav, &project.join("notes.org"));
-        let opening = Opening::follow_link(&mut nav, project.join("notes.org"), size, None);
+        let opening = Opening::follow_link(
+            &mut nav,
+            Follow {
+                link: project.join("notes.org"),
+                from_end: 0,
+            },
+            size,
+        );
         install(&mut nav, opening);
         let layout = nav.app.frame_layout();
         let entries = entries(&mut nav);
@@ -304,7 +333,7 @@ fn follow_segment(nav: &mut Navigation, link: PathBuf, from_end: usize) -> Openi
     Opening::reroot_selecting(
         nav,
         &DIRECTORY_MODE,
-        RootRequest::FollowSegment(link, from_end),
+        RootRequest::Follow(Follow { link, from_end }),
         None,
         None,
         SIZE,
