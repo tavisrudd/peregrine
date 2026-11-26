@@ -1493,6 +1493,8 @@ Shift to extend or shrink it. Arrow, word, paragraph, line-edge, buffer-edge
 and page motions participate when the shifted key has no explicit binding.
 An ordinary motion ends this temporary region. A region set with `C-SPC`
 survives both shifted and ordinary motion. `C-g` or `Esc` deactivates it.
+Preserving a `C-SPC` region under shifted motion deliberately differs from
+Emacs's `handle-shift-selection`.
 Search, picker and focused tree movement do not select contents text;
 Shift-Tab retains its folding or menu command.
 Registered commands opt into this behavior with `shift-select = true` in

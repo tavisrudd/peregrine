@@ -52,7 +52,9 @@ fn handle_active_shift_selection(
         } else {
             runtime.navigation.wait_for_stage(command, invocation.key);
         }
-        runtime.navigation.stage_wait_shift_translated = invocation.shift_translated;
+        if runtime.navigation.stage_wait == Some(command) {
+            runtime.navigation.stage_wait_shift_translated = invocation.shift_translated;
+        }
         return true;
     }
     if invocation.shift_translated {

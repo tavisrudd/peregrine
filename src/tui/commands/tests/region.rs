@@ -1,9 +1,10 @@
 use super::*;
 use crate::mode::DIRECTORY_MODE;
-use crate::tui::cursor_dispatch::replay_stage_command;
+use crate::tui::cursor_dispatch::{replay_stage_command, run as run_cursor};
 use crate::tui::entry_view::Opening;
 use crate::tui::mark_picker::{MarkPicker, Ring};
 use crate::tui::navigation::{Leave, Return, Visit};
+use crate::tui::visibility_dispatch::run_visibility_command;
 use crate::wake::WORKER_RESULTS;
 use crate::worker::ui_channel;
 use crossterm::event::Event;
@@ -624,4 +625,132 @@ fn shift_selection_page_keys_move_point_through_the_named_motion_path() {
             }
         }
     }
+}
+
+#[test]
+fn unshifted_paragraph_stage_replay_through_execute_keeps_its_landing() {
+    for width in [100, 54] {
+        for (command, code) in [
+            (Command::ForwardParagraph, KeyCode::Down),
+            (Command::BackwardParagraph, KeyCode::Up),
+        ] {
+            let fixture = Fixture::new("paragraph-stage-replay");
+            let mut runtime = session(&fixture, width);
+            let mut expected = session(&fixture, width);
+            let mut locals = Locals::new(&runtime);
+            let mut control = Locals::new(&expected);
+            if command == Command::BackwardParagraph {
+                locals.run(&mut runtime, Command::End, named()).unwrap();
+                control.run(&mut expected, Command::End, named()).unwrap();
+            }
+            let origin = runtime.navigation.selected_view().character_hit();
+            let key = KeyEvent::new(code, KeyModifiers::CONTROL);
+            control
+                .run(
+                    &mut expected,
+                    command,
+                    Invocation {
+                        key: Some(key),
+                        ..named()
+                    },
+                )
+                .unwrap();
+            let landing = expected.navigation.selected_view().character_hit();
+            assert_ne!(landing, origin, "the paragraph control must move");
+            let (_sender, receiver) = ui_channel(WORKER_RESULTS);
+            runtime.navigation.stage_rx = Some(receiver.into());
+            let screen = runtime.frame.display.requested;
+            assert_eq!(
+                run_visibility_command(
+                    &mut runtime.navigation,
+                    &locals.source,
+                    None,
+                    command,
+                    screen,
+                    Some(key)
+                ),
+                None
+            );
+            replay_stage_command(&mut runtime);
+            assert_eq!(runtime.navigation.stage_wait, Some(command));
+            assert_eq!(runtime.navigation.selected_view().character_hit(), origin);
+            assert!(runtime.frame.input.deferred_command.is_none());
+            runtime.navigation.stage_rx = None;
+            replay_stage_command(&mut runtime);
+            assert!(runtime.navigation.stage_wait.is_none());
+            let mut event = runtime.frame.input.deferred_event.take().unwrap();
+            assert_eq!(event.event, Event::Key(key));
+            runtime.frame.input.admit_input(&mut event);
+            assert_eq!(
+                runtime.frame.input.resolve_key(key, true),
+                Resolution::Command(command)
+            );
+            assert!(!runtime.frame.input.shift_translated);
+            locals
+                .run(
+                    &mut runtime,
+                    command,
+                    Invocation {
+                        key: Some(key),
+                        ..named()
+                    },
+                )
+                .unwrap();
+            assert_eq!(runtime.navigation.selected_view().character_hit(), landing);
+            assert!(
+                !runtime
+                    .navigation
+                    .selected_view()
+                    .region_marks()
+                    .unwrap()
+                    .active()
+            );
+        }
+    }
+}
+
+#[test]
+fn shift_selection_held_cursor_does_not_stamp_an_absent_stage_wait() {
+    let fixture = Fixture::new("held-cursor-shift-stage");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    runtime.frame.input.admit_controller();
+    run_cursor(
+        &mut runtime,
+        Command::LineDown,
+        Some(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+    );
+    assert!(
+        runtime.frame.input.pending_cursor.is_some(),
+        "unpainted correspondence holds the cursor run"
+    );
+    let (_sender, receiver) = ui_channel(WORKER_RESULTS);
+    runtime.navigation.stage_rx = Some(receiver.into());
+    locals
+        .run(
+            &mut runtime,
+            Command::LineDown,
+            Invocation {
+                key: Some(KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT)),
+                ..shifted_edge()
+            },
+        )
+        .unwrap();
+    assert!(runtime.frame.input.pending_cursor.is_some());
+    assert!(
+        runtime.navigation.stage_wait.is_none(),
+        "the held run does not create a separate stage wait"
+    );
+    assert!(
+        !runtime.navigation.stage_wait_shift_translated,
+        "translation belongs only to an actual stage wait"
+    );
+    assert!(
+        !runtime
+            .navigation
+            .selected_view()
+            .region_marks()
+            .unwrap()
+            .active()
+    );
 }
