@@ -14,13 +14,22 @@ pub(super) fn handle_shift_selection(
     command: Command,
     invocation: Invocation<'_>,
 ) -> bool {
-    if !command.shift_select()
-        || !runtime.frame.input.overlay.is_none()
-        || runtime.navigation.selected_view().tree_focused()
-    {
+    if !command.shift_select() || !runtime.frame.input.overlay.is_none() {
         return false;
     }
-    if runtime.navigation.staging() {
+    let staging = runtime.navigation.staging();
+    let view = runtime.navigation.selected_view_mut();
+    let Some(marks) = view.region_marks() else {
+        return false;
+    };
+    // Ordinary motion reads the stored kind before any focus or mark work.
+    if !invocation.shift_translated && !staging && !marks.temporary() {
+        return false;
+    }
+    if view.tree_focused() {
+        return false;
+    }
+    if staging {
         if cursor_dispatch::cursor_command(command).is_some() {
             cursor_dispatch::run(runtime, command, invocation.key);
         } else {
@@ -29,10 +38,6 @@ pub(super) fn handle_shift_selection(
         runtime.navigation.stage_wait_shift_translated = invocation.shift_translated;
         return true;
     }
-    let view = runtime.navigation.selected_view_mut();
-    let Some(marks) = view.region_marks() else {
-        return false;
-    };
     if invocation.shift_translated {
         if !marks.active()
             && let Some(point) = view.command_mark()
@@ -41,7 +46,7 @@ pub(super) fn handle_shift_selection(
             view.push_mark(point);
             marks.activate_temporarily();
         }
-    } else if marks.temporary() {
+    } else {
         marks.activate(false);
     }
     false

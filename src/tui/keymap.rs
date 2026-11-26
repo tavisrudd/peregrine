@@ -1577,6 +1577,12 @@ impl Keymap {
         self.last_resolution
     }
 
+    pub(super) fn shift_translated(&self) -> bool {
+        self.last_resolution
+            .as_ref()
+            .is_some_and(|evidence| evidence.shift_translated)
+    }
+
     pub(super) fn last_key_sequence(&self) -> Option<ResolvedKeySequence> {
         self.last_key_sequence
     }

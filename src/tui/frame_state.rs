@@ -714,10 +714,7 @@ impl FrameInput {
             KeyResolution::Command(command)
         } else {
             let resolution = self.keymap.feed(key);
-            self.shift_translated = self
-                .keymap
-                .last_resolution()
-                .is_some_and(|evidence| evidence.shift_translated);
+            self.shift_translated = self.keymap.shift_translated();
             super::interaction_context::resolved_keymap(&self.keymap);
             super::interaction_context::key_resolution(resolution);
             resolution
