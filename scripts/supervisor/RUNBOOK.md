@@ -958,3 +958,21 @@ commit card notes only when no worker's fast-forward is pending.
   plan's "User decisions" for it (2026-11-25: a C1459 fix round asked to make
   the directory root row keyboard-reachable, against
   `decision-directory-root-selection`; withdrawn).
+- Session lessons (2026-11-25):
+  - The cage does not see the host's newest Nix profile generation: `pere
+    --version` inside it can show an older build after Tavis deploys on the
+    host. Trust Tavis's "deployed" and his host-side `pere --version`.
+  - Codex reliably adds cost to per-key paths (C1437 +0.15%, C1440 +0.13%);
+    asking for one attribution round (per-commit guard plus callgrind on one
+    case, then "no work on the inactive path") brought both to the noise
+    floor. Send that request before any cost question goes to Tavis.
+  - Scope drips on Emacs-model cards: after the second scope question on a
+    card, grant standing approval for setup-only test changes and doc lines
+    that only keep docs true, and ask for one consolidated question for the
+    rest.
+  - Opus plan reviews regularly find the missing consumers and the wrong
+    replay or ordering choice; branch reviews prove tests by reverting. Keep
+    both for every Codex card beyond a narrow fix; a resumed reviewer
+    (SendMessage) is cheaper for fix-round re-reviews than a fresh one.
+  - Never `git commit -a` on main: in-flight card notes from workers sit
+    modified in the main checkout.
