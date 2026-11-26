@@ -752,6 +752,11 @@ Tree-only views and viewport previews answer with their selected position.
   Keyboard shift selection and mouse selection call =mark_state::start_temporary=
   for their one mark insertion and temporary activation. An active explicit or
   temporary anchor is preserved. Plain click still deliberately deactivates both.
+  Body links and anchor backlinks retain their accepted target and origin until
+  release. Motion suppresses following even after returning to the press cell.
+  The existing parked-link proof survives focus/repaint before entering the
+  same region capture. Companion links, directory segments, preview content
+  and prepared actions retain their press-to-act paths.
 - Paragraph motion (=core/forward-paragraph=, =core/backward-paragraph=, =C-<down>=,
   =C-<up>=, =M-}= and =M-{=): =motion::move_paragraph_in= is the one implementation, a scan
   over =CursorWindow::buffer_text= (borrowed) and the buffer's

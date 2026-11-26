@@ -1053,6 +1053,14 @@ impl Keymap {
                 row: 0,
                 modifiers,
             };
+            map.bind(
+                &Self::pointer_keys(PointerArea::Body, mouse).unwrap(),
+                if modifiers == KeyModifiers::SHIFT {
+                    Command::MouseExtendRegion
+                } else {
+                    Command::MouseDragRegion
+                },
+            );
             let command = if modifiers == KeyModifiers::CONTROL {
                 Command::OpenLinkOtherWindow
             } else {

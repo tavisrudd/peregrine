@@ -174,6 +174,15 @@ fn document_body_link_and_point_clicks() {
             Step::Frame("Para 2"),
             // `C-down-mouse-1` on the link opens it in a new window beside.
             press(5, 12, 1, KeyModifiers::CONTROL),
+            Step::Input(
+                Duration::from_millis(5),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Up(MouseButton::Left),
+                    column: 12,
+                    row: 1,
+                    modifiers: KeyModifiers::CONTROL,
+                }),
+            ),
             Step::Frame("Target heading"),
             k(6, KeyCode::Char('-'), KeyModifiers::ALT),
         ],
@@ -361,6 +370,15 @@ fn source_body_link_and_point_clicks() {
             k(4, KeyCode::Down, KeyModifiers::NONE),
             Step::Frame("value_4"),
             press(5, 10, 0, KeyModifiers::CONTROL),
+            Step::Input(
+                Duration::from_millis(5),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Up(MouseButton::Left),
+                    column: 10,
+                    row: 0,
+                    modifiers: KeyModifiers::CONTROL,
+                }),
+            ),
             Step::Frame("Target heading"),
             k(6, KeyCode::Char('-'), KeyModifiers::ALT),
         ],
@@ -524,3 +542,81 @@ fn document_prepared_action_clicks() {
     );
     std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
 }
+
+fn check_body_release(source: bool, width: u16, drag: bool) {
+    type Run = fn(&str, Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usize>);
+    let (run, initial, column, row) = if source {
+        (run_source as Run, "sample_function", 10, 0)
+    } else {
+        (run_document as Run, "First", 12, 1)
+    };
+    let release = |at, column, row| {
+        Step::Input(
+            Duration::from_millis(at),
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Up(MouseButton::Left),
+                column,
+                row,
+                modifiers: KeyModifiers::NONE,
+            }),
+        )
+    };
+    let mut steps = vec![
+        Step::Frame(initial),
+        Step::Input(Duration::ZERO, Event::Resize(width, 30)),
+        Step::Frame(initial),
+        press(1, column, row, KeyModifiers::NONE),
+        Step::Frame(initial),
+    ];
+    if drag {
+        steps.extend([
+            Step::Input(
+                Duration::from_millis(2),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Drag(MouseButton::Left),
+                    column: 8,
+                    row: 3,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ),
+            Step::Frame(initial),
+            release(3, 8, 3),
+            Step::Frame(initial),
+        ]);
+    } else {
+        steps.extend([release(3, column, row), Step::Frame("Target heading")]);
+    }
+    steps.push(k(4, KeyCode::Char('-'), KeyModifiers::ALT));
+    let (output, cp) = run("release-link.txt", steps);
+    let output = output.borrow();
+    assert!(!shows(&output, cp[2], "Target heading"));
+    if drag {
+        assert!(
+            output
+                .frames
+                .iter()
+                .all(|frame| !frame.rows.iter().any(|row| row.contains("Target heading")))
+        );
+    } else {
+        assert!(shows(&output, cp[3], "Target heading"));
+    }
+}
+macro_rules! body_release_case {
+    ($name:ident, $source:expr, $width:expr, $drag:expr) => {
+        #[test]
+        fn $name() {
+            if !isolated(stringify!($name)) {
+                return;
+            }
+            check_body_release($source, $width, $drag);
+        }
+    };
+}
+body_release_case!(body_mouse_release_document_desktop, false, 100, false);
+body_release_case!(body_mouse_release_document_phone, false, 54, false);
+body_release_case!(body_mouse_release_source_desktop, true, 100, false);
+body_release_case!(body_mouse_release_source_phone, true, 54, false);
+body_release_case!(body_mouse_drag_link_document_desktop, false, 100, true);
+body_release_case!(body_mouse_drag_link_document_phone, false, 54, true);
+body_release_case!(body_mouse_drag_link_source_desktop, true, 100, true);
+body_release_case!(body_mouse_drag_link_source_phone, true, 54, true);

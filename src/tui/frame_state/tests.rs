@@ -796,6 +796,9 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             drag: None,
             clicks: Default::default(),
             body_pointer: None,
+            body_link: None,
+            released_link: None,
+            replay_link_mouse: None,
             divider_hover: None,
             hover_window: None,
         },
@@ -9378,6 +9381,51 @@ fn body_mouse_shift_click_preserves_active_kinds_and_plain_click_ends_them() {
                     assert!(marks.temporary());
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn body_mouse_anchor_and_link_releases_require_the_original_painted_owner() {
+    let fixture = Fixture::new("release-anchor-proof");
+    for command in [
+        ViewCommand::MouseFollowLink,
+        ViewCommand::OrgAnchorBacklinks,
+    ] {
+        for invalid in [false, true] {
+            let mut runtime = session(&fixture, 54);
+            present_cursor_frame(&mut runtime, 54);
+            let (mouse, point) = region_pointer(&runtime, false);
+            runtime.frame.input.body_link = Some(super::BodyLink {
+                link: buffer::SelectedLink {
+                    anchor: command == ViewCommand::OrgAnchorBacklinks,
+                    target: "#anchor".to_owned(),
+                    prepared_offset: Some(point.target.hit.byte),
+                },
+                command,
+                mouse,
+                body: None,
+            });
+            runtime.frame.input.body_pointer = Some((mouse, point));
+            runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+            assert!(runtime.frame.input.released_link.is_none());
+            if invalid {
+                runtime.frame.display.canvas.positions.failed();
+            }
+            runtime.divider_input(MouseEvent {
+                kind: MouseEventKind::Up(MouseButton::Left),
+                ..mouse
+            });
+            runtime.apply_drag();
+            assert_eq!(
+                runtime
+                    .frame
+                    .input
+                    .released_link
+                    .as_ref()
+                    .map(|link| link.command),
+                (!invalid).then_some(command)
+            );
         }
     }
 }

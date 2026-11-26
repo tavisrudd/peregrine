@@ -232,6 +232,9 @@ pub(super) struct FrameInput {
     pub drag: Option<FrameDrag>,
     pub clicks: ClickCounter,
     pub body_pointer: Option<(MouseEvent, motion::VisualPoint)>,
+    pub body_link: Option<BodyLink>,
+    pub released_link: Option<BodyLink>,
+    pub replay_link_mouse: Option<MouseEvent>,
     /// The window or companion boundary under the pointer.
     pub divider_hover: Option<window::MouseTarget>,
     /// The window other than the selected one whose link the pointer
@@ -809,6 +812,9 @@ impl FrameDrag {
             Self::Region(_) => None,
         }
     }
+    fn released(&self) -> bool {
+        matches!(self, Self::Region(drag) if drag.released)
+    }
     fn divider_mut(&mut self) -> Option<&mut DividerDrag> {
         match self {
             Self::Divider(drag) => Some(drag),
@@ -817,8 +823,17 @@ impl FrameDrag {
     }
 }
 
+pub(super) struct BodyLink {
+    pub link: buffer::SelectedLink,
+    pub command: ViewCommand,
+    pub mouse: MouseEvent,
+    pub body: Option<window::InputRegion>,
+}
+
 pub(super) struct RegionDrag {
     origin: motion::VisualPoint,
+    runtime: Option<buffer_store::RuntimeId>,
+    link: Option<BodyLink>,
     anchor: Option<Mark>,
     pressed: (u16, u16),
     latest: Option<(u16, u16)>,
@@ -993,6 +1008,7 @@ pub(super) enum ReplayAfterPresent {
 }
 
 pub(super) struct AcceptedLinkPress {
+    mouse: MouseEvent,
     origin: window::WindowRef,
     runtime: super::buffer_store::RuntimeId,
     witness: super::cell_map::Witness,
@@ -1407,6 +1423,12 @@ impl SessionRuntime {
             || self.frame.input.window_wait.is_some()
             || self.frame.input.pending_cursor.is_some()
             || self
+                .frame
+                .input
+                .drag
+                .as_ref()
+                .is_some_and(FrameDrag::released)
+            || self
                 .navigation
                 .selected_view_mut()
                 .companion()
@@ -1593,23 +1615,34 @@ impl SessionRuntime {
             &self.frame.display.canvas.positions,
             &point,
         );
+        let runtime = self
+            .navigation
+            .displayed_identity
+            .as_ref()
+            .and_then(|id| id.runtime());
         let view = self.navigation.selected_view_mut();
         if !view.cell_point_valid(&point) {
             return;
         }
-        mark_state::mouse_point(
-            view,
-            point.clone(),
-            moved,
-            command == ViewCommand::MouseExtendRegion,
-        );
+        let link = self.frame.input.body_link.take();
+        let preserve_point = link.is_some();
+        if !preserve_point || mouse.modifiers.is_empty() {
+            mark_state::mouse_point(
+                view,
+                (!preserve_point).then(|| point.clone()),
+                moved,
+                command == ViewCommand::MouseExtendRegion,
+            );
+        }
         if matches!(
             command,
             ViewCommand::MouseDragRegion | ViewCommand::MouseExtendRegion
         ) {
             self.frame.input.drag = Some(FrameDrag::Region(RegionDrag {
                 origin: point,
-                anchor: view.command_mark(),
+                runtime,
+                link,
+                anchor: (!preserve_point).then(|| view.command_mark()).flatten(),
                 pressed: (
                     mouse
                         .column
@@ -1653,9 +1686,15 @@ impl SessionRuntime {
         let current = self
             .navigation
             .position_witness(self.frame.display.presented);
-        if current
+        if self
+            .navigation
+            .displayed_identity
             .as_ref()
-            .is_none_or(|witness| drag.origin.content_row(witness).is_none())
+            .and_then(|id| id.runtime())
+            != drag.runtime
+            || current
+                .as_ref()
+                .is_none_or(|witness| drag.origin.content_row(witness).is_none())
         {
             return;
         }
@@ -1670,6 +1709,11 @@ impl SessionRuntime {
                 if view.cell_point_valid(&point)
                     && let Some(marks) = view.region_marks().cloned()
                 {
+                    if drag.anchor.is_none() && drag.link.is_some() {
+                        mark_state::mouse_point(view, Some(drag.origin.clone()), true, false);
+                        drag.anchor = view.command_mark();
+                        drag.link = None;
+                    }
                     if !marks.active()
                         && let Some(anchor) = drag.anchor.take()
                     {
@@ -1678,6 +1722,18 @@ impl SessionRuntime {
                     cursor_dispatch::install_stop(view, point, true);
                 }
             }
+        }
+        if drag.released
+            && !drag.moved
+            && current.as_ref() == Some(&drag.origin.witness)
+            && self
+                .frame
+                .display
+                .canvas
+                .positions
+                .current(&drag.origin.witness)
+        {
+            self.frame.input.released_link = drag.link.take();
         }
         if !drag.released {
             self.frame.input.drag = Some(FrameDrag::Region(drag));
@@ -2035,6 +2091,7 @@ impl SessionRuntime {
             super::pointer_context::owner(view.major_mode(), &key.0);
         }
         Some(AcceptedLinkPress {
+            mouse,
             origin,
             runtime,
             witness,
@@ -2105,6 +2162,7 @@ impl SessionRuntime {
             return OtherWindowInput::Consumed;
         }
         self.frame.hide_other_windows();
+        self.frame.input.replay_link_mouse = Some(press.mouse);
         self.frame.input.replay_after_present = Some(ReplayAfterPresent::Link(press));
         OtherWindowInput::Selected
     }

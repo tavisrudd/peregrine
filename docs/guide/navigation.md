@@ -1495,6 +1495,13 @@ selection extends to painted text only and stays active after release.
 point without starting a drag. Plain keyboard motion keeps an explicit
 `C-SPC` region active.
 
+Body links and Org anchor backlinks act on button release without a drag.
+Dragging from link or anchor text selects a region instead. Ctrl-click keeps
+point unchanged while opening in the other window; Alt-click retains the editor
+route. A changed owner or projection cancels the pending click.
+Companion tree links, directory segment clicks, preview content and
+prepared-action buttons continue to act on press.
+
 Shift-click extends the active region to the clicked body text. With no active
 region, it sets a temporary mark at the old point first. An explicit `C-SPC`
 anchor stays explicit. The command is `core/mouse-extend-region`.

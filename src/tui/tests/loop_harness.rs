@@ -455,6 +455,15 @@ impl Source for Script {
         } else {
             let (column, row) = click.expect("click coordinates");
             self.last_click = Some((column, row));
+            self.steps.push_front(Step::Input(
+                offset,
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Up(MouseButton::Left),
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ));
             Event::Mouse(MouseEvent {
                 kind: MouseEventKind::Down(MouseButton::Left),
                 column,

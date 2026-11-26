@@ -3959,44 +3959,95 @@ fn selected_body_mouse(
         pointer_context::capture(layout, serial, region, link.prepared_offset, None);
         pointer_context::owner(mode, runtime.navigation.telemetry_path());
         pointer_context::target(Path::new(&link.target));
-        let command = match command {
-            Some(ViewCommand::OrgAnchorBacklinks) => {
-                runtime.admit_command(ViewCommand::OrgAnchorBacklinks);
-                start_anchor_backlinks(runtime, link);
-                return Ok(Some(Redraw));
-            }
-            Some(command @ (ViewCommand::MouseFollowLink | ViewCommand::OpenLinkOtherWindow)) => {
-                command
-            }
-            _ => return Ok(Some(Continue)),
+        let Some(
+            command @ (ViewCommand::OrgAnchorBacklinks
+            | ViewCommand::MouseFollowLink
+            | ViewCommand::OpenLinkOtherWindow),
+        ) = command
+        else {
+            return Ok(Some(Continue));
         };
-        runtime.admit_command(command);
-        let activation = LinkActivation {
-            link: link.target,
-            prepared_offset: link.prepared_offset,
-            external: command == ViewCommand::MouseFollowLink
-                && mouse.modifiers.contains(KeyModifiers::ALT),
-            pointer: (!companion).then_some((mouse, layout.body_input(target))),
-        };
-        let job = if command == ViewCommand::OpenLinkOtherWindow {
-            activate_selected_link_other(runtime, startup, activation)
-        } else {
-            activate_selected_link(
-                &mut runtime.navigation,
-                startup,
-                activation,
-                &mut runtime.messages,
-                &mut runtime.frame.input.overlay,
-                runtime.frame.display.requested,
-            )
-        };
-        if let Some(job) = job {
-            runtime.frame.echo.clear_notice();
-            runtime.navigation.pending_source_open = Some(job);
+        if !companion {
+            return capture_body_link(executor, mouse, target, point, moved, link, command);
         }
+        follow_pointer_link(
+            runtime,
+            startup,
+            frame_state::BodyLink {
+                link,
+                command,
+                mouse,
+                body: None,
+            },
+        );
         return Ok(Some(Redraw));
     }
     execute_body_point(executor, mouse, target, point, moved)
+}
+
+fn follow_pointer_link(
+    runtime: &mut frame_state::SessionRuntime,
+    startup: &OutlineDocument,
+    pending: frame_state::BodyLink,
+) {
+    let frame_state::BodyLink {
+        link,
+        command,
+        mouse,
+        body,
+    } = pending;
+    if command == ViewCommand::OrgAnchorBacklinks {
+        runtime.admit_command(command);
+        start_anchor_backlinks(runtime, link);
+        return;
+    }
+    runtime.admit_command(command);
+    let activation = LinkActivation {
+        link: link.target,
+        prepared_offset: link.prepared_offset,
+        external: command == ViewCommand::MouseFollowLink
+            && mouse.modifiers.contains(KeyModifiers::ALT),
+        pointer: body.map(|body| (mouse, Some(body))),
+    };
+    let job = if command == ViewCommand::OpenLinkOtherWindow {
+        activate_selected_link_other(runtime, startup, activation)
+    } else {
+        activate_selected_link(
+            &mut runtime.navigation,
+            startup,
+            activation,
+            &mut runtime.messages,
+            &mut runtime.frame.input.overlay,
+            runtime.frame.display.requested,
+        )
+    };
+    if let Some(job) = job {
+        runtime.frame.echo.clear_notice();
+        runtime.navigation.pending_source_open = Some(job);
+    }
+}
+
+fn capture_body_link(
+    executor: &mut commands::Executor<'_>,
+    mouse: MouseEvent,
+    target: window::MouseTarget,
+    point: Option<motion::VisualPoint>,
+    moved: bool,
+    link: buffer::SelectedLink,
+    command: ViewCommand,
+) -> commands::Executed {
+    if point.is_none() {
+        return Ok(Some(frame_state::Turn::Continue));
+    }
+    executor.runtime.frame.input.body_link = Some(frame_state::BodyLink {
+        link,
+        command,
+        mouse,
+        body: executor.runtime.frame.display.presented.body_input(target),
+    });
+    let result = execute_body_point(executor, mouse, target, point, moved);
+    executor.runtime.frame.input.body_link = None;
+    result
 }
 
 fn execute_body_point(
@@ -6146,6 +6197,9 @@ fn run_core_loop(
                 if early_event.is_none() && runtime.apply_drag() {
                     break 'turn Ok(Continue);
                 }
+                if let Some(link) = runtime.frame.input.released_link.take() {
+                    follow_pointer_link(runtime, source, link);
+                }
                 if early_event.is_none() {
                     #[cfg(feature = "ext")]
                     commands::guest::collect(runtime);
@@ -6247,20 +6301,34 @@ fn run_core_loop(
                             runtime.navigation.startup_buffers = Some(loading);
                         }
                         after_entry_present(runtime);
-                        if let Some(link) = presented.link {
-                            let activation = LinkActivation {
-                                link: link.target,
-                                prepared_offset: link.prepared_offset,
-                                external: false,
-                                pointer: None,
-                            };
-                            if let Some(job) =
-                                activate_selected_link_other(runtime, source, activation)
+                        let replay_mouse = runtime.frame.input.replay_link_mouse.take();
+                        if let Some(link) = presented.link
+                            && let Some(mouse) = replay_mouse
+                        {
+                            let layout = runtime.frame.display.presented;
+                            if let Some(mouse) =
+                                layout.route_mouse(mouse).map(|routed| routed.event)
+                                && let Some(point) = cursor_dispatch::pointer_point(
+                                    runtime,
+                                    mouse.row as usize,
+                                    mouse.column as usize,
+                                )
                             {
-                                runtime.frame.echo.clear_notice();
-                                runtime.navigation.pending_source_open = Some(job);
+                                runtime.activate_key_modes();
+                                runtime.frame.input.deferred_command = runtime
+                                    .frame
+                                    .input
+                                    .keymap
+                                    .mouse_command(keymap::PointerArea::Body, mouse);
+                                runtime.frame.input.body_link = Some(frame_state::BodyLink {
+                                    link,
+                                    command: ViewCommand::OpenLinkOtherWindow,
+                                    mouse,
+                                    body: layout
+                                        .body_input(window::MouseTarget::Window(layout.window)),
+                                });
+                                runtime.frame.input.body_pointer = Some((mouse, point));
                             }
-                            runtime.frame.display.redraw.request();
                         }
                         let written = runtime.frame.display.presenter.last_written();
                         if !ghosting
@@ -7902,6 +7970,8 @@ fn run_core_loop(
                                     admitted_scroll: &mut admitted_scroll,
                                 },
                             );
+                            runtime.frame.input.body_pointer = None;
+                            runtime.frame.input.body_link = None;
                             if let Some(turn) = try_io!('turn, executed) {
                                 break 'turn Ok(turn);
                             }
