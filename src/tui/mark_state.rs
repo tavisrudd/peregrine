@@ -4,15 +4,36 @@ use super::commands::Invocation;
 use super::cursor_dispatch;
 use super::frame_state::SessionRuntime;
 use super::keymap::Command;
+use super::mark_ring::MarkRing;
 use super::motion::Move;
 use super::pulse::LinkPulse;
 
 /// Apply interactive selection once against the landed selected buffer.
 /// A staged motion retains its invocation before any mark or point mutation.
+#[inline]
 pub(super) fn handle_shift_selection(
     runtime: &mut SessionRuntime,
     command: Command,
-    invocation: Invocation<'_>,
+    invocation: &Invocation<'_>,
+) -> bool {
+    if !invocation.shift_translated
+        && !runtime
+            .navigation
+            .selected_view()
+            .region_marks()
+            .is_some_and(MarkRing::temporary)
+    {
+        return false;
+    }
+    handle_active_shift_selection(runtime, command, invocation)
+}
+
+// Keep command and invocation copies behind the inactive-region check.
+#[inline(never)]
+fn handle_active_shift_selection(
+    runtime: &mut SessionRuntime,
+    command: Command,
+    invocation: &Invocation<'_>,
 ) -> bool {
     if !command.shift_select() || !runtime.frame.input.overlay.is_none() {
         return false;
@@ -22,10 +43,6 @@ pub(super) fn handle_shift_selection(
     let Some(marks) = view.region_marks() else {
         return false;
     };
-    // Ordinary motion reads the stored kind before any focus or mark work.
-    if !invocation.shift_translated && !staging && !marks.temporary() {
-        return false;
-    }
     if view.tree_focused() {
         return false;
     }

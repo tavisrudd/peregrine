@@ -54,7 +54,7 @@ pub(super) fn execute(
     inv: Invocation<'_>,
     ex: &mut Executor<'_>,
 ) -> Executed {
-    if mark_state::handle_shift_selection(ex.runtime, command, inv) {
+    if mark_state::handle_shift_selection(ex.runtime, command, &inv) {
         return Ok(Some(Continue));
     }
     #[cfg(feature = "ext")]

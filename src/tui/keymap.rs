@@ -1912,37 +1912,46 @@ impl Keymap {
         }
     }
 
+    #[inline]
     fn translated_node(
         &self,
         keys: impl Iterator<Item = KeyChord> + Clone,
         sequence_len: usize,
     ) -> Option<(Scope, &KeyNode, bool)> {
-        let exact = self.resolved_node(keys.clone());
-        let mut shift_translated = false;
-        let node = exact.or_else(|| {
-            // Exclusive input owns its modifiers, including shared page commands.
-            if self.state.searched < self.state.active.len() {
-                return None;
-            }
-            let last = keys.clone().last()?;
-            if !last.modifiers.contains(KeyModifiers::SHIFT) {
-                return None;
-            }
-            let unshifted = keys.enumerate().map(|(index, mut key)| {
-                if index + 1 == sequence_len {
-                    key.modifiers.remove(KeyModifiers::SHIFT);
-                    if let ChordKey::Key(KeyCode::Char(ch)) = key.key {
-                        key.key = ChordKey::Key(KeyCode::Char(ch.to_ascii_lowercase()));
-                    }
+        if let Some((scope, node)) = self.resolved_node(keys.clone()) {
+            return Some((scope, node, false));
+        }
+        self.shifted_node(keys, sequence_len)
+            .map(|(scope, node)| (scope, node, true))
+    }
+
+    // Exact bindings do not prepare or copy the shifted retry's iterator.
+    #[inline(never)]
+    fn shifted_node(
+        &self,
+        keys: impl Iterator<Item = KeyChord> + Clone,
+        sequence_len: usize,
+    ) -> Option<(Scope, &KeyNode)> {
+        // Exclusive input owns its modifiers, including shared page commands.
+        if self.state.searched < self.state.active.len() {
+            return None;
+        }
+        let last = keys.clone().last()?;
+        if !last.modifiers.contains(KeyModifiers::SHIFT) {
+            return None;
+        }
+        let unshifted = keys.enumerate().map(|(index, mut key)| {
+            if index + 1 == sequence_len {
+                key.modifiers.remove(KeyModifiers::SHIFT);
+                if let ChordKey::Key(KeyCode::Char(ch)) = key.key {
+                    key.key = ChordKey::Key(KeyCode::Char(ch.to_ascii_lowercase()));
                 }
-                key
-            });
-            let found = self.resolved_node(unshifted)?;
-            found.1.command.filter(|command| command.shift_select())?;
-            shift_translated = true;
-            Some(found)
+            }
+            key
         });
-        node.map(|(scope, node)| (scope, node, shift_translated))
+        let found = self.resolved_node(unshifted)?;
+        found.1.command.filter(|command| command.shift_select())?;
+        Some(found)
     }
 
     /// The first active binding or prefix for `keys`, in dispatch order.

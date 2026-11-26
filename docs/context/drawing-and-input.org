@@ -3337,4 +3337,6 @@ entry input return before this executor, and focused trees are excluded through
 stage wait and held/deferred input, applying selection after adoption. Cursor
 continuations extend the established region without reanchoring it. MarkRing's
 stored activation kind supplies the existing activity readers; ordinary input
-adds one eligibility check, without a command-table lookup or context rebuild.
+checks translation and one relaxed activation load before eligibility, staging
+or focus work. The inactive path passes the invocation by reference and
+prepares no shifted retry iterator or command copy.

@@ -114,6 +114,7 @@ impl<M> MarkRing<M> {
             .activation
             .store(u8::from(active), Ordering::Relaxed);
     }
+    #[inline]
     pub(super) fn temporary(&self) -> bool {
         self.marks.activation.load(Ordering::Relaxed) == 2
     }
