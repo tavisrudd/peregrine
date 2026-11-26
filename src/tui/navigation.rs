@@ -1036,6 +1036,7 @@ pub(super) struct Navigation {
     /// document was staging ([`Navigation::staging`]); it runs once the
     /// stage lands, and input given after it waits behind it.
     pub(super) stage_wait: Option<Command>,
+    pub(super) stage_wait_shift_translated: bool,
     /// Original event for a keyed cursor or window command in the wait slot.
     stage_wait_key: Option<crossterm::event::KeyEvent>,
     pub(super) partial_zoom: bool,
@@ -1532,6 +1533,7 @@ impl Navigation {
             switched_source: None,
             stage_rx,
             stage_wait: None,
+            stage_wait_shift_translated: false,
             stage_wait_key: None,
             partial_zoom,
             fold_return: None,
@@ -1612,6 +1614,7 @@ impl Navigation {
         debug_assert!(self.stage_wait.is_none());
         self.stage_wait = Some(command);
         self.stage_wait_key = key;
+        self.stage_wait_shift_translated = false;
     }
 
     pub(super) fn take_stage_wait(

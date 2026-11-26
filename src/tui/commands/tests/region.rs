@@ -1,8 +1,12 @@
 use super::*;
 use crate::mode::DIRECTORY_MODE;
+use crate::tui::cursor_dispatch::replay_stage_command;
 use crate::tui::entry_view::Opening;
 use crate::tui::mark_picker::{MarkPicker, Ring};
 use crate::tui::navigation::{Leave, Return, Visit};
+use crate::wake::WORKER_RESULTS;
+use crate::worker::ui_channel;
+use crossterm::event::Event;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -415,4 +419,160 @@ fn failed_and_cancelled_global_visits_restore_ring_order() {
         .run(&mut runtime, Command::PopGlobalMark, named())
         .unwrap();
     assert_eq!(runtime.navigation.global_marks.snapshot(), singleton);
+}
+
+fn shifted_edge() -> Invocation<'static> {
+    Invocation {
+        shift_translated: true,
+        key: Some(KeyEvent::new(KeyCode::End, KeyModifiers::SHIFT)),
+        ..named()
+    }
+}
+
+#[test]
+fn shift_selection_temporary_region_keeps_its_origin_and_ends_on_motion() {
+    for create in [session, rust_session] {
+        let fixture = Fixture::new("shift-region");
+        let mut runtime = create(&fixture, 100);
+        let mut locals = Locals::new(&runtime);
+        let origin = runtime.navigation.selected_view().command_mark().unwrap();
+        let marks = runtime
+            .navigation
+            .selected_view()
+            .region_marks()
+            .unwrap()
+            .clone();
+        locals
+            .run(&mut runtime, Command::End, shifted_edge())
+            .unwrap();
+        assert!(marks.active(), "shift motion activates the region");
+        assert_eq!(marks.last(), Some(origin.clone()));
+        let local_count = marks.len();
+        let global_count = runtime.navigation.global_marks.snapshot().len();
+        assert_eq!(local_count, 1);
+        assert_eq!(global_count, 1);
+        locals
+            .run(&mut runtime, Command::Start, shifted_edge())
+            .unwrap();
+        assert!(marks.active());
+        assert_eq!(marks.last(), Some(origin.clone()));
+        assert_eq!(marks.len(), local_count);
+        assert_eq!(
+            runtime.navigation.global_marks.snapshot().len(),
+            global_count
+        );
+        locals.run(&mut runtime, Command::PopMark, named()).unwrap();
+        assert!(!marks.active());
+        assert_eq!(marks.last(), Some(origin));
+        locals
+            .run(&mut runtime, Command::End, shifted_edge())
+            .unwrap();
+        locals.run(&mut runtime, Command::Start, named()).unwrap();
+        assert!(!marks.active(), "ordinary motion ends a temporary region");
+    }
+}
+
+#[test]
+fn shift_selection_explicit_region_survives_both_motion_kinds() {
+    for create in [session, rust_session] {
+        let fixture = Fixture::new("shift-explicit-region");
+        let mut runtime = create(&fixture, 100);
+        let mut locals = Locals::new(&runtime);
+        locals.run(&mut runtime, Command::SetMark, named()).unwrap();
+        let marks = runtime
+            .navigation
+            .selected_view()
+            .region_marks()
+            .unwrap()
+            .clone();
+        let origin = marks.last();
+        for invocation in [shifted_edge(), named()] {
+            locals.run(&mut runtime, Command::End, invocation).unwrap();
+            assert!(marks.active());
+            assert_eq!(marks.last(), origin);
+        }
+    }
+}
+
+#[test]
+fn shift_selection_waits_for_the_staged_document_before_activation() {
+    for (command, code) in [
+        (Command::End, KeyCode::End),
+        (Command::LineDown, KeyCode::Down),
+    ] {
+        let fixture = Fixture::new("shift-stage");
+        let mut runtime = session(&fixture, 100);
+        let mut locals = Locals::new(&runtime);
+        let origin = runtime.navigation.selected_view().command_mark().unwrap();
+        let marks = runtime
+            .navigation
+            .selected_view()
+            .region_marks()
+            .unwrap()
+            .clone();
+        let (_sender, receiver) = ui_channel(WORKER_RESULTS);
+        runtime.navigation.stage_rx = Some(receiver.into());
+        let key = KeyEvent::new(code, KeyModifiers::SHIFT);
+        let invocation = Invocation {
+            key: Some(key),
+            ..shifted_edge()
+        };
+        runtime.frame.input.admit_controller();
+        locals.run(&mut runtime, command, invocation).unwrap();
+        assert!(!marks.active(), "no activation against staged preview");
+        assert_eq!(runtime.navigation.stage_wait, Some(command));
+        assert!(
+            runtime
+                .navigation
+                .selected_view()
+                .command_mark()
+                .unwrap()
+                .same_location(&origin)
+        );
+        runtime.navigation.stage_rx = None;
+        replay_stage_command(&mut runtime);
+        assert!(runtime.navigation.stage_wait.is_none());
+        let mut event = runtime.frame.input.deferred_event.take().unwrap();
+        assert_eq!(event.event, Event::Key(key));
+        runtime.frame.input.admit_input(&mut event);
+        assert_eq!(
+            runtime.frame.input.resolve_key(key, true),
+            Resolution::Command(command)
+        );
+        let shift_translated = runtime.frame.input.shift_translated;
+        assert!(shift_translated, "replay retains translation");
+        locals
+            .run(
+                &mut runtime,
+                command,
+                Invocation {
+                    shift_translated,
+                    key: Some(key),
+                    ..named()
+                },
+            )
+            .unwrap();
+        assert!(marks.active());
+        assert_eq!(marks.last(), Some(origin));
+    }
+}
+
+#[test]
+fn shift_selection_focused_tree_does_not_activate_contents() {
+    let fixture = Fixture::new("shift-tree");
+    let mut runtime = session(&fixture, 100);
+    let mut locals = Locals::new(&runtime);
+    runtime.navigation.selected_view_mut().set_tree_focus(true);
+    assert!(runtime.navigation.selected_view().tree_focused());
+    locals
+        .run(&mut runtime, Command::End, shifted_edge())
+        .unwrap();
+    assert!(
+        !runtime
+            .navigation
+            .selected_view()
+            .region_marks()
+            .unwrap()
+            .active()
+    );
 }

@@ -1,5 +1,7 @@
 use super::*;
+use crate::document::mode::ORG_MODE;
 use crate::test_fixtures::key;
+use crate::tui::keymap::{Command, Keymap, Resolution};
 
 #[cfg(not(all(target_os = "wasi", target_vendor = "wasmer")))]
 #[test]
@@ -1092,8 +1094,6 @@ fn only_keyboard_and_mouse_kinds_arm_the_monitored_wait() {
     }
 }
 
-use crate::tui::keymap::Command;
-
 /// The commands the event loop would run for `reads`, each one physical
 /// terminal read: bytes through the UI decoder, then the document keymap.
 /// Kitty releases and bare modifier presses are dropped as the loop drops them.
@@ -1249,6 +1249,39 @@ fn csi_u_control_meta_comma_reaches_directory_history_forward() {
                 [expected],
                 "{:?}",
                 String::from_utf8_lossy(stream)
+            );
+        }
+    }
+}
+
+#[test]
+fn shift_selection_raw_terminal_encodings_preserve_backtab() {
+    let at = Instant::now();
+    for (bytes, expected) in [
+        (&b"\x1b[1;2B"[..], Command::LineDown),
+        (&b"\x1b[1;2H"[..], Command::Start),
+        (&b"\x1b[1;2F"[..], Command::End),
+        (&b"\x1b[57420;2u"[..], Command::LineDown),
+        (&b"\x1b[102;6u"[..], Command::ForwardChar),
+        (&b"\x1b[Z"[..], Command::OrgShifttab),
+        (&b"\x1b[9;2u"[..], Command::OrgShifttab),
+    ] {
+        for split in 1..=bytes.len() {
+            let mut chunks = VecDeque::from([(bytes[..split].to_vec(), at, split < bytes.len())]);
+            if split < bytes.len() {
+                chunks.push_back((bytes[split..].to_vec(), at, false));
+            }
+            let _reader = ingress::install(Box::new(Chunks(chunks)), ESC_WINDOW, false);
+            let mut decoder = Decoder::default();
+            let Event::Key(key) = decoder.read_observed(&mut Terminal).unwrap().event else {
+                panic!("expected a keyboard event");
+            };
+            let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+            map.set_modes(&ORG_MODE, &[]);
+            assert_eq!(
+                map.feed(key),
+                Resolution::Command(expected),
+                "{bytes:?} split {split}"
             );
         }
     }

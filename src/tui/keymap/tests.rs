@@ -1,4 +1,5 @@
 use super::*;
+use crate::alloc_count::count_allocations;
 use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::mode::LOG_MODE;
 use pere_lang::modes::RUST_MODE;
@@ -92,7 +93,8 @@ fn resolution_evidence_records_winning_map_and_complete_prefix() {
         map.last_resolution(),
         Some(ResolutionEvidence {
             map: ResolvedMap::Scope(Scope::Minor(Mode::Isearch)),
-            sequence_len: 1
+            sequence_len: 1,
+            shift_translated: false,
         })
     );
     // A pure help/eligibility query cannot replace the admitted evidence.
@@ -115,7 +117,8 @@ fn resolution_evidence_records_winning_map_and_complete_prefix() {
         map.last_resolution(),
         Some(ResolutionEvidence {
             map: ResolvedMap::Scope(Scope::Major(ORG_MODE.name)),
-            sequence_len: 2
+            sequence_len: 2,
+            shift_translated: false,
         })
     );
     map.cancel();
@@ -152,7 +155,8 @@ fn fallback_override_and_failed_prefix_evidence_never_reuse_a_map() {
             Resolution::Command(Command::InputSelfInsert),
             Some(ResolutionEvidence {
                 map: ResolvedMap::Fallback(Mode::EntrySearch),
-                sequence_len: 1
+                sequence_len: 1,
+                shift_translated: false,
             })
         )
     );
@@ -173,7 +177,8 @@ fn fallback_override_and_failed_prefix_evidence_never_reuse_a_map() {
         map.last_resolution(),
         Some(ResolutionEvidence {
             map: ResolvedMap::Scope(Scope::Override),
-            sequence_len: 1
+            sequence_len: 1,
+            shift_translated: false,
         })
     );
     assert_eq!(map.override_command(key('x')), None);
@@ -2933,7 +2938,8 @@ fn printable_fallback_is_optional_map_data_with_ordinary_precedence() {
             Resolution::Command(Command::InputEnd),
             Some(ResolutionEvidence {
                 map: ResolvedMap::Fallback(upper),
-                sequence_len: 1
+                sequence_len: 1,
+                shift_translated: false,
             })
         )
     );
@@ -3056,6 +3062,7 @@ fn overlay_typing_uses_shared_fallback_with_binding_and_owner_precedence() {
             Some(ResolutionEvidence {
                 map: ResolvedMap::Fallback(mode),
                 sequence_len: 1,
+                shift_translated: false,
             }),
         );
         assert_eq!(map.resolve_single_with_evidence(key), expected, "{mode:?}");
@@ -3404,4 +3411,110 @@ fn region_global_keys_are_consistent_across_major_maps() {
             );
         }
     }
+}
+
+#[test]
+fn shift_selection_unbound_down_runs_the_motion() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[]);
+    let key = KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT);
+    assert_eq!(
+        map.resolve_single(key),
+        Resolution::Command(Command::LineDown)
+    );
+    assert_eq!(map.feed(key), Resolution::Command(Command::LineDown));
+}
+
+#[test]
+fn shift_selection_resolution_preserves_overrides_prefixes_and_exclusive_maps() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[]);
+    let shifted = |code| KeyEvent::new(code, KeyModifiers::SHIFT);
+    for (code, command) in [
+        (KeyCode::Down, Command::LineDown),
+        (KeyCode::Up, Command::LineUp),
+        (KeyCode::Left, Command::BackwardChar),
+        (KeyCode::Right, Command::ForwardChar),
+        (KeyCode::Home, Command::Start),
+        (KeyCode::End, Command::End),
+        (KeyCode::PageDown, Command::HalfPageDown),
+        (KeyCode::PageUp, Command::HalfPageUp),
+    ] {
+        let (resolution, evidence) = map.resolve_single_with_evidence(shifted(code));
+        assert_eq!(resolution, Resolution::Command(command));
+        assert!(evidence.unwrap().shift_translated);
+        assert_eq!(map.feed(shifted(code)), resolution);
+        assert_eq!(map.last_resolution(), evidence);
+        assert_eq!(map.last_key_sequence().unwrap().keys[0], shifted(code));
+    }
+    for (code, modifiers, command) in [
+        (
+            KeyCode::Char('f'),
+            KeyModifiers::CONTROL,
+            Command::ForwardChar,
+        ),
+        (
+            KeyCode::Char('F'),
+            KeyModifiers::CONTROL,
+            Command::ForwardChar,
+        ),
+        (KeyCode::Right, KeyModifiers::CONTROL, Command::ForwardWord),
+        (
+            KeyCode::Down,
+            KeyModifiers::CONTROL,
+            Command::ForwardParagraph,
+        ),
+    ] {
+        assert_eq!(
+            map.feed(KeyEvent::new(code, modifiers | KeyModifiers::SHIFT)),
+            Resolution::Command(command)
+        );
+        assert!(map.last_resolution().unwrap().shift_translated);
+    }
+    assert_eq!(
+        map.scroll_burst_command(shifted(KeyCode::PageDown)),
+        Some(Command::HalfPageDown)
+    );
+    map.bind_kbd("S-<down>", Command::End).unwrap();
+    assert_eq!(
+        map.feed(shifted(KeyCode::Down)),
+        Resolution::Command(Command::End)
+    );
+    assert!(!map.last_resolution().unwrap().shift_translated);
+    map.bind_kbd("C-x <right>", Command::ForwardChar).unwrap();
+    assert_eq!(
+        map.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL)),
+        Resolution::Prefix
+    );
+    assert_eq!(
+        map.feed(shifted(KeyCode::Right)),
+        Resolution::Command(Command::ForwardChar)
+    );
+    assert!(map.last_resolution().unwrap().shift_translated);
+    map.set_modes(&ORG_MODE, &[Mode::Minibuffer, Mode::MarkSearch]);
+    assert_eq!(map.feed(shifted(KeyCode::PageDown)), Resolution::Unbound);
+    assert_eq!(
+        map.feed(shifted(KeyCode::BackTab)),
+        Resolution::Command(Command::MenuPrevious)
+    );
+    assert!(!map.last_resolution().unwrap().shift_translated);
+    assert_eq!(map.feed(shifted(KeyCode::Right)), Resolution::Unbound);
+    map.set_modes(&ORG_MODE, &[]);
+    map.bind_kbd("S-<right> x", Command::End).unwrap();
+    assert_eq!(map.feed(shifted(KeyCode::Right)), Resolution::Prefix);
+}
+
+#[test]
+fn shift_selection_ordinary_and_translated_resolution_allocate_nothing() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[]);
+    let plain = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+    let shifted = KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT);
+    map.feed(plain);
+    let (_, allocations) = count_allocations(|| {
+        for key in [plain, shifted].into_iter().cycle().take(100) {
+            assert_eq!(map.feed(key), Resolution::Command(Command::LineDown));
+        }
+    });
+    assert_eq!(allocations, 0);
 }

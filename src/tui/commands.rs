@@ -34,6 +34,7 @@ pub(super) struct Executor<'a> {
 #[derive(Clone, Copy)]
 pub(super) struct Invocation<'a> {
     pub repeated: bool,
+    pub shift_translated: bool,
     /// The physical key, absent for M-x and internal requests.
     pub key: Option<KeyEvent>,
     /// The pointer column of the mouse event that named the command.
@@ -53,6 +54,9 @@ pub(super) fn execute(
     inv: Invocation<'_>,
     ex: &mut Executor<'_>,
 ) -> Executed {
+    if mark_state::handle_shift_selection(ex.runtime, command, inv) {
+        return Ok(Some(Continue));
+    }
     #[cfg(feature = "ext")]
     guest::admitted(ex.runtime, command);
     use ViewCommand::*;

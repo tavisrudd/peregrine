@@ -1224,7 +1224,8 @@ Tree-only views and viewport previews answer with their selected position.
   =Command::Registered= retains a copyable descriptor reference. Its
   =InteractiveSpec=, shared with manifest metadata through the neutral
   =command_name= owner, declares requirements over existing =CommandContext=
-  facts and standalone-pick eligibility. Keys and named invocation recheck
+  facts, standalone-pick eligibility and a default-false =shift_select= motion
+  declaration. Keys and named invocation recheck
   those requirements at the shared executor. Native bodies use the existing
   route signature; with =ext=, typed guest exports enter the bounded session
   command queue through the same registered executor. Without =ext=, they
@@ -3312,3 +3313,26 @@ moves point on every measured frame and asserts both zero allocations and
 actual shaded cells. A region is a byte range:
 generated rows repeating hidden raw text still require C1438's display-order
 correspondence.
+
+* Shift selection
+:PROPERTIES:
+:ID: org:01a21525-953f-748d-bc5b-bd24af6fa2a2
+:ADDED: [2026-11-25 Wed 16:58]
+:END:
+Motion eligibility is declared beside built-in command identities and on
+registered commands' =InteractiveSpec=. Binding nodes do not copy it.
+The shared key resolver preserves exact shifted bindings before retrying the
+unshifted final chord; only declared motions accept that retry. Exclusive
+minibuffers keep exact modifiers even for shared page commands. Resolution
+evidence carries the translation into the shared executor. Named motions
+are unshifted. Printable normalization and explicit BackTab bindings retain
+their existing rules. Legacy xterm modified arrows and CSI-u reports use the
+same terminal decoder and resolver.
+
+The generic mark policy runs once before command movement. Search and directory
+entry input return before this executor, and focused trees are excluded through
+=SelectedView::tree_focused=. Staged motions carry the flag through the existing
+stage wait and held/deferred input, applying selection after adoption. Cursor
+continuations extend the established region without reanchoring it. MarkRing's
+stored activation kind supplies the existing activity readers; ordinary input
+adds one eligibility check, without a command-table lookup or context rebuild.

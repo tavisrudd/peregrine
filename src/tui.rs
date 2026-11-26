@@ -7757,6 +7757,8 @@ fn run_core_loop(
                         .then(|| Instant::now() + WHICH_KEY_DELAY);
                     let invocation = commands::Invocation {
                         repeated,
+                        shift_translated: original_key.is_some()
+                            && runtime.frame.input.shift_translated,
                         key: original_key,
                         pointer_column: match event_input {
                             Some(Event::Mouse(mouse)) => Some(mouse.column as usize),

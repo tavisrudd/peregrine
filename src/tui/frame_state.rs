@@ -215,6 +215,9 @@ pub(super) struct FrameInput {
     /// One resolved continuation, optionally paired with its original event.
     /// An unkeyed operation is ready without fabricating terminal input.
     pub deferred_command: Option<ViewCommand>,
+    /// Translation belongs to this resolution or exact deferred command.
+    pub shift_translated: bool,
+    pub deferred_shift_translation: Option<(ViewCommand, bool)>,
     pub pending_search_command: Option<PendingSearchCommand>,
     pub pending_search_commands: VecDeque<PendingSearchCommand>,
     pub executing_search_command: Option<SearchCommandOwner>,
@@ -247,6 +250,7 @@ pub(super) struct PendingSearchCommand {
     event: Option<InputEvent>,
     named: bool,
     released: bool,
+    shift_translated: bool,
     continuation: Option<crate::event_trace::EventId>,
 }
 
@@ -431,6 +435,7 @@ impl FrameInput {
             event: Some(event),
             named,
             released: false,
+            shift_translated: self.shift_translated,
             continuation,
         };
         if self.pending_search_commands.len() + usize::from(self.pending_search_command.is_some())
@@ -451,6 +456,7 @@ impl FrameInput {
     ) {
         if held.released && self.deferred_command == Some(held.command) {
             self.deferred_command = None;
+            self.deferred_shift_translation = None;
             if held.event.is_none() {
                 held.event = self.deferred_event.take();
             }
@@ -535,6 +541,7 @@ impl FrameInput {
         }
         let held = self.pending_search_command.as_mut().unwrap();
         self.deferred_command = Some(held.command);
+        self.deferred_shift_translation = Some((held.command, held.shift_translated));
         held.released = true;
         if !held.named {
             self.deferred_event = held.event.take();
@@ -667,8 +674,10 @@ impl FrameInput {
     }
 
     pub(super) fn take_unkeyed_command(&mut self) -> Option<ViewCommand> {
+        self.shift_translated = false;
         if self.deferred_event.is_none() {
             let command = self.deferred_command.take()?;
+            self.deferred_shift_translation = None;
             if let Some(mut held) = self.take_released_search_command(command) {
                 if let Some(mut event) = held.event.take() {
                     self.admit_input(&mut event);
@@ -697,9 +706,18 @@ impl FrameInput {
             self.take_released_search_command(command);
         }
         if let Some(command) = command {
+            self.shift_translated = self
+                .deferred_shift_translation
+                .take()
+                .filter(|(owner, _)| *owner == command)
+                .is_some_and(|(_, translated)| translated);
             KeyResolution::Command(command)
         } else {
             let resolution = self.keymap.feed(key);
+            self.shift_translated = self
+                .keymap
+                .last_resolution()
+                .is_some_and(|evidence| evidence.shift_translated);
             super::interaction_context::resolved_keymap(&self.keymap);
             super::interaction_context::key_resolution(resolution);
             resolution
@@ -738,6 +756,7 @@ impl FrameInput {
     pub(super) fn cancel_deferred(&mut self, command: ViewCommand) {
         if self.deferred_command == Some(command) {
             self.deferred_command = None;
+            self.deferred_shift_translation = None;
             if let Some(event) = self.deferred_event.take() {
                 self.interaction_timing.discard(
                     event,

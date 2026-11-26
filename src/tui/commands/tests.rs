@@ -79,6 +79,7 @@ impl Locals {
 fn named() -> Invocation<'static> {
     Invocation {
         repeated: false,
+        shift_translated: false,
         key: None,
         pointer_column: None,
         cancelled_step: None,

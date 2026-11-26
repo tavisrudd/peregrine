@@ -433,6 +433,7 @@ pub(super) struct ResolutionEvidence {
     pub map: ResolvedMap,
     /// Complete chord count, including the prefix, before it is consumed.
     pub sequence_len: usize,
+    pub shift_translated: bool,
 }
 
 /// Bounded normalized keyboard description of the command's actual sequence.
@@ -1678,6 +1679,7 @@ impl Keymap {
             ResolutionEvidence {
                 map: ResolvedMap::Scope(Scope::Minor(Mode::WhichKey)),
                 sequence_len: 1,
+                shift_translated: false,
             },
         ))
     }
@@ -1698,6 +1700,7 @@ impl Keymap {
         self.last_resolution = Some(ResolutionEvidence {
             map: ResolvedMap::Scope(Scope::Override),
             sequence_len: 1,
+            shift_translated: false,
         });
         self.last_key_sequence = ResolvedKeySequence::capture(&[chord]);
         Some(command)
@@ -1809,6 +1812,7 @@ impl Keymap {
                     ResolutionEvidence {
                         map: ResolvedMap::Scope(scope),
                         sequence_len: keys.len(),
+                        shift_translated: false,
                     },
                 ));
             }
@@ -1837,6 +1841,7 @@ impl Keymap {
                 Some(ResolutionEvidence {
                     map: ResolvedMap::Scope(Scope::Override),
                     sequence_len: 1,
+                    shift_translated: false,
                 }),
             );
         }
@@ -1860,6 +1865,7 @@ impl Keymap {
                     ResolutionEvidence {
                         map: ResolvedMap::Fallback(*mode),
                         sequence_len: 1,
+                        shift_translated: false,
                     },
                 ));
             }
@@ -1880,19 +1886,53 @@ impl Keymap {
         keys: impl Iterator<Item = KeyChord> + Clone,
     ) -> (Resolution, Option<ResolutionEvidence>) {
         let sequence_len = keys.clone().count();
-        match self.resolved_node(keys) {
-            Some((scope, node)) => match node.command {
+        match self.translated_node(keys, sequence_len) {
+            Some((scope, node, shift_translated)) => match node.command {
                 Some(command) => (
                     Resolution::Command(command),
                     Some(ResolutionEvidence {
                         map: ResolvedMap::Scope(scope),
                         sequence_len,
+                        shift_translated,
                     }),
                 ),
                 None => (Resolution::Prefix, None),
             },
             None => (Resolution::Unbound, None),
         }
+    }
+
+    fn translated_node(
+        &self,
+        keys: impl Iterator<Item = KeyChord> + Clone,
+        sequence_len: usize,
+    ) -> Option<(Scope, &KeyNode, bool)> {
+        let exact = self.resolved_node(keys.clone());
+        let mut shift_translated = false;
+        let node = exact.or_else(|| {
+            // Exclusive input owns its modifiers, including shared page commands.
+            if self.state.searched < self.state.active.len() {
+                return None;
+            }
+            let last = keys.clone().last()?;
+            if !last.modifiers.contains(KeyModifiers::SHIFT) {
+                return None;
+            }
+            let unshifted = keys.enumerate().map(|(index, mut key)| {
+                if index + 1 == sequence_len {
+                    key.modifiers.remove(KeyModifiers::SHIFT);
+                    if let ChordKey::Key(KeyCode::Char(ch)) = key.key {
+                        key.key = ChordKey::Key(KeyCode::Char(ch.to_ascii_lowercase()));
+                    }
+                }
+                key
+            });
+            let found = self.resolved_node(unshifted)?;
+            found.1.command.filter(|command| command.shift_select())?;
+            shift_translated = true;
+            Some(found)
+        });
+        node.map(|(scope, node)| (scope, node, shift_translated))
     }
 
     /// The first active binding or prefix for `keys`, in dispatch order.
@@ -1920,7 +1960,7 @@ impl Keymap {
         if self.override_lookup(key.into()).is_some() {
             return None;
         }
-        let (_, node) = self.resolved_node(std::iter::once(key.into()))?;
+        let (_, node, _) = self.translated_node(std::iter::once(key.into()), 1)?;
         node.command.filter(|_| node.scroll_burst)
     }
 
@@ -2006,12 +2046,22 @@ impl Mode {
 /// listed with the argument 1; a major mode, a minor mode's toggle and a
 /// registered command are named by their records instead.
 macro_rules! builtin_identities {
-    ($($variant:ident $(($argument:literal))? => $identity:expr,)*) => {
+    ($($variant:ident $(($argument:literal))? => $identity:expr $(; $select:literal)?,)*) => {
         impl Command {
             /// Every built-in command, each once: the session's
             /// qualified-name index seeds from it.
             pub(in crate::tui) const BUILTIN: &'static [Command] =
                 &[$(Command::$variant $(($argument))?),*];
+
+            /// Declared once beside each identity, as Emacs's interactive ^.
+            pub(super) const fn shift_select(self) -> bool {
+                match self {
+                    $(builtin_identities!(@pattern $variant $($argument)?) =>
+                        builtin_identities!(@select $($select)?),)*
+                    Self::Registered(command) => command.interactive.shift_select,
+                    Self::SetMajorMode(_) | Self::ToggleMinorMode(_) => false,
+                }
+            }
 
             /// The command's identity; a major mode is its own name.
             pub(super) fn identity(self) -> CommandName {
@@ -2025,6 +2075,8 @@ macro_rules! builtin_identities {
             }
         }
     };
+    (@select $select:literal) => { $select };
+    (@select) => { false };
     (@pattern $variant:ident $argument:literal) => {
         Command::$variant(_)
     };
@@ -2041,8 +2093,8 @@ builtin_identities! {
     Quit => Id::global("exit"),
     QuitQuietly => Id::global("exit-quietly"),
     SessionExitCd => Id::global("session-exit-cd"),
-    Start => Id::global("beginning-of-buffer"),
-    End => Id::global("end-of-buffer"),
+    Start => Id::global("beginning-of-buffer"); true,
+    End => Id::global("end-of-buffer"); true,
     EditInEditor => Id::global("open-in-editor"),
     Execute => Id::global("execute-extended-command"),
     ShowFileMarks => Id::global("consult-mark"),
@@ -2108,19 +2160,19 @@ builtin_identities! {
     ToggleLineWrap => Id::global("toggle-line-wrap"),
     LineWrapReset => Id::global("line-wrap-reset"),
     OutlineToggleIds => Id::global("outline-toggle-ids"),
-    ForwardChar => Id::global("forward-char"),
-    BackwardChar => Id::global("backward-char"),
-    ForwardWord => Id::global("forward-word"),
-    BackwardWord => Id::global("backward-word"),
-    BeginningOfLine => Id::global("beginning-of-line"),
-    EndOfLine => Id::global("end-of-line"),
-    LineDown => Id::global("next-line"),
-    LineUp => Id::global("previous-line"),
-    ForwardParagraph => Id::global("forward-paragraph"),
-    BackwardParagraph => Id::global("backward-paragraph"),
-    PageDown => Id::global("scroll-up-command"),
-    HalfPageDown => Id::global("scroll-up-half-command"),
-    HalfPageUp => Id::global("scroll-down-half-command"),
+    ForwardChar => Id::global("forward-char"); true,
+    BackwardChar => Id::global("backward-char"); true,
+    ForwardWord => Id::global("forward-word"); true,
+    BackwardWord => Id::global("backward-word"); true,
+    BeginningOfLine => Id::global("beginning-of-line"); true,
+    EndOfLine => Id::global("end-of-line"); true,
+    LineDown => Id::global("next-line"); true,
+    LineUp => Id::global("previous-line"); true,
+    ForwardParagraph => Id::global("forward-paragraph"); true,
+    BackwardParagraph => Id::global("backward-paragraph"); true,
+    PageDown => Id::global("scroll-up-command"); true,
+    HalfPageDown => Id::global("scroll-up-half-command"); true,
+    HalfPageUp => Id::global("scroll-down-half-command"); true,
     OrgEnter => Id::global("org-enter"),
     OrgCycle => Id::global("org-cycle"),
     OrgShifttab => Id::global("org-shifttab"),

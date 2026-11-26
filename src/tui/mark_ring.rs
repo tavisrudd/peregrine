@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, Weak,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
     },
 };
 
@@ -54,7 +54,8 @@ impl<M: Clone> MarkSnapshot<M> {
 #[derive(Debug)]
 struct RingInner<M> {
     state: Mutex<MarkSnapshot<M>>,
-    active: AtomicBool,
+    /// 0 is inactive, 1 explicit, 2 temporary (shift selection).
+    activation: AtomicU8,
 }
 /// Publication permission belongs to an installed handle, never its shared state.
 #[derive(Debug)]
@@ -92,7 +93,7 @@ impl<M> From<MarkSnapshot<M>> for MarkRing<M> {
         Self {
             marks: Arc::new(RingInner {
                 state: Mutex::new(state),
-                active: AtomicBool::new(false),
+                activation: AtomicU8::new(0),
             }),
             binding: Mutex::new(None),
         }
@@ -106,10 +107,18 @@ impl<M> MarkRing<M> {
         Arc::ptr_eq(&self.marks, &other.marks)
     }
     pub(super) fn active(&self) -> bool {
-        self.marks.active.load(Ordering::Relaxed)
+        self.marks.activation.load(Ordering::Relaxed) != 0
     }
     pub(super) fn activate(&self, active: bool) {
-        self.marks.active.store(active, Ordering::Relaxed);
+        self.marks
+            .activation
+            .store(u8::from(active), Ordering::Relaxed);
+    }
+    pub(super) fn temporary(&self) -> bool {
+        self.marks.activation.load(Ordering::Relaxed) == 2
+    }
+    pub(super) fn activate_temporarily(&self) {
+        self.marks.activation.store(2, Ordering::Relaxed);
     }
     pub(super) fn replace_mark(&self, mark: M) {
         self.state().mark = Some(mark);

@@ -1228,6 +1228,8 @@ pub(super) fn initialize<'a>(
                 replay_after_present: None,
                 window_wait: None,
                 deferred_command,
+                shift_translated: false,
+                deferred_shift_translation: None,
                 pending_cursor: None,
                 pending_search_command: None,
                 pending_search_commands: VecDeque::with_capacity(

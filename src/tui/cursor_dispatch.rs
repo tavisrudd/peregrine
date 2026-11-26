@@ -5,9 +5,13 @@ use super::{
     cursor_motion::{self, Continuation, CursorCommand, CursorState, Outcome},
     cursor_visibility,
     frame_state::SessionRuntime,
+    interaction_input::InputEvent,
     keymap::{KeyChord, Resolution},
     motion::{self, CursorWindow, VisualPoint},
 };
+
+use crossterm::event::Event;
+use std::mem::take;
 
 pub(super) struct Pending {
     pub command: ViewCommand,
@@ -59,18 +63,19 @@ pub(super) fn replay_stage_command(runtime: &mut SessionRuntime) {
         || !runtime
             .navigation
             .stage_wait
-            .is_some_and(|command| command.is_window_command() || is_cursor_command(command))
+            .is_some_and(|command| command.is_window_command() || command.shift_select())
     {
         return;
     }
+    let shift_translated = take(&mut runtime.navigation.stage_wait_shift_translated);
     let (command, key) = runtime.navigation.take_stage_wait().unwrap();
     runtime.frame.input.deferred_command = Some(command);
+    runtime.frame.input.deferred_shift_translation = Some((command, shift_translated));
     let permit = is_cursor_command(command)
         .then(|| runtime.frame.input.cursor_publication.take_admitted())
         .flatten();
     if let Some(key) = key {
-        let mut event =
-            super::interaction_input::InputEvent::synthetic(crossterm::event::Event::Key(key));
+        let mut event = InputEvent::synthetic(Event::Key(key));
         if let Some(permit) = permit {
             event.restore_cursor_publication(permit);
         }

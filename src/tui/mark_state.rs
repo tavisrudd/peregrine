@@ -1,8 +1,51 @@
 //! Generic region commands over the existing selected-window capabilities.
 use super::buffer::SelectedView;
+use super::commands::Invocation;
+use super::cursor_dispatch;
+use super::frame_state::SessionRuntime;
 use super::keymap::Command;
 use super::motion::Move;
 use super::pulse::LinkPulse;
+
+/// Apply interactive selection once against the landed selected buffer.
+/// A staged motion retains its invocation before any mark or point mutation.
+pub(super) fn handle_shift_selection(
+    runtime: &mut SessionRuntime,
+    command: Command,
+    invocation: Invocation<'_>,
+) -> bool {
+    if !command.shift_select()
+        || !runtime.frame.input.overlay.is_none()
+        || runtime.navigation.selected_view().tree_focused()
+    {
+        return false;
+    }
+    if runtime.navigation.staging() {
+        if cursor_dispatch::cursor_command(command).is_some() {
+            cursor_dispatch::run(runtime, command, invocation.key);
+        } else {
+            runtime.navigation.wait_for_stage(command, invocation.key);
+        }
+        runtime.navigation.stage_wait_shift_translated = invocation.shift_translated;
+        return true;
+    }
+    let view = runtime.navigation.selected_view_mut();
+    let Some(marks) = view.region_marks() else {
+        return false;
+    };
+    if invocation.shift_translated {
+        if !marks.active()
+            && let Some(point) = view.command_mark()
+        {
+            let marks = marks.clone();
+            view.push_mark(point);
+            marks.activate_temporarily();
+        }
+    } else if marks.temporary() {
+        marks.activate(false);
+    }
+    false
+}
 
 pub(super) fn run(view: &mut dyn SelectedView, command: Command, repeated: bool) {
     let Some(marks) = view.region_marks().cloned() else {

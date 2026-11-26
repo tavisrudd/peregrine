@@ -1488,6 +1488,17 @@ a failed restoration names the affected window and buffer in the echo area.
 
 ## Marks
 
+Hold Shift while moving point to start a temporary region, then keep holding
+Shift to extend or shrink it. Arrow, word, paragraph, line-edge, buffer-edge
+and page motions participate when the shifted key has no explicit binding.
+An ordinary motion ends this temporary region. A region set with `C-SPC`
+survives both shifted and ordinary motion. `C-g` or `Esc` deactivates it.
+Search, picker and focused tree movement do not select contents text;
+Shift-Tab retains its folding or menu command.
+Registered commands opt into this behavior with `shift-select = true` in
+manifest `interactive` metadata; it defaults to false. An explicit shifted
+binding runs its command without starting a temporary region.
+
 `C-SPC` (`core/set-mark-command`) or `v` sets the buffer's mark at point and
 activates its region. Repeating the command toggles activation. Motion extends
 an active region; automatic jump marks preserve its anchor. Each window keeps

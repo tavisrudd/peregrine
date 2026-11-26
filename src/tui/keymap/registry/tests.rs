@@ -5,7 +5,9 @@ use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::mode::ModeCapabilities as _;
 use crate::mode::{DIRECTORY_MODE, builtin_modes};
 use crate::tui::entry_view::EntryCapabilities;
+use crate::tui::keymap::Resolution;
 use crate::tui::keymap::{BUILTIN_MINOR_MODES, Keymap, Scope};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use pere_lang::modes::RUST_MODE;
 
 mod major_bindings;
@@ -519,7 +521,8 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         assert!(interactive_available(
             &InteractiveSpec {
                 requires: vec![requirement],
-                standalone_pick: false
+                standalone_pick: false,
+                shift_select: false
             },
             &context
         ));
@@ -534,7 +537,8 @@ fn interactive_specs_evaluate_existing_capability_facts() {
         assert!(!interactive_available(
             &InteractiveSpec {
                 requires: vec![requirement],
-                standalone_pick: false
+                standalone_pick: false,
+                shift_select: false
             },
             &context
         ));
@@ -548,7 +552,8 @@ fn interactive_specs_evaluate_existing_capability_facts() {
     assert!(!interactive_available(
         &InteractiveSpec {
             requires: vec![Requirement::Document],
-            standalone_pick: false
+            standalone_pick: false,
+            shift_select: false
         },
         &context
     ));
@@ -1103,4 +1108,24 @@ fn extension_minor_modes_validate_before_publishing() {
         owner(later, keymap.registry()).as_deref(),
         Some("ext/demo-mode")
     );
+}
+
+#[test]
+fn shift_selection_registered_commands_read_their_declaration() {
+    for eligible in [false, true] {
+        let mut declaration = spec("motion");
+        declaration.binding = Some("<f5>");
+        declaration.interactive.shift_select = eligible;
+        let (mut map, command) = registered_keymap(declaration);
+        assert_eq!(command.shift_select(), eligible);
+        let resolution = map.feed(KeyEvent::new(KeyCode::F(5), KeyModifiers::SHIFT));
+        assert_eq!(
+            resolution,
+            if eligible {
+                Resolution::Command(command)
+            } else {
+                Resolution::Unbound
+            }
+        );
+    }
 }

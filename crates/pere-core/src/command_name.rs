@@ -165,6 +165,8 @@ pub enum Requirement {
 pub struct InteractiveSpec {
     pub requires: Vec<Requirement>,
     pub standalone_pick: bool,
+    /// Shift-translated invocation starts or extends a temporary region.
+    pub shift_select: bool,
 }
 
 impl Default for InteractiveSpec {
@@ -172,6 +174,7 @@ impl Default for InteractiveSpec {
         Self {
             requires: vec![Requirement::WindowInput],
             standalone_pick: false,
+            shift_select: false,
         }
     }
 }

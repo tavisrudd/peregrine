@@ -214,6 +214,7 @@ impl Registry {
                     interactive: InteractiveSpec {
                         requires: command.requires.to_vec(),
                         standalone_pick: false,
+                        shift_select: false,
                     },
                     help_group: None,
                     body: CommandBody::Effects(command),

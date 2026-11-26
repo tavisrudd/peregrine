@@ -781,6 +781,8 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             replay_after_present: None,
             window_wait: None,
             deferred_command: None,
+            shift_translated: false,
+            deferred_shift_translation: None,
             pending_search_command: None,
             pending_search_commands: VecDeque::with_capacity(MAX_TYPEAHEAD),
             executing_search_command: None,
@@ -9136,4 +9138,39 @@ fn generated_preview_frame_recapture_stops_under_continuous_input_changes() {
         assert_eq!(allocations, 0, "exhausted recapture submits no replacement");
         assert_eq!(&*runtime.navigation.app.source, before);
     }
+}
+
+#[test]
+fn shift_selection_deferred_translation_belongs_to_its_command_event() {
+    let mut frame = frame(0, 100);
+    let input = &mut frame.input;
+    input.keymap.set_modes(&ORG_MODE, &[]);
+    let shifted = KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT);
+    input.deferred_command = Some(ViewCommand::LineDown);
+    input.deferred_shift_translation = Some((ViewCommand::LineDown, true));
+    let plain = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+    assert_eq!(
+        input.resolve_key(plain, false),
+        KeyResolution::Command(ViewCommand::ForwardChar)
+    );
+    assert!(!input.shift_translated);
+    assert_eq!(
+        input.deferred_shift_translation,
+        Some((ViewCommand::LineDown, true))
+    );
+    assert_eq!(
+        input.resolve_key(shifted, true),
+        KeyResolution::Command(ViewCommand::LineDown)
+    );
+    assert!(input.shift_translated);
+    assert!(input.deferred_shift_translation.is_none());
+    assert_eq!(
+        input.resolve_key(plain, false),
+        KeyResolution::Command(ViewCommand::ForwardChar)
+    );
+    assert!(!input.shift_translated);
+    input.deferred_command = Some(ViewCommand::LineDown);
+    input.deferred_shift_translation = Some((ViewCommand::LineDown, true));
+    input.cancel_deferred(ViewCommand::LineDown);
+    assert!(input.deferred_shift_translation.is_none());
 }

@@ -732,7 +732,8 @@ window owners.
   deactivation commands through the selected window's existing capabilities.
   =CommandEffects::region_marks= lends the buffer's MarkRing authority; its
   default supplies none, including directory windows. The shared inner owns
-  one current mark, up to sixteen older marks and an atomic active flag.
+  one current mark, up to sixteen older marks and one atomic activation kind:
+  inactive, explicit or temporary.
   =CommandEffects::push_mark= is the generic writer; its shared
   =push_mark_if_point_changed= gate records actual jumps. =MarkRing::insert=
   skips active regions, saves the previous mark and publishes through the
@@ -762,7 +763,15 @@ window owners.
   mappers map these separately; an unprovable current mark drops without
   promoting an older mark. Installation starts inactive. Global marks use
   existing visit-time coordinate fallback; workers cannot publish globally.
-  No generation or temporary activation kind is stored yet.
+  No generation is stored. Shift selection uses the same mark owner and
+  insertion path, including global publication. Its shared pre-command policy
+  in =mark_state= starts a temporary region only when no region is active,
+  preserves its origin while extending, and deactivates it on an unshifted
+  declared motion. Explicit mark commands establish explicit activation,
+  which survives both shifted and unshifted motions. Focused trees and
+  overlay input do not select contents. Staged motions retain translation
+  with the existing command wait and apply the policy against the landed
+  buffer, before movement.
   =core/region-mode= is activated by the single MinorModeFacts rule from that
   stored flag, below search/overlay input and above ordinary buffer maps.
   Warm activity reads, applicability comparison and mode dispatch allocate
