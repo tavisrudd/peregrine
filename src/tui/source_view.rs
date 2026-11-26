@@ -55,8 +55,8 @@ use super::outline_tree::{
 };
 pub(super) use super::search_ui::{QueryEdit, edit_query};
 use super::search_ui::{
-    SearchSelection, draw_line_result_occurrence, draw_result, line_indicator, match_patch,
-    selection_counter, wheel_direction,
+    SearchRows, SearchSelection, SearchTextProducer, draw_line_result_occurrence, draw_result,
+    line_indicator, match_patch, selection_counter, wheel_direction,
 };
 use super::window::{
     FrameLayout, MouseTarget, PendingCompanion, WindowRef, resolve_pending_companion,
@@ -295,8 +295,6 @@ struct SourceSearch {
 struct SourceSearchRows<'a> {
     view: &'a mut SourceView,
     proof_line: Option<usize>,
-    visible_only: bool,
-    copy_rows: Option<Range<usize>>,
     permit: Option<&'a WorkerPermit>,
 }
 
@@ -327,7 +325,7 @@ fn plain_for_source<'a>(raw: &'a str, links: &CommentLinks) -> std::borrow::Cow<
     std::borrow::Cow::Owned(buffer::LiteralLine::plain_text(&styled))
 }
 
-impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
+impl SearchTextProducer for SourceSearchProducer<'_> {
     fn displayed_text(&self) -> &str {
         &self.text
     }
@@ -372,16 +370,14 @@ impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
     }
 }
 
-impl super::search_ui::SearchRows for SourceSearchRows<'_> {
+impl SearchRows for SourceSearchRows<'_> {
     type Producer<'a>
         = SourceSearchProducer<'a>
     where
         Self: 'a;
 
     fn row_range(&self) -> Range<usize> {
-        self.copy_rows
-            .clone()
-            .unwrap_or_else(|| self.view.search_row_range())
+        self.view.search_row_range()
     }
 
     fn check(&mut self) -> Result<(), String> {
@@ -389,10 +385,7 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
     }
 
     fn producer(&mut self, row: usize, prove_boundaries: bool) -> Option<Self::Producer<'_>> {
-        if row == 0
-            || row > self.view.buffer.total
-            || (self.visible_only && self.view.visible.row_of(row).is_none())
-        {
+        if row == 0 || row > self.view.buffer.total {
             return None;
         }
         let source_start = *self.view.buffer.line_starts.get(row - 1)?;
@@ -5357,8 +5350,6 @@ impl SourceView {
             let mut corpus = SourceSearchRows {
                 view: self,
                 proof_line: None,
-                visible_only: false,
-                copy_rows: None,
                 permit: None,
             };
             session.complete_selected_word_from(&mut corpus)
@@ -9500,12 +9491,34 @@ impl buffer::CommandEffects for SourceView {
             .buffer
             .line_starts
             .partition_point(|byte| *byte < range.end);
-        let mut rows = SourceSearchRows {
-            view: self,
-            proof_line: None,
-            visible_only: visible,
-            copy_rows: Some(first..last.saturating_add(1)),
-            permit: None,
+        struct CopyRows<'a> {
+            source: SourceSearchRows<'a>,
+            range: Range<usize>,
+            visible: bool,
+        }
+        impl SearchRows for CopyRows<'_> {
+            type Producer<'a>
+                = SourceSearchProducer<'a>
+            where
+                Self: 'a;
+            fn row_range(&self) -> Range<usize> {
+                self.range.clone()
+            }
+            fn producer(&mut self, row: usize, prove: bool) -> Option<Self::Producer<'_>> {
+                if self.visible && self.source.view.visible.row_of(row).is_none() {
+                    return None;
+                }
+                self.source.producer(row, prove)
+            }
+        }
+        let mut rows = CopyRows {
+            source: SourceSearchRows {
+                view: self,
+                proof_line: None,
+                permit: None,
+            },
+            range: first..last.saturating_add(1),
+            visible,
         };
         collect(&mut rows, source, range)
     }

@@ -47,7 +47,7 @@ pub(in crate::tui) fn collect(
             let blank = run.kind == Kind::Copied
                 && run.source.is_empty()
                 && range.contains(&run.source.start);
-            if run.source.start < range.end && range.start < run.source.end {
+            if blank || (run.source.start < range.end && range.start < run.source.end) {
                 let mut end = run.source.end.min(range.end);
                 // Hidden physical line endings still separate literal rows.
                 if run.kind == Kind::Hidden {

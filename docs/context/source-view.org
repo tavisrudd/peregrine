@@ -83,7 +83,8 @@ worker-view demand is committed only when the visit publishes its replacement.
 
 Source region copy lends the existing search producer's sanitized text and
 literal runs to the shared collector. Physical rows are bounded by the requested
-byte range; visible copy excludes rows hidden by the existing visibility index.
+byte range; a copy-only range/filter adapter excludes folded rows for visible
+copy. Search producers and their callers retain their ordinary row range.
 Copied literal row coordinates are rebased into their physical line's plain
 text, retaining tab expansion and sanitization without another projector.
 =command_accessible_range= derives byte boundaries from the existing symbol

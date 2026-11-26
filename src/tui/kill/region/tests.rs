@@ -271,18 +271,35 @@ fn clipboard_success_deactivates_and_refusal_or_failed_write_does_not() {
 fn source_tabs_crlf_and_controls_use_the_existing_literal_projection() {
     let fixture = Fixture::new("region-source");
     let path = fixture.path("packing.rs");
-    fs::write(&path, "fn main() {\r\n\tlet boots = \"λ\";\r\n}\r\n").unwrap();
-    for width in [100, 54] {
-        let link = FileLink {
-            path: path.clone(),
-            revision: None,
-            line: Some(1),
-            search: None,
-            column: None,
-        };
-        let mut view = SourceView::open(&link, width, 30).unwrap();
-        let copied = all(&mut view, false);
-        assert_eq!(copied, "fn main() {\n    let boots = \"λ\";\n}\n");
+    for (text, expected, fold) in [
+        (
+            "fn main() {\r\n\tlet boots = \"λ\";\r\n}\r\n",
+            "fn main() {\n    let boots = \"λ\";\n}\n",
+            true,
+        ),
+        ("\r\n", "\n", false),
+    ] {
+        fs::write(&path, text).unwrap();
+        for width in [100, 54] {
+            let link = FileLink {
+                path: path.clone(),
+                revision: None,
+                line: Some(1),
+                search: None,
+                column: None,
+            };
+            let mut view = SourceView::open(&link, width, 30).unwrap();
+            assert_eq!(all(&mut view, false), expected);
+            if fold {
+                view.wait_for_outline();
+                view.set_fold_for_test(0, true);
+                let folds = view.folded.clone();
+                assert!(!folds.is_empty());
+                assert_eq!(all(&mut view, false), expected);
+                assert!(!all(&mut view, true).contains("boots"));
+                assert_eq!(view.folded, folds);
+            }
+        }
     }
 }
 
