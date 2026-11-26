@@ -1114,7 +1114,10 @@ retain kernel waiting; this fact does not change polling or adoption.
   =Run::rendered_intersection= with painting. Copied intersections are linear;
   overlapping replacements are atomic. The clipboard bound stops collection,
   and successful copy deactivates through =activate(false)=. Narrowing and
-  successful-copy feedback are one echo. No kill ring storage is introduced.
+  successful-copy feedback are one echo. The non-painted separator before
+  generated metadata retains its exact mark on the first displayed row;
+  point/mark exchange can return to that accessible start. No kill ring
+  storage is introduced.
 - =src/paths.rs=: display paths and path absolutization. Org ID input
   resolution lives with the Org scanner.
   Its immutable =StartupPaths= holds captured home, Git config candidates and

@@ -122,7 +122,15 @@ impl App {
         }
         let mark = self.mark_at(self.cursor, self.top)?;
         if let Some(position) = self.source_point() {
-            return self.mark_for_position(position, mark.visual_row, mark.screen_offset);
+            return self
+                .mark_for_position(position, mark.visual_row, mark.screen_offset)
+                .or_else(|| {
+                    (position.byte() == 0).then(|| {
+                        let mut mark = mark;
+                        mark.exact = Some(SnapshotPosition::Prepared(position.clone()));
+                        mark
+                    })
+                });
         }
         Some(mark)
     }

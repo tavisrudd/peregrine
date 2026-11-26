@@ -94,6 +94,11 @@ fn generated_rows_precede_body_and_raw_drawer_is_distinct() {
         mark_state::run(&mut view, Command::MarkWholeBuffer, false);
         assert_eq!(view.command_source().unwrap().1, 0);
         assert!(!view.show_drawers);
+        let end = view.command_accessible_range().unwrap().end;
+        mark_state::run(&mut view, Command::ExchangePointAndMark, false);
+        assert_eq!(view.command_source().unwrap().1, end);
+        mark_state::run(&mut view, Command::ExchangePointAndMark, false);
+        assert_eq!(view.command_source().unwrap().1, 0);
         let copied = all(&mut view, false);
         assert!(
             copied.starts_with("Title: TODO Copy notes\nGroups: C1461, C1472\nDepends on: C1438\n"),
