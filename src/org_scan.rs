@@ -1175,6 +1175,34 @@ pub(crate) struct FoldFacts {
 }
 
 impl FoldFacts {
+    /// Relocate immutable canonical facts after a prepared prefix is attached.
+    pub(crate) fn shift(
+        &mut self,
+        prefix: usize,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        for offset in self
+            .lines
+            .iter_mut()
+            .map(|(offset, _)| offset)
+            .chain(self.bodies.iter_mut().map(|(offset, _)| offset))
+        {
+            check()?;
+            *offset += prefix;
+        }
+        for item in &mut self.items.items {
+            check()?;
+            item.offset += prefix;
+            item.end += prefix;
+        }
+        for range in &mut self.drawers {
+            check()?;
+            range.start += prefix;
+            range.end += prefix;
+        }
+        Ok(())
+    }
+
     #[cfg(test)]
     fn push(&mut self, line: OrgLine<'_>) {
         self.push_checked(line, &mut || Ok(())).unwrap();

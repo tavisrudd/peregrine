@@ -134,7 +134,7 @@ are lent too, with the byte ranges of their keys and values
 (=PropertySpan=), and the state's span. The renderer presents them as the
 metadata rows. They are the buffer's own text (window plan,
 =decision-buffer-text=): preparation copies the title line, the state value
-and the two property lines into a generated region after the file's text
+and the two property lines into a generated region before the file's text
 (=src/document/generated.rs=), and the rows read that region, so with =d=
 on the raw lines and the rows are distinct text with distinct positions. A
 render that starts at its document's first byte gets =RenderInput::meta=
@@ -178,7 +178,7 @@ words at the window width, continuation rows hanging under the value when the
 label takes at most half the row; plain rows never wrap. The rows map to no
 source line, so =source_lines= stays monotone and line lookups skip them;
 byte lookups find them through the provenance runs and the source-order index,
-where the region's bytes sort after the file's. Other document
+where the region's bytes sort before the body's. Other document
 capabilities default to no card metadata.
 
 Canonical fold planning uses =SourceFacts::folds=, populated in the existing
@@ -232,6 +232,15 @@ and section bases are distinct from offsets into those body views. The shared
 =starts_at_body= predicate governs metadata admission, complete-view reuse and
 fallback line reporting; a zero section base is not that contract. Bootstrap
 and mark-preview cropping retain the canonical base of their prepared section.
+
+Generated-row preparation reads unshifted body facts, then attachment rebases
+canonical structure, copied origins and annotations once. Heading, property,
+link-base and fold queries retain canonical coordinates; line indexes remain
+body-local. The metadata writer records its rendered-byte and link extents.
+Shared position binding uses those stored facts to admit body runs and targets
+in canonical coordinates without scanning metadata text or adding a frame loop.
+Native command text uses canonical bytes. The existing guarded file writer
+converts edits back to physical body coordinates before applying them.
 
 Canonical =PreparedText= owns generic text, annotations, origins, diagnostics
 and startup visibility. A by-value =TextView= groups each facade's range and
@@ -851,7 +860,7 @@ inputs count toward the query byte budget.
   retain the existing Markdown-to-Org projection.
 - =src/document/generated.rs=: the =GeneratedContent= envelope and a buffer's
   generated text. Org preparation
-  appends a region after the file's text (a newline with no origin, then a
+  prepends a region before the file's text (a newline with no origin, then a
   copy of each metadata row's line from its hidden syntax to its value end),
   which makes the prepared text owned. Every document view dereferences to
   the file's text only, so scans, line facts, folds, search corpora and
@@ -859,8 +868,9 @@ inputs count toward the query byte budget.
   writer reach the region. Each copy is a =Mapping::Copied= run, so editor
   handoff from a rendered row opens the file's line and column. Org printed
   output builds its structure at preparation, which its metadata rows needed
-  anyway. A link target past a window's section (a card ID on a rendered
-  row) reads the bound preparation's text (=RenderOutput::drawn_target_str=).
+  anyway. Bound link targets use canonical bytes and read the retained
+  preparation through =RenderOutput::drawn_target_str=, including metadata
+  targets before the body.
 - =src/document/origins.rs=: prepared source ranges retain a shared immutable
   resource snapshot and source path. Copied runs map matching bytes; generated
   runs anchor to an explicit source position. A file's own prepared text
@@ -873,7 +883,7 @@ inputs count toward the query byte budget.
   and reverse lookup rejects repeated occurrences at the highest available
   rank: copied or substituted bytes, then producer markers, then anchors.
   Generated runs
-  (=Origins::with_generated=) come after the file's runs; reverse lookups,
+  (=Origins::with_generated=) come before the file's runs; reverse lookups,
   =copies_whole= and the end-of-text rule ignore them, so a file position
   always names the raw text. Sections retain
   the canonical map rather than becoming new source identities. This is
@@ -895,8 +905,8 @@ inputs count toward the query byte budget.
   that position, but editor handoff and source-relative links require a known
   origin. Included local targets use their retained snapshot rather than
   rereading potentially changed or deleted files.
-  Rendered links carry their existing target byte range through selection and
-  activation, adjusted by the window section base. Origin resolution therefore
+  Rendered links carry their canonical target byte range through selection and
+  activation; shared render binding applies the window section base once. Origin resolution therefore
   distinguishes included members joined on one displayed row; an uncovered
   target remains unresolved. Worker rebasing checkpoints source-line equality,
   Unicode column scans and run traversal, rejecting ambiguous reverse matches.

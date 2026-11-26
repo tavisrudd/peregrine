@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::generated::Region;
 use crate::position::Affinity;
 use crate::tui::canvas::Canvas;
 use crate::tui::mark_state;
@@ -2194,7 +2195,12 @@ fn repeated_card_ids_are_told_apart_by_occurrence() {
         let links: Vec<_> = app.view.links_on(row).iter().map(|hit| hit.start).collect();
         assert_eq!(links.len(), 2, "both IDs are links");
         // The rendered row is the buffer's generated copy of the line.
-        let second = document.prepared_text().rfind("C2, C2").unwrap() + 4;
+        let second = Region::new(document.generated().unwrap())
+            .groups()
+            .unwrap()
+            .value
+            .0
+            + 4;
         app.start_search(1);
         app.search_mut().unwrap().query = "C2".into();
         app.refresh_search();
@@ -2295,12 +2301,11 @@ fn card_id_at_point_drives_enter_and_preview() {
     app.apply_move(crate::tui::motion::Move::Lines(1));
     app.apply_move(crate::tui::motion::Move::Lines(-1));
     assert_eq!(app.cursor, groups_row(&app));
-    let groups = app
-        .buffer
-        .prepared_document()
-        .prepared_text()
-        .rfind("GROUPS")
-        .unwrap();
+    let groups = Region::new(app.buffer.prepared_document().generated().unwrap())
+        .groups()
+        .unwrap()
+        .key
+        .0;
     assert_eq!(app.source_point().unwrap().byte(), groups);
     // A narrower layout keeps point by its position.
     let mut app = accepted();

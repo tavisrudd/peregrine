@@ -462,7 +462,7 @@ impl App {
             card: hit.drawn.card,
             owned: false,
             minimum_columns: hit.end.saturating_add(1),
-            prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0)?,
+            prepared_offset: hit.drawn.target.0,
         })
     }
 }
@@ -2108,7 +2108,7 @@ impl App {
             self.cursor,
         );
         let after = position.affinity() == Affinity::After;
-        let local = position.byte().checked_sub(self.source_byte_base)?;
+        let local = position.byte();
         let links = self.view.links_on(self.cursor);
         let byte = boundary
             .filter(|(row, _)| *row == self.cursor)
@@ -2270,7 +2270,7 @@ impl App {
             start: hit.start,
             end: hit.end,
             target: self.view.drawn_target(hit.drawn, &self.source),
-            prepared_offset: self.source_byte_base.checked_add(hit.drawn.target.0),
+            prepared_offset: Some(hit.drawn.target.0),
         }
     }
 

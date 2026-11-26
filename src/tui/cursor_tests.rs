@@ -959,9 +959,15 @@ fn new_window_point_starts_on_the_title_row_so_the_cursor_shows_and_moves() {
         let hit = canvas.cursor_point().expect("cursor has a source point");
         // A byte of the buffer's generated copy of the title line.
         let document = nav.app.buffer.prepared_document();
-        assert!(hit.byte > text.len(), "{hit:?}");
+        assert!(document.generated().unwrap().contains(hit.byte), "{hit:?}");
         assert!(
-            document.body_byte(hit.byte) <= text.find(':').unwrap(),
+            document
+                .position(hit.byte, Affinity::Before)
+                .unwrap()
+                .copied_origin()
+                .unwrap()
+                .offset
+                <= text.find(':').unwrap(),
             "{hit:?}"
         );
         let state = CursorState {
@@ -998,7 +1004,11 @@ fn motion_reaches_every_letter_of_the_title_row() {
         nav.app
             .buffer
             .prepared_document()
-            .body_byte(state.target.hit.byte),
+            .position(state.target.hit.byte, Affinity::Before)
+            .unwrap()
+            .copied_origin()
+            .unwrap()
+            .offset,
         words + "words".len() - 1
     );
 }

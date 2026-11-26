@@ -12,19 +12,14 @@ fn org(text: &str) -> OutlineDocument {
     OutlineDocument::from_source(CATALOG.mode_for(path), text, path)
 }
 
-/// The prepared byte of the `nth` occurrence of `needle`.
-fn find(text: &str, needle: &str, nth: usize) -> usize {
-    text.match_indices(needle).nth(nth).unwrap().0
-}
-
 #[test]
-fn copies_follow_the_file_text_which_views_alone_show() {
+fn copies_precede_the_file_text_which_views_alone_show() {
     let document = org(CARD);
     assert_eq!(&*document, CARD);
     assert_eq!(&*document.whole(), CARD);
     assert_eq!(document.canonical_len(), CARD.len());
     assert_eq!(
-        &document.prepared_text()[CARD.len()..],
+        &document.prepared_text()[document.generated().unwrap().range.clone()],
         "\n#+title: A card title\nDONE\n:GROUPS: C3 C4\n:DEPENDS_ON: C5\n"
     );
     // Line facts and the structural scan stop at the file's end.
@@ -52,18 +47,24 @@ fn copies_follow_the_file_text_which_views_alone_show() {
 #[test]
 fn a_copy_resolves_to_its_file_byte_and_a_file_byte_to_the_raw_text() {
     let document = org(CARD);
-    let text = document.prepared_text();
-    let raw = find(text, "C5", 0);
-    let copy = find(text, "C5", 1);
-    assert!(copy > CARD.len());
+    let copy = Region::new(document.generated().unwrap())
+        .depends_on()
+        .unwrap()
+        .value
+        .0;
+    let raw = document.body_byte(copy);
+    let source = CARD.find("C5").unwrap();
+    assert!(document.generated().unwrap().contains(copy));
     let position = document.position(copy, Affinity::Before).unwrap();
-    assert_eq!(position.copied_origin().unwrap().offset, raw);
+    assert_eq!(position.copied_origin().unwrap().offset, source);
     let after = document.position(copy + 2, Affinity::After).unwrap();
-    assert_eq!(after.copied_origin().unwrap().offset, raw + 2);
+    assert_eq!(after.copied_origin().unwrap().offset, source + 2);
     let origin = position.origin().unwrap();
     assert_eq!(document.origins().locate(&origin), Some(raw));
     // The file's end resolves to the file's end, not to the first copy.
-    let end = document.position(CARD.len(), Affinity::Before).unwrap();
+    let end = document
+        .position(document.body_range().end, Affinity::Before)
+        .unwrap();
     assert_eq!(end.origin().unwrap().offset, CARD.len());
 }
 
@@ -78,9 +79,13 @@ fn a_title_the_first_heading_holds_generates_nothing() {
 #[test]
 fn twins_pair_raw_and_generated_bytes() {
     let document = org(CARD);
-    let text = document.prepared_text();
-    let raw = find(text, "card title", 0);
-    let copy = find(text, "card title", 1);
+    let copy = Region::new(document.generated().unwrap())
+        .title()
+        .unwrap()
+        .value
+        .0
+        + "A ".len();
+    let raw = document.body_byte(copy);
     let twin = document
         .generated_twin(&document.position(raw, Affinity::Before).unwrap())
         .unwrap();
@@ -101,8 +106,8 @@ fn twins_pair_raw_and_generated_bytes() {
 fn a_slot_lands_on_the_same_row_clamped() {
     let old = org(CARD);
     let new = org(&CARD.replace("A card title", "Short"));
-    let text = old.prepared_text();
-    let byte = find(text, "title", 3) + 2;
+    let old_title = Region::new(old.generated().unwrap()).title().unwrap();
+    let byte = old_title.value.0 + "A card ".len() + 2;
     let slot = old.generated().unwrap().slot(byte).unwrap();
     let placed = new
         .generated()
@@ -112,7 +117,7 @@ fn a_slot_lands_on_the_same_row_clamped() {
     let title = Region::new(new.generated().unwrap()).title().unwrap();
     assert_eq!(placed, title.value.1);
     // A label byte keeps its place.
-    let label = find(text, "#+title", 1) + 3;
+    let label = old_title.key.0 + 1;
     let slot = old.generated().unwrap().slot(label).unwrap();
     assert_eq!(
         new.generated()

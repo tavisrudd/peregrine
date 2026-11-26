@@ -186,7 +186,7 @@ impl SelectedLabel {
                     && hit.drawn.card == self.card
                     && app.view.drawn_target_str(hit.drawn, &app.source) == Some(&self.drawn)
             })
-            .filter_map(|hit| app.source_byte_base.checked_add(hit.drawn.target.0))
+            .map(|hit| hit.drawn.target.0)
             .min_by_key(|offset| offset.abs_diff(self.offset))
     }
 }

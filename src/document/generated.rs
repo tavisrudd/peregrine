@@ -1,7 +1,7 @@
 //! A buffer's generated text: copies of file text that the buffer shows in
 //! another place, such as an Org card's `Title:`, `Groups:` and
 //! `Depends on:` rows (window plan, =decision-buffer-text=). The copies are
-//! the buffer's own text, after the file's bytes in the prepared text, so a
+//! the buffer's own text, before the file's bytes in the prepared text, so a
 //! position on a rendered row names that row and never the raw line it
 //! copies. Each copy keeps the file position it came from as an origin, for
 //! editor handoff only.
@@ -55,7 +55,7 @@ impl<'a> Region<'a> {
     }
 
     /// The region of a prepared `document` whose structure is ready, with
-    /// the text it adds after the body, or `None` when it shows no
+    /// the text it adds before the body, or `None` when it shows no
     /// generated rows. An Org file's title shows
     /// unless the first heading already holds it (ignoring case); a card's
     /// state shows with the title, and its `GROUPS` and `DEPENDS_ON` rows
@@ -93,7 +93,7 @@ impl<'a> Region<'a> {
             return None;
         }
         let body: &str = document;
-        let start = body.len();
+        let start = 0;
         let mut tail = String::from("\n");
         let mut copies = Vec::with_capacity(rows.len());
         for (row, from, key, value) in rows.into_iter().flatten() {
@@ -109,7 +109,13 @@ impl<'a> Region<'a> {
                 value: shift(value),
             });
         }
-        Some((generated_records::Region { start, copies }, tail))
+        Some((
+            generated_records::Region {
+                range: start..tail.len(),
+                copies,
+            },
+            tail,
+        ))
     }
 
     pub(crate) fn body_byte(&self, byte: usize) -> Option<usize> {

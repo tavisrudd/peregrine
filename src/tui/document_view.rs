@@ -307,7 +307,9 @@ impl App {
         runtime.initialize(source.resource());
         let whole = source.len() == source.body_text().len();
         let startup = if whole {
-            source.startup_visibility().clone()
+            let mut startup = source.startup_visibility().clone();
+            startup.folds = startup.folds.window(source.canonical_range());
+            startup
         } else {
             source.mode().startup_visibility(source)
         };
@@ -324,13 +326,7 @@ impl App {
         // The render is already bound to the whole preparation at the
         // section's canonical base (`literal_shell`).
         app.buffer.document = source.whole();
-        let canonical = if whole {
-            source.startup_visibility().clone()
-        } else {
-            source
-                .mode()
-                .startup_visibility(app.buffer.prepared_document())
-        };
+        let canonical = source.startup_visibility().clone();
         app.buffer.shared =
             shared::SharedDocumentState::new(canonical.folds, canonical.show_drawers);
         app
@@ -542,8 +538,7 @@ impl App {
             show_drawers,
             folded.clone(),
         );
-        app.buffer.shared =
-            shared::SharedDocumentState::with_fill_column(folded, show_drawers, buffer.fill_column);
+        app.buffer.shared.set_fill_column(buffer.fill_column);
         // Synchronize from that state before rendering, as an attached view does.
         app.fold_generation = u64::MAX;
         app.buffer.set_title(buffer.title);
@@ -622,7 +617,10 @@ impl App {
                 }),
                 title: document_title(&source),
                 buffer_modes,
-                shared: shared::SharedDocumentState::new(folded.clone(), show_drawers),
+                shared: shared::SharedDocumentState::new(
+                    folded.rebased(|byte| Some(range.start + byte)),
+                    show_drawers,
+                ),
                 marks: super::mark_ring::MarkRing::default(),
                 renders: RenderCache::with_capacity(RETAINED_RENDERS),
             },

@@ -472,7 +472,6 @@ fn search_transfer_section_to_whole_keeps_canonical_undo_and_return() {
         let start = raw.find("* B\n").unwrap();
         let end = raw.find("* C\n").unwrap();
         let mut partial = App::from_document(&document.section(start..end), path, 80, 24);
-        partial.source_byte_base = start;
         partial.source_line_base = raw[..start].lines().count();
         partial.folded.set(0, Some(crate::folds::Fold::Subtree));
         partial.synchronize_buffer_state();

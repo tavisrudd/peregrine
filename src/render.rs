@@ -27,6 +27,7 @@ pub(crate) use backlinks::backlinks;
 use code::CodeBlock;
 pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook};
 pub(crate) use fused::Unsupported;
+use meta_rows::Extent;
 pub(crate) use meta_rows::MetaRows;
 pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
 use table::table_layouts;
@@ -52,6 +53,7 @@ use orgize::{
 };
 use pere_core::mode::MajorMode;
 use std::borrow::Cow;
+use std::ops;
 #[cfg(test)]
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -618,7 +620,7 @@ pub(crate) struct HeadingMeta {
 }
 
 impl HeadingMeta {
-    pub(crate) fn title_range(&self) -> std::ops::Range<usize> {
+    pub(crate) fn title_range(&self) -> ops::Range<usize> {
         self.title_start..self.title_start + self.title_len
     }
 }
@@ -861,6 +863,7 @@ pub(crate) struct RenderOutput {
     pub(crate) provenance: Vec<provenance::Run>,
     map_revision: Option<(PreparedRevision, usize)>,
     map_layout: u64,
+    meta_extent: Extent,
     #[cfg(test)]
     recipe_index_layout: Option<u64>,
     #[cfg(test)]
@@ -883,9 +886,9 @@ pub(crate) struct RenderOutput {
     /// Filled by [`RenderOutput::index_rows_in`].
     index: RowIndex,
     row_face_spans: Vec<RowFace>,
-    row_face_rows: Vec<std::ops::Range<usize>>,
+    row_face_rows: Vec<ops::Range<usize>>,
     row_action_spans: Vec<RowAction>,
-    row_action_rows: Vec<std::ops::Range<usize>>,
+    row_action_rows: Vec<ops::Range<usize>>,
 }
 
 /// The readable-glyph guard's allowlist: today's exceptions to the uniform
@@ -920,15 +923,14 @@ enum RecipeQuery<T> {
 impl RenderOutput {
     /// The borrowed text of a drawn link's target range: the target without
     /// an anchor's `#`, or a card ID itself.
-    /// A target past `source`, the window's section, is in the document's
-    /// generated text (a card ID on a metadata row): it reads the bound
-    /// preparation's text.
+    /// Bound targets name canonical prepared bytes, including metadata
+    /// before the body. Unbound render output retains its source coordinates.
     pub(crate) fn drawn_target_str<'a>(&'a self, drawn: Drawn, source: &'a str) -> Option<&'a str> {
         let range = drawn.target.0..drawn.target.1;
-        source.get(range.clone()).or_else(|| {
-            let (revision, base) = self.map_revision.as_ref()?;
-            revision.text(base + range.start..base + range.end)
-        })
+        self.map_revision
+            .as_ref()
+            .and_then(|(revision, _)| revision.text(range.clone()))
+            .or_else(|| source.get(range))
     }
     /// A drawn link's target as link following names it
     /// ([`Drawn::target_text`]).
@@ -940,11 +942,25 @@ impl RenderOutput {
     pub(crate) fn shift_position_layout(&mut self, bytes: usize) {
         self.conversion_layout.shift(bytes);
     }
+    /// Admit producer ranges once in canonical prepared coordinates. Metadata
+    /// already names the prefix; body runs and targets are section-local.
     pub(crate) fn bind_positions(
         &mut self,
         document: &crate::document::OutlineDocument,
         base: usize,
     ) {
+        if self.map_revision.is_none() && base != 0 {
+            for run in &mut self.provenance {
+                if run.kind.has_source() && run.rendered.start >= self.meta_extent.bytes {
+                    run.source.start += base;
+                    run.source.end += base;
+                }
+            }
+            for drawn in &mut self.drawn[self.meta_extent.links..] {
+                drawn.target.0 += base;
+                drawn.target.1 += base;
+            }
+        }
         self.map_revision = Some((document.revision(), base));
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.map_layout = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -952,7 +968,7 @@ impl RenderOutput {
         {
             self.recipe_source_complete = self
                 .conversion_layout
-                .covers_source_rows(&self.provenance, base);
+                .covers_source_rows(&self.provenance, 0);
             if self.conversion_layout.positions_ready() {
                 self.recipe_index_layout = Some(self.map_layout);
             }
@@ -1013,7 +1029,7 @@ impl RenderOutput {
     }
 
     #[cfg(test)]
-    fn recipe_window(&self, row: usize) -> Option<std::ops::Range<usize>> {
+    fn recipe_window(&self, row: usize) -> Option<ops::Range<usize>> {
         let &(start, _) = self.index.rows.get(row)?;
         let end = self
             .index
@@ -1267,29 +1283,38 @@ impl RenderOutput {
         base: usize,
         position: &PreparedPosition,
     ) -> Option<PreparedPosition> {
+        self.nearest_visible_position_in(document, base, position, 0..usize::MAX)
+    }
+    /// Restrict reconciliation to proved boundaries in an accessible range.
+    pub(crate) fn nearest_visible_position_in(
+        &self,
+        document: &OutlineDocument,
+        base: usize,
+        position: &PreparedPosition,
+        bounds: ops::Range<usize>,
+    ) -> Option<PreparedPosition> {
         let (revision, map_base) = self.map_revision.as_ref()?;
         if revision != position.revision() || *revision != document.revision() || *map_base != base
         {
             return None;
         }
         let byte = position.byte();
+        if byte < bounds.start || byte > bounds.end {
+            return None;
+        }
         let copies = &self.index.visible_copies;
-        let at = copies.partition_point(|(index, _)| {
-            base.saturating_add(self.visible_run(*index).source.start) <= byte
-        });
+        let at = copies.partition_point(|(index, _)| self.visible_run(*index).source.start <= byte);
         if let Some((_, longest)) = at.checked_sub(1).and_then(|at| copies.get(at)) {
             let run = self.visible_run(*longest);
-            if byte <= base.checked_add(run.source.end)? {
+            if byte <= run.source.end {
                 return document.position(byte, position.affinity());
             }
         }
         let replacements = &self.index.visible_replacements;
-        let at = replacements.partition_point(|index| {
-            base.saturating_add(self.visible_run(*index).source.end) <= byte
-        });
+        let at = replacements.partition_point(|index| self.visible_run(*index).source.end <= byte);
         if let Some(run) = replacements.get(at).map(|index| self.visible_run(*index)) {
-            let start = base.checked_add(run.source.start)?;
-            let end = base.checked_add(run.source.end)?;
+            let start = run.source.start;
+            let end = run.source.end;
             if start < byte && byte < end {
                 let before = byte - start;
                 let after = end - byte;
@@ -1311,14 +1336,16 @@ impl RenderOutput {
                 run.source.end
             }
         };
-        let at =
-            boundaries.partition_point(|encoded| base.saturating_add(boundary(*encoded)) < byte);
+        let first = boundaries.partition_point(|encoded| boundary(*encoded) < bounds.start);
+        let end = boundaries.partition_point(|encoded| boundary(*encoded) <= bounds.end);
+        let boundaries = &boundaries[first..end];
+        let at = boundaries.partition_point(|encoded| boundary(*encoded) < byte);
         let following = boundaries.get(at).copied();
         let previous = at.checked_sub(1).and_then(|at| boundaries.get(at)).copied();
         let encoded = match (previous, following) {
             (Some(previous), Some(following)) => {
-                let before = base.checked_add(boundary(previous))?;
-                let after = base.checked_add(boundary(following))?;
+                let before = boundary(previous);
+                let after = boundary(following);
                 let before_distance = byte.abs_diff(before);
                 let after_distance = byte.abs_diff(after);
                 if before_distance < after_distance
@@ -1334,7 +1361,7 @@ impl RenderOutput {
             (None, None) => return None,
         };
         document.position(
-            base.checked_add(boundary(encoded))?,
+            boundary(encoded),
             if encoded.is_multiple_of(2) {
                 Affinity::Before
             } else {
@@ -1369,7 +1396,7 @@ impl RenderOutput {
                 runs.push(provenance::Run {
                     kind: run.kind,
                     rendered: 0..0,
-                    source: base + run.source.start..base + run.source.end,
+                    source: run.source.start..run.source.end,
                 });
             }
             return;
@@ -1390,7 +1417,7 @@ impl RenderOutput {
                     rendered: from - start..to - start,
                     source: {
                         let source = source.source_slice(from..to);
-                        base + source.start..base + source.end
+                        source.start..source.end
                     },
                 });
             }
@@ -1426,7 +1453,7 @@ impl RenderOutput {
                         runs.push(provenance::Run {
                             kind: provenance::Kind::Copied,
                             rendered: boundary - start..boundary - start,
-                            source: base + run.source.start..base + run.source.start,
+                            source: run.source.start..run.source.start,
                         });
                     }
                 }
@@ -1467,7 +1494,7 @@ impl RenderOutput {
         if start == end {
             let run = self.blank_row_run(row)?;
             return document.position(
-                base + run.source.start,
+                run.source.start,
                 if after {
                     Affinity::After
                 } else {
@@ -1492,7 +1519,7 @@ impl RenderOutput {
             }
             let offset = if after { to } else { from };
             selected = document.position(
-                base + run.boundary(offset, after),
+                run.boundary(offset, after),
                 if after {
                     Affinity::After
                 } else {
@@ -1516,7 +1543,7 @@ impl RenderOutput {
         {
             return None;
         }
-        let byte = position.byte().checked_sub(base)?;
+        let byte = position.byte();
         let order = &self.index.source_order;
         let index = if order.is_empty() {
             self.provenance
@@ -1631,7 +1658,7 @@ impl RenderOutput {
         {
             return None;
         }
-        let byte = position.byte().checked_sub(base)?;
+        let byte = position.byte();
         let &(start, end) = self.index.rows.get(row)?;
         let first = self
             .provenance
@@ -1704,9 +1731,7 @@ impl RenderOutput {
         {
             return false;
         }
-        let Some(byte) = position.byte().checked_sub(base) else {
-            return false;
-        };
+        let byte = position.byte();
         let Some(&(start, end)) = self.index.rows.get(row) else {
             return false;
         };
@@ -1796,7 +1821,7 @@ impl RenderOutput {
         });
         if let Some(run) = containing {
             return document.position(
-                base + run.boundary(rendered, affinity == Affinity::After),
+                run.boundary(rendered, affinity == Affinity::After),
                 affinity,
             );
         }
@@ -1849,7 +1874,7 @@ impl RenderOutput {
             return None;
         }
         document.position(
-            base + run.boundary(rendered, affinity == Affinity::After),
+            run.boundary(rendered, affinity == Affinity::After),
             affinity,
         )
     }
@@ -2209,9 +2234,9 @@ impl RenderOutput {
                 &self.index.rows,
                 self.text.len(),
             );
-            self.recipe_source_complete = self.map_revision.as_ref().is_some_and(|(_, base)| {
+            self.recipe_source_complete = self.map_revision.as_ref().is_some_and(|_| {
                 self.conversion_layout
-                    .covers_source_rows(&self.provenance, *base)
+                    .covers_source_rows(&self.provenance, 0)
             });
             self.recipe_index_layout = self.map_revision.as_ref().map(|_| self.map_layout);
             // Window rows, bound to their document's positions, hold the
@@ -2332,8 +2357,8 @@ impl RenderOutput {
                 }
                 let from = run.rendered.start.max(row_start);
                 let to = run.rendered.end.min(row_end);
-                let source_start = base + run.source.start + from - run.rendered.start;
-                let source_end = base + run.source.start + to - run.rendered.start;
+                let source_start = run.source.start + from - run.rendered.start;
+                let source_end = run.source.start + to - run.rendered.start;
                 let first_face = faces.partition_point(|face| face.end <= source_start);
                 for face in faces[first_face..]
                     .iter()
@@ -2393,8 +2418,8 @@ impl RenderOutput {
                 }
                 let from = run.rendered.start.max(row_start);
                 let to = run.rendered.end.min(row_end);
-                let source_start = base + run.source.start + from - run.rendered.start;
-                let source_end = base + run.source.start + to - run.rendered.start;
+                let source_start = run.source.start + from - run.rendered.start;
+                let source_end = run.source.start + to - run.rendered.start;
                 let first_action = actions.partition_point(|action| action.end <= source_start);
                 for action in actions[first_action..]
                     .iter()
@@ -2496,7 +2521,7 @@ impl RenderOutput {
         &self,
         row: usize,
         column: usize,
-        visible: std::ops::Range<usize>,
+        visible: ops::Range<usize>,
     ) -> Option<&RowLink> {
         let wide = &self.index.wide_link_glyphs;
         if (column.checked_add(1) == Some(visible.end)
@@ -3373,10 +3398,7 @@ fn scan_org(
 /// hides, is skipped, and so is an element with nothing to hide. The
 /// renderer hides these ranges and draws each one's mark after its first
 /// line, and search reveals a match inside one by opening its element.
-pub(crate) fn folded_elements(
-    source: &str,
-    folded: &Folds,
-) -> Vec<(usize, std::ops::Range<usize>)> {
+pub(crate) fn folded_elements(source: &str, folded: &Folds) -> Vec<(usize, ops::Range<usize>)> {
     let mut elements = Vec::new();
     if folded.is_empty() {
         return elements;
@@ -4488,7 +4510,7 @@ fn inline_text_mapped<const RECORD: bool>(
     fn render_range<const RECORD: bool>(
         line: &str,
         base: usize,
-        range: std::ops::Range<usize>,
+        range: ops::Range<usize>,
         markup: Markup<'_>,
         color: bool,
         labels: &StableHashMap<String, String>,
@@ -4840,7 +4862,7 @@ fn inline_text_mapped<const RECORD: bool>(
         runs: &mut Vec<provenance::Run>,
         line: &str,
         base: usize,
-        range: std::ops::Range<usize>,
+        range: ops::Range<usize>,
         markup: Markup<'_>,
         color: bool,
         labels: &StableHashMap<String, String>,
@@ -5199,7 +5221,7 @@ fn append_org_text_with_display_math_mapped<const RECORD: bool>(
 fn edit_list_output(
     text: &mut String,
     runs: &mut Vec<provenance::Run>,
-    range: std::ops::Range<usize>,
+    range: ops::Range<usize>,
     value: &str,
 ) {
     let removed = range.end - range.start;
@@ -6648,7 +6670,7 @@ struct FormattedCapture<'a> {
     translated: &'a mut Vec<provenance::Run>,
     fragment: &'a mut Vec<provenance::Run>,
     text_len: usize,
-    window: std::ops::Range<usize>,
+    window: ops::Range<usize>,
     destination: usize,
 }
 
@@ -6662,7 +6684,7 @@ trait FormattedRowRecipe {
         &mut self,
         text: &str,
         runs: &mut Vec<provenance::Run>,
-        window: std::ops::Range<usize>,
+        window: ops::Range<usize>,
         first: usize,
         checkpoint: Self::Checkpoint,
         source: &str,
@@ -6679,7 +6701,7 @@ impl FormattedRowRecipe for NoFormattedRecipe {
         &mut self,
         text: &str,
         runs: &mut Vec<provenance::Run>,
-        window: std::ops::Range<usize>,
+        window: ops::Range<usize>,
         first: usize,
         _checkpoint: (),
         source: &str,
@@ -6738,7 +6760,7 @@ impl FormattedRowRecipe for &mut FormattedRecipe<'_> {
         &mut self,
         text: &str,
         runs: &mut Vec<provenance::Run>,
-        window: std::ops::Range<usize>,
+        window: ops::Range<usize>,
         first: usize,
         checkpoint: Self::Checkpoint,
         source: &str,
@@ -7060,7 +7082,7 @@ impl ListContext {
         source: &str,
         offset: usize,
         walk: &mut ListWalk<'_>,
-    ) -> Option<std::ops::Range<usize>> {
+    ) -> Option<ops::Range<usize>> {
         if let Some((facts, base)) = walk.facts {
             let item = *facts.items(offset + base).first()?;
             let start = source[offset..]
@@ -7793,7 +7815,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             }
         };
     }
-    let card_rows = meta_rows::write::<MAPPED>(
+    let (card_rows, meta_extent) = meta_rows::write::<MAPPED>(
         meta,
         literals,
         theme,
@@ -9267,6 +9289,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         provenance,
         map_revision: None,
         map_layout: 0,
+        meta_extent,
         #[cfg(test)]
         recipe_index_layout: None,
         #[cfg(test)]
@@ -9313,7 +9336,7 @@ pub(crate) fn document_title(source: &str) -> Option<String> {
 /// that can start markup is returned as it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TitleLink {
-    pub(crate) plain: std::ops::Range<usize>,
+    pub(crate) plain: ops::Range<usize>,
     pub(crate) target: String,
     pub(crate) offset: usize,
 }

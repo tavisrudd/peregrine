@@ -124,8 +124,8 @@ mod tests {
                                 Some((document.conversion_facts(), base)),
                             );
                             for mut output in [fused, reference] {
-                                output.index_rows();
                                 output.bind_positions(&document, base);
+                                output.index_rows();
                                 for byte in source
                                     .char_indices()
                                     .map(|(at, _)| at)

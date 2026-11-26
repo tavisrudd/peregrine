@@ -30,8 +30,8 @@ pub(crate) struct Slot {
 /// hold, then each copied row followed by a newline, in row order.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Region {
-    /// Where the region starts: the end of the file's bytes.
-    pub(crate) start: usize,
+    /// The prefix, excluding the following body.
+    pub(crate) range: Range<usize>,
     pub(crate) copies: Vec<Copy>,
 }
 
@@ -40,9 +40,9 @@ impl Region {
         self.copies.iter().find(|copy| copy.row == row)
     }
 
-    /// Whether prepared `byte` lies in the region (its end included).
+    /// Whether prepared `byte` lies in the prefix.
     pub(crate) fn contains(&self, byte: usize) -> bool {
-        byte > self.start
+        self.range.contains(&byte)
     }
 
     /// The copy of body `byte` in the region: a byte of a copied range or

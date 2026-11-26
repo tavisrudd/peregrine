@@ -254,6 +254,7 @@ impl App {
                 .char_indices()
                 .nth(mark.source_column.saturating_sub(1))
                 .map_or(line.len(), |(byte, _)| byte);
+        let byte = document.prepared_range(byte..byte).start;
         let Some(position) = document.position(byte, Affinity::Before) else {
             return;
         };
@@ -309,8 +310,7 @@ impl App {
             .and_then(crate::position::SnapshotPosition::prepared)
             .filter(|position| {
                 position.revision() == &self.buffer.prepared_document().revision()
-                    && (position.byte() == self.buffer.prepared_document().body_range().end
-                        || position.byte() == self.buffer.prepared_document().len())
+                    && position.byte() == self.buffer.prepared_document().body_range().end
             })
             .map(|_| self.facts.source_line_offsets.len())
     }
@@ -395,7 +395,12 @@ impl App {
             .facts()
             .source_line_offsets
             .get(line.checked_sub(1)?)?;
-        document.position(start, Affinity::Before)?.origin()
+        document
+            .position(
+                document.prepared_range(start..start).start,
+                Affinity::Before,
+            )?
+            .origin()
     }
 
     /// The file position editor handoff opens: the origin of point, or of
@@ -468,7 +473,7 @@ impl buffer::CommandEffects for App {
             .source_point()
             .ok_or("No source point for extension command")?;
         let document = self.buffer.prepared_document().whole();
-        if document.len() > TEXT_LIMIT || self.outline.len() > NODE_LIMIT {
+        if document.position_text().len() > TEXT_LIMIT || self.outline.len() > NODE_LIMIT {
             return Err("Extension command snapshot exceeds its bound");
         }
         let byte = point.byte() as u32;
@@ -486,7 +491,7 @@ impl buffer::CommandEffects for App {
                 permit.check()?;
                 let end = outline
                     .get(outline.subtree_end(index))
-                    .map_or(document.len(), |next| next.offset + base);
+                    .map_or(document.body_range().end, |next| next.offset + base);
                 nodes.push(Node {
                     start: (item.offset + base) as u32,
                     end: end as u32,
@@ -504,7 +509,7 @@ impl buffer::CommandEffects for App {
                 text: Vec::new(),
                 nodes,
             };
-            snapshot.with_text(document.as_bytes())
+            snapshot.with_text(document.position_text().as_bytes())
         }))
     }
     fn command_mark(&self) -> Option<Mark> {
@@ -782,7 +787,10 @@ impl motion::CursorWindow for App {
         if self.tree_visible || self.viewport_preview.is_some() {
             return None;
         }
-        Some((self.buffer.prepared_document(), self.source_point()?.byte()))
+        Some((
+            self.buffer.prepared_document().position_text(),
+            self.source_point()?.byte(),
+        ))
     }
     fn paragraph_body_byte(&self, forward: bool) -> Option<Option<usize>> {
         let document = self.buffer.prepared_document();
@@ -804,9 +812,12 @@ impl motion::CursorWindow for App {
                 .flatten()
                 .or_else(|| {
                     let start = document.position(document.body_range().start, Affinity::Before)?;
-                    self.view
-                        .nearest_visible_position(document, self.source_byte_base, &start)
-                        .filter(|position| !region.contains(position.byte()))
+                    self.view.nearest_visible_position_in(
+                        document,
+                        self.source_byte_base,
+                        &start,
+                        document.body_range(),
+                    )
                 })
                 .map(|position| position.byte()),
         )

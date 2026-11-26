@@ -3,6 +3,7 @@ use crate::document::mode::survey::tests::SURVEY;
 pub(in crate::tui) use crate::document::mode::survey::tests::answered;
 use crate::document::mode::survey::{Answer, question_at, tally};
 use crate::org_scan::survey_facts;
+use crate::test_fixtures::REGION_CARD;
 use crate::tui::frame_state::{SessionRuntime, session_around};
 use crate::tui::quit_wait::{self, QuitWait};
 use crate::tui::{ViewCommand, visibility_dispatch, window::WindowPaint};
@@ -1152,4 +1153,45 @@ fn navigation_contract_cost() {
             allocations[1] as f64 / (ROUNDS * DISPATCHES) as f64,
         );
     }
+}
+
+#[test]
+fn a_titled_card_saves_only_the_physical_body() {
+    let source = REGION_CARD.replace(
+        "* Context\nFirst paragraph.",
+        "* Context\n- [ ] First paragraph.",
+    );
+    let mut fixture = Fixture::new("titled-card-body", 100, &source);
+    assert_eq!(
+        fixture.runtime.navigation.toggle_buffer_mode(survey_mode()),
+        Some(true)
+    );
+    let local = source.find("- [ ] First paragraph.").unwrap();
+    let byte = fixture
+        .runtime
+        .navigation
+        .app
+        .buffer
+        .prepared_document()
+        .prepared_range(local..local)
+        .start;
+    land(&mut fixture.runtime.navigation, byte);
+    assert_eq!(
+        fixture
+            .runtime
+            .navigation
+            .app
+            .source_point()
+            .unwrap()
+            .byte(),
+        byte
+    );
+    fixture.run("yes");
+    fixture.drive();
+    assert_eq!(
+        fixture.text(),
+        source.replace("- [ ] First paragraph.", "- [X] First paragraph. → yes"),
+        "echo {:?}",
+        fixture.runtime.navigation.app.echo_message.as_deref()
+    );
 }

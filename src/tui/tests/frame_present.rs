@@ -1,6 +1,8 @@
 use super::super::overlay::{BackgroundWork, EntryHost};
 use crate::directory::DirectorySource;
 use crate::glyph_width::visible_width;
+use crate::test_fixtures::REGION_CARD;
+use crate::document::generated::Region;
 use crate::tui::highlight_excerpt;
 use super::super::frame_present::{self, PresentFacets};
 use std::{io, ops::Range, time::Instant};
@@ -333,7 +335,7 @@ fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
 
 #[test]
 fn warm_complete_frame_presentation_allocates_nothing() {
-    for create in [session, rust_session] {
+    for create in [session, rust_session, card_region_session] {
         for width in [100, 54] {
             let fixture = Fixture::new(&format!("frame-present-alloc-{width}"));
             let mut session = create(&fixture, width);
@@ -3953,6 +3955,40 @@ fn region_covers_generated_appearance_background_and_keeps_foreground() {
         for cell in &canvas.row(row)[col..col + 17] {
             assert_eq!(canvas.palette.rgb_of(cell.bg), faces::REGION.bg);
             assert_eq!(canvas.palette.rgb_of(cell.fg), faces::LINK.fg);
+        }
+    }
+}
+
+fn card_region_session(fixture: &Fixture, width: usize) -> SessionRuntime {
+    session_around(document_navigation(REGION_CARD, "notes/C9001/index.org", width),
+        fixture.path(""), width, TEST_MINIMUM)
+}
+
+#[test]
+fn generated_title_region_stops_in_the_first_body_paragraph() {
+    for width in [100, 54] {
+        for drawers in [false, true] {
+            let fixture = Fixture::new("region-card-order");
+            let mut runtime = card_region_session(&fixture, width);
+            runtime.lay_out_windows(ScreenSize { width, height: 48 });
+            let app = &mut runtime.navigation.app;
+            app.show_drawers = drawers;
+            app.reflow(width, 48);
+            let document = app.buffer.prepared_document();
+            let start = Region::new(document.generated().unwrap()).title().unwrap().key.0;
+            let local = REGION_CARD.find("First paragraph.").unwrap() + 5;
+            let end = document.prepared_range(local..local).start;
+            runtime.navigation.selected_view_mut().put_character_point(start);
+            mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::SetMark, false);
+            runtime.navigation.selected_view_mut().put_character_point(end);
+            for reversed in [false, true] {
+                if reversed {
+                    mark_state::run(runtime.navigation.selected_view_mut(), ViewCommand::ExchangePointAndMark, false);
+                }
+                publish_checked(&mut runtime, "generated title into first paragraph");
+                assert!(region_cell_count(&runtime, runtime.frame.display.presented.rects.body) > 0);
+                assert_region_columns(&runtime, "Later paragraph.", 0..0);
+            }
         }
     }
 }

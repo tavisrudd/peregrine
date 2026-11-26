@@ -324,7 +324,7 @@ pub(super) fn drawn_link_targets(source: &str) -> Vec<String> {
     links.dedup_by_key(|link| link.drawn);
     links
         .into_iter()
-        .map(|link| link.drawn.target_text(&app.source))
+        .map(|link| app.view.drawn_target(link.drawn, &app.source))
         .collect()
 }
 

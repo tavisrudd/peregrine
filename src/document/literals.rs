@@ -57,6 +57,22 @@ pub(crate) struct Literals {
 }
 
 impl Literals {
+    /// Relocate canonical annotations once when preparation inserts a prefix.
+    pub(super) fn shift(
+        &mut self,
+        prefix: usize,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        if let Some(spans) = &mut self.spans {
+            for span in Arc::make_mut(spans) {
+                check()?;
+                span.start += prefix;
+                span.end += prefix;
+            }
+        }
+        Ok(())
+    }
+
     /// `spans`, sorted, disjoint and each within one line.
     pub(crate) fn new(spans: Vec<LiteralSpan>) -> Self {
         Self {

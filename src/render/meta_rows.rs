@@ -2,7 +2,7 @@
 //! ([`crate::document::generated::Region`]): the `Title:` row of an Org
 //! file's `#+title:` line with its card state, then a card's `Groups:` and
 //! `Depends on:` rows from the meta drawer. The region copies those lines
-//! after the file's text, so the rows are buffer text of their own, apart
+//! before the file's text, so the rows are buffer text of their own, apart
 //! from the raw lines `d` shows. A label is its keyword shown with changed
 //! case and punctuation, one replacement run per changed character; values
 //! are copied, and the title's markup renders as body text does, so every
@@ -24,20 +24,33 @@ use unicode_width::UnicodeWidthChar;
 /// The rows a render presents above the document's own rows, in row order:
 /// the title row, then the meta drawer's `GROUPS` and `DEPENDS_ON`: the
 /// document's generated region and `text`, its whole prepared text, whose
-/// offsets are the rendered source's, since the rows lead only a render
-/// that starts at the document's first byte.
+/// offsets are canonical prepared bytes. Shared position admission rebases
+/// body ranges while these ranges already name their prefix.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct MetaRows<'a> {
     region: Region<'a>,
     text: &'a str,
+    title_body_byte: usize,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Extent {
+    pub(super) bytes: usize,
+    pub(super) links: usize,
 }
 
 impl<'a> MetaRows<'a> {
     /// The rows of `document`'s generated region, or `None` when it has
     /// none.
     pub(crate) fn of(document: &'a OutlineDocument) -> Option<Self> {
+        let region = Region::new(document.generated()?);
         Some(Self {
-            region: Region::new(document.generated()?),
+            title_body_byte: region
+                .title()
+                .and_then(|title| region.body_byte(title.value.0))
+                .and_then(|byte| document.body_offset(byte))
+                .unwrap_or(0),
+            region,
             text: document.prepared_text(),
         })
     }
@@ -663,9 +676,9 @@ pub(super) fn write<const MAPPED: bool>(
     text: &mut String,
     runs: &mut Vec<Run>,
     drawn: &mut Vec<Drawn>,
-) -> usize {
+) -> (usize, Extent) {
     let Some(rows) = rows else {
-        return 0;
+        return (0, Extent::default());
     };
     let source = rows.text;
     let mut out = Rows::<MAPPED> {
@@ -688,7 +701,7 @@ pub(super) fn write<const MAPPED: bool>(
         let pieces = title_glyphs(
             source,
             title.value,
-            (literals, region.body_byte(title.value.0).unwrap_or(0)),
+            (literals, rows.title_body_byte),
             theme,
             color,
             layout,
@@ -734,7 +747,13 @@ pub(super) fn write<const MAPPED: bool>(
         let hidden = (span.key.0 - 1, span.key.0);
         out.row(&text, hidden, label, words, width, row_limit, &mut stopped);
     }
-    out.rows
+    (
+        out.rows,
+        Extent {
+            bytes: out.text.len(),
+            links: out.drawn.len(),
+        },
+    )
 }
 
 #[cfg(test)]

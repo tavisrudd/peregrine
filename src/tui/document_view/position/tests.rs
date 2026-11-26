@@ -106,7 +106,12 @@ fn install(nav: &mut Navigation, width: usize, row: usize, column: usize) -> Cel
 
 fn point_copy(app: &App) -> Copy {
     let byte = app.source_point().expect("point has a position").byte();
-    if byte > app.buffer.prepared_document().len() {
+    if app
+        .buffer
+        .prepared_document()
+        .generated()
+        .is_some_and(|region| region.contains(byte))
+    {
         Copy::Rendered
     } else {
         Copy::Raw

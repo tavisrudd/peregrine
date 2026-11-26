@@ -3,8 +3,8 @@ use crate::document::generated::GeneratedContent;
 use crate::document::literals::{LiteralSpan, Literals};
 use crate::folds::Fold;
 use crate::org_scan::block_ranges;
-use crate::position::Snapshot;
-use crate::test_fixtures::CATALOG;
+use crate::position::{Affinity, Snapshot};
+use crate::test_fixtures::{CATALOG, REGION_CARD};
 use crate::worker::WorkerJob;
 use std::{hint::black_box, path::Path, ptr, sync::mpsc, time::Duration};
 
@@ -1713,7 +1713,7 @@ fn markdown_heading_source_positions_reverse_to_their_prepared_bytes() {
 
 #[test]
 fn body_bounds_and_section_bases_share_the_prepared_owner() {
-    let card = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:    C9001\n:TODO_STATE: STARTED\n:GROUPS:     C1154\n:DEPENDS_ON: C1155\n:END:\n:CLOCK:\nCLOCK: [2026-11-25 Wed 09:00]--[2026-11-25 Wed 09:10] => 0:10\n:END:\n:LOGBOOK:\n- State \"STARTED\" from \"TODO\" [2026-11-25 Wed 09:00]\n:END:\n#+title: C9001 — Region fixture\n\n* Context\nFirst paragraph.\n\n* Scope\nLater paragraph.\n";
+    let card = REGION_CARD;
     let document = OutlineDocument::org(card);
     let body = document.body_range();
     assert_eq!(document.body_text(), card);
@@ -1736,4 +1736,63 @@ fn body_bounds_and_section_bases_share_the_prepared_owner() {
         }
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn generated_prefix_keeps_canonical_structure_and_source_lines() {
+    let source = REGION_CARD.replace(
+        "* Context\n",
+        "* Context :: [[file:item.org][Linked]]\n:PROPERTIES:\n:ID: context-id\n:BASE-DIRECTORY: /project/base\n:END:\n",
+    );
+    let document = OutlineDocument::org(&source);
+    let body = document.body_range();
+    assert!(body.start > 0);
+    let start = source.find("* Context").unwrap();
+    let end = source.find("* Scope").unwrap();
+    let canonical = document.prepared_range(start..end);
+    let structure = document.structure();
+    let heading = structure
+        .headings
+        .iter()
+        .find(|h| h.offset == canonical.start)
+        .unwrap();
+    assert_eq!(heading.end, canonical.end);
+    assert_eq!(
+        &document.position_text()[heading.title_range.clone()],
+        "Context :: [[file:item.org][Linked]]"
+    );
+    assert_eq!(
+        structure
+            .property_section("context-id", false, body.clone())
+            .unwrap(),
+        Some((canonical.clone(), true))
+    );
+    let target = source.find("file:item.org").unwrap();
+    let target = document.prepared_range(target..target).start;
+    assert_eq!(
+        document
+            .link_target_text(Some(target), "file:item.org")
+            .unwrap(),
+        "file:/project/base/item.org"
+    );
+    let section = document.section_prepared(canonical.clone());
+    assert_eq!(section.canonical_range(), canonical);
+    assert_eq!(
+        section.line_column(target, || Ok(())).unwrap(),
+        Some((
+            source[..source.find("file:item.org").unwrap()]
+                .lines()
+                .count(),
+            16
+        ))
+    );
+    assert_eq!(
+        document
+            .position(body.end, Affinity::After)
+            .unwrap()
+            .copied_origin()
+            .unwrap()
+            .offset,
+        source.len()
+    );
 }

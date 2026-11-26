@@ -203,8 +203,16 @@ impl State {
         use super::super::state_transfer::mapped_folds;
         let mut layout = self.layout.mapped(
             |mark| map.mark(mark, permit),
-            |key| map.nodes.node(key),
-            |key| map.nodes.scope(key),
+            |key| {
+                map.nodes
+                    .node(key)
+                    .and_then(|key| key.checked_sub(app.source_byte_base))
+            },
+            |key| {
+                map.nodes
+                    .scope(key)
+                    .and_then(|key| key.checked_sub(app.source_byte_base))
+            },
         )?;
         // A point on a generated row whose rows are all gone takes the
         // buffer's first row; it never follows its origin into raw text.
@@ -239,19 +247,7 @@ impl State {
             layout.point = mark.clone();
         }
         if buffer_state {
-            app.folded = mapped_folds(
-                &self.buffer.folds,
-                |offset| {
-                    if map.nodes.contains(offset) {
-                        map.nodes.node(offset)
-                    } else {
-                        map.lines
-                            .mapped_line(map.lines.old_line(offset))
-                            .and_then(|line| map.lines.offset(line))
-                    }
-                },
-                permit,
-            )?;
+            app.folded = mapped_folds(&self.buffer.folds, |offset| map.fold_key(offset), permit)?;
             self.apply_drawer_policy(app, permit)?;
             app.buffer.shared = shared::SharedDocumentState::with_fill_column(
                 app.folded.clone(),
@@ -259,6 +255,7 @@ impl State {
                 self.fill_column,
             );
             app.fold_snapshot = app.folded.clone();
+            app.fold_generation = u64::MAX;
             app.drawer_snapshot = self.drawers;
             if let Some(fill_column) = self.fill_column {
                 app.paragraph_layout = app.paragraph_layout.with_fill_column(fill_column);
@@ -299,7 +296,7 @@ impl State {
             app.height,
             app.buffer.runtime().clone(),
         );
-        previous.folded = self.buffer.folds.clone();
+        previous.folded = self.buffer.folds.window(self.source.canonical_range());
         previous.show_drawers = self.drawers;
         previous.synchronize_buffer_state();
         previous.reflow(previous.width, previous.height);
@@ -629,11 +626,14 @@ impl<'a> Map<'a> {
             permit,
         )?;
         let nodes = crate::position::NodeMap::new(
-            old_outline.iter().map(|entry| entry.offset).collect(),
+            old_outline
+                .iter()
+                .map(|entry| source.prepared_range(entry.offset..entry.offset).start)
+                .collect(),
             old_outline.iter().map(|entry| entry.parent).collect(),
             &new_outline
                 .iter()
-                .map(|entry| entry.offset)
+                .map(|entry| target.prepared_range(entry.offset..entry.offset).start)
                 .collect::<Vec<_>>(),
             matches,
             permit,
@@ -675,12 +675,20 @@ impl<'a> Map<'a> {
             let origin = facts
                 .source_line_offsets
                 .get(mark.source_line.saturating_sub(1))
-                .and_then(|offset| source.origins().resolve(*offset));
+                .and_then(|offset| {
+                    source
+                        .origins()
+                        .resolve(source.prepared_range(*offset..*offset).start)
+                });
             let mapped = if let Some(origin) = origin {
                 target
                     .origins()
                     .rebase(&origin, permit)?
-                    .map(|offset| lines.new_line(offset))
+                    .and_then(|offset| {
+                        target
+                            .body_offset(offset)
+                            .map(|local| lines.new_line(local))
+                    })
             } else {
                 lines.mapped_line(mark.source_line)
             };
@@ -701,8 +709,9 @@ impl<'a> Map<'a> {
             self.nodes.node(key)
         } else {
             self.lines
-                .mapped_line(self.lines.old_line(key))
+                .mapped_line(self.lines.old_line(self.source.body_offset(key)?))
                 .and_then(|line| self.lines.offset(line))
+                .map(|offset| self.target.prepared_range(offset..offset).start)
         }
     }
     fn rebase_exact(&self, mark: &mut Mark) {

@@ -11,6 +11,7 @@
 //! [`Unsupported`], so a caller never gets rows that silently differ from
 //! the reference renderer.
 
+use super::meta_rows::Extent;
 use super::{
     BACKTICK_CODE, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, HeadingRow, InlineSpan,
     LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR, ORG_TAG_COLOR,
@@ -100,6 +101,7 @@ pub(crate) struct FusedImpl<const MAPPED: bool, const KEEP_CLASSIFIED: bool = fa
     pub(crate) drawn: Vec<Drawn>,
     /// How many rows the metadata rows took.
     meta_rows: usize,
+    meta_extent: Extent,
     /// The paragraph being filled and its wrap arena.
     paragraph: super::ParagraphArena<MAPPED>,
     /// The wrap arena of rows written one line at a time (headings,
@@ -1280,6 +1282,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         std::mem::swap(&mut self.code_blocks, &mut out.code_blocks);
         std::mem::swap(&mut self.drawn, &mut out.drawn);
         out.meta_rows = self.meta_rows;
+        out.meta_extent = self.meta_extent;
         // Either width can need more classified runs. Both exchanged buffers
         // retain the largest warm capacity, independent of resize order.
         let capacity = self.provenance.capacity().max(out.provenance.capacity());
@@ -1513,7 +1516,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
             self.first_lines.reserve(rows);
             self.last_lines.reserve(rows);
         }
-        let card_rows = super::meta_rows::write::<MAPPED>(
+        let (card_rows, meta_extent) = super::meta_rows::write::<MAPPED>(
             meta,
             literals,
             theme,
@@ -1528,6 +1531,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.first_lines.resize(card_rows, None);
         self.last_lines.resize(card_rows, None);
         self.meta_rows = card_rows;
+        self.meta_extent = meta_extent;
         let mut list_walk = super::ListWalk::new(source, item_facts);
         let mut offset = 0;
         let mut line_no = 0;

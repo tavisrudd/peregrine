@@ -142,10 +142,7 @@ impl App {
             .find(|hit| hit.start == start && hit.end == end)?;
         Some(HoverWitness {
             revision: self.buffer.prepared_document().revision(),
-            target: (
-                self.source_byte_base.checked_add(hit.drawn.target.0)?,
-                self.source_byte_base.checked_add(hit.drawn.target.1)?,
-            ),
+            target: (hit.drawn.target.0, hit.drawn.target.1),
             anchor: hit.drawn.anchor,
             pointer: self.hover_pointer?,
         })
@@ -162,10 +159,7 @@ impl App {
                 witness.pointer,
                 layout.body_input(window::MouseTarget::Window(layout.window)),
             )?;
-            let target = (
-                self.source_byte_base.checked_add(hit.drawn.target.0)?,
-                self.source_byte_base.checked_add(hit.drawn.target.1)?,
-            );
+            let target = (hit.drawn.target.0, hit.drawn.target.1);
             (target == witness.target && hit.drawn.anchor == witness.anchor)
                 .then_some((hit.row, hit.start, hit.end))
         });

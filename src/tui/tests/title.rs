@@ -1,6 +1,7 @@
 //! Card facts, title rows, correspondence and preview rendering.
 
 use super::support::plain_rows;
+use crate::document::OutlineDocument;
 use crate::document::prepared_text::Projection;
 use crate::tui::{App, Canvas, motion::PointMotion};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -443,8 +444,13 @@ fn title_row_preview_and_full_render_agree() {
 
     let earlier = "* Earlier\nEarlier body.\n".repeat(50);
     let section = "* Target\n#+TITLE: Doc title\nTarget body.\n";
-    let mut narrowed = App::new(section, Path::new("x.org"), 80, 22);
-    narrowed.source_byte_base = earlier.len();
+    let full = OutlineDocument::org(&format!("{earlier}{section}"));
+    let mut narrowed = App::from_document(
+        &full.section(earlier.len()..full.len()),
+        Path::new("x.org"),
+        80,
+        22,
+    );
     narrowed.source_line_base = earlier.lines().count();
     narrowed.reflow(narrowed.width, narrowed.height);
     let rows = plain_rows(&narrowed);

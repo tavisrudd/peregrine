@@ -74,6 +74,7 @@ pub(crate) struct SourceFacts {
     pub(crate) todo: std::sync::Arc<crate::render::TodoKeywords>,
     properties: Vec<Property>,
     len: usize,
+    start: usize,
     card: Option<CardProperties>,
     title: Option<TitleSpan>,
     /// The title's display form ([`crate::render::title_label_checked`]).
@@ -451,6 +452,55 @@ fn prepare_bases(
 }
 
 impl SourceFacts {
+    /// Publish canonical coordinates once, after the generated prefix exists.
+    pub(super) fn shift(
+        &mut self,
+        prefix: usize,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let shift = |range: &mut Range<usize>| {
+            range.start += prefix;
+            range.end += prefix;
+        };
+        for heading in &mut self.headings {
+            check()?;
+            heading.offset += prefix;
+            heading.end += prefix;
+            shift(&mut heading.title_range);
+            if let Some(main) = &mut heading.main {
+                main.end += prefix;
+            }
+            if let Some(links) = &mut heading.title_links {
+                for link in Arc::make_mut(links) {
+                    check()?;
+                    link.offset += prefix;
+                }
+            }
+        }
+        for property in &mut self.properties {
+            check()?;
+            property.offset += prefix;
+            property.drawer += prefix;
+            property.span.key.0 += prefix;
+            property.span.key.1 += prefix;
+            property.span.value.0 += prefix;
+            property.span.value.1 += prefix;
+        }
+        if let Some(title) = &mut self.title {
+            title.key.0 += prefix;
+            title.key.1 += prefix;
+            title.value.0 += prefix;
+            title.value.1 += prefix;
+        }
+        for base in &mut self.base_directories {
+            check()?;
+            shift(&mut base.range);
+        }
+        self.start += prefix;
+        self.len += prefix;
+        self.folds.shift(prefix, check)
+    }
+
     #[cfg(test)]
     fn build(source: &str, permit: Option<&WorkerPermit>) -> Result<Self, String> {
         Self::build_with_literals(source, LiteralView::NONE, permit)
@@ -793,6 +843,7 @@ impl SourceFacts {
             todo: std::sync::Arc::new(todo.into_owned()),
             properties,
             len: source.len(),
+            start: 0,
             card,
             title,
             title_label,
@@ -883,10 +934,12 @@ impl SourceFacts {
             {
                 continue;
             }
-            let (range, heading) = property.owner.map_or((0..self.len, false), |owner| {
-                let heading = &self.headings[owner];
-                (heading.offset..heading.end, true)
-            });
+            let (range, heading) = property
+                .owner
+                .map_or((self.start..self.len, false), |owner| {
+                    let heading = &self.headings[owner];
+                    (heading.offset..heading.end, true)
+                });
             if range.start < scope.start || range.start >= scope.end {
                 continue;
             }

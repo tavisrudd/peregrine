@@ -860,3 +860,6 @@ pub(crate) fn excerpt_syntax(
         highlighter: crate::tui::highlight_excerpt,
     }
 }
+
+/// A card with real bookkeeping drawers before its displayed title.
+pub(crate) const REGION_CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID:    C9001\n:TODO_STATE: STARTED\n:GROUPS:     C1154\n:DEPENDS_ON: C1155\n:END:\n:CLOCK:\nCLOCK: [2026-11-25 Wed 09:00]--[2026-11-25 Wed 09:10] => 0:10\n:END:\n:LOGBOOK:\n- State \"STARTED\" from \"TODO\" [2026-11-25 Wed 09:00]\n:END:\n#+title: C9001 — Region fixture\n\n* Context\nFirst paragraph.\n\n* Scope\nLater paragraph.\n";

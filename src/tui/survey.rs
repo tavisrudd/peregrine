@@ -340,14 +340,15 @@ pub(super) fn save(nav: &mut Navigation, owner: Option<Mode>, edit: FileEdit) {
 pub(super) fn save_with(
     nav: &mut Navigation,
     owner: Option<Mode>,
-    edit: FileEdit,
+    mut edit: FileEdit,
     writer: impl FnOnce(&WorkerPermit, &Path, &[u8], &str) -> Result<(), String> + Send + 'static,
 ) {
     if busy(nav) {
         nav.echo("Survey save already pending; answer refused".to_owned());
         return;
     }
-    let resource = match whole_file(&nav.app) {
+    let app = &nav.app;
+    let resource = match whole_file(app) {
         Ok(found) => found,
         Err(message) => {
             nav.echo(message);
@@ -362,6 +363,21 @@ pub(super) fn save_with(
         nav.echo("This buffer has no file to save".to_owned());
         return;
     };
+    let body_start = app.buffer.prepared_document().body_range().start;
+    if edit.landing < body_start
+        || edit
+            .replacements
+            .iter()
+            .any(|replacement| replacement.range.start < body_start)
+    {
+        nav.echo("Saving needs file body text".to_owned());
+        return;
+    }
+    for replacement in &mut edit.replacements {
+        replacement.range.start -= body_start;
+        replacement.range.end -= body_start;
+    }
+    edit.landing -= body_start;
     let origin = Origin::capture(nav, owner);
     let text: Arc<str> = edit.apply_valid(text_of(&resource)).into();
     let landing = Landing {

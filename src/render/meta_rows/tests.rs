@@ -3,6 +3,7 @@ use super::super::{
     render_reference_with_policy,
 };
 use super::MetaRows;
+use crate::document::generated::Region;
 use crate::document::literals::LiteralView;
 use crate::folds::Folds;
 use crate::glyph_width::visible_width;
@@ -76,11 +77,12 @@ fn render(input: &RenderInput<'_>) -> RenderOutput {
 /// bytes of `source` that the copy repeats, so assertions name file bytes.
 fn on_raw(source: &str, mut output: RenderOutput) -> RenderOutput {
     let document = card_document(source);
+    output.bind_positions(document, document.body_range().start);
+    output.map_revision = None;
     let raw = |range: std::ops::Range<usize>| {
-        if range.start < source.len() {
-            return range;
-        }
-        let start = document.body_byte(range.start);
+        let start = document
+            .body_offset(document.body_byte(range.start))
+            .unwrap_or(range.start);
         start..start + range.len()
     };
     for run in &mut output.provenance {
@@ -291,7 +293,8 @@ fn shown_drawer_bytes_and_their_copies_resolve_to_their_own_rows() {
         ..input(CARD, &folds, 100, true, Decorations::Terminal)
     };
     let mut output = render(&input);
-    output.bind_positions(document, 0);
+    let base = document.body_range().start;
+    output.bind_positions(document, base);
     output.index_rows();
     let rows: Vec<_> = output.plain_rows().map(str::to_owned).collect();
     let row_of = |needle: &str| {
@@ -310,9 +313,14 @@ fn shown_drawer_bytes_and_their_copies_resolve_to_their_own_rows() {
         ("C4", depends, 1),
         ("C5", depends, 1),
     ] {
-        let drawer = CARD.find(":PROPERTIES:").unwrap();
-        let raw = drawer + CARD[drawer..].find(id).unwrap();
-        let copy = CARD.len() + text[CARD.len()..].find(id).unwrap();
+        let region = Region::new(document.generated().unwrap());
+        let span = if card_row == 0 {
+            region.groups().unwrap()
+        } else {
+            region.depends_on().unwrap()
+        };
+        let copy = span.value.0 + text[span.value.0..span.value.1].find(id).unwrap();
+        let raw = document.body_byte(copy);
         for (at, row) in [(raw, raw_row), (copy, card_row)] {
             for (byte, affinity) in [
                 (at, Affinity::Before),
@@ -321,7 +329,7 @@ fn shown_drawer_bytes_and_their_copies_resolve_to_their_own_rows() {
             ] {
                 let position = document.position(byte, affinity).unwrap();
                 assert_eq!(
-                    output.row_for_position(document, 0, &position),
+                    output.row_for_position(document, base, &position),
                     Some(row),
                     "{id} {byte} {affinity:?}"
                 );

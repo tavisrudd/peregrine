@@ -387,40 +387,73 @@ impl OutlineDocument {
         document.attach_generated()
     }
 
-    /// Append the generated region ([`generated::Region`]) after the
+    /// Prepend the generated region ([`generated::Region`]) before the
     /// file's text, with each copy's origin, when the document shows
     /// generated rows. The text becomes owned; views keep showing the
     /// file's text only.
     fn attach_generated(mut self) -> Result<Self, String> {
-        let Some((region, tail)) = generated::Region::build(&self) else {
+        let Some((mut region, tail)) = generated::Region::build(&self) else {
             return Ok(self);
         };
         let body_len = self.canonical_len();
         let mut text = String::with_capacity(body_len + tail.len());
-        text.push_str(self.prepared.body());
         text.push_str(&tail);
+        text.push_str(self.prepared.body());
+        let prefix = tail.len();
+        let permit = WorkerPermit::current();
+        let mut check = || permit.as_ref().map_or(Ok(()), WorkerPermit::check);
+        check()?;
         let runs = region
             .copies
-            .iter()
+            .iter_mut()
             .filter_map(|copy| {
-                self.prepared
+                let run = self
+                    .prepared
                     .origins
-                    .copied_run(copy.body.clone(), copy.prepared.start)
+                    .copied_run(copy.body.clone(), copy.prepared.start);
+                copy.body.start += prefix;
+                copy.body.end += prefix;
+                run
             })
             .collect();
-        let origins = self.prepared.origins.with_generated(&text, runs)?;
+        let origins = self
+            .prepared
+            .origins
+            .with_generated(&text, runs, prefix, &mut check)?;
         let text = crate::resource::SharedText::from(text);
         // Preparation still owns its only reference; nothing has read it.
         let Some(prepared) = Arc::get_mut(&mut self.prepared) else {
             debug_assert!(false, "preparation shared before its region");
             return Ok(self);
         };
+        prepared.body = prefix..prefix + body_len;
+        prepared.literals.shift(prefix, &mut check)?;
+        for face in &mut prepared.appearance {
+            check()?;
+            face.start += prefix;
+            face.end += prefix;
+        }
+        for action in &mut prepared.actions.spans {
+            check()?;
+            action.start += prefix;
+            action.end += prefix;
+        }
         prepared.text = text.clone();
         prepared.origins = origins;
         prepared.generated = Some(region);
         prepared.facts = Arc::new(OnceLock::new());
         self.view.facts = prepared.facts.clone();
-        self.view.text = text.section(self.prepared.body.clone());
+        self.view.text = text.section(prepared.body.clone());
+        self.view.literals = prepared.literals.section(prepared.body.clone());
+        Arc::get_mut(
+            Arc::get_mut(&mut self.org)
+                .expect("unpublished Org facts")
+                .structure
+                .get_mut()
+                .expect("prepared structure"),
+        )
+        .expect("unpublished structure")
+        .shift(prefix, &mut check)?;
         Ok(self)
     }
 
@@ -539,9 +572,15 @@ impl OutlineDocument {
 
     /// Whole-document startup policy, shared by all sections and windows.
     pub(crate) fn startup_visibility(&self) -> &StartupVisibility {
-        self.prepared
-            .startup_visibility
-            .get_or_init(|| self.mode.startup_visibility(self.prepared.body()))
+        self.prepared.startup_visibility.get_or_init(|| {
+            let mut visibility = self.mode.startup_visibility(self.prepared.body());
+            if self.prepared.body.start != 0 {
+                visibility.folds = visibility
+                    .folds
+                    .rebased(|byte| Some(self.prepared.body.start + byte));
+            }
+            visibility
+        })
     }
 
     pub(crate) fn structure(&self) -> &structure::SourceFacts {
@@ -611,7 +650,7 @@ impl OutlineDocument {
         &self.prepared.text[..self.prepared.body.end]
     }
 
-    /// The generated region after the file's text, when the document has
+    /// The generated region before the file's text, when the document has
     /// one ([`generated_records::Region`]).
     pub(crate) fn generated(&self) -> Option<&generated_records::Region> {
         self.prepared.generated.as_ref()
@@ -643,7 +682,8 @@ impl OutlineDocument {
         let Some(byte) = self.body_offset(self.body_byte(byte)) else {
             return Ok(None);
         };
-        let facts = self.facts();
+        let whole = self.whole();
+        let facts = whole.facts();
         let line = facts
             .source_line_offsets
             .partition_point(|start| *start <= byte)
@@ -653,7 +693,7 @@ impl OutlineDocument {
             .get(line - 1)
             .copied()
             .unwrap_or(0);
-        let Some(text) = self.get(start..byte) else {
+        let Some(text) = whole.get(start..byte) else {
             return Ok(None);
         };
         let mut column = 1;
@@ -666,8 +706,7 @@ impl OutlineDocument {
         Ok(Some((line, column)))
     }
 
-    /// The whole prepared text before any generated region, as a command
-    /// body reads it.
+    /// The retained body, excluding the generated prefix.
     pub(crate) fn body_text(&self) -> &str {
         self.prepared.body()
     }
@@ -948,7 +987,7 @@ impl OutlineDocument {
             view: TextView {
                 facts: self.prepared.facts.clone(),
                 text: self.prepared.text.section(self.prepared.body.clone()),
-                literals: self.prepared.literals.clone(),
+                literals: self.prepared.literals.section(self.prepared.body.clone()),
             },
             mode: self.mode,
         }

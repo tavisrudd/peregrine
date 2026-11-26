@@ -31,12 +31,12 @@ pub(crate) struct Run {
     pub(crate) source: Arc<Snapshot>,
     pub(crate) mapping: Mapping,
 }
-/// Runs in prepared order. Runs from the second field's index on map a
+/// Runs in prepared order. The second field selects body runs, excluding a
 /// buffer's generated text ([`super::generated::Region`]): their origins are
 /// metadata for editor handoff, so reverse lookups from a file position
 /// never name them.
 #[derive(Clone, Default)]
-pub(crate) struct Origins(Arc<Vec<Run>>, Option<usize>);
+pub(crate) struct Origins(Arc<Vec<Run>>, Option<Range<usize>>);
 fn shifted(mapping: &Mapping, delta: usize) -> Mapping {
     match mapping {
         Mapping::Copied { start } => Mapping::Copied {
@@ -102,14 +102,13 @@ fn unique_line<'a>(
     Ok(found)
 }
 impl Origins {
-    /// A constant-time proof that all prepared bytes copy this whole snapshot.
+    /// A constant-time proof that the retained body copies this whole snapshot.
     /// The run was validated when prepared; querying it never compares text.
     pub(crate) fn copies_whole(&self, resource: &Arc<ResourceData>, length: usize) -> bool {
         let [run] = self.body() else {
             return false;
         };
-        run.prepared.start == 0
-            && run.prepared.end == length
+        run.prepared.len() == length
             && length == resource.bytes.len()
             && matches!(run.mapping, Mapping::Copied { start: 0 })
             && Arc::ptr_eq(&run.source.resource, resource)
@@ -146,25 +145,31 @@ impl Origins {
         value.validate(text)?;
         Ok(value)
     }
-    /// The runs of the file's own text, before any generated copies.
+    /// The runs of the file's own text, excluding generated copies.
     fn body(&self) -> &[Run] {
-        &self.0[..self.1.unwrap_or(self.0.len())]
+        &self.0[self.1.clone().unwrap_or(0..self.0.len())]
     }
-    /// These origins followed by `runs`, which map generated text after
-    /// every existing run and are validated against `text`.
-    pub(crate) fn with_generated(&self, text: &str, runs: Vec<Run>) -> Result<Self, String> {
-        let body = self.body().len();
-        let generated = Self(Arc::new(runs), None);
-        generated.validate(text)?;
-        if let (Some(last), Some(first)) = (self.0.last(), generated.0.first())
-            && first.prepared.start < last.prepared.end
-        {
-            return Err("generated runs overlap prepared text".into());
+    /// Prepend generated origins, shifting only the body's prepared bytes.
+    pub(crate) fn with_generated(
+        &self,
+        text: &str,
+        runs: Vec<Run>,
+        prefix: usize,
+        check: &mut impl FnMut() -> Result<(), String>,
+    ) -> Result<Self, String> {
+        let first = runs.len();
+        let mut all = runs;
+        for run in self.body() {
+            check()?;
+            let mut run = run.clone();
+            run.prepared.start += prefix;
+            run.prepared.end += prefix;
+            all.push(run);
         }
-        let mut all = Vec::with_capacity(self.0.len() + generated.0.len());
-        all.extend(self.0.iter().cloned());
-        all.extend(generated.0.iter().cloned());
-        Ok(Self(Arc::new(all), Some(body)))
+        let end = all.len();
+        let origins = Self(Arc::new(all), Some(first..end));
+        origins.validate(text)?;
+        Ok(origins)
     }
     /// A run mapping `at..at + range.len()` to the bytes `range` of this
     /// prepared text copy, when `range` lies in one copied run.
