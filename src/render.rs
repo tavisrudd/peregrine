@@ -708,6 +708,20 @@ pub(crate) struct DrawerRange {
     logbook: bool,
 }
 
+/// Hidden source bytes of a heading fold; callers supply its body and subtree.
+pub(crate) fn heading_fold_hidden(
+    fold: Fold,
+    body: ops::Range<usize>,
+    end: usize,
+) -> ops::Range<usize> {
+    match fold {
+        Fold::Subtree => body.start..end,
+        Fold::Body => body,
+        Fold::Children => body.end..end,
+        Fold::Block | Fold::Drawer => end..end,
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct HeadingRow {
     pub(crate) row: usize,
@@ -3180,7 +3194,8 @@ fn scan_org(
                 let body_start = || source[start..end].find('\n').map_or(end, |n| start + n + 1);
                 let fold = match folded.get(start) {
                     Some(Fold::Subtree) => {
-                        excluded.push((body_start(), end));
+                        let hidden = heading_fold_hidden(Fold::Subtree, body_start()..end, end);
+                        excluded.push((hidden.start, hidden.end));
                         Some(Fold::Subtree)
                     }
                     Some(fold @ (Fold::Body | Fold::Children)) => {
@@ -3200,12 +3215,8 @@ fn scan_org(
                                     .map_or(end, |next| next.offset.saturating_sub(base).min(end))
                             },
                         );
-                        let body = body_start().min(body_end);
-                        let hidden = if fold == Fold::Body {
-                            body..body_end
-                        } else {
-                            body_end..end
-                        };
+                        let hidden =
+                            heading_fold_hidden(fold, body_start().min(body_end)..body_end, end);
                         // Whitespace belongs to the hidden body too. Only
                         // the marker depends on whether text was hidden.
                         if !hidden.is_empty() {

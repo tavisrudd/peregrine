@@ -16,8 +16,9 @@ use super::{
     BACKTICK_CODE, CodeBlockSpan, Drawn, FRAME_BG, FRAME_COLOR, HeadingRow, InlineSpan,
     LITERAL_TEXT, ORG_COMMENT_COLOR, ORG_MARKER_COLOR, ORG_PRIORITY_COLOR, ORG_TAG_COLOR,
     ParagraphLayout, RenderInput, RenderOutput, TodoKeyword, explicit_paragraph_break,
-    heading_bullet, heading_style_in, inline_style, list_marker, looks_like_numbered_list,
-    push_formatted, push_subscript_number, starts_ascii_ci, take_cell_drawn,
+    heading_bullet, heading_fold_hidden, heading_style_in, inline_style, list_marker,
+    looks_like_numbered_list, push_formatted, push_subscript_number, starts_ascii_ci,
+    take_cell_drawn,
 };
 use crate::faces;
 use crate::file_link::bare_url_len;
@@ -1582,17 +1583,14 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 let mut skip_to = None;
                 let fold = match folded.get(offset) {
                     Some(Fold::Subtree) => {
-                        skip_to = Some(subtree_end(source, next, level));
+                        let end = subtree_end(source, next, level);
+                        skip_to = Some(heading_fold_hidden(Fold::Subtree, next..end, end).end);
                         Some(Fold::Subtree)
                     }
                     Some(fold @ (Fold::Body | Fold::Children)) => {
                         let end = subtree_end(source, next, level);
                         let body_end = next_heading(source, next).min(end);
-                        let hidden = if fold == Fold::Body {
-                            next.min(body_end)..body_end
-                        } else {
-                            body_end..end
-                        };
+                        let hidden = heading_fold_hidden(fold, next.min(body_end)..body_end, end);
                         if fold == Fold::Body {
                             skip_to = Some(body_end);
                         } else {

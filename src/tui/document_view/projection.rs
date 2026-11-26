@@ -8,9 +8,8 @@ use super::viewport_preview::PreviewGeometry;
 use super::*;
 use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
-use crate::folds::Fold;
 use crate::org_scan::fold_hides;
-use crate::render::{PositionRenderer, RenderInput};
+use crate::render::{PositionRenderer, RenderInput, heading_fold_hidden};
 use crate::tui::kill::region::collect;
 use std::ops::Range;
 
@@ -151,26 +150,18 @@ impl App {
                     .binary_search_by_key(&offset, |heading| heading.offset)
                     .ok()
                     .map(|index| {
-                        let subtree_end = self.outline.subtree_end(index);
-                        let next = if fold == Fold::Body {
-                            index + 1
-                        } else {
-                            subtree_end
-                        };
                         let end = self
                             .outline
-                            .get(next)
+                            .get(self.outline.subtree_end(index))
                             .map_or(self.source.len(), |heading| heading.offset);
-                        let start = if fold == Fold::Children {
-                            self.outline
-                                .get(index + 1)
-                                .map_or(end, |heading| heading.offset)
-                        } else {
-                            self.source[offset..]
-                                .find('\n')
-                                .map_or(end, |at| offset + at + 1)
-                        };
-                        start..end
+                        let body_end = self
+                            .outline
+                            .get(index + 1)
+                            .map_or(end, |heading| heading.offset.min(end));
+                        let start = self.source[offset..end]
+                            .find('\n')
+                            .map_or(end, |at| offset + at + 1);
+                        heading_fold_hidden(fold, start.min(body_end)..body_end, end)
                     })
                     .or_else(|| fold_hides(&self.source, offset, fold));
                 hidden.is_some_and(|hidden| {
