@@ -1,7 +1,7 @@
 use super::super::mark_picker::spawn_full_mark_view;
-use crate::document::mode::{Document, MARKDOWN_MODE};
+use crate::document::mode::{Document, MARKDOWN_MODE, ORG_MODE};
 use crate::document::{Escapes, MarkdownDocument, prepared_text::Projection};
-use crate::test_fixtures::{key as press, poll_until, replace_preserving_mtime};
+use crate::test_fixtures::{REGION_CARD, key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::{BufferMarks, CommandEffects, SelectedView};
 use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
 use crate::tui::tests::support as appearance;
@@ -7033,4 +7033,30 @@ fn live_mark_writers_survive_window_installation_operations() {
     nav.assert_live_mark_writers_bound();
     assert!(nav.select_parked(right));
     nav.assert_live_mark_writers_bound();
+}
+
+#[test]
+fn c1438_whole_card_completion_retains_rows_and_counts_partial_body_bytes() {
+    let path = Path::new("notes/C9001/index.org");
+    let source = OutlineDocument::from_source(&ORG_MODE, REGION_CARD, path);
+    assert!(source.body_range().start > 0);
+    let app = App::from_document(&source, path, WIDTH, HEIGHT);
+    let rows = app.view.clone();
+    let buffer = Buffer::Document(Box::new(DocumentBuffer::bare(app, Some(source.clone()))))
+        .completed(path, WIDTH, HEIGHT);
+    let Buffer::Document(buffer) = buffer else {
+        panic!("card document")
+    };
+    assert!(
+        buffer.stage_rx.is_none(),
+        "a whole card needs no completion stage"
+    );
+    assert!(buffer.app.loading.is_none());
+    assert!(Arc::ptr_eq(&buffer.app.view, &rows));
+
+    let end = REGION_CARD.find("* Scope").unwrap();
+    let mut partial = App::from_document(&source.section(0..end), path, WIDTH, HEIGHT);
+    let stage = complete_partial(&mut partial, &source, path, WIDTH, HEIGHT);
+    assert!(stage.is_some());
+    assert_eq!(partial.loading, Some((end, REGION_CARD.len())));
 }

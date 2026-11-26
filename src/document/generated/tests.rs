@@ -85,7 +85,7 @@ fn twins_pair_raw_and_generated_bytes() {
         .value
         .0
         + "A ".len();
-    let raw = document.body_byte(copy);
+    let raw = document.body_range().start + CARD.find("card title").unwrap();
     let twin = document
         .generated_twin(&document.position(raw, Affinity::Before).unwrap())
         .unwrap();

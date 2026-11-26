@@ -756,7 +756,7 @@ Tree-only views and viewport previews answer with their selected position.
   default). The scan reads only the lines it walks. Point lands on the
   separator line's start byte through =put_character_point=, falling back to
   the paragraph's own first line when the view shows no stop there. When
-  point is on generated front matter stored after the body, the window supplies
+  point is on generated front matter stored before the body, the window supplies
   the first body row when it has a position: forward motion goes there. If
   the row has no position, the existing indexed visibility mapping supplies
   a nearby body position, or the paragraph scan starts from the body. Backward

@@ -2,6 +2,8 @@ use super::{EchoKind, EntryKind, LOG_LIMIT, Level, LinkEvent, MessageLog};
 use super::{LEVEL_KEYWORDS, LOG_CHUNK, LogBuffer, LogEntry, OrgNode, Spacing, write_document};
 use crate::mode::Generator;
 use crate::org_scan::DuplicateId;
+use crate::test_fixtures::REGION_CARD;
+use crate::tui::App;
 use crate::tui::tests::support as appearance;
 use std::path::{Path, PathBuf};
 
@@ -705,4 +707,20 @@ fn worker_log_serialization_preserves_frozen_bytes_dates_and_literals() {
         );
         assert!(actual.navigation.is_none());
     }
+}
+
+#[test]
+fn c1438_whole_card_fallback_keeps_the_physical_line_number() {
+    let source = REGION_CARD.replace("First paragraph.", "First paragraph. \\alpha");
+    let expected_line = source[..source.find("\\alpha").unwrap()]
+        .bytes()
+        .filter(|byte| *byte == b'\n')
+        .count()
+        + 1;
+    let mut app = App::new(&source, Path::new("notes/C9001/index.org"), 100, 30);
+    assert!(app.buffer.prepared_document().body_range().start > 0);
+    assert_eq!(
+        app.take_render_fallback(),
+        Some(("entity, latex or line break", Some(expected_line)))
+    );
 }

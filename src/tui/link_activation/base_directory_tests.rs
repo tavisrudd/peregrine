@@ -1,9 +1,10 @@
 use super::*;
 use crate::mode::mode_for;
 use crate::resource::ResourceData;
-use crate::test_fixtures::FixtureDir;
+use crate::test_fixtures::{FixtureDir, REGION_CARD};
 use crate::tui::message_log::{EntryKind, LinkEvent};
 use crate::tui::navigation::{HeldWorker, hold_next_worker};
+use std::sync::Arc;
 
 #[test]
 fn source_click_preserves_editor_intent_and_resets_pointer() {
@@ -558,4 +559,42 @@ fn included_member_alias_follow_resolves_off_ui() {
         "point is on the member's heading in the host: {rows:?}"
     );
     assert_eq!(rows.iter().filter(|row| row.contains("Content")).count(), 1);
+}
+
+#[test]
+fn c1438_local_card_link_reuses_the_whole_view() {
+    let path = Path::new("notes/C9001/index.org");
+    let source = REGION_CARD.replace("First paragraph.", "First paragraph. [[*Scope]]");
+    let document = OutlineDocument::from_source(mode_for(path), &source, path);
+    assert!(document.body_range().start > 0);
+    let mut nav = Navigation::new(
+        App::from_document(&document, path, 100, 30),
+        None,
+        false,
+        path.to_owned(),
+    );
+    let rows = nav.app.view.clone();
+    let byte = document.body_range().start + source.find("*Scope").unwrap();
+    let job = activate_selected_link(
+        &mut nav,
+        &document,
+        LinkActivation {
+            link: "*Scope".into(),
+            prepared_offset: Some(byte),
+            external: false,
+            pointer: None,
+        },
+        &mut MessageLog::default(),
+        &mut Overlay::None,
+        ScreenSize {
+            width: 100,
+            height: 30,
+        },
+    );
+    assert!(job.is_none(), "local follow stays in the prepared card");
+    assert!(
+        Arc::ptr_eq(&nav.app.view, &rows),
+        "whole-card follow must not rebuild its rows"
+    );
+    assert!(nav.app.view.plain_row(nav.app.cursor).contains("Scope"));
 }

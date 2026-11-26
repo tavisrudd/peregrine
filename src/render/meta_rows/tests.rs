@@ -320,7 +320,7 @@ fn shown_drawer_bytes_and_their_copies_resolve_to_their_own_rows() {
             region.depends_on().unwrap()
         };
         let copy = span.value.0 + text[span.value.0..span.value.1].find(id).unwrap();
-        let raw = document.body_byte(copy);
+        let raw = document.body_range().start + CARD.find(id).unwrap();
         for (at, row) in [(raw, raw_row), (copy, card_row)] {
             for (byte, affinity) in [
                 (at, Affinity::Before),

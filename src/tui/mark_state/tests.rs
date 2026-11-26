@@ -10,7 +10,7 @@ fn document_end(mode: &'static pere_core::mode::MajorMode, name: &str, text: &st
     let path = fixture.path(name);
     let document = OutlineDocument::from_source(mode, text, &path);
     let mut view = App::from_document(&document, &path, 100, 30);
-    assert_end(&mut view, document.body_range().end, text.len());
+    assert_end(&mut view, document.body_range().end, Some(text.len()));
 }
 
 #[test]
@@ -109,16 +109,21 @@ fn whole_buffer_end_rust() {
     let mut runtime = rust_session(&fixture, 100);
     let view = runtime.navigation.selected_view_mut();
     let end = view.command_source().unwrap().0.len();
-    assert_end(view, end, end);
+    assert_end(view, end, None);
 }
 
-fn assert_end(view: &mut dyn SelectedView, expected: usize, source_end: usize) {
+fn assert_end(view: &mut dyn SelectedView, expected: usize, source_end: Option<usize>) {
     run(view, Command::MarkWholeBuffer, false);
     run(view, Command::ExchangePointAndMark, false);
     let (_, byte, _) = view.command_source().unwrap();
     assert_eq!(byte, expected);
     let mark = view.command_mark().unwrap();
-    if let Some(position) = mark.exact.as_ref().and_then(SnapshotPosition::prepared) {
+    if let Some(source_end) = source_end {
+        let position = mark
+            .exact
+            .as_ref()
+            .and_then(SnapshotPosition::prepared)
+            .expect("document EOF retains its prepared position");
         assert_eq!(position.copied_origin().unwrap().offset, source_end);
     }
 }

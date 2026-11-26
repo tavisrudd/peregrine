@@ -1,7 +1,14 @@
 //! Deferred startup admission is a one-shot token, not a runtime owner.
 
-use super::{DeferredExtras, supports_scroll_regions};
+use super::{DeferredExtras, Startup, initialize, supports_scroll_regions};
+use crate::document::OutlineDocument;
+use crate::document::mode::ORG_MODE;
+use crate::navigation_target::{InitialTarget, JumpTarget};
+use crate::test_fixtures::{FixtureDir, REGION_CARD, run_isolated};
+use crate::tui::presenter::UiOutput;
+use crate::tui::tests::support::TestOutput;
 use std::path::PathBuf;
+use std::{cell::RefCell, rc::Rc};
 
 #[cfg(not(target_os = "wasi"))]
 const PREPARATION_STAGES: &[&str] = &[
@@ -1069,4 +1076,57 @@ fn git_config_capture_uses_account_home_when_home_is_absent() {
         paths.shared.git_config[2],
         home.map(|home| home.join(".config/git/config"))
     );
+}
+
+#[test]
+fn c1438_card_startup_zoom_keeps_the_canonical_landing() {
+    card_startup_section(true, "c1438_card_startup_zoom_keeps_the_canonical_landing");
+}
+
+#[test]
+fn c1438_card_startup_fast_section_keeps_the_canonical_landing() {
+    card_startup_section(
+        false,
+        "c1438_card_startup_fast_section_keeps_the_canonical_landing",
+    );
+}
+
+fn card_startup_section(zoom: bool, test: &str) {
+    if !run_isolated(&format!("tui::bootstrap::tests::{test}"), |_| {}) {
+        return;
+    }
+    let text = REGION_CARD.replace(
+        "First paragraph.",
+        &format!(
+            "First paragraph.\n{}",
+            "Padding paragraph.\n\n".repeat(4000)
+        ),
+    );
+    assert!(text.len() > 64 * 1024);
+    let files = FixtureDir::new(&[("card.org", text.as_bytes())]);
+    let path = files.path().join("card.org");
+    let source = OutlineDocument::from_source(&ORG_MODE, &text, &path);
+    assert!(source.body_range().start > 0);
+    let local = text.find("* Scope").unwrap();
+    let expected = source.body_range().start + local;
+    let line = text[..local].bytes().filter(|byte| *byte == b'\n').count();
+    let target = InitialTarget::Jump(JumpTarget::Heading("Scope".into()));
+    let output = Rc::new(RefCell::new(TestOutput::new()));
+    let mut transport = UiOutput::memory(output);
+    let initialized = initialize(
+        &source,
+        &path,
+        Some(&target),
+        zoom,
+        Startup::for_test(),
+        &mut transport,
+    )
+    .unwrap();
+    let app = &initialized.runtime.navigation.app;
+    assert_eq!(app.source_byte_base, expected, "zoom={zoom}");
+    assert_eq!(app.source_line_base, line);
+    assert!(app.view.plain_row(app.cursor).contains("Scope"));
+    let point = app.source_point().expect("startup target has a point");
+    assert_eq!(point.byte(), expected);
+    assert_eq!(point.copied_origin().unwrap().offset, local);
 }
