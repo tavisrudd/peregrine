@@ -55,3 +55,27 @@ fn c307_replacement_composes_only_syntax_boundaries() {
     });
     assert_eq!(allocations, 0);
 }
+
+#[test]
+fn region_intersection_slices_copies_and_keeps_replacements_atomic() {
+    let mut run = Run {
+        kind: Kind::Copied,
+        source: 10..20,
+        rendered: 2..12,
+    };
+    assert_eq!(run.rendered_intersection(&(12..15)), Some(4..7));
+    assert_eq!(run.rendered_intersection(&(0..10)), None);
+    run.kind = Kind::Replacement;
+    assert_eq!(run.rendered_intersection(&(12..15)), Some(2..12));
+    for kind in [Kind::Hidden, Kind::Decoration, Kind::Appearance] {
+        run.kind = kind;
+        assert_eq!(run.rendered_intersection(&(12..15)), None);
+    }
+    run.kind = Kind::Copied;
+    let (_, allocations) = count_allocations(|| {
+        for _ in 0..100 {
+            black_box(run.rendered_intersection(&(12..15)));
+        }
+    });
+    assert_eq!(allocations, 0);
+}

@@ -2,6 +2,7 @@
 //! Fields, callers and control flow retain their existing owners.
 
 use crate::faces;
+use crate::provenance::Run;
 use crate::render::{RenderInput, Renderer};
 use crate::tui::buffer::CommandEffects;
 use crate::tui::motion::{OutlineMotion, PointMotion};
@@ -32,6 +33,11 @@ pub(in crate::tui) struct DocumentSearchProducer<'a> {
 impl crate::tui::search_ui::SearchTextProducer for DocumentSearchProducer<'_> {
     fn displayed_text(&self) -> &str {
         self.view.plain_row(self.row)
+    }
+
+    fn displayed_runs(&self, runs: &mut Vec<Run>) {
+        self.view
+            .row_position_runs(self.document, self.row, self.base, runs);
     }
 
     fn proved_row_start(&self) -> Option<crate::position::SnapshotPosition> {

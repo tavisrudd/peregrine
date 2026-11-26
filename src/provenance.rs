@@ -21,6 +21,23 @@ pub(crate) struct Run {
     pub(crate) source: Range<usize>,
 }
 impl Run {
+    /// The displayed part selected by a source region. Replacements are atomic.
+    pub(crate) fn rendered_intersection(&self, region: &Range<usize>) -> Option<Range<usize>> {
+        let start = self.source.start.max(region.start);
+        let end = self.source.end.min(region.end);
+        if start >= end {
+            return None;
+        }
+        match self.kind {
+            Kind::Copied => Some(
+                self.rendered.start + start - self.source.start
+                    ..self.rendered.start + end - self.source.start,
+            ),
+            Kind::Replacement => Some(self.rendered.clone()),
+            Kind::Hidden | Kind::Decoration | Kind::Appearance => None,
+        }
+    }
+
     pub(crate) fn source_slice(&self, rendered: Range<usize>) -> Range<usize> {
         match self.kind {
             Kind::Copied => {

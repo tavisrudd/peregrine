@@ -334,6 +334,8 @@ impl State {
                 let mut corpus = super::SourceSearchRows {
                     view,
                     permit: Some(permit),
+                    visible_only: false,
+                    copy_rows: None,
                     proof_line: selected_start
                         .as_ref()
                         .zip(selected_end.as_ref())

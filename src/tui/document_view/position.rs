@@ -2,7 +2,7 @@
 //! Shared movement and mark commands retain their existing behavior owners.
 
 use super::App;
-use crate::position::Origin;
+use crate::position::{Origin, SnapshotPosition};
 #[cfg(feature = "ext")]
 use crate::source_outline::OutlineLevels;
 use crate::tui::buffer_store::BufferId;
@@ -105,9 +105,7 @@ impl App {
             exact.heading_offset = None;
             exact.line_in_heading = 0;
         }
-        exact.exact = Some(crate::position::SnapshotPosition::Prepared(
-            position.clone(),
-        ));
+        exact.exact = Some(SnapshotPosition::Prepared(position.clone()));
         Some(exact)
     }
 
@@ -226,7 +224,7 @@ impl App {
         if let Some(position) = mark
             .exact
             .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(SnapshotPosition::prepared)
             .filter(|position| position.revision() == &document.revision())
         {
             if let Some(row) = self
@@ -307,7 +305,7 @@ impl App {
         // validated prepared EOF boundary as the point when it exists.
         mark.exact
             .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
+            .and_then(SnapshotPosition::prepared)
             .filter(|position| {
                 position.revision() == &self.buffer.prepared_document().revision()
                     && position.byte() == self.buffer.prepared_document().body_range().end
@@ -325,10 +323,7 @@ impl App {
     /// position as point without mapping it to its row again.
     pub(in crate::tui) fn place_point_on_mark(&mut self, mark: &Mark, found: MarkRow) {
         if found.exact
-            && let Some(position) = mark
-                .exact
-                .as_ref()
-                .and_then(crate::position::SnapshotPosition::prepared)
+            && let Some(position) = mark.exact.as_ref().and_then(SnapshotPosition::prepared)
         {
             self.visual_point = None;
             self.cursor = found.row;
@@ -342,10 +337,7 @@ impl App {
     /// The row `mark` lands on, as [`Self::row_for_mark`] finds it.
     pub(in crate::tui) fn mark_row(&self, mark: &Mark) -> Option<MarkRow> {
         let document = self.buffer.prepared_document();
-        if let Some(position) = mark
-            .exact
-            .as_ref()
-            .and_then(crate::position::SnapshotPosition::prepared)
+        if let Some(position) = mark.exact.as_ref().and_then(SnapshotPosition::prepared)
             && let Some(row) = self
                 .view
                 .row_for_position(document, self.source_byte_base, position)
@@ -418,6 +410,14 @@ impl App {
 }
 
 impl buffer::CommandEffects for App {
+    fn command_region_text(
+        &mut self,
+        range: Range<usize>,
+        visible: bool,
+    ) -> Result<String, String> {
+        self.region_text(range, visible)
+    }
+
     fn region_marks(&self) -> Option<&MarkRing<Mark>> {
         self.entries.is_none().then(|| self.buffer.marks())
     }
@@ -437,10 +437,7 @@ impl buffer::CommandEffects for App {
         self.outline_generation
     }
     #[cfg(feature = "ext")]
-    fn command_witness(
-        &self,
-        buffer: crate::tui::buffer_store::BufferId,
-    ) -> Option<cell_map::Witness> {
+    fn command_witness(&self, buffer: BufferId) -> Option<cell_map::Witness> {
         Some(self.position_witness(buffer, self.frame_layout()))
     }
     fn command_source(&self) -> Option<(&str, usize, bool)> {
@@ -453,14 +450,26 @@ impl buffer::CommandEffects for App {
     }
     fn command_accessible_range(&self) -> Option<Range<usize>> {
         let range = self.narrowed_source_range();
-        Some(self.source_byte_base + range.start..self.source_byte_base + range.end)
+        let start = if self.narrowed_to.is_none()
+            && self
+                .buffer
+                .prepared_document()
+                .starts_at_body(self.source_byte_base)
+        {
+            0
+        } else {
+            self.source_byte_base + range.start
+        };
+        Some(start..self.source_byte_base + range.end)
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         self.buffer
             .prepared_document()
             .position(byte, Affinity::Before)
             .is_some()
-            && (self.source_byte_base..=self.source_byte_base + self.source.len()).contains(&byte)
+            && self
+                .command_accessible_range()
+                .is_some_and(|range| range.start <= byte && byte <= range.end)
     }
     #[cfg(feature = "ext")]
     fn command_input(
@@ -524,10 +533,22 @@ impl buffer::CommandEffects for App {
         let Some(position) = self.buffer.prepared_document().position(byte, affinity) else {
             return;
         };
-        let Some(mark) = self.mark_for_position(&position, 0, self.cursor.saturating_sub(self.top))
-        else {
+        let offset = self.cursor.saturating_sub(self.top);
+        let Some(mut mark) = self.mark_for_position(&position, 0, offset).or_else(|| {
+            (byte == 0)
+                .then(|| {
+                    self.view.nearest_visible_position(
+                        self.buffer.prepared_document(),
+                        self.source_byte_base,
+                        &position,
+                    )
+                })
+                .flatten()
+                .and_then(|shown| self.mark_for_position(&shown, 0, offset))
+        }) else {
             return;
         };
+        mark.exact = Some(SnapshotPosition::Prepared(position));
         // A jump landing in this buffer, as `land_on_mark` makes, without
         // building a file mark the document landing never reads.
         if self.land_document_mark(mark, buffer::MarkLanding::Jump) {
@@ -1039,13 +1060,30 @@ impl App {
             && mark
                 .exact
                 .as_ref()
-                .and_then(crate::position::SnapshotPosition::prepared)
+                .and_then(SnapshotPosition::prepared)
                 .is_some_and(|position| {
                     position.revision() == &self.buffer.prepared_document().revision()
                         && position.byte()
                             == self.source_byte_base + self.narrowed_source_range().end
                 });
-        let mut found = if narrowed_end {
+        // Generated text starts with a non-painted separator. Keep that exact
+        // accessible boundary on its first row rather than revealing raw drawers.
+        let generated_start = self.source_byte_base > 0
+            && self
+                .buffer
+                .prepared_document()
+                .starts_at_body(self.source_byte_base)
+            && mark
+                .exact
+                .as_ref()
+                .and_then(SnapshotPosition::prepared)
+                .is_some_and(|position| position.byte() == 0);
+        let mut found = if generated_start {
+            let (start, end) = self.content_range();
+            (start..end)
+                .find(|&row| self.row_has_position(row))
+                .map(|row| MarkRow { row, exact: true })
+        } else if narrowed_end {
             let end = self.narrowed_source_range().end;
             let last_line = self
                 .facts
@@ -1082,7 +1120,7 @@ impl App {
             && mark
                 .exact
                 .as_ref()
-                .and_then(crate::position::SnapshotPosition::prepared)
+                .and_then(SnapshotPosition::prepared)
                 .is_some_and(|position| {
                     position.revision() == &self.buffer.prepared_document().revision()
                         && position.byte() == self.source_byte_base + self.source.len()

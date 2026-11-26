@@ -3,6 +3,8 @@
 //! through the presenter (OSC 52) and says so in the echo area. The
 //! [`CopyContext`] says what was copied and from where.
 
+pub(in crate::tui) mod region;
+
 use super::{buffer::PointHeading, navigation::Navigation, presenter::ScreenPresenter};
 use pere_core::mode::MajorMode;
 use std::{io::Write, path::PathBuf};
@@ -14,6 +16,8 @@ pub(super) enum CopyKind {
     Link,
     /// Session selections.
     Selections,
+    /// A region; the flag records narrowing clamping.
+    Region(bool),
 }
 
 impl CopyKind {
@@ -22,7 +26,7 @@ impl CopyKind {
     fn verb(self) -> &'static str {
         match self {
             Self::Link => "Stored",
-            Self::Selections => "Copied",
+            Self::Selections | Self::Region(_) => "Copied",
         }
     }
 }
@@ -54,9 +58,11 @@ pub(super) fn kill_new(
     output: &mut impl Write,
     text: &str,
     context: &CopyContext,
-) {
+) -> bool {
     let sent = presenter.set_clipboard(output, text);
+    let success = matches!(sent, Ok(true));
     nav.echo(echo_text(context.kind, text, sent));
+    success
 }
 
 /// What the echo area (and `*log*`) says about a copy of `text`: the text
@@ -64,7 +70,16 @@ pub(super) fn kill_new(
 /// copied text never reaches the terminal as escape sequences.
 fn echo_text(kind: CopyKind, text: &str, sent: std::io::Result<bool>) -> String {
     match sent {
-        Ok(true) => format!("{}: {}", kind.verb(), pere_text::sanitize_label(text)),
+        Ok(true) => format!(
+            "{}: {}{}",
+            kind.verb(),
+            pere_text::sanitize_label(text),
+            if kind == CopyKind::Region(true) {
+                " (clamped to the narrowed subtree)"
+            } else {
+                ""
+            }
+        ),
         Ok(false) => format!(
             "Not copied: {} bytes is too long for the terminal clipboard",
             text.len()

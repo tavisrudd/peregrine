@@ -3290,6 +3290,8 @@ do not materialize a decorated layout for region sampling.
 =Canvas::capture_positions= admits that effect only for its exact window,
 buffer and snapshot witness. The shared =paint_source_effects= run walk shades
 Copied intersections and whole overlapping Replacement spans before search.
+=Run::rendered_intersection= owns that selection calculation for painting and
+copying; =RegionWindow::region_capture= supplies their shared byte authority.
 The shared =patch_byte_span= accepts an explicit patch and maps bytes through
 the canvas's existing glyph geometry. Empty copied rows and proved physical
 newlines extend to the body edge only at the last visible run of a row;
@@ -3310,9 +3312,8 @@ composition remains last; its shared background fill treats the active region
 background as an underlay while preserving search backgrounds. While searching,
 its full-row face hides region on point's row. Warm complete-frame coverage
 moves point on every measured frame and asserts both zero allocations and
-actual shaded cells. A region is a byte range:
-generated rows repeating hidden raw text still require C1438's display-order
-correspondence.
+actual shaded cells. A region is a byte range; generated rows precede body
+bytes in prepared text, matching display order.
 
 * Shift selection
 :PROPERTIES:

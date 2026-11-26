@@ -3,6 +3,7 @@
 mod editing;
 use crate::glyph_width::{glyph_len, visible_width};
 use crate::position::Affinity;
+use crate::provenance::Run;
 pub(super) use editing::char_to_byte;
 use editing::complete_search_word_at;
 pub(super) use editing::{QueryEdit, edit_query, edit_query_command, insert_paste};
@@ -280,6 +281,8 @@ pub(super) fn interpret_search_key(
 /// Immutable displayed-text proof supplied by the mode's prepared producer.
 pub(super) trait SearchTextProducer {
     fn displayed_text(&self) -> &str;
+    /// Classified correspondence for consumers of the same displayed text.
+    fn displayed_runs(&self, _runs: &mut Vec<Run>) {}
     fn proved_row_start(&self) -> Option<SnapshotPosition>;
     fn proved_boundary(&self, byte: usize, affinity: Affinity) -> Option<SnapshotPosition>;
 }

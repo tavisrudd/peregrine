@@ -2703,15 +2703,7 @@ impl Canvas {
                 continue;
             }
             if let Some((region, patch)) = region {
-                let start = run.source.start.max(region.bytes.start);
-                let end = run.source.end.min(region.bytes.end);
-                if start < end {
-                    let rendered = if run.kind == Kind::Copied {
-                        run.rendered.start + start - run.source.start
-                            ..run.rendered.start + end - run.source.start
-                    } else {
-                        run.rendered.clone()
-                    };
+                if let Some(rendered) = run.rendered_intersection(&region.bytes) {
                     patch_byte_span(self, row, rendered.start, rendered.end, *patch);
                 }
                 // A filled row may contain later physical lines. Only its

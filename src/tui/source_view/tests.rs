@@ -11039,3 +11039,35 @@ fn source_worker_mark_handle_cannot_publish_global_history() {
     assert_eq!(global.snapshot().len(), 3);
     fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn region_narrowed_source_whole_buffer_and_copy_use_the_symbol_extent() {
+    let text = "fn before() {}\nfn target() {\n    let boots = 1;\n}\nfn after() {}\n";
+    let (path, link) = temp_source("region-narrow", "rs", text);
+    for width in [100, 54] {
+        let mut view = SourceView::open(&link, width, 30).unwrap();
+        view.wait_for_outline();
+        let index = view
+            .buffer
+            .outline
+            .iter()
+            .position(|symbol| symbol.name == "target")
+            .unwrap();
+        view.narrow_to_symbol(index);
+        let range = view.command_accessible_range().unwrap();
+        assert_eq!(
+            &text[range.clone()],
+            "fn target() {\n    let boots = 1;\n}\n"
+        );
+        mark_state::run(&mut view, Command::MarkWholeBuffer, false);
+        assert_eq!(view.command_source().unwrap().1, range.start);
+        mark_state::run(&mut view, Command::ExchangePointAndMark, false);
+        assert_eq!(view.command_source().unwrap().1, range.end);
+        assert!(view.narrowed());
+        assert_eq!(
+            view.command_region_text(range, false).unwrap(),
+            "fn target() {\n    let boots = 1;\n}\n"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}

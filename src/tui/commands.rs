@@ -178,6 +178,10 @@ pub(super) fn execute(
         EditInEditor => links::edit_in_editor(runtime),
         Suspend => windows::suspend(runtime, ex.output),
         StoreLink => links::store_link(runtime, ex.output),
+        KillRingSave | CopyRegionVisible => {
+            kill::region::run(runtime, ex.output, command == CopyRegionVisible);
+            Ok(Some(Redraw))
+        }
         UpdateModeContent => {
             let result = runtime.navigation.request_mode_update();
             runtime.navigation.echo(result.message().to_owned());
@@ -943,13 +947,15 @@ mod links {
     pub(super) fn store_link(runtime: &mut SessionRuntime, output: &mut UiOutput) -> Executed {
         let nav = &runtime.navigation;
         match store_link::store_link(nav.major_mode(), nav.selected_view().point_place()) {
-            Ok((link, context)) => kill::kill_new(
-                &mut runtime.navigation,
-                &mut runtime.frame.display.presenter,
-                output,
-                &link,
-                &context,
-            ),
+            Ok((link, context)) => {
+                kill::kill_new(
+                    &mut runtime.navigation,
+                    &mut runtime.frame.display.presenter,
+                    output,
+                    &link,
+                    &context,
+                );
+            }
             Err(reason) => interaction_diagnostics::reject(
                 runtime,
                 ViewCommand::StoreLink,

@@ -771,6 +771,15 @@ pub(super) trait SelectedView:
 /// Read-only command capture and scalar operations on the existing window.
 /// The shared executor owns ordering, validation, cancellation and publication.
 pub(super) trait CommandEffects {
+    /// Rendered text for an already captured region, through the shared collector.
+    fn command_region_text(
+        &mut self,
+        _range: Range<usize>,
+        _visible: bool,
+    ) -> Result<String, String> {
+        Err("This buffer has no rendered text".to_owned())
+    }
+
     /// Shared buffer mark authority; entry-only windows have no text mark.
     fn region_marks(&self) -> Option<&MarkRing<Mark>> {
         None

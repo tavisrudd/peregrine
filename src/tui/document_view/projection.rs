@@ -3,10 +3,16 @@
 
 use super::super::keymap::Command;
 use super::position::line_at_or_above;
+use super::search::DocumentSearchRows;
 use super::viewport_preview::PreviewGeometry;
 use super::*;
 use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
+use crate::folds::Fold;
+use crate::org_scan::fold_hides;
+use crate::render::{PositionRenderer, RenderInput};
+use crate::tui::kill::region::collect;
+use std::ops::Range;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
 /// is cut as before and the full render supplies it.
@@ -132,6 +138,101 @@ impl CompanionSettings {
 }
 
 impl App {
+    pub(in crate::tui) fn region_text(
+        &self,
+        range: Range<usize>,
+        visible: bool,
+    ) -> Result<String, String> {
+        let document = self.buffer.prepared_document();
+        let meets_fold = !visible
+            && self.folded.iter().any(|(offset, fold)| {
+                let hidden = self
+                    .outline
+                    .binary_search_by_key(&offset, |heading| heading.offset)
+                    .ok()
+                    .map(|index| {
+                        let subtree_end = self.outline.subtree_end(index);
+                        let next = if fold == Fold::Body {
+                            index + 1
+                        } else {
+                            subtree_end
+                        };
+                        let end = self
+                            .outline
+                            .get(next)
+                            .map_or(self.source.len(), |heading| heading.offset);
+                        let start = if fold == Fold::Children {
+                            self.outline
+                                .get(index + 1)
+                                .map_or(end, |heading| heading.offset)
+                        } else {
+                            self.source[offset..]
+                                .find('\n')
+                                .map_or(end, |at| offset + at + 1)
+                        };
+                        start..end
+                    })
+                    .or_else(|| fold_hides(&self.source, offset, fold));
+                hidden.is_some_and(|hidden| {
+                    hidden.start < hidden.end
+                        && hidden.start + self.source_byte_base < range.end
+                        && range.start < hidden.end + self.source_byte_base
+                })
+            });
+        let mut expanded = RenderOutput::default();
+        let mut base = self.source_byte_base;
+        let view = if meets_fold {
+            // Complete boundary lines retain inline syntax, as viewport slices do.
+            let local = range.start.saturating_sub(base)
+                ..range.end.saturating_sub(base).min(self.source.len());
+            let first = self.source[..local.start]
+                .rfind('\n')
+                .map_or(0, |at| at + 1);
+            let last = self.source[local.end..]
+                .find('\n')
+                .map_or(self.source.len(), |at| local.end + at + 1);
+            if last - first > STAGED_FOLD_BYTES {
+                return Err(
+                    "Not copied: folded region exceeds the synchronous render limit".to_owned(),
+                );
+            }
+            base += first;
+            let folds = Folds::new();
+            let input = RenderInput {
+                theme: faces::current(),
+                source: &self.source[first..last],
+                width: window::render_width(self.rendered_width),
+                color: true,
+                folded: &folds,
+                show_drawers: self.show_drawers,
+                highlight_source_blocks: false,
+                layout: self.paragraph_layout,
+                literals: self.literals.view(first..last),
+                todo: None,
+                meta: self.meta_rows(first == 0 && document.starts_at_body(self.source_byte_base)),
+            };
+            PositionRenderer::default().render_document(
+                document,
+                base,
+                &input,
+                &mut expanded,
+                None,
+                false,
+            );
+            &expanded
+        } else {
+            &self.view
+        };
+        let mut rows = DocumentSearchRows {
+            view,
+            document,
+            base,
+            row_range: 0..view.row_count(),
+            permit: None,
+        };
+        collect(&mut rows, document.position_text(), range)
+    }
+
     /// Source identity survives relayout; the displayed row tuple does not.
     pub(super) fn capture_link_hover(&self) -> Option<HoverWitness> {
         let (row, start, end) = self.hovered_link?;

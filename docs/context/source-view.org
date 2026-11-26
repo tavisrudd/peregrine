@@ -81,6 +81,14 @@ Source attached-view construction exposes capturable native inputs for worker
 return preparation. The existing reload state/map restores each window, and
 worker-view demand is committed only when the visit publishes its replacement.
 
+Source region copy lends the existing search producer's sanitized text and
+literal runs to the shared collector. Physical rows are bounded by the requested
+byte range; visible copy excludes rows hidden by the existing visibility index.
+Copied literal row coordinates are rebased into their physical line's plain
+text, retaining tab expansion and sanitization without another projector.
+=command_accessible_range= derives byte boundaries from the existing symbol
+zoom and line starts, so mark-whole-buffer also respects source narrowing.
+
 * Modules
 
 Owned source resume preparation captures its window before applying a target,

@@ -1499,8 +1499,19 @@ pub(super) trait WindowPaint {
 pub(super) trait RegionWindow: CommandEffects + CursorWindow {
     #[inline]
     fn region_paint(&self, layout: &FrameLayout, buffer: Option<BufferId>) -> Option<RegionPaint> {
+        if !layout.active || layout.tree {
+            return None;
+        }
+        self.region_capture(layout, buffer)
+    }
+
+    fn region_capture(
+        &self,
+        layout: &FrameLayout,
+        buffer: Option<BufferId>,
+    ) -> Option<RegionPaint> {
         let marks = self.region_marks()?;
-        if !marks.active() || !layout.active || layout.tree {
+        if !marks.active() {
             return None;
         }
         active_region_paint(self, marks, layout, buffer?)

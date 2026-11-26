@@ -367,6 +367,8 @@ pub(crate) enum Command {
     /// Show `*help*`, the keys of the buffer on screen and every buffer.
     Help,
     PopMark,
+    KillRingSave,
+    CopyRegionVisible,
     SetMark,
     ExchangePointAndMark,
     MarkWholeBuffer,
@@ -908,6 +910,7 @@ impl Keymap {
         for (key, command) in [
             ("C-SPC", Command::SetMark),
             ("v", Command::SetMark),
+            ("M-w", Command::KillRingSave),
             ("C-x C-x", Command::ExchangePointAndMark),
             ("x x", Command::ExchangePointAndMark),
             ("C-x h", Command::MarkWholeBuffer),
@@ -917,6 +920,10 @@ impl Keymap {
             ("x SPC", Command::PopGlobalMark),
         ] {
             map.bind_kbd(key, command).unwrap();
+        }
+        for key in ["w", "y"] {
+            map.bind_kbd_in(Scope::Minor(Mode::Region), key, Command::KillRingSave)
+                .unwrap();
         }
         for key in ["C-g", "ESC"] {
             map.bind_kbd_in(Scope::Minor(Mode::Region), key, Command::DeactivateMark)
@@ -2212,6 +2219,8 @@ builtin_identities! {
     Widen => Id::global("widen"),
     NarrowToSubtreeToggle => Id::global("outline-narrow-to-subtree-toggle"),
     PopMark => Id::global("pop-to-mark-command"),
+    KillRingSave => Id::global("kill-ring-save"),
+    CopyRegionVisible => Id::global("copy-region-visible"),
     SetMark => Id::global("set-mark-command"),
     ExchangePointAndMark => Id::global("exchange-point-and-mark"),
     MarkWholeBuffer => Id::global("mark-whole-buffer"),
@@ -2690,6 +2699,12 @@ impl Command {
                 "Widen when the window is narrowed, and otherwise narrow to the subtree at point (from the tree, the selected entry). Narrowing is the window's zoom: a subtree narrowed here, a --zoom section and a source view's symbol all count as narrowed, and the toggle widens to the whole buffer rather than one level; use core/outline-narrow-to-subtree to narrow to another subtree directly."
             }
             Self::Help => "Show *help*: every key, with the keys of the buffer it was opened from.",
+            Self::KillRingSave => {
+                "Copy the region as rendered, including folded bodies, and deactivate the mark on success."
+            }
+            Self::CopyRegionVisible => {
+                "Copy the region as rendered with folded bodies omitted, and deactivate the mark on success."
+            }
             Self::SetMark => {
                 "Set the mark at point and activate the region; repeated, toggle activation."
             }
@@ -3302,6 +3317,8 @@ impl Command {
             | Self::ShowMarks
             | Self::ShowFileMarks
             | Self::PopMark
+            | Self::KillRingSave
+            | Self::CopyRegionVisible
             | Self::SetMark
             | Self::ExchangePointAndMark
             | Self::MarkWholeBuffer

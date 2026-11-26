@@ -3533,3 +3533,30 @@ fn shift_selection_evidence_saturates_trace_length() {
     assert_eq!(evidence.sequence_len, u32::MAX);
     assert!(evidence.shift_translated);
 }
+
+#[test]
+fn region_copy_has_a_global_alt_w_binding() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    map.set_modes(&ORG_MODE, &[]);
+    let Resolution::Command(command) =
+        map.feed(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT))
+    else {
+        panic!("M-w must run region copy");
+    };
+    assert_eq!(
+        command.identity().render(NameDisplay::Qualified),
+        "core/kill-ring-save"
+    );
+    map.set_modes(&ORG_MODE, &[Mode::Region]);
+    for ch in ['w', 'y'] {
+        assert_eq!(
+            map.feed(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE)),
+            Resolution::Command(command)
+        );
+    }
+    map.set_modes(&ORG_MODE, &[Mode::Region, Mode::Minibuffer, Mode::Isearch]);
+    assert_eq!(
+        map.feed(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::NONE)),
+        Resolution::Command(Command::InputSelfInsert)
+    );
+}

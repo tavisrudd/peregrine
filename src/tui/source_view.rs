@@ -1,5 +1,6 @@
 use super::async_open::{WorkerJob, WorkerPermit};
 use super::buffer::CommandEffects;
+use super::kill::region::collect;
 use super::mark_state;
 use crate::document::OrgCapabilities as _;
 use crate::document::diagnostics::Diagnostics;
@@ -294,6 +295,8 @@ struct SourceSearch {
 struct SourceSearchRows<'a> {
     view: &'a mut SourceView,
     proof_line: Option<usize>,
+    visible_only: bool,
+    copy_rows: Option<Range<usize>>,
     permit: Option<&'a WorkerPermit>,
 }
 
@@ -329,6 +332,27 @@ impl super::search_ui::SearchTextProducer for SourceSearchProducer<'_> {
         &self.text
     }
 
+    fn displayed_runs(&self, runs: &mut Vec<provenance::Run>) {
+        if let Some(literal) = self.literal {
+            for row in &literal.rows {
+                for run in &row.positions {
+                    let mut run = run.clone();
+                    run.rendered.start += row.plain_bytes.start;
+                    run.rendered.end += row.plain_bytes.start;
+                    run.source.start += self.source_start;
+                    run.source.end += self.source_start;
+                    runs.push(run);
+                }
+            }
+        } else if self.identity {
+            runs.push(provenance::Run {
+                kind: provenance::Kind::Copied,
+                rendered: 0..self.text.len(),
+                source: self.source_start..self.source_start + self.text.len(),
+            });
+        }
+    }
+
     fn proved_row_start(&self) -> Option<SnapshotPosition> {
         self.proved_boundary(0, Affinity::Before)
     }
@@ -355,7 +379,9 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
         Self: 'a;
 
     fn row_range(&self) -> Range<usize> {
-        self.view.search_row_range()
+        self.copy_rows
+            .clone()
+            .unwrap_or_else(|| self.view.search_row_range())
     }
 
     fn check(&mut self) -> Result<(), String> {
@@ -363,7 +389,10 @@ impl super::search_ui::SearchRows for SourceSearchRows<'_> {
     }
 
     fn producer(&mut self, row: usize, prove_boundaries: bool) -> Option<Self::Producer<'_>> {
-        if row == 0 || row > self.view.buffer.total {
+        if row == 0
+            || row > self.view.buffer.total
+            || (self.visible_only && self.view.visible.row_of(row).is_none())
+        {
             return None;
         }
         let source_start = *self.view.buffer.line_starts.get(row - 1)?;
@@ -3447,12 +3476,18 @@ impl SourceView {
             .as_ref()
             .filter(|position| {
                 position.belongs_to(&self.buffer.resource)
-                    && self
+                    && (self
                         .buffer
                         .line_starts
                         .partition_point(|start| *start <= position.byte())
                         .max(1)
                         == self.point
+                        || self.zoom_extent().is_some_and(|(_, last)| {
+                            self.point == last
+                                && self
+                                    .command_accessible_range()
+                                    .is_some_and(|range| position.byte() == range.end)
+                        }))
             })
             .cloned()
             .or_else(|| {
@@ -4686,7 +4721,23 @@ impl SourceView {
     fn restore_mark(&mut self, mark: Mark) {
         self.cursor_visibility.explicit_motion();
         self.visual_point = None;
-        self.point = mark.source_line.clamp(1, self.buffer.total.max(1));
+        let end_line = self
+            .zoom_extent()
+            .filter(|_| {
+                mark.exact
+                    .as_ref()
+                    .and_then(SnapshotPosition::literal)
+                    .is_some_and(|point| {
+                        point.belongs_to(&self.buffer.resource)
+                            && self
+                                .command_accessible_range()
+                                .is_some_and(|range| point.byte() == range.end)
+                    })
+            })
+            .map(|(_, last)| last);
+        self.point = end_line
+            .unwrap_or(mark.source_line)
+            .clamp(1, self.buffer.total.max(1));
         if let Some(position) = mark
             .exact
             .as_ref()
@@ -5306,6 +5357,8 @@ impl SourceView {
             let mut corpus = SourceSearchRows {
                 view: self,
                 proof_line: None,
+                visible_only: false,
+                copy_rows: None,
                 permit: None,
             };
             session.complete_selected_word_from(&mut corpus)
@@ -9431,6 +9484,45 @@ impl SourceView {
 }
 
 impl buffer::CommandEffects for SourceView {
+    fn command_region_text(
+        &mut self,
+        range: Range<usize>,
+        visible: bool,
+    ) -> Result<String, String> {
+        let resource = self.buffer.resource.clone();
+        let source = resource.text().map_err(|error| error.to_string())?;
+        let first = self
+            .buffer
+            .line_starts
+            .partition_point(|byte| *byte <= range.start)
+            .max(1);
+        let last = self
+            .buffer
+            .line_starts
+            .partition_point(|byte| *byte < range.end);
+        let mut rows = SourceSearchRows {
+            view: self,
+            proof_line: None,
+            visible_only: visible,
+            copy_rows: Some(first..last.saturating_add(1)),
+            permit: None,
+        };
+        collect(&mut rows, source, range)
+    }
+
+    fn command_accessible_range(&self) -> Option<Range<usize>> {
+        let (first, last) = self.zoom_extent().unwrap_or((1, self.buffer.total));
+        Some(
+            *self.buffer.line_starts.get(first.checked_sub(1)?)?
+                ..self
+                    .buffer
+                    .line_starts
+                    .get(last)
+                    .copied()
+                    .unwrap_or(self.buffer.resource.bytes.len()),
+        )
+    }
+
     fn region_marks(&self) -> Option<&MarkRing<Mark>> {
         Some(&self.buffer.marks)
     }
