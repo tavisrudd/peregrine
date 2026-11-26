@@ -576,3 +576,52 @@ fn shift_selection_focused_tree_does_not_activate_contents() {
             .active()
     );
 }
+
+#[test]
+fn shift_selection_page_keys_move_point_through_the_named_motion_path() {
+    for create in [session, rust_session] {
+        for width in [100, 54] {
+            for (code, command) in [
+                (KeyCode::PageDown, Command::HalfPageDown),
+                (KeyCode::PageUp, Command::HalfPageUp),
+            ] {
+                let fixture = Fixture::new("shift-page");
+                let mut runtime = create(&fixture, width);
+                let mut locals = Locals::new(&runtime);
+                if code == KeyCode::PageUp {
+                    locals.run(&mut runtime, Command::End, named()).unwrap();
+                }
+                let before = runtime.navigation.selected_view().command_mark().unwrap();
+                let key = KeyEvent::new(code, KeyModifiers::SHIFT);
+                locals
+                    .run(
+                        &mut runtime,
+                        command,
+                        Invocation {
+                            key: Some(key),
+                            shift_translated: true,
+                            ..named()
+                        },
+                    )
+                    .unwrap();
+                assert!(
+                    !runtime
+                        .navigation
+                        .selected_view()
+                        .command_mark()
+                        .unwrap()
+                        .same_location(&before),
+                    "{command:?} at width {width}"
+                );
+                assert!(
+                    runtime
+                        .navigation
+                        .selected_view()
+                        .region_marks()
+                        .unwrap()
+                        .active()
+                );
+            }
+        }
+    }
+}

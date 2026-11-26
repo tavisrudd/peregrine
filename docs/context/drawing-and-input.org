@@ -3327,7 +3327,9 @@ minibuffers keep exact modifiers even for shared page commands. Resolution
 evidence carries the translation into the shared executor. Named motions
 are unshifted. Printable normalization and explicit BackTab bindings retain
 their existing rules. Legacy xterm modified arrows and CSI-u reports use the
-same terminal decoder and resolver.
+same terminal decoder and resolver. Modified page keys use the shared named
+motion path; the existing physical-input classifier reserves page bursts for
+unmodified events.
 
 The generic mark policy runs once before command movement. Search and directory
 entry input return before this executor, and focused trees are excluded through

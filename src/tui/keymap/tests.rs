@@ -3471,10 +3471,7 @@ fn shift_selection_resolution_preserves_overrides_prefixes_and_exclusive_maps() 
         );
         assert!(map.last_resolution().unwrap().shift_translated);
     }
-    assert_eq!(
-        map.scroll_burst_command(shifted(KeyCode::PageDown)),
-        Some(Command::HalfPageDown)
-    );
+    assert_eq!(map.scroll_burst_command(shifted(KeyCode::PageDown)), None);
     map.bind_kbd("S-<down>", Command::End).unwrap();
     assert_eq!(
         map.feed(shifted(KeyCode::Down)),

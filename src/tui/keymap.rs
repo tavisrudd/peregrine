@@ -5,11 +5,15 @@
 use crate::command_name::{Name, NameDisplay, Namespace};
 use crate::document::OrgCapabilities as _;
 use crate::mode::ModeCapabilities as _;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use pere_core::mode::{MajorMode, MinorMode};
 use std::{collections::HashMap, sync::Arc};
 
-use super::input_orchestration::{ActiveFor, MinorModeFacts, MinorModes, active_minor_modes};
+use super::input_orchestration::{
+    ActiveFor, MinorModeFacts, MinorModes, ScrollBurst, active_minor_modes,
+};
 use super::window::WindowId;
 
 mod minor;
@@ -1963,6 +1967,7 @@ impl Keymap {
     /// The command of a fresh key whose binding runs the page burst
     /// ([`KeyNode::scroll_burst`]), resolved as dispatch resolves it.
     pub(super) fn scroll_burst_command(&self, key: KeyEvent) -> Option<Command> {
+        ScrollBurst::from_event(&Event::Key(key))?;
         if self.override_lookup(key.into()).is_some() {
             return None;
         }
