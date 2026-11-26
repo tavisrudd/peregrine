@@ -2,6 +2,7 @@ use super::*;
 use crate::entry_source::EntryPreviewPlacement;
 use crate::tui::ScreenSize;
 use crate::tui::entry_view::{HistoryDirection, Opening};
+use std::time::Instant;
 
 fn identities() -> [RuntimeId; 2] {
     use crate::tui::buffer_store::{BufferStore, Provisional, ResourceKey};
@@ -619,6 +620,7 @@ fn directory_row_double_click_uses_keymap_and_enter_acceptance() {
                 .0
                 .ends_with(name)
         );
+        nav.app.entries.as_mut().unwrap().repeat_pointer_click(true);
         // Selection can move the tree below a preview at phone width.
         nav.app
             .draw_in(&mut Canvas::new(width, 30), layout)
@@ -716,6 +718,7 @@ fn first_row_click(
             .0
             .ends_with(name)
     );
+    nav.app.entries.as_mut().unwrap().repeat_pointer_click(true);
     (fixture, nav, map, layout, mouse)
 }
 

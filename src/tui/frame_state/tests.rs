@@ -794,6 +794,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             wheel_window: None,
             page_ramp: PageRamp::default(),
             drag: None,
+            clicks: Default::default(),
             divider_hover: None,
             hover_window: None,
         },
@@ -9179,4 +9180,45 @@ fn shift_selection_deferred_translation_belongs_to_its_command_event() {
     input.deferred_shift_translation = Some((ViewCommand::LineDown, true));
     input.cancel_deferred(ViewCommand::LineDown);
     assert!(input.deferred_shift_translation.is_none());
+}
+
+#[test]
+fn frame_click_counter_retains_only_timing_count_cell_and_owner() {
+    let mut clicks = super::ClickCounter::default();
+    let owner = super::ClickOwner {
+        target: window::MouseTarget::Window(window::WindowId::at(0)),
+        runtime: None,
+    };
+    let now = Instant::now();
+    assert_eq!(clicks.press((3, 4), now, owner), 1);
+    assert_eq!(
+        clicks.press((3, 4), now + Duration::from_millis(100), owner),
+        2
+    );
+    assert_eq!(
+        clicks.press((3, 4), now + Duration::from_millis(200), owner),
+        3
+    );
+    assert_eq!(
+        clicks.press((4, 4), now + Duration::from_millis(210), owner),
+        1
+    );
+    assert_eq!(
+        clicks.press((4, 4), now + Duration::from_millis(611), owner),
+        1
+    );
+    let other = super::ClickOwner {
+        target: window::MouseTarget::Companion(window::WindowId::at(0)),
+        ..owner
+    };
+    assert_eq!(
+        clicks.press((4, 4), now + Duration::from_millis(612), other),
+        1
+    );
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..100 {
+            clicks.press((4, 4), now, other);
+        }
+    });
+    assert_eq!(allocations, 0);
 }

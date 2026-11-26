@@ -126,6 +126,7 @@ fn tree_double_click_opens_selected_heading() {
     assert!(app.tree_mouse(click));
     assert!(app.tree_only());
     assert_eq!(app.tree_cache.as_ref().unwrap().cursor, 2);
+    app.tree_cache.as_mut().unwrap().repeated_click = true;
     assert!(app.tree_mouse(click));
     assert!(!app.tree_only());
     assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
@@ -139,7 +140,9 @@ fn tree_double_click_opens_selected_heading() {
         row: (HEADER_ROWS + 1) as u16,
         ..click
     };
+    app.tree_cache.as_mut().unwrap().repeated_click = false;
     assert!(app.tree_mouse(root));
+    app.tree_cache.as_mut().unwrap().repeated_click = true;
     assert!(app.tree_mouse(root));
     assert!(!app.tree_only());
     assert_eq!(app.heading_at_cursor().unwrap().title, "Root");
@@ -147,7 +150,9 @@ fn tree_double_click_opens_selected_heading() {
     app.move_point(1);
     assert_eq!(app.view.source_lines[app.cursor], Some(3));
     app.enter_tree();
+    app.tree_cache.as_mut().unwrap().repeated_click = false;
     assert!(app.tree_mouse(root));
+    app.tree_cache.as_mut().unwrap().repeated_click = true;
     assert!(app.tree_mouse(root));
     assert_eq!(app.view.source_lines[app.cursor], Some(2));
 }

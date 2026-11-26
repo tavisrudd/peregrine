@@ -69,8 +69,7 @@ fn first_tree_search_edit_returns_while_label_producer_is_held() {
             width: 80,
         },
         end,
-        std::time::Instant::now(),
-        true,
+        true
     ));
     assert_eq!(app.tree_search().unwrap().query, "ta");
     assert_eq!(app.tree_cache.as_ref().unwrap().cursor, origin);

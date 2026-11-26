@@ -852,6 +852,7 @@ fn routed_companion_clicks_select_front_matter_and_ignore_the_header() {
             window::synchronize_companion(&mut app);
             assert_eq!(app.companion().unwrap().cursor, 0);
             assert_eq!(app.cursor, 0);
+            app.companion_mut().unwrap().repeated_click = true;
             assert!(app.tree_mouse(first));
             assert!(!app.tree_only());
             assert_eq!(app.cursor, 0);

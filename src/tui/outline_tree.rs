@@ -18,11 +18,7 @@ use crate::retirement::Retired;
 use crate::worker::WorkerPermit;
 use crossterm::event::KeyEvent;
 use std::hash::Hash;
-use std::{
-    borrow::Cow,
-    ops::Range,
-    time::{Duration, Instant},
-};
+use std::{borrow::Cow, ops::Range};
 
 /// A prepared label and the optional decoration inserted at a byte boundary.
 pub(super) struct TreeLabelParts<'a> {
@@ -486,7 +482,6 @@ impl Companion {
         cell: (usize, usize),
         viewport: TreeViewport,
         end: usize,
-        now: Instant,
         consume_double: bool,
     ) -> bool {
         if self.search.is_some() && !self.search_ready() {
@@ -494,7 +489,7 @@ impl Companion {
         }
         let double = self
             .tree
-            .click(cell, viewport, end, now, consume_double)
+            .click(cell, viewport, end, consume_double)
             .is_some();
         if double || self.tree.last_click.is_some() {
             self.previewed = None;
@@ -642,7 +637,8 @@ pub(super) struct OutlineTree {
     pub range_start: usize,
     pub range_end: usize,
     pub recenter: RecenterCycle,
-    pub last_click: Option<((usize, usize), usize, Instant)>,
+    pub last_click: Option<usize>,
+    pub repeated_click: bool,
     staged_paint: Option<(usize, usize)>,
     accepted_paint: Option<(usize, usize)>,
     staged_extents: Vec<(usize, usize)>,
@@ -657,6 +653,7 @@ impl OutlineTree {
             range_end: count,
             recenter: RecenterCycle::default(),
             last_click: None,
+            repeated_click: false,
             staged_paint: None,
             accepted_paint: None,
             staged_extents: Vec::new(),
@@ -709,22 +706,13 @@ impl OutlineTree {
         (row >= self.range_start && row < end.min(self.range_end)).then_some(row)
     }
     /// Take a timely second click on the first click's screen cell.
-    pub fn double_click(
-        &mut self,
-        cell: (usize, usize),
-        now: Instant,
-        consume: bool,
-    ) -> Option<usize> {
-        let (previous, row, at) = self.last_click?;
-        if previous != cell || now.saturating_duration_since(at) > Duration::from_millis(400) {
+    pub fn double_click(&mut self, consume: bool) -> Option<usize> {
+        let row = self.last_click?;
+        if !self.repeated_click {
             self.last_click = None;
             return None;
         }
-        self.last_click = if consume {
-            None
-        } else {
-            Some((cell, row, now))
-        };
+        self.last_click = (!consume).then_some(row);
         self.cursor = row;
         Some(row)
     }
@@ -735,10 +723,9 @@ impl OutlineTree {
         cell: (usize, usize),
         viewport: TreeViewport,
         end: usize,
-        now: Instant,
         consume_double: bool,
     ) -> Option<usize> {
-        if let Some(row) = self.double_click(cell, now, consume_double) {
+        if let Some(row) = self.double_click(consume_double) {
             return Some(row);
         }
         let Some(row) = self.row_at(cell.1, viewport, end) else {
@@ -746,7 +733,7 @@ impl OutlineTree {
             return None;
         };
         self.cursor = row;
-        self.last_click = Some((cell, row, now));
+        self.last_click = Some(row);
         None
     }
     /// Draw the visible rows. `focused` is keyboard focus in the tree;

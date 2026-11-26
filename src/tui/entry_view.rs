@@ -3928,12 +3928,7 @@ impl EntryWindow {
             || self.accepting
             || self.preview.interaction_waiting()
     }
-    pub(super) fn pointer_select(
-        &mut self,
-        cell: (usize, usize),
-        viewport: TreeViewport,
-        now: std::time::Instant,
-    ) -> bool {
+    pub(super) fn pointer_select(&mut self, cell: (usize, usize), viewport: TreeViewport) -> bool {
         let Some(row) = self
             .tree
             .row_at(cell.1, viewport, self.projection.rows.len())
@@ -3944,7 +3939,7 @@ impl EntryWindow {
             return false;
         };
         self.tree
-            .click(cell, viewport, self.projection.rows.len(), now, true);
+            .click(cell, viewport, self.projection.rows.len(), true);
         self.click_target = self.projection.rows[row]
             .target
             .as_ref()
@@ -3952,17 +3947,16 @@ impl EntryWindow {
         self.select_index(index);
         true
     }
+    pub(super) fn repeat_pointer_click(&mut self, repeated: bool) {
+        self.tree.repeated_click = repeated;
+    }
     pub(super) fn clear_segment_click(&mut self) {
         self.click_target = None;
         self.tree.last_click = None;
     }
-    pub(super) fn pointer_double_click(
-        &mut self,
-        cell: (usize, usize),
-        now: std::time::Instant,
-    ) -> Option<PathBuf> {
+    pub(super) fn pointer_double_click(&mut self) -> Option<PathBuf> {
         let target = self.click_target.take();
-        self.tree.double_click(cell, now, true)?;
+        self.tree.double_click(true)?;
         self.tree.cursor = self.selectable.get(self.selected).copied().unwrap_or(0);
         // The detector's row may belong to an older projection. Only the
         // retained path may authorize acceptance in the current one.

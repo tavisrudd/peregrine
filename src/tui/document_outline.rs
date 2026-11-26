@@ -1701,7 +1701,6 @@ impl App {
                         width: body.unwrap().visible.width,
                     },
                     end,
-                    Instant::now(),
                     true,
                 ) {
                     self.exit_tree_with_selection(true);

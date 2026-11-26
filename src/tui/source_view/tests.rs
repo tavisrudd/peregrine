@@ -991,6 +991,7 @@ fn source_routed_clicks_select_front_matter_and_ignore_the_header() {
         view.wait_for_search_work();
         assert_eq!(view.tree.cursor, 0);
         assert_eq!(view.point, 1);
+        view.tree.repeated_click = true;
         view.handle(Event::Mouse(first));
         view.wait_for_search_work();
         assert!(!view.tree_only());

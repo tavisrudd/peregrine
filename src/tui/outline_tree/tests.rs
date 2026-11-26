@@ -284,18 +284,13 @@ fn tree_click_ignores_chrome_and_consumes_a_document_double_click() {
         height: 3,
         width: 54,
     };
-    let now = Instant::now();
-    assert_eq!(tree.click((0, 2), view, 5, now, true), None);
+    assert_eq!(tree.click((0, 2), view, 5, true), None);
+    tree.repeated_click = true;
     assert_eq!(tree.cursor, 1);
-    assert_eq!(
-        tree.click((0, 2), view, 5, now + Duration::from_millis(100), true),
-        Some(1)
-    );
-    assert_eq!(
-        tree.click((0, 2), view, 5, now + Duration::from_millis(200), true),
-        None
-    );
-    assert_eq!(tree.click((0, 4), view, 5, now, true), None);
+    assert_eq!(tree.click((0, 2), view, 5, true), Some(1));
+    assert_eq!(tree.click((0, 2), view, 5, true), None);
+    tree.repeated_click = false;
+    assert_eq!(tree.click((0, 4), view, 5, true), None);
     assert_eq!(tree.cursor, 1);
     assert!(tree.last_click.is_none());
 }
@@ -313,18 +308,13 @@ fn double_click_retains_first_row_after_viewport_moves() {
         height: 3,
         width: 54,
     };
-    let now = Instant::now();
-    assert_eq!(tree.click((3, 2), first, 8, now, true), None);
-    assert_eq!(
-        tree.click((3, 2), moved, 8, now + Duration::from_millis(100), true),
-        Some(1)
-    );
+    assert_eq!(tree.click((3, 2), first, 8, true), None);
+    tree.repeated_click = true;
+    assert_eq!(tree.click((3, 2), moved, 8, true), Some(1));
     assert_eq!(tree.cursor, 1);
-    assert_eq!(tree.click((3, 5), moved, 8, now, true), None);
-    assert_eq!(
-        tree.click((4, 5), moved, 8, now + Duration::from_millis(100), true),
-        None
-    );
+    tree.repeated_click = false;
+    assert_eq!(tree.click((3, 5), moved, 8, true), None);
+    assert_eq!(tree.click((4, 5), moved, 8, true), None);
 }
 
 #[test]

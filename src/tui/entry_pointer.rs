@@ -10,7 +10,7 @@ use super::{
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use pere_core::mode::MajorMode;
-use std::{path::PathBuf, time::Instant};
+use std::path::PathBuf;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum RootChange {
@@ -250,8 +250,7 @@ pub(super) fn dispatch_double(
     {
         return None;
     }
-    let target = entries
-        .pointer_double_click((mouse.column as usize, mouse.row as usize), Instant::now())?;
+    let target = entries.pointer_double_click()?;
     super::interaction_context::command(Command::EntrySelectOrAcceptRow, entries.root());
     super::pointer_context::capture(
         layout,
@@ -310,7 +309,6 @@ fn dispatch_entries(
     let column = mouse.column as usize;
     let row = mouse.row as usize;
     let rect = current.allocation;
-    let now = Instant::now();
     if matches!(
         mouse.kind,
         MouseEventKind::Moved | MouseEventKind::Down(MouseButton::Left)
@@ -442,7 +440,6 @@ fn dispatch_entries(
             height: rect.height,
             width: rect.width,
         },
-        now,
     );
     if selected {
         super::pointer_context::capture(

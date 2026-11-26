@@ -204,11 +204,15 @@ fn segment_press_is_not_a_row_acceptance_or_a_double_click() {
             width: rect.width,
         };
         // Select the row first, allowing its preview to change the allocation.
-        assert!(scene.nav.app.entries.as_mut().unwrap().pointer_select(
-            (0, scene.press.row as usize),
-            viewport,
-            Instant::now() - Duration::from_secs(1),
-        ));
+        assert!(
+            scene
+                .nav
+                .app
+                .entries
+                .as_mut()
+                .unwrap()
+                .pointer_select((0, scene.press.row as usize), viewport)
+        );
         let deadline = Instant::now() + Duration::from_secs(10);
         while scene.nav.app.entries.as_ref().unwrap().waiting() {
             scene.nav.app.entries.as_mut().unwrap().poll();
@@ -253,8 +257,7 @@ fn segment_press_is_not_a_row_acceptance_or_a_double_click() {
                 body_start: rect.y,
                 height: rect.height,
                 width: rect.width
-            },
-            Instant::now(),
+            }
         ));
         scene.paint();
         stage(&mut scene.nav, scene.layout);
@@ -293,7 +296,7 @@ fn segment_press_is_not_a_row_acceptance_or_a_double_click() {
                 .as_mut()
                 .unwrap()
                 .tree
-                .double_click(cell, Instant::now(), false)
+                .double_click(false)
                 .is_none()
         );
         assert!(
@@ -303,7 +306,7 @@ fn segment_press_is_not_a_row_acceptance_or_a_double_click() {
                 .entries
                 .as_mut()
                 .unwrap()
-                .pointer_double_click(cell, Instant::now())
+                .pointer_double_click()
                 .is_none()
         );
     }
@@ -321,8 +324,7 @@ fn directory_preview_segments_require_its_committed_frame() {
                 body_start: rect.y,
                 height: rect.height,
                 width: rect.width
-            },
-            Instant::now()
+            }
         ));
         let deadline = Instant::now() + Duration::from_secs(10);
         while scene.nav.app.entries.as_ref().unwrap().waiting() {

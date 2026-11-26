@@ -6859,7 +6859,6 @@ impl SourceView {
                                 width: body.visible.x + body.visible.width - body.origin.0,
                             },
                             self.tree_levels.len(),
-                            Instant::now(),
                             false,
                         ) {
                             self.accept_tree();

@@ -230,6 +230,7 @@ pub(super) struct FrameInput {
     pub page_ramp: PageRamp,
     /// A row, column or companion boundary drag in progress.
     pub drag: Option<FrameDrag>,
+    pub clicks: ClickCounter,
     /// The window or companion boundary under the pointer.
     pub divider_hover: Option<window::MouseTarget>,
     /// The window other than the selected one whose link the pointer
@@ -764,6 +765,32 @@ impl FrameInput {
             self.interaction_timing
                 .cancel_pending(interaction_statistics::Outcome::Cancelled, Instant::now());
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct ClickOwner {
+    pub target: window::MouseTarget,
+    pub runtime: Option<super::buffer_store::RuntimeId>,
+}
+
+/// Timing and count only; each tree retains its own first-row payload.
+#[derive(Default)]
+pub(super) struct ClickCounter {
+    last: Option<((usize, usize), Instant, u8, ClickOwner)>,
+}
+impl ClickCounter {
+    pub(super) fn press(&mut self, cell: (usize, usize), now: Instant, owner: ClickOwner) -> u8 {
+        let count = self
+            .last
+            .filter(|&(previous, at, _, target)| {
+                previous == cell
+                    && target == owner
+                    && now.saturating_duration_since(at) <= Duration::from_millis(400)
+            })
+            .map_or(1, |(_, _, count, _)| count.saturating_add(1));
+        self.last = Some((cell, now, count, owner));
+        count
     }
 }
 
@@ -1506,6 +1533,31 @@ impl SessionRuntime {
             .input
             .keymap
             .set_modes(self.navigation.major_mode(), &minors);
+    }
+
+    pub(super) fn count_pointer_click(&mut self, mouse: MouseEvent, target: window::MouseTarget) {
+        if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+            return;
+        }
+        let count = self.frame.input.clicks.press(
+            (mouse.column as usize, mouse.row as usize),
+            Instant::now(),
+            ClickOwner {
+                target,
+                runtime: self
+                    .navigation
+                    .displayed_identity
+                    .as_ref()
+                    .and_then(|id| id.runtime()),
+            },
+        );
+        let view = self.navigation.selected_view_mut();
+        if let Some(tree) = view.companion_mut() {
+            tree.repeated_click = count > 1;
+        }
+        if let Some(entries) = view.entry_window() {
+            entries.repeat_pointer_click(count > 1);
+        }
     }
 
     /// Mouse input on the divider between two windows, or any mouse input

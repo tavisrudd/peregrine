@@ -7037,6 +7037,7 @@ fn run_core_loop(
                         {
                             break 'turn Ok(Continue);
                         }
+                        runtime.count_pointer_click(mouse, routed.target);
                         let early_entry = if mouse.kind == MouseEventKind::Down(MouseButton::Left)
                             && mouse.modifiers.is_empty()
                             && runtime.frame.input.overlay.is_none()
