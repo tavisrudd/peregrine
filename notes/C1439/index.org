@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1439
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: WAITING
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 :CLOCK:
 CLOCK: [2026-11-25 Wed 18:28]--[2026-11-25 Wed 18:30] => 0:02
 CLOCK: [2026-11-25 Wed 18:33]--[2026-11-25 Wed 19:20] => 0:47
+CLOCK: [2026-11-26 Thu 15:20]--[2026-11-26 Thu 15:34] => 0:14
+CLOCK: [2026-11-26 Thu 15:45]--[2026-11-26 Thu 15:49] => 0:04
+CLOCK: [2026-11-26 Thu 15:50]--[2026-11-26 Thu 16:16] => 0:26
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -38,6 +41,28 @@ CLOCK: [2026-11-25 Wed 18:33]--[2026-11-25 Wed 19:20] => 0:47
 - Clock-out [2026-11-25 Wed 19:20]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a21577-6145-7bb3-9b48-b1a0c49a8727
+- Clock-in [2026-11-26 Thu 15:20]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
+- Clock-out [2026-11-26 Thu 15:34]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
+- Clock-in [2026-11-26 Thu 15:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
+- Clock-out [2026-11-26 Thu 15:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
+- Clock-in [2026-11-26 Thu 15:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
+- Clock-out [2026-11-26 Thu 16:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
+- Card state STARTED → WAITING [2026-11-26 Thu 16:25]
+  Note: Core landed (95baa5a9a..3fd04e66d); table-cell and nested-list copy rule awaits Tavis (provisional rule in copy_span)
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
 #+title: C1439 — Copy the region as rendered with M-w
 #+date: 2026-11-24
@@ -294,8 +319,12 @@ All six captured screenshots were opened: the active Org region is shaded
 at each width, successful copying clears the shading, link styling and fold
 markers remain correct, and the Rust body retains syntax colors and
 indentation. The copy echo fits the terminal row. The private server and
-all its viewers are stopped. Visible-copy terminal checks await the global
-command registration entry.
+all its viewers are stopped. Visible copy through M-x also passes at both widths after global
+registration. Actual OSC 52 payloads omit the folded body, retain link
+descriptions and generated title text, and agree across widths. The active,
+palette and copied screenshots were opened at both widths: the palette
+shows copy-region-visible, success clears shading, and the fold stays
+closed. The private server and its viewers are stopped.
 
 The implementation commit after rebasing onto C1440 is c02fa2b1c, with
 net +432 production source lines.
@@ -347,28 +376,169 @@ still awaits global registration and the table/indentation decision.
 :ADDED: [2026-11-25 Wed 19:20]
 :END:
 
-Session-end checkpoint: branch codex/codex-2/C1439 is clean at
-71da42f00. The final commit is a red WIP containing the pending M-x
-registration regression. Earlier commits are c02fa2b1c (copy commands,
-net +432 production lines), f70f0f461 (literal context, net +15), and
-7d2865099 (Shift-selection clipboard test, no production lines).
+Review round 1 is code-complete at 3fd04e66d on
+codex/codex-2/C1439, rebased onto main 95baa5a9a. The separator-loss,
+partial-render, row-bound, fold-policy duplication, source-search fields
+and clamping-feedback findings are addressed. The intentional red WIP is
+folded into the registry implementation commit. The current loc_split
+production delta is +484, below the +500 stop rule.
 
-Done: shared Run intersection and region capture; both copy collectors;
-fold-aware retained-row reuse and bounded private slices; clipboard bound,
-clamp echo and success-only deactivation; region-mode bindings; generated
-rows, raw drawers, source narrowing and literal block context. Rebased onto
-main with C1440. Default and ext clippy pass. Focused copy, projection and
-real-frame Shift-selection tests pass. The fast instruction guard passes.
-Private tmux OSC 52 checks pass in Org, Markdown and Rust at 100 and 54
-columns; all screenshots were opened. Private viewers and server stopped.
+Fmt, focused tests, default/ext clippy, the signal-reset exact-tip ledger,
+and the private 54-column emphasis-wrap clipboard check pass. The opened
+screenshot shows the wrapped paragraph and cleared region shading. The
+pinned instruction guard's Rust phone-width flag is accepted by the
+supervisor under the RUNBOOK code-layout floor; re-review is pending. Cargo.lock and src/tui.rs are unchanged.
 
-Failing test: region_copy_commands_are_available_to_m_x_for_every_text_mode
-fails because GLOBAL in src/tui/keymap/registry.rs lacks KillRingSave and
-CopyRegionVisible. That production file was not explicitly granted; the
-scope request remains open. The concrete fix is those two GLOBAL entries.
+Only Tavis's table/nested-list rule remains open; copy_span retains its
+isolated provisional policy. Do not finish that rule without the answer.
+The extra accessible-range checks stay for C1479, per the supervisor.
 
-Next: obtain registry scope and Tavis's table/indentation decision, finish
-that one policy function, test visible copy through M-x in the terminal,
-rebase onto current main, and run the exact-tip full test-ledger. No final
-readiness pass is recorded. Cargo.lock is unchanged; the supplied URL
-advisory remains baseline. Cache artifacts are recorded in scratch.org.
+Adjacent observation for supervisor: after two terminal point/mark
+exchanges with a frame between them, the EOF newline is no longer selected;
+visible copy agrees with that displayed selection. Initial whole-buffer
+copy includes the newline. Exact saved marks are assigned to C357, so no
+further mark-history change was made here.
+
+** Review fix round 1
+:PROPERTIES:
+:ID: org:01a21a0c-f21e-7485-a62e-4b3db8ca06bd
+:ADDED: [2026-11-26 Thu 15:49]
+:END:
+The supervisor's verified review, 2026-11-26, requests wrap-separator and
+partial-render refusal fixes, bounded document row collection, shared fold
+range policy, a copy-only source row wrapper, generic clamping feedback,
+and folding the red registry WIP into its green implementation commit.
+The extra accessible-range checks stay for C1479; table/list policy still
+waits for Tavis. The production stop remains +500 lines.
+
+New regression fixtures fail on ae1ecd8c9 before fixes: emphasized words
+at width 54 lose the separator in "while following"; a link at width 45
+loses the separator in "valley to"; a 200-heading document with
+partial_render set writes a successful clipboard sequence; narrowed copy
+still reports "narrowed subtree". Both markup fixtures also cover the
+other width. The partial-render test checks both commands, no clipboard
+write, preserved activation and the intended refusal echo.
+
+*** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21a0c-f21e-7485-a62e-4b3cd234ca91
+:ADDED: [2026-11-26 Thu 15:49]
+:END:
+May src/render.rs also change RenderOutput::row_position_runs and its
+tests to return zero-width Hidden runs in rendered order? The current
+grant permits only fold-range extraction in that file. This method drops
+all Hidden runs: its ordinary path requires a nonempty rendered overlap,
+and its zero-width path admits only Copied blank-row proofs. Therefore
+advancing the collector over its existing runs cannot fix the two markup
+reproductions. The failing fixtures are in the worktree; the incomplete
+collector change was removed. No new commit was made.
+
+A complete fix also preserves physical line endings carried by Hidden
+runs in SourceSearchProducer, so advancing hidden coverage does not erase
+literal source newlines. The shared row-run contract is the proposed
+owner; no per-view copier is proposed. The protocol's allowed-path stop
+requires this scope answer before continuing.
+
+The requested loc_split baseline at ae1ecd8c9 versus main 96bdffc2c is
++428 production lines and +547 test lines. The earlier +456 figure counted
+raw production-file lines rather than loc_split's production code tokens.
+
+Supervisor call, 2026-11-26: row_position_runs and display_runs tests are
+granted beyond fold extraction. One explicit shared option includes Hidden
+runs for copying; painting and chrome retain their exact existing runs and
+cost. Existing assertions retain their meaning. SourceSearchProducer may
+preserve the physical line endings carried by Hidden runs. Run the fast
+instruction guard on core 18 and record instructions, ignoring latency.
+
+The scope question is answered by the supervisor's grant above. The row-run
+option is a const boolean: painting and chrome select false, which compiles
+out Hidden-run coverage work; copy selects true. Existing display-run
+assertions retain that false option. New assertions cover hidden emphasis
+and link syntax, rendered ordering, paint-result identity after removing
+Hidden runs, and zero warm allocations at both color settings.
+
+Folded heading bodies are skipped rather than represented as complete
+Hidden spans in the installed producer. The fallback approved in the fix
+round is therefore used: heading_fold_hidden now supplies the hidden-range
+rule to reference rendering, fused rendering and copy. This extraction
+reduces production code by two lines. Existing Body, Children, Subtree
+and bounded literal-fold fixtures remain the behavioral gate.
+
+Copy refuses an incomplete document render with one echo; it does not
+write the clipboard or deactivate the mark. Completed documents use their
+existing position indexes to restrict the collector to the selected rows.
+The source adapter's copy wrapper owns range/visibility filtering, leaving
+search rows and search construction unchanged. Production growth is +484
+lines by loc_split before final validation.
+
+Fermi estimate for the instruction guard: the false specialization keeps
+the existing paint-run loop and allocation behavior. Hidden coverage and
+sorting execute only when copying. The shared heading-fold function
+returns the same ranges through an inlinable value match. Compare
+current main 95baa5a9a with the final committed candidate on core 18; the
+expected ordinary-path ratio is near one. Latency side output is ignored.
+
+*** Review results
+:PROPERTIES:
+:ID: org:01a21a22-793f-7358-93bd-bd4bb5107a85
+:ADDED: [2026-11-26 Thu 16:13]
+:END:
+Review round 1 is implemented at 3fd04e66d, rebased onto main 95baa5a9a.
+The intentional red WIP is folded into the registry implementation commit;
+the reset/recommit and rebase preserved the complete source tree. No tests
+ran under rebase --exec. The final loc_split comparison reports +484
+production lines and +691 test lines against main, below the +500 stop.
+The table/nested-list rule remains unchanged and awaits Tavis.
+
+Fmt, focused fixtures, default and ext workspace/all-targets clippy, and
+the exact-tip full workspace ledger pass. The ledger was run through the
+RUNBOOK signal-reset wrapper and records both full and corpus passes at
+3fd04e66d. Cargo is 1.100.0; Cargo.lock and src/tui.rs are unchanged.
+
+The private 54-column emphasis-wrap check decodes the actual OSC 52
+payload and compares the entire plain paragraph. It retains the separator
+in "while following". The screenshot was opened: the paragraph wraps
+between those words, copying clears the region shading, and the copy echo
+fits the terminal. The private server and viewer are stopped.
+
+The pinned instruction guard compares clean 95baa5a9a against clean
+3fd04e66d with Rust 1.100.0 and the bench-fast profile on core 18. Its
+overall verdict is regress: the Rust 54-column up/down case has geometric
+instruction ratio 1.0002579, with Holm-corrected regression p = 0.01944.
+The other five cases pass. The Rust phone A/A median is 1.00002285, with
+one null deviation of 0.15989%; the resulting observed MDE is 1.114%.
+The guard prioritizes the significant regression over equivalence/power.
+This does not support a performance pass. No latency claim is made.
+
+Reproduce the committed comparison with the documented bench shell:
+
+#+begin_src sh
+nix develop .#bench --command choom -n 1000 -- python3 scripts/bench_fast.py 95baa5a9a 3fd04e66d --cpu 18 --label C1439-review1
+#+end_src
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21a25-0394-7701-8cac-e2856fb575f8
+:ADDED: [2026-11-26 Thu 16:16]
+:END:
+The code fixes, functional checks, terminal check and exact-tip ledger are
+complete, but the required instruction guard flags a 0.0258% Rust-phone
+instruction increase against main. May that finite result be accepted
+with the retained checks assigned to C1479, or should an isolating
+comparison against pre-round ae1ecd8c9 be run first? Attribution is not
+established. The accessible-range checks are unchanged from that review
+base, and the new row-run option affects document painting, while the
+flagged case is Rust source motion.
+
+No further measurement or code change was made. PROTOCOL.md says,
+"Do not add rounds, arms, harnesses, receipts or evidence files beyond
+what the card asks." A different control would add an arm; that is why
+this comparison needs the supervisor's call. The task has not been
+reported ready while the guard is red. Production growth remains +484.
+
+Supervisor call, 2026-11-26: accept the +0.0258% Rust-phone instruction
+flag without a control run. It is below the RUNBOOK's +0.05% code-layout
+floor, and this round did not change that case's paint path. This is the
+supervisor's acceptance with that limit; the measured guard verdict above
+is retained. No further measurement. The Opus reviewer is re-reviewing
+3fd04e66d; stand by for that result without new commits.
