@@ -19,7 +19,7 @@
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
-#+title: C1472 — Kill ring browser and M-w line copy without a region
+#+title: C1472 — M-w copies the current line without a region
 #+date: 2026-11-25
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -30,8 +30,7 @@
 :END:
 
 Where: global; every contents window (Org, Markdown, source files and
-generated buffers such as =*log*= and =*help*=), plus a new generated buffer
-that lists the kill ring.
+generated buffers such as =*log*= and =*help*=).
 
 Today the viewer copies only fixed things (an Org link through store-link,
 picker selections) straight to the clipboard through OSC 52, and nothing
@@ -39,8 +38,8 @@ remembers them. =M-w= does nothing without the region work: C1439 makes it
 copy an active region as rendered, but with no active region it still does
 nothing.
 
-Why it matters: the user wants copies kept and re-copyable, as in Emacs, and
-the commonest copy is "this line", which should not need a region first.
+Why it matters: the commonest copy is "this line", which should not need a
+region first, and every copy should land in the kill ring.
 
 Target (Tavis, 2026-11-25):
 - Every copy goes into the kill ring: =M-w= (=core/kill-ring-save=) region
@@ -52,13 +51,9 @@ Target (Tavis, 2026-11-25):
   the clipboard. This matches the common Emacs habit
   (=whole-line-or-region=, =easy-kill=) of copying the line when no region
   is active.
-- =core/browse-kill-ring= opens a generated =*Kill Ring*= buffer listing the
-  entries newest first, as the Emacs =browse-kill-ring= package does: each
-  entry's text (multi-line entries shown whole, separated), with its age and
-  source. =RET= on an entry copies it again (moving it to the front, as
-  =kill-new= does with duplicates); a key visits the entry's source when the
-  file still exists. The buffer uses the ordinary generated-buffer
-  machinery, so movement, search and the region work there too.
+- Browsing the ring stays C391's =M-y= picker (=consult-yank-pop= style);
+  no separate =*Kill Ring*= buffer for now (Tavis, 2026-11-25: "just stick
+  with M-y picker for now").
 
 Reuse:
 - C391 (persistent kill ring and =pere clips=) owns the ring itself: the
@@ -69,7 +64,6 @@ Reuse:
 - C1439's rendered-text copy for the line case.
 - The existing clipboard path in [[file-rev:86386c9a4:src/tui/kill.rs][kill.rs]] (OSC 52 with its size
   limit).
-- Generated buffers such as =*log*= and =*help*= for the =*Kill Ring*= view.
 
 Origin: Tavis, 2026-11-25 ("add a kill-ring and browse-kill-ring. M-w copies
 to it. if no region active, M-w copies line").
@@ -81,23 +75,20 @@ to it. if no region active, M-w copies line").
 :END:
 
 Allowed paths: =src/tui/kill.rs=, the region command module from C1439,
-a new generated-buffer mode for =*Kill Ring*= in the mode package that holds
-the other generated buffers, =src/tui/keymap.rs=, =src/tui/help.rs=,
+=src/tui/keymap.rs=, =src/tui/help.rs=,
 =docs/guide/navigation.md=, =docs/context/navigation-and-pickers.org=, their
 tests. Depends on C391 (the ring) and C1439 (=M-w= region copy).
 
 Gate: =M-w= with no region copies the current line as rendered in Org,
 Markdown and a source file, to the clipboard and the ring; with a region it
-still copies the region (C1439); =core/browse-kill-ring= lists entries newest
-first with age and source, =RET= re-copies and moves the entry to the front,
-and the visit key opens the source; tests that fail on main; a tmux check at
+still copies the region (C1439); the copied line appears in C391's =M-y= picker; tests that fail on main; a tmux check at
 100 and 54 columns with screenshots opened.
 
-* TODO Line copy and the kill ring browser
+* TODO Line copy into the kill ring
 :PROPERTIES:
 :ID: org:01a21544-a5e3-75f3-9bf4-1bb311479e6a
 :ADDED: [2026-11-25 Wed 17:32]
 :END:
 
-Plan first: name the ring owner from C391, how the line copy shares C1439's
-rendered-text path, and the generated-buffer pieces reused for =*Kill Ring*=.
+Plan first: name the ring owner from C391 and how the line copy shares
+C1439's rendered-text path.
