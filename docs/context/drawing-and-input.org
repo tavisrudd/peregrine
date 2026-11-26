@@ -3339,4 +3339,4 @@ continuations extend the established region without reanchoring it. MarkRing's
 stored activation kind supplies the existing activity readers; ordinary input
 checks translation and one relaxed activation load before eligibility, staging
 or focus work. The inactive path passes the invocation by reference and
-prepares no shifted retry iterator or command copy.
+prepares no shifted retry iterator or additional Invocation copy.
