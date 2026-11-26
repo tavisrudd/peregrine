@@ -11,8 +11,8 @@ use crate::paths::display_path;
 use crate::retirement::Retirement;
 use crossterm::event::{KeyCode, KeyModifiers};
 use pere_test_support::FixtureDir;
-#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::time::{Duration, Instant};
 
