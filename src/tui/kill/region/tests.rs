@@ -362,7 +362,7 @@ fn narrowed_org_clamps_in_one_echo_and_reversed_region_copies_the_same_text() {
     );
     let echo = runtime.navigation.selected_view().echo_message().unwrap().0;
     assert!(
-        echo.starts_with("Copied:") && echo.contains("(clamped to the narrowed subtree)"),
+        echo.starts_with("Copied:") && echo.contains("(clamped to the narrowed region)"),
         "{echo}"
     );
     let view = runtime.navigation.selected_view_mut();

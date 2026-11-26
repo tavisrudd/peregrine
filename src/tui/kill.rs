@@ -75,7 +75,7 @@ fn echo_text(kind: CopyKind, text: &str, sent: std::io::Result<bool>) -> String 
             kind.verb(),
             pere_text::sanitize_label(text),
             if kind == CopyKind::Region(true) {
-                " (clamped to the narrowed subtree)"
+                " (clamped to the narrowed region)"
             } else {
                 ""
             }
