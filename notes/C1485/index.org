@@ -1,0 +1,97 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1485
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-be2a-752f-a609-1b74a10078c5
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1485 — Region vanishes for marks without an exact position
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-99ba-7399-adf7-253377f50019
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: the document view (Org, Markdown) with a marked region, in any window where the
+mark was pushed from a place that has no exact source position.
+
+SUSPECTED, not yet reproduced: the region silently disappears for such a mark.
+=active_region_paint= in [[file-rev:a8c3582d9:src/tui/window.rs][window.rs]] requires =mark.exact=. But the document view's
+=current_mark= in [[file-rev:a8c3582d9:src/tui/document_view/position.rs][position.rs]] falls back to a line-only =mark_at= when
+=source_point()= is =None=, and =push_mark= stores whatever it receives. If that fallback mark
+becomes the ring's last mark, the region (set mark, move, see the highlight) paints nothing and
+nothing says why.
+
+A second, separate item: =Canvas::fill_background= in [[file-rev:a8c3582d9:src/tui/canvas.rs][canvas.rs]] now treats the
+region colour as if it were the default background (a =region_paint= special case inside a
+generic fill). A layered underlay would keep region knowledge out of the fill.
+
+Why it matters: a vanishing region looks like a bug in selection, and a region special case in
+the generic fill is the pattern the architecture rules forbid.
+
+Target: the first task reproduces the case on main. If it cannot occur (for example every
+pushed mark has an exact position by construction), cancel the first-task fix, record the
+reason, and keep only the invariant as a test. If it occurs, push only marks that carry =exact=,
+or resolve the line through =line_start= as =file_location= does. The second task moves the
+region colour out of =fill_background= into a layered underlay.
+
+Existing pieces to reuse: =file_location= (line to position), the region tests in
+=src/tui/commands/tests/region.rs=, the canvas fill tests.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review findings 9 (suspected) and 10 (first bullet), after C1470.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-99ba-7399-adf7-25322895edf6
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/window.rs=, =src/tui/document_view/position.rs=, =src/tui/buffer.rs=,
+=src/tui/canvas.rs= and its tests, =src/tui/commands/tests/region.rs=, the area context docs
+named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: region copy (C1439), shift selection, the point accessor card.
+
+Done when:
+- [ ] The reproduction result is recorded in the card: a regression test that fails on main, or
+  the argument and test showing the case cannot occur. If it cannot occur, the card closes
+  CANCELLED for the first task with that reason and the second task still runs.
+- [ ] If the bug is real, the regression test fails on main and passes after the fix.
+- [ ] =fill_background= has no region knowledge, canvas fill tests pass unchanged, and the net
+  production delta of the second task is recorded; the draw path change runs the fast guard
+  =scripts/bench_fast.py= per =docs/context/measurement.org=.
+- [ ] fmt, clippy with =-D warnings= and the covering tests pass through =scripts/guarded-cargo=.
+
+Stop and record if: the reproduction needs a fixture that is not a realistic document; the
+underlay layering costs a per-cell branch on the default fill path (measure first).
+
+* TODO Reproduce the vanishing region
+:PROPERTIES:
+:ID: org:01a219f7-99ba-7399-adf7-25314f95d346
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+On main, create a document view where =source_point()= is =None= when the mark is pushed
+(find the real cases: =rg 'fn source_point'= and the callers of =push_mark=), push the mark,
+move point, and check =active_region_paint=. If the region disappears, add the failing
+regression test and fix it by pushing only exact marks or resolving through =line_start=. If it
+cannot happen, record why in the card and cancel this task with =c todo=.
+
+* TODO Region as a layered underlay
+:PROPERTIES:
+:ID: org:01a219f7-99ba-7399-adf7-2530fef8683d
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Move the region colour out of =Canvas::fill_background= into a layered underlay so the generic
+fill no longer reads =region_paint=. Keep the search and other nondefault background cases
+as they are, run the canvas tests and the fast benchmark guard, and record the net production
+delta.

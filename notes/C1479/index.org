@@ -1,0 +1,103 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1479
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-bada-7322-8227-d11ba058acaf
+:ADDED: [2026-11-26 Thu 15:24]
+:DEPENDS_ON: C1439
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1439 [2026-11-26 Thu 15:26]
+  Agent: sonnet-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:END:
+#+title: C1479 — Accessible range has one owner on the Narrowing trait
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-98bd-7033-92ac-887600f45bea
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: global command layer, applied in Org, Markdown and source views, in every
+command that reads the start or end of the accessible text (mark whole buffer =C-x h=, beginning
+and end of buffer, and later line and word click units from C1473) when the buffer is narrowed.
+
+Today the accessible range has two owners. C1470 added
+=CommandEffects::command_accessible_range= in [[file-rev:a8c3582d9:src/tui/buffer.rs][buffer.rs]], whose default returns the
+whole text; only the document view overrides it, in
+[[file-rev:a8c3582d9:src/tui/document_view/position.rs][position.rs]]. The source view honours symbol narrowing through the
+=Narrowing= trait in [[file-rev:a8c3582d9:src/tui/narrowing.rs][narrowing.rs]] and the narrowing code in
+[[file-rev:a8c3582d9:src/tui/source_view.rs][source_view.rs]], so =C-x h= in a narrowed source view marks the whole file instead of
+the narrowed symbol. In-flight card C1439 (branch =codex/codex-2/C1439=) adds a source-view
+override of =command_accessible_range=, which fixes that bug but keeps two owners. This card
+runs after C1439 lands. Separately, =land_at_mark= in =document_view/position.rs= has two
+near-identical end-of-range blocks (the narrowed end, and the end of file): the same revision
+check, the same =byte == base + end= test and the same reverse search for the last row with a
+position; only the end value differs, and both are the accessible range's end.
+
+Why it matters: each new command that reads point-min or point-max repeats the split and can
+get narrowed source views wrong.
+
+Target: =Narrowing= exposes =accessible_range()= (a byte range), both views implement it, the
+=CommandEffects= method is deleted along with C1439's override, and =land_at_mark= has one end
+check against that range.
+
+Existing pieces to reuse: =Narrowing= implementations in both views; the narrowed Org mark tests
+in =src/tui/mark_state/tests.rs= (to be extended to a narrowed source view).
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review findings 1 and 5, after C1470; depends on C1439.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-98bd-7033-92ac-8875ac36ae9a
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/narrowing.rs=, =src/tui/buffer.rs=, =src/tui/document_view/position.rs=,
+=src/tui/source_view.rs= and its narrowing code, =src/tui/mark_state.rs= and its tests, the area
+context docs named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: C1439's region copy behaviour, new narrowing commands, the point accessor card.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] C-x h in a narrowed Org view and in a narrowed source view marks exactly the narrowed
+  range (the source case may already pass after C1439; the test stays as the guard).
+
+Stop and record if: C1439 has not landed (do not start); the two views' ranges are expressed in
+different byte bases that need a conversion layer on the trait.
+
+* TODO accessible_range on Narrowing
+:PROPERTIES:
+:ID: org:01a219f7-98bd-7033-92ac-887473bf72fc
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+After C1439 is on main, add =fn accessible_range(&self) -> Range<usize>= to =Narrowing=
+(default: the whole text), implement it in the document and source views, point the callers of
+=command_accessible_range= at it, and delete the =CommandEffects= method and both overrides.
+Extend the mark-whole-buffer test to a narrowed source view.
+
+* TODO One end-of-range check in land_at_mark
+:PROPERTIES:
+:ID: org:01a219f7-98bd-7033-92ac-88735bd96cc4
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Replace the two end blocks in =land_at_mark= with one predicate against the accessible range's
+end, keeping the reveal-last-line step only where the narrowed case needs it. The existing mark
+landing tests must pass unchanged; record the net production delta.

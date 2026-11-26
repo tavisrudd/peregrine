@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1477
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-ba24-7576-a66d-b4406d5eb031
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1477 — One miss policy for directory selection restore
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-9866-76fb-ab6c-f2e91e6f06d0
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: the directory picker (=x d=), the opening worker that installs a new root
+listing and restores a selection in it, and the picker's one-line feedback area.
+
+Today three different rules decide what happens to the selection when the wanted entry is
+missing from the new listing, all applied inside [[file-rev:a8c3582d9:src/tui/entry_view.rs][Opening::open_root]]
+and carried by the same =EntryScope.focus=: following a link to a file echoes "Requested file is
+not in the new listing" or "Query hides ..."; parent navigation (C1459) silently drops the saved
+selection when the query is empty and the path is missing, guarded by =following.is_none()=;
+and install switches =keep_initial_focus= and =preferred_target= on =self.resolving=.
+=reroot_selecting= also discards its =selection= argument whenever the opening is a follow. Each
+new kind of navigation adds another branch on whether the opening is a follow.
+
+A smaller sibling in the same file: =feedback()= returns =(text, is_match_count)= driven by the
+=notice_is_error= and =notice_is_match_count= flags, and =draw_inner= re-tests
+=collection_error= and =preview.error()= afterwards to work out which branch produced the text.
+
+Why it matters: the next navigation kind (history replay, bookmarks) will add a fourth rule;
+the placement rule restates the priority logic and can drift from it.
+
+Target: the focus carrier holds a miss policy (for example =FocusIntent { path, on_miss:
+Echo | FallBackToRoot }=) applied in one place, so the follow, parent and install code only
+choose a policy. =feedback()= returns an enum (=Error=, =Hint=, =MatchCount=, =Notice=) and
+placement is decided once from the variant.
+
+Existing pieces to reuse: =EntryScope.focus=; the C1459 and C1431 tests for parent and follow
+selection.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), link review findings 4 and 7, after C1459.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-9866-76fb-ab6c-f2e8c9746c95
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its tests, =src/entry_source.rs= if the focus
+type lives there, the area context docs named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: the follow value encodings, row link facts, changing any echo text or when a
+selection is kept.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] The echo and selection outcomes of follow-to-file, parent navigation and install are
+  asserted by tests that pass unchanged.
+
+Stop and record if: two of the three rules cannot be expressed as one policy value without
+changing a visible outcome; record which and why instead of merging them.
+
+* TODO Miss policy on the focus carrier
+:PROPERTIES:
+:ID: org:01a219f7-9866-76fb-ab6c-f2e7957d1d04
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Add the miss policy to =EntryScope.focus= and apply it in one function used by the follow,
+parent and install paths; delete the =following.is_none()= guard and the =keep_initial_focus= /
+=preferred_target= switch on =self.resolving=. Keep every user-visible outcome the existing
+tests assert.
+
+* TODO feedback() returns an enum
+:PROPERTIES:
+:ID: org:01a219f7-9866-76fb-ab6c-f2e63ebcb6ee
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Change =feedback()= to return the enum named in the context, set from the same place the
+=notice_is_error= and =notice_is_match_count= flags are set today, and decide placement in
+=draw_inner= from the variant alone, removing the re-test of =collection_error= and
+=preview.error()=. Fold the two flags into the notice kind if nothing else needs them. Record the
+net production delta.

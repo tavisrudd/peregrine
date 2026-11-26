@@ -1,0 +1,91 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1484
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-bd45-73f7-9f9b-0adfc6de2ec9
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1484 — Generated-prefix shift through one prepared-document API
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-9990-70d1-a8ba-0ac26fa4ce93
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: card documents (Org files rendered with a generated prefix such as a card's
+title line and drawer) in the document view, and the prepared document that feeds it.
+
+Today [[file-rev:a8c3582d9:src/document.rs][attach_generated]] shifts the copies, literals, appearance, actions,
+structure and startup folds of a prepared document by the generated prefix length, each by hand.
+A per-byte table added to the prepared document later that misses this list will be off by the
+prefix length, and only for card documents. The document view also juggles three plain-=usize=
+bases: =body.start=, =canonical_range().start=, and =source_byte_base=, which is a stored copy of
+=canonical_range().start= (see [[file-rev:a8c3582d9:src/tui/document_view.rs][document_view.rs]]).
+
+Why it matters: the failure is silent (wrong positions only in card documents) and the next
+field added to the prepared document will not know to shift.
+
+Target: one shift API on the prepared document that moves every per-byte table and that new
+tables must register with (a method that destructures the struct exhaustively so a new field
+fails to compile), and =source_byte_base= derived from =canonical_range().start= instead of
+stored.
+
+Existing pieces to reuse: the C1438 card-document tests; the prepared-document types in
+=src/document/=.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review finding 8 (the shift sites are verified; the future risk is
+suspected), after C1438.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-9990-70d1-a8ba-0ac1c8ee3ca9
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/document.rs= and its tests, =src/document/=, =src/tui/document_view.rs=,
+=src/tui.rs= only for the =source_byte_base= readers, the area context docs named by
+=rg -n '^#\+routes:' docs/context=.
+
+Out of scope: changing the generated prefix, any other document producer.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] A test fails to compile or run if a per-byte table is added without being shifted
+  (the exhaustive destructure), and card-document positions are unchanged.
+
+Stop and record if: a table cannot be shifted uniformly (for example one that stores both
+absolute and relative offsets); record the exception instead of special-casing it.
+
+* TODO One shift API on the prepared document
+:PROPERTIES:
+:ID: org:01a219f7-9990-70d1-a8ba-0ac0bcac0168
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Add a single method on the prepared document that shifts every per-byte table by a prefix,
+written with an exhaustive destructure, and make =attach_generated= call it; delete the field
+by field shifts.
+
+* TODO Derive source_byte_base
+:PROPERTIES:
+:ID: org:01a219f7-9990-70d1-a8ba-0abf8f271dab
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Remove the stored =source_byte_base= and compute it from =canonical_range().start= at its
+readers (=tui.rs= link and position code, fold undo in =document_view.rs=). Record the net
+production delta.

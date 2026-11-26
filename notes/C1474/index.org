@@ -1,0 +1,132 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1474
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-a5e8-7253-8ec8-624074893559
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1474 — Directory link segments use the shared path-target model
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-97e2-77e8-aac5-dd199a25de88
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: the directory picker and directory listing (the =x d= directory view) when the
+viewed root, or a row, is a symbolic link, and the modeline path in every mode.
+
+Today there are two models for a clickable path segment. The modeline path uses
+[[file-rev:a8c3582d9:src/tui/segment_targets.rs][segment_targets.rs]]: a =PathTarget= works out its destination directory when the
+label is laid out, and a click opens it through the command executor in
+[[file-rev:a8c3582d9:src/tui/commands.rs][commands.rs]]. The directory view's link segments (added with C1431) use a second
+model: [[file-rev:a8c3582d9:src/entry_source.rs][EntrySegment]] stores only a =from_end= count and leaves a
+worker to rebuild the destination from the raw link text, hover state lives in
+=segment_hover= in [[file-rev:a8c3582d9:src/tui/entry_view.rs][entry_view.rs]], and hit testing is another function
+(=EntryWindow::segment_target=). The cell layout of a label (split on =/=, convert each piece to
+display cells) is computed twice: in =path_layout= in =segment_targets.rs= and again in
+=write_link_target= in [[file-rev:a8c3582d9:src/directory/summary.rs][summary.rs]]. Hover bold is drawn two ways: the root
+path writes ANSI codes through =append_bold_segment=, link segments patch the row with =BOLD=.
+The root row carries both models at once: =root_segments= holds the ancestor path and row 0 of
+the projection's segments is spliced in for the root's own link.
+
+Clicks are also dispatched in two styles. =dispatch_entries= in
+[[file-rev:a8c3582d9:src/tui/entry_pointer.rs][entry_pointer.rs]] looks the command up in the keymap and then hard-codes
+=if command == EntryLinkHover= and =if command == EntryLinkClick=, and a root or link click
+turns into a =RootChange= that [[file-rev:a8c3582d9:src/tui.rs][tui.rs]] acts on directly. Any other command bound to
+those keys silently does nothing, which breaks the rule that behaviour is a named command in a
+keymap. Finally =root_painted_end= (set while drawing, carried in the pointer's witness) copies
+the row-0 painted extent that =OutlineTree= already owns through its staged and committed paint
+extents, so the root column and the segment hit test can disagree for a frame. A smaller
+related split: the root's label is spelled from =root_path.text= when the selection is the root
+and from the selection otherwise (C1465), so the selection chrome should hold the label itself.
+
+Why it matters: every new segment feature, such as the passive link previews of C1469, must pick
+a model or copy both; two hover states and two hit paths on one row are the cost today.
+
+Target: one =PathTarget= type carries a destination enum (a directory path, or a link prefix
+with =from_end=). =write_link_target= emits =PathTarget=s through the shared layout, and
+=EntrySegment=, =segment_hover= and the second hit path go away. =EntryLinkClick= and
+=EntryRootClick= run through =commands.rs= exactly like the modeline click. The root's painted
+extent is read from =OutlineTree=.
+
+Existing pieces to reuse: =PathTarget=, =PathTargets= and =update= in =segment_targets.rs=
+(layout, hover state and hit test); =segment_targets::open= in the command executor (the click
+path); =OutlineTree::stage_paint_extents= and =commit_paint_extents= (painted extents).
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), link review findings 1, 5, 6 and 9, after C1431, C1458, C1459 and C1465 landed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-97e2-77e8-aac5-dd180d4628a3
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/segment_targets.rs=, =src/entry_source.rs=, =src/tui/entry_view.rs=
+and its tests, =src/tui/entry_pointer.rs= and its tests, =src/tui/commands.rs=,
+=src/tui/keymap.rs= (only if a command needs a doc string), =src/directory/summary.rs=,
+=src/tui.rs= only to delete the =RootChange= handling this replaces, and the area context docs
+named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: the follow value encodings (the card for one follow value), row link facts, the
+selection restore policy, preview segment clicks (C1469), any change to what a click does.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] Segment click and hover tests (=entry_pointer/tests/segment_clicks.rs=) pass unchanged and
+  a click is observed to run through the command executor.
+- [ ] A test binds a different command to the click key and shows the keymap, not a hard-coded
+  comparison, decides the behaviour.
+
+Stop and record if: the directory view needs a destination kind that a shared =PathTarget=
+cannot hold without a compatibility layer; =OutlineTree= cannot report the root's extent
+without a new commit protocol; or the net production delta is positive after two attempts.
+
+* TODO Segment layout and destination in PathTarget
+:PROPERTIES:
+:ID: org:01a219f7-97e2-77e8-aac5-dd172d5a96f4
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Add a destination enum to =PathTarget= (directory path, or link prefix with =from_end=). Make
+=write_link_target= in =summary.rs= build =PathTarget=s through =path_layout= instead of its own
+split-and-width loop. Replace =EntrySegment= and =segment_hover= with the shared type and the
+shared hover =update=; delete =append_bold_segment= users that only the root needed, so hover
+bold is drawn one way. Keep the root row as one list of targets, not =root_segments= plus a
+spliced row 0. Done when the segment click tests pass unchanged and no second layout loop remains.
+
+* TODO Clicks through commands.rs
+:PROPERTIES:
+:ID: org:01a219f7-97e2-77e8-aac5-dd1643ea61ed
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Route =EntryLinkClick= and =EntryRootClick= (and hover) through the command executor in
+=commands.rs=, as the modeline click does, using the destination enum to choose the opening.
+Remove the hard-coded command comparisons in =dispatch_entries= and the =RootChange= arms in
+=tui.rs= that become unreachable. Add the rebinding test named in the gate.
+
+* TODO Root extent and label from one owner
+:PROPERTIES:
+:ID: org:01a219f7-97e1-75f5-8ca4-67b2aa403324
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Read the root's painted end from =OutlineTree= (=painted_end= for row 0) and delete
+=root_painted_end= from =EntryWindow= and the pointer witness. Make the selection chrome hold
+the root's label so the =path == self.root()= special case that reads =root_path.text= in the
+label code goes away. Update the =docs/context= entries that describe these fields and record
+the net production line delta in the card.

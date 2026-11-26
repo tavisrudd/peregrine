@@ -1,0 +1,115 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1482
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-bbe5-7263-b519-a8f71112360a
+:ADDED: [2026-11-26 Thu 15:24]
+:DEPENDS_ON: C1441
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1441 [2026-11-26 Thu 15:26]
+  Agent: sonnet-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:END:
+#+title: C1482 — Every jump records its origin through mark_state::jump
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-993a-709a-b422-20cc7b568a3c
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: global, every command that jumps point: search exit, link activation, link
+preview, tree and projection clicks, picker exits, and the source view's =b= (pop mark) key.
+
+Today recording a jump origin is hand-written about a dozen times beside
+[[file-rev:a8c3582d9:src/tui/mark_state.rs][mark_state::jump]], which also calls =point_motion_started=. Only the
+source-link path and the edge command use =jump=. The pattern =before = current_mark(); ...;
+push_mark_if_point_changed(before)= is still copied at: =src/tui.rs= (three sites),
+=src/tui/navigation.rs= (three), =src/tui/link_preview.rs=, =src/tui/link_activation.rs=,
+=src/tui/document_view/search.rs=, =src/tui/document_view/projection.rs= and two sites in
+=src/tui/source_view.rs=. The copies skip the explicit-motion notification inconsistently.
+Separately, the source view hardwires a raw =b= key to =PopMark= in [[file-rev:a8c3582d9:src/tui/source_view.rs][source_view.rs]]
+(older debt, outside the keymap), so rebinding pop-mark does not reach that path.
+
+Why it matters: every new jump command copies one of the variants, and some of them miss
+=point_motion_started=, so cursor visibility and pulse behave differently per jump.
+
+Target: all those sites go through =mark_state::jump= (or a sibling taking an explicit origin,
+for the search and picker cases that capture the origin earlier); the raw =b= handling is a
+keymap binding to the named pop-mark command. This card runs after C1441 (in flight), which
+touches the click paths.
+
+Existing pieces to reuse: =jump=, =push_mark_if_point_changed= in =buffer.rs=, the mark command
+tests in =src/tui/mark_state/tests.rs=.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review findings 4 and 10 (second bullet), after C1436; depends on
+C1441.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-993a-709a-b422-20cb5170bfaa
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/mark_state.rs= and its tests, =src/tui.rs=, =src/tui/navigation.rs=,
+=src/tui/link_preview.rs=, =src/tui/link_activation.rs=, =src/tui/document_view/search.rs=,
+=src/tui/document_view/projection.rs=, =src/tui/source_view.rs=, =src/tui/buffer.rs=, the area
+context docs named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: changing which jumps push marks, mark ring identity, the region.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] A regression test that fails on main and passes after the change covers the behaviour bug.
+  Every converted site notifies explicit motion; a test per site class (link, search,
+  click, picker) asserts the origin mark is pushed and point motion is announced, and the
+  source view's =b= follows a rebinding of pop-mark.
+- [ ] Input-path change: the fast guard =scripts/bench_fast.py= runs per
+  =docs/context/measurement.org=.
+
+Stop and record if: C1441 has not landed; a site needs the origin captured before its navigation
+in a way =jump='s closure cannot express (add one explicit-origin sibling, not a second
+pattern, and say why).
+
+* TODO Explicit-origin sibling of jump
+:PROPERTIES:
+:ID: org:01a219f7-993a-709a-b422-20cad54c04e4
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where search and picker exits capture the origin earlier than the navigation, add one
+=jump_from(origin, ..)= beside =jump= so both share the notification and the push. Convert
+the =src/tui.rs= and =navigation.rs= sites first and run the mark tests.
+
+* TODO Convert remaining sites
+:PROPERTIES:
+:ID: org:01a219f7-993a-709a-b422-20c9bf1dba1b
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Convert =link_preview.rs=, =link_activation.rs=, =document_view/search.rs=,
+=document_view/projection.rs= and the two =source_view.rs= sites; add the per-class tests named in
+the gate. Record the net production delta.
+
+* TODO Source view b through the keymap
+:PROPERTIES:
+:ID: org:01a219f7-993a-709a-b422-20c836a0349d
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Remove the raw =b= key to =PopMark= handling in the source view, bind pop-mark in the source
+mode keymap with its doc string, and test that rebinding the command changes the key.

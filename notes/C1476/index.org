@@ -1,0 +1,112 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1476
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-b9d0-7666-8c3b-dd0a90e298b1
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1476 — Directory rows carry their link facts
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-983b-70c1-b9f9-07113539cbcb
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: the directory picker (=x d=), rows that are symbolic links, and the follow-link
+command (C-j on a selected row).
+
+Today whether a row is a symbolic link is not a fact on the row. Since commit
+=4fe64a896= (C1431), broken and looping links get =target: Some((path, false))=, where the
+=false= claims "file"; the real link kind reaches only the =RowSelects::Nothing= choice in
+[[file-rev:a8c3582d9:src/directory/entry.rs][entry.rs]]. The follow command (=EntryOperation::FollowLink= in
+[[file-rev:a8c3582d9:src/tui/entry_view.rs][entry_view.rs]]) emits =Action::FollowLink= for any selected row, starts an
+opening, and only then does the worker stat the path and fail with "Selected row is not a
+symbolic link". The worker repeats the stat, canonicalize and classify steps that
+=resolve_drawn= in [[file-rev:a8c3582d9:src/directory/links.rs][links.rs]] already performs, and maps error text
+separately.
+
+A suspected consequence, to be confirmed or refuted by the first task: other code that reads
+=target.1 == false= as "openable file" would treat dangling or looping links as files (for
+example Enter on such a row trying to open it).
+
+Why it matters: the UI offers a command it cannot know is valid, failure arrives after a
+worker round trip, and link resolution exists in two places.
+
+Target: =link: Option<LinkTarget>= on =EntryRow=; the follow command is available only when it
+is set; the worker's resolution moves into one =directory::links= function
+(=resolve_follow(link, from_end)=) shared with =resolve_drawn=.
+
+Existing pieces to reuse: =LinkTarget= and =resolve_drawn= in =directory/links.rs=; the row
+construction in =entry.rs=.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), link review finding 3, after C1431.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-983b-70c1-b9f9-0710814fcfb3
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/directory/entry.rs= and its tests, =src/directory/links.rs= and its
+tests, =src/entry_source.rs=, =src/tui/entry_view.rs= and its tests, the area context docs named
+by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: the follow value encodings, segment model, reading link targets lazily (C1466),
+any change to which rows are links.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] A regression test that fails on main and passes after the change covers the behaviour bug.
+  Applies to whichever of these is real: Enter or open on a dangling or looping link
+  row misbehaving, or the follow command being offered on a non-link row. If the first task
+  shows neither is reachable, the card records that and the remaining tasks are pure dedup.
+- [ ] The follow command is reported unavailable on a non-link row without starting an opening.
+
+Stop and record if: =EntryRow= cannot carry the link without a per-row allocation that C1466 or
+the performance rules forbid; or the worker needs filesystem facts the row cannot hold.
+
+* TODO Confirm or refute the dangling link consequence
+:PROPERTIES:
+:ID: org:01a219f7-983b-70c1-b9f9-070fd21aadb1
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+On main, build a fixture with a dangling link and a looping link and check what Enter, the
+file open action and preview do with a row whose =target.1 == false= is really a broken link
+(read every reader of =target.1= in the =directory= and =tui/entry_view= code). Record in the
+card whether the consequence is real. If real, add a regression test that fails on main
+and keep it for the fix; if not, say so and continue.
+
+* TODO Link on EntryRow, command gated on it
+:PROPERTIES:
+:ID: org:01a219f7-983b-70c1-b9f9-070ec4ce8d98
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Add =link: Option<LinkTarget>= to =EntryRow=, filled where rows are built in =entry.rs=, and
+make =EntryOperation::FollowLink= unavailable (no opening, a plain echo message) when the
+selected row has none. Replace readers that infer link-ness from =target= or =RowSelects=.
+
+* TODO Resolution in directory/links.rs
+:PROPERTIES:
+:ID: org:01a219f7-983b-70c1-b9f9-070d30f7af6c
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Move the worker's stat, canonicalize and classify steps and their error texts into
+=directory::links::resolve_follow(link, from_end)=, sharing helpers with =resolve_drawn=, and call
+it from the opening worker. Record the net production line delta.

@@ -160,6 +160,18 @@ lowest risk to highest.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C1460/index.org][C1460]] — Opening a link farm makes a realpath walk per link.
+- [[file:../C1479/index.org][C1479]] — Accessible range has one owner on the Narrowing trait (after C1439).
+- [[file:../C1482/index.org][C1482]] — Every jump records its origin through mark_state::jump (after C1441).
+- [[file:../C1480/index.org][C1480]] — Shift translation travels with the resolved command (after C1441).
+- [[file:../C1476/index.org][C1476]] — Directory rows carry their link facts.
+- [[file:../C1475/index.org][C1475]] — One follow value for directory link openings.
+- [[file:../C1474/index.org][C1474]] — Directory link segments use the shared path-target model.
+- [[file:../C1477/index.org][C1477]] — One miss policy for directory selection restore.
+- [[file:../C1483/index.org][C1483]] — Mark identity is one FileKey.
+- [[file:../C1485/index.org][C1485]] — Region vanishes for marks without an exact position.
+- [[file:../C1484/index.org][C1484]] — Generated-prefix shift through one prepared-document API.
+- [[file:../C1481/index.org][C1481]] — One point accessor over SnapshotPosition.
+- [[file:../C1478/index.org][C1478]] — Directory test harness shares one link fixture and opening helper.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

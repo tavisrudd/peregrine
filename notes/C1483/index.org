@@ -1,0 +1,98 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1483
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-bc53-723e-bf14-9f068be5d7bf
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1483 — Mark identity is one FileKey
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-9965-74e5-9c17-41dd9caaaa27
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: the mark ring and the mark picker (=C-x C-SPC= global ring and the per-buffer
+ring picker), plus return histories for =q= and =[= / =]=.
+
+Today buffer identity is stated three ways. =MarkBinding { target, path, revision }= in
+[[file-rev:a8c3582d9:src/tui/mark_ring.rs][mark_ring.rs]] copies the identity half of =FileMark=, and
+=GlobalMarkRing::publish= reassembles a =FileMark= from those loose fields and compares target,
+path and revision; =marks_key= in [[file-rev:a8c3582d9:src/tui/navigation.rs][navigation.rs]] compares path and revision only;
+=MarkPicker::in_ring= in [[file-rev:a8c3582d9:src/tui/mark_picker.rs][mark_picker.rs]] compares the tuple again. The
+capacity-trimming loop is copied between =push_bounded= in =mark_ring.rs= and
+=WindowState::remember= in =navigation.rs=. Separately the picker's scope filter is dead: after
+C1436 the local-ring candidates are all built with the current buffer's path and revision, and
+the global ring passes no scope, so =in_scope= (a =Vec<bool>= threaded through the picker's
+construction, drawing and tests) is always all true. Last, inline =crate::= paths were added in
+the touched files: =crate::tui::mark_ring::ReturnTarget::Resource= inside =mark_ring.rs= itself
+and =crate::position::SnapshotPosition::prepared= and similar in =src/position.rs= and
+=document_view/position.rs=; the repository rule is imports at the top of the module.
+
+Why it matters: three equality rules will drift (a revision change handled in one but not the
+others), and dead filtering code is read as meaningful.
+
+Target: a =FileKey { target, path, revision }= struct embedded in both =FileMark= and the
+binding, with one equality; one bounded-push helper; =in_scope= and =in_ring= deleted; inline
+paths in these files replaced by imports.
+
+Existing pieces to reuse: =BufferKey= and =FileMark=; the mark ring and picker tests in
+=src/tui/mark_ring/tests.rs= and =src/tui/mark_picker/tests.rs=.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review findings 6 and 7 plus the inline paths of finding 10, after
+C1436.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-9965-74e5-9c17-41dc2c778090
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/mark_ring.rs= and its tests, =src/tui/mark_picker.rs= and its tests,
+=src/tui/navigation.rs=, =src/position.rs=, =src/tui/document_view/position.rs=, the area
+context docs named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: return history semantics, changing which marks appear in either ring, the picker
+UI.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] No inline =crate::= path remains in =mark_ring.rs=, =position.rs= or the lines this card
+  edits in =mark_picker.rs= and =navigation.rs=.
+
+Stop and record if: the global ring's revision comparison differs from the buffer ring's on
+purpose (record the reason and keep both keyed through =FileKey= helpers).
+
+* TODO FileKey and one bounded push
+:PROPERTIES:
+:ID: org:01a219f7-9965-74e5-9c17-41dbd0b6b10e
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Add =FileKey= and embed it in =FileMark= and =MarkBinding=; make =publish=, =marks_key= and the
+picker use its equality. Share one bounded-push helper between =push_bounded= and
+=WindowState::remember=.
+
+* TODO Delete the dead scope filter
+:PROPERTIES:
+:ID: org:01a219f7-9965-74e5-9c17-41da53bc2cb4
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Delete =in_scope=, =in_ring= and their parameters in =mark_picker.rs= and the test reads of
+=picker.in_scope= in =mark_picker/tests.rs=; the picker tests must still pass. Replace the inline
+=crate::= paths named in the context with imports. Record the net production delta.

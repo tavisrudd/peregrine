@@ -1,0 +1,99 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1475
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-b977-72f0-aeb9-fa97f90eaa27
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1475 — One follow value for directory link openings
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-980f-7371-a00b-00e5e08aee27
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: the directory picker (=x d=) when the user follows a symbolic link: the follow
+command on a selected link row, or a click on a segment of a link's target text in the root
+path.
+
+Today "this opening is a link follow" is stored in four encodings, all in
+[[file-rev:a8c3582d9:src/tui/entry_view.rs][entry_view.rs]] unless noted. =RootRequest::FollowLink(path)= and
+=RootRequest::FollowSegment(path, index)= describe the request; =Opening.resolving:
+Option<usize>= carries it while the worker runs; =Location.follow_link: Option<usize>= in
+[[file-rev:a8c3582d9:src/tui/entry_view/history.rs][history.rs]] carries it in history; =RootChange::Follow(PathBuf, usize)=
+in [[file-rev:a8c3582d9:src/tui/entry_pointer.rs][entry_pointer.rs]] carries it from a click. Conversions between them
+(=follow_component()= to =Option<usize>=, back with =unwrap_or(0)=, and a =Some(0)= / =Some(n)= /
+=None= match in =travel=) are about forty lines. =FollowLink= is exactly =FollowSegment(_, 0)=.
+The opening is also configured by mutation after =open_root= returns: =resolving=,
+=preserve_query= and =selected_initial= are written after construction in two separate places,
+and every constructor starts them as =resolving: None=.
+
+Why it matters: a new caller that forgets one post-construction write gets a follow that
+silently drops the user's query or selection; the conversions are pure overhead.
+
+Target: one =Follow { link, from_end }= value stored in the request, =Opening= and =Location=,
+with =open_root= (or the opening's constructor) setting the query-preserving and
+selected-initial flags from it. =FollowLink= disappears as the =from_end = 0= case.
+
+Existing pieces to reuse: =history::Location= equality and replay (travel back and forward must
+still work through it); the existing follow tests in
+=src/tui/entry_view/tests/directory_history/follow_links.rs= and
+=src/tui/commands/tests/follow_links.rs=.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), link review finding 2, after C1431.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-980f-7371-a00b-00e48ef7ece1
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/entry_view.rs= and its tests, =src/tui/entry_view/history.rs=,
+=src/tui/entry_pointer.rs=, =src/tui.rs= only for the follow arm of root-change handling, the
+area context docs named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: the shared path-target model (the card for directory link segments), row link
+facts, selection restore policy, any change to follow behaviour.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] History replay of a followed link restores query and selection exactly as before.
+
+Stop and record if: =Location= equality cannot hold the new value without changing history
+semantics, or the flags cannot be derived from the value alone.
+
+* TODO One Follow value in request and Opening
+:PROPERTIES:
+:ID: org:01a219f7-980f-7371-a00b-00e37191d2cc
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Introduce =Follow { link: PathBuf, from_end: usize }= (name may differ) and use it in
+=RootRequest=, replacing =FollowLink= and =FollowSegment=, and in =Opening=, replacing
+=resolving: Option<usize>=. Make the opening constructor or =open_root= set =preserve_query=
+and =selected_initial= from it; delete the post-construction writes at both sites and the
+=follow_component()= conversion.
+
+* TODO Follow in history and root changes
+:PROPERTIES:
+:ID: org:01a219f7-980f-7371-a00b-00e2fda6a02a
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Store the same value in =history::Location= (replacing =follow_link: Option<usize>=) and in
+=RootChange::Follow=. Replace the =Some(0)= / =Some(n)= / =None= match in =travel= with direct
+use of the value. Run the follow and history tests; record the net production delta.

@@ -1,0 +1,89 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1478
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-ba7b-7082-a908-8383cfd888a1
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1478 — Directory test harness shares one link fixture and opening helper
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-9891-7576-883d-65082e7f8c0b
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: tests for the directory picker (=x d=) link follow and segment click features.
+
+Today the same symbolic-link tree is built four times: =project()= in
+[[file-rev:a8c3582d9:src/tui/entry_view/tests/directory_history/follow_links.rs][follow_links.rs]], =Scene::at= in
+[[file-rev:a8c3582d9:src/tui/entry_pointer/tests/segment_clicks.rs][segment_clicks.rs]], the fixture in
+[[file-rev:a8c3582d9:src/tui/commands/tests/follow_links.rs][follow_links.rs]], and =link_fixture= in [[file-rev:a8c3582d9:src/directory/tests.rs][tests.rs]].
+Completing an opening is also written twice: =finish= in the commands follow tests, which needed
+the production method =Opening::wait_ready_for_test= in
+[[file-rev:a8c3582d9:src/tui/entry_view.rs][entry_view.rs]], duplicates =install= and =poll_opening= in the directory history
+tests.
+
+Why it matters: each new link test copies a fixture and a wait loop; test-only code ships in
+production because the helpers are not shared.
+
+Target: one shared link fixture and one helper that completes an opening, in the test support for
+=entry_view=, used by all four sites. If the shared helper can finish an opening through the
+existing public poll path, delete =Opening::wait_ready_for_test= from production code.
+
+Existing pieces to reuse: the =directory_history= =install= / =poll_opening= helpers (the model
+for polling), =crates/pere-test-support= fixtures if one fits.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), link review finding 8, after C1431, C1458, C1459 and C1465.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-9891-7576-883d-6507bdb8f97e
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/entry_view/tests/=, =src/tui/entry_pointer/tests/=,
+=src/tui/commands/tests/follow_links.rs=, =src/directory/tests.rs=, =src/tui/entry_view.rs= only
+to delete =wait_ready_for_test=, =crates/pere-test-support/= if the fixture belongs there.
+
+Out of scope: any production behaviour change, new tests beyond what the sharing needs, timing
+of the polling helper.
+
+Done when:
+- [ ] Every existing assertion in the four test sites still passes unchanged in meaning.
+- [ ] Test code shrinks: the commit's finding note records the net test line delta, and it is
+  negative.
+- [ ] One link fixture builder and one opening-completion helper exist, and no site keeps a copy.
+- [ ] =Opening::wait_ready_for_test= is deleted from production code if the shared helper makes it
+  unnecessary; otherwise the note says what still needs it.
+- [ ] fmt, clippy with =-D warnings= and the four modules' tests pass through =scripts/guarded-cargo=.
+
+Stop and record if: the fixtures differ in a way the assertions depend on (different link kinds
+or depths) so one builder needs mode flags longer than the copies it removes.
+
+* TODO Shared link fixture
+:PROPERTIES:
+:ID: org:01a219f7-9891-7576-883d-65067e57b52a
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Compare the four fixtures, write one builder that covers every link kind they use (file link,
+directory link, chain, broken, looping), and switch all four sites to it. Delete the copies.
+
+* TODO Shared opening helper
+:PROPERTIES:
+:ID: org:01a219f7-9891-7576-883d-6505c6683ad4
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Write one helper that drives an opening to completion through the same poll the application uses,
+switch =commands/tests/follow_links.rs= and =directory_history= to it, and delete
+=Opening::wait_ready_for_test= if nothing else calls it. Record the net test and production
+line deltas.

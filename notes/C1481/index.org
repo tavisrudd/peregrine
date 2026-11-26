@@ -1,0 +1,96 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1481
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-bb87-705b-a0dd-41c045a22391
+:ADDED: [2026-11-26 Thu 15:24]
+:END:
+#+title: C1481 — One point accessor over SnapshotPosition
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-9912-707d-9ced-fe101c4fd34e
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: global cursor model shared by the document view (Org, Markdown) and the source
+view, used by region painting, mark commands and cursor motion.
+
+Today point has four representations and the two views copy each other's adapters.
+=underlying_point= has identical bodies in [[file-rev:a8c3582d9:src/tui/document_view/position.rs][position.rs]] and
+[[file-rev:a8c3582d9:src/tui/source_view.rs][source_view.rs]] (and a third in [[file-rev:a8c3582d9:src/tui/motion.rs][motion.rs]]); the document's
+=character_hit= repeats it again. =command_source= packs point as =(byte, after: bool)=, and both
+=command_move= implementations convert =after= back to an =Affinity=. Region painting reads point
+as a cell-map =Hit= and the mark as =Mark.exact=, a =SnapshotPosition= (see =active_region_paint=
+in [[file-rev:a8c3582d9:src/tui/window.rs][window.rs]]), even though =SnapshotPosition= in [[file-rev:a8c3582d9:src/position.rs][position.rs]] already
+unifies the prepared and literal position types.
+
+Why it matters: each new feature that reads point (line clicks in C1473, region copy) picks a
+representation and adds another converter.
+
+Target: this is design-flavoured, so the first task is a short plan recorded in the card:
+one =fn point(&self) -> Option<SnapshotPosition>= default over =source_point=, with =Hit=, the
+bool flag and =command_move= derived from it. Implement only after the plan names every caller
+and the conversions that remain.
+
+Existing pieces to reuse: =SnapshotPosition=, =Affinity=, the existing =source_point= accessor.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review finding 3, after C1470.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-9912-707d-9ced-fe0fc115f185
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/position.rs=, =src/tui/document_view/position.rs=,
+=src/tui/source_view.rs=, =src/tui/motion.rs=, =src/tui/window.rs=, =src/tui/buffer.rs=,
+=src/tui/cell_map.rs= only for the derived =Hit=, the area context docs named by
+=rg -n '^#\+routes:' docs/context=.
+
+Out of scope: changing cursor motion behaviour, the accessible range card, any new position
+kind.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] Because cursor motion and region painting are hot, the fast guard =scripts/bench_fast.py=
+  runs per =docs/context/measurement.org= and the result is recorded; a per-key allocation
+  fails the gate (add a =count_allocations= check if a new per-key path appears).
+
+Stop and record if: the plan shows a representation that cannot derive from =SnapshotPosition=
+without a lookup per call on the motion path; report the cost instead of landing it.
+
+* TODO Plan the single accessor
+:PROPERTIES:
+:ID: org:01a219f7-9912-707d-9ced-fe0ea996ce4f
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+List every reader of point (=underlying_point=, =character_hit=, =command_source=,
+=command_move=, region paint, mark push) and what each needs from it. Write the proposed
+=point()= signature and the derivations in the card, naming what stays. Stop for the user's
+review if the plan keeps more than one stored representation.
+
+* TODO One accessor, derived adapters
+:PROPERTIES:
+:ID: org:01a219f7-9912-707d-9ced-fe0d88c79f4c
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Implement =point()= once as a default method over =source_point=, delete the duplicate
+=underlying_point= bodies, derive =Hit= and the =after= flag from it, and make =command_move=
+take the affinity from it. Run the tests that cover motion, marks and regions plus the fast
+benchmark guard; record the net production delta.

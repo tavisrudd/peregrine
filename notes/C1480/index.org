@@ -1,0 +1,102 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1480
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
+:CREATED_BY: sonnet-5.5-medium
+:SESSION_ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:ID: org:01a219f5-bb2d-7258-9bfa-473319e3de6b
+:ADDED: [2026-11-26 Thu 15:24]
+:DEPENDS_ON: C1441
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1441 [2026-11-26 Thu 15:26]
+  Agent: sonnet-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+:END:
+#+title: C1480 — Shift translation travels with the resolved command
+#+date: 2026-11-26
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a219f7-98e5-7739-997f-87184e30cb4a
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Where: global key dispatch, for every command that behaves differently when its key
+was produced by shift translation (shift selection: Shift plus an arrow key selecting a region,
+as with Emacs's =this-command-keys-shift-translated=).
+
+Today the "shift translated" bit travels beside the command in five parallel slots:
+=FrameInput.shift_translated= and =deferred_shift_translation: Option<(ViewCommand, bool)>= in
+[[file-rev:a8c3582d9:src/tui/frame_state.rs][frame_state.rs]], =PendingSearchCommand.shift_translated= in the same file,
+=Navigation.stage_wait_shift_translated= in [[file-rev:a8c3582d9:src/tui/navigation.rs][navigation.rs]], and
+=ResolutionEvidence.shift_translated= in [[file-rev:a8c3582d9:src/tui/keymap.rs][keymap.rs]]. Deferral sites re-pair the bit
+with the command by hand ([[file-rev:a8c3582d9:src/tui/cursor_dispatch.rs][cursor_dispatch.rs]], [[file-rev:a8c3582d9:src/tui/mark_state.rs][mark_state.rs]], and
+two places in =frame_state.rs=).
+
+Why it matters: any new deferral slot that drops the pair silently loses shift selection;
+C1440's commits =a549b918c= and =d58232f24= were already fixing exactly that kind of bug.
+
+Target: one =ResolvedCommand { command, shift_translated }= value, matching Emacs's
+per-invocation flag, stored in =stage_wait=, the deferred command slot and the pending search
+slot, so a deferral cannot separate the pair. This card runs after C1441 (in flight), which
+touches the same files.
+
+Existing pieces to reuse: the C1440 shift selection tests in =src/tui/commands/tests/region.rs=
+and =src/tui/frame_state/tests.rs=; =ResolutionEvidence=.
+
+Origin: Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request), mark review finding 2, after C1440; depends on C1441.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a219f7-98e5-7739-997f-87172868eefd
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Allowed paths: =src/tui/frame_state.rs= and its tests, =src/tui/navigation.rs=,
+=src/tui/keymap.rs=, =src/tui/cursor_dispatch.rs=, =src/tui/mark_state.rs=, =src/tui/commands/tests/region.rs=,
+the area context docs named by =rg -n '^#\+routes:' docs/context=.
+
+Out of scope: how shift translation is decided, shift selection behaviour, motion performance
+changes.
+
+Done when:
+- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+  meaning; tests are moved or shared, never weakened or deleted.
+- [ ] Production code does not grow: the commit's finding note records the net production
+  line delta (=git diff --stat= for non-test files), and it is zero or negative.
+- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+  modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
+- [ ] Any context doc the change makes untrue is updated in the same commit.
+- [ ] A shift-selected motion deferred through each slot (stage wait, deferred command,
+  pending search) still extends the region.
+- [ ] Because this touches the input path, the fast guard =scripts/bench_fast.py= runs per
+  =docs/context/measurement.org= and the result is recorded.
+
+Stop and record if: C1441 has not landed; the value cannot be =Copy= without a per-key cost
+(measure before accepting any allocation).
+
+* TODO ResolvedCommand value
+:PROPERTIES:
+:ID: org:01a219f7-98e5-7739-997f-871602bcc89d
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Define =ResolvedCommand { command, shift_translated }= beside =ResolutionEvidence= and have
+the keymap resolution return it. Replace =stage_wait_shift_translated=, the
+=(ViewCommand, bool)= tuple and the pending search bool with it; delete the hand re-pairing at
+the four deferral sites.
+
+* TODO Frame input and verification
+:PROPERTIES:
+:ID: org:01a219f7-98e5-7739-997f-8715c3ec987a
+:ADDED: [2026-11-26 Thu 15:26]
+:END:
+
+Make =FrameInput= carry the resolved value instead of a separate bit where that removes a slot,
+run the shift selection tests and the fast benchmark guard, and record the net production delta
+and the benchmark result in the card.
