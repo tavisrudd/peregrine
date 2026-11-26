@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1438
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,59 @@
 :ADDED: [2026-11-24 Tue 15:57]
 :GROUPS: C1461
 :END:
+:CLOCK:
+CLOCK: [2026-11-25 Wed 16:25]--[2026-11-25 Wed 16:28] => 0:03
+CLOCK: [2026-11-25 Wed 16:33]--[2026-11-25 Wed 16:36] => 0:03
+CLOCK: [2026-11-25 Wed 16:37]--[2026-11-25 Wed 17:23] => 0:46
+CLOCK: [2026-11-25 Wed 17:24]--[2026-11-25 Wed 17:24] => 0:00
+CLOCK: [2026-11-25 Wed 17:24]--[2026-11-25 Wed 17:44] => 0:20
+CLOCK: [2026-11-25 Wed 18:01]--[2026-11-25 Wed 18:19] => 0:18
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
   Agent: opus-5.5-medium
   Session-ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 - Card state TODO → STARTED [2026-11-25 Wed 16:25]
+  Agent: opus-5.5-medium
+  Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
+- Clock-in [2026-11-25 Wed 16:25]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21507-26ba-7de1-b254-0e77bed50a96
+- Clock-out [2026-11-25 Wed 16:28]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21507-26ba-7de1-b254-0e77bed50a96
+- Clock-in [2026-11-25 Wed 16:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21507-26ba-7de1-b254-0e77bed50a96
+- Clock-out [2026-11-25 Wed 16:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21507-26ba-7de1-b254-0e77bed50a96
+- Clock-in [2026-11-25 Wed 16:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21507-26ba-7de1-b254-0e77bed50a96
+- Clock-out [2026-11-25 Wed 17:23]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21507-26ba-7de1-b254-0e77bed50a96
+- Clock-in [2026-11-25 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+- Clock-out [2026-11-25 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+- Clock-in [2026-11-25 Wed 17:24]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+- Clock-out [2026-11-25 Wed 17:44]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+- Clock-in [2026-11-25 Wed 18:01]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+- Clock-out [2026-11-25 Wed 18:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+- Card state STARTED → DONE [2026-11-25 Wed 18:25]
+  Note: eb544fd72 9cb11d34d 02b042e24 956847c0e; Opus plan, branch and fix reviews; +268 production
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
@@ -61,8 +109,439 @@ Gate: positions, search, marks, reload and plain output unchanged in
 behaviour; a region from =Title:= into the body covers only the rows
 between, once C1436 and C1437 exist; the corpus tests pass.
 
-* TODO Generated rows before the body
+* DONE Generated rows before the body
 :PROPERTIES:
 :ID: org:01a20fc8-05e7-710f-abc6-e6676de6ad36
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-25 Wed 17:43] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a2153c-a02a-7c33-b06c-72af09ad9122
+:END:
+
+** Plan
+:PROPERTIES:
+:ID: org:01a2150a-1c1b-758c-9eaf-4a8031f82925
+:ADDED: [2026-11-25 Wed 16:28]
+:END:
+The supervisor requested this revision before code. The branch is rebased
+onto =e56a3a038=, including C1470. No source changes have been made.
+
+Ownership and coordinate contract:
+- [[file-rev:e56a3a038:src/document/prepared_text.rs][PreparedText]]
+  remains the ONE text-layout owner. Store its explicit canonical body
+  range. Body facades and line indexes exclude generated text; prepared
+  positions include it. Document accessors supply body bounds, coordinate
+  conversion and one starts_at_body predicate. Consumers do not infer
+  prefix length from lengths, generated rows or a zero base.
+- [[file-rev:e56a3a038:src/document/generated.rs][Generated row preparation]]
+  reads the existing unshifted structure before attaching the prefix.
+  Then attachment rebases structural facts ONCE, before publication:
+  heading offset/end/title/main/link spans in one heading pass, plus
+  property/title spans, base-directory scopes, structural extent and fold
+  records through their existing owners. All published structure bytes are
+  canonical, including property_section and link_base inputs. Parent and
+  property-owner indices, line numbers and displayed labels do not shift.
+  No parser rerun, OutlineView-local copy or consumer-specific repair.
+- [[file-rev:e56a3a038:src/document/origins.rs][Origins]]
+  retains one ordered run vector and an explicit body-run range, replacing
+  the trailing-generated cutoff. Prepend generated runs, shift prepared
+  body ranges once, and keep source offsets untouched. Reverse lookup,
+  source rebase and whole-resource proof select body runs only. Reuse
+  copied_run, generated twin/slot/place, literal section bases and existing
+  conversion interning; do not add competing mapping implementations.
+
+Complete consumer route:
+- [[file-rev:e56a3a038:src/document.rs][Document facades]]
+  route body(), whole(), canonical_range(), origin EOF, line_column,
+  annotations, startup folds and link context through the body range.
+  canonical_len continues to mean body length; canonical bound checks use
+  the body end instead. body_byte maps a generated position to its
+  canonical raw twin; physical source bytes come only from copied_origin.
+- Canonical structure consumers keep their current contract:
+  [[file-rev:e56a3a038:src/headless.rs][headless tree output]],
+  [[file-rev:e56a3a038:src/target_selection.rs][target selection]],
+  [[file-rev:e56a3a038:src/render.rs][renderer heading and fold inputs]],
+  [[file-rev:e56a3a038:src/tui/document_view/chrome.rs][header lookup]],
+  [[file-rev:e56a3a038:src/tui/document_view/projection.rs][projection outline queries]],
+  and [[file-rev:e56a3a038:src/tui/document_outline.rs][outline bounds]].
+  The attachment-time rebase supplies their canonical facts. Keep their
+  existing section projection; no added prefix arithmetic in consumers.
+  prepared_link_base(body_byte(...)) now receives a canonical raw twin
+  matching its canonical directory scopes.
+- The ONE starts_at_body predicate is used by projection's bounded preview
+  and full render (325, 1278),
+  [[file-rev:e56a3a038:src/tui/navigation.rs][partial/full navigation]]
+  (184, 195),
+  [[file-rev:e56a3a038:src/tui/link_activation.rs][link-origin reuse]]
+  (753), and
+  [[file-rev:e56a3a038:src/tui/document_view/diagnostics.rs][fallback line diagnostics]]
+  (25). Keep separate length/partial-render checks. Whole-view base is
+  body.start, not zero; opening a link must not rebuild a whole card view.
+- [[file-rev:e56a3a038:src/tui/bootstrap.rs][Bootstrap zoom and fast sections]]
+  (991) retain the section's owner-derived canonical base; do not overwrite
+  it with checked_substr_range's body-local start. Source line bases remain
+  body-local line counts.
+- [[file-rev:e56a3a038:src/tui/mark_picker.rs][Mark preview cropping]]
+  (659-691 and preview_start/end) uses one coordinate space for canonical
+  headings, section bounds, file-start fallback and line lookup. Convert
+  only at the document's existing section/line boundary using owner APIs.
+  Its base assertion compares with the selected section's canonical start.
+- [[file-rev:e56a3a038:src/render/meta_rows.rs][Metadata writing]]
+  stays shared by fused/reference output. Extend existing shared producer
+  admission/binding for prefix and body coordinates, including retained
+  conversions and drawn_target_str; no second mapping engine or copied
+  per-mode logic. Prefix target ranges must not alias a valid body slice.
+  Plain output still renders the body with this one metadata writer.
+- [[file-rev:e56a3a038:src/tui/document_view/position.rs][Position adapters]]
+  require narrow changes: C1470's body_text().len() EOF checks (95, 312),
+  paragraph fallback, command text/byte pairing and accessible bounds use
+  owner APIs. Preserve exact EOF, trailing blanks and hidden-point rules.
+  shown_twin still delegates to generated_twin and producer proof.
+  [[file-rev:e56a3a038:src/navigation_target.rs][Initial source targeting]]
+  uses canonical body EOF. Reload keeps its existing slot/place and
+  origin-rebase paths. Display-row search needs no matching algorithm
+  change. Generic mark commands and canvas region comparison stay intact.
+- Existing retained render keys, bounded preparation, admission, prefetch,
+  worker jobs, adoption and thread ownership remain authoritative. The
+  concept search found no need for new caches, jobs or speculative work.
+
+Existing test changes, exhaustively planned before implementation:
+- Commit 1 changes ZERO existing assertions or fixture lookups.
+- Commit 2 changes only byte discovery/coordinate observation forced by
+  storage order. Expected behavior remains identical. In
+  [[file-rev:e56a3a038:src/document/generated/tests.rs][generated preparation tests]]:
+  replace the tail slice and copy-after-CARD.len() identification with
+  generated-region bounds; find raw/copy C5 and title bytes through Copy
+  body/prepared ranges and Region::title(), not nth occurrences. Find EOF
+  through body.end. Compare copied_origin().offset with the same source
+  C5 offsets; reverse lookup still identifies the canonical raw twin.
+  Slot test inputs use title.value/key instead of occurrence counting.
+  Keep line facts, heading count, canonical_len body-length assertion,
+  copies_whole_resource, slot results, UTF-8 and allocations exactly as is.
+- [[file-rev:e56a3a038:src/tui/cursor_tests.rs][Title cursor tests]]
+  (963-964, 999-1002): identify generated title membership through region
+  records, and observe copied_origin().offset against the same source
+  colon and final-word offsets. Keep cursor, row and every-letter results.
+- [[file-rev:e56a3a038:src/tui/link_preview/tests.rs][Card link preview tests]]
+  (2197, 2301): find the second repeated ID and GROUPS key through generated
+  group spans instead of rfind on packed text. Keep exact selected link,
+  prepared_offset, search acceptance/cancellation, row, reflow and zero
+  allocation assertions.
+- [[file-rev:e56a3a038:src/render/meta_rows/tests.rs][Metadata mapping tests]]
+  on_raw (80) resolves producer bytes to physical source offsets instead
+  of classifying them by source.len(). At 314-315, obtain the raw/card
+  byte pair through Copy.body/prepared, not a CARD.len() suffix search;
+  bind the body render at its owner-provided base. Preserve every glyph,
+  affinity, row, link and source-offset assertion.
+- [[file-rev:e56a3a038:src/tui/document_view/position/tests.rs][Card position tests]]
+  point_copy (109) uses region membership instead of byte > body length.
+  At 404, retain the raw-twin equality using canonical Copy.body bytes;
+  if compared in source coordinates, observe copied_origin on both.
+  Preserve toggle, search, mark, reload, column and row expectations.
+- [[file-rev:e56a3a038:src/tui/document_view/reload/tests.rs][Section search transfer]]
+  (475): stop replacing the prepared section's canonical base with raw
+  start; keep all transfer/fold/search assertions unchanged.
+- [[file-rev:e56a3a038:src/tui/mark_state/tests.rs][C1470 endpoint tests]]
+  assert_end keeps its byte assertion against the document's body end,
+  and adds a copied-origin assertion beside it against source text.len().
+  It does not replace the byte assertion. Keep generic mark_state.rs
+  untouched. Other endpoint, narrowing, mark and allocation
+  assertions stay unchanged; no new mark policy.
+- [[file-rev:e56a3a038:src/tui/tests/title.rs][Title viewport preview setup]]
+  (444-448): App::new already has generated title bytes. If needed, build
+  the intended earlier-plus-target document and select its real section,
+  rather than overwriting source_byte_base with a made-up earlier.len().
+  This is setup only; every existing assertion stays unchanged.
+- Existing editor handoff, plain-output/corpus, structure/line, no-generated
+  and rendering assertions otherwise stay unchanged. If another byte
+  assumption needs an edit, list it and report before changing it.
+
+New coverage and fixtures:
+- Reuse existing fixture builders. New card regressions use a real shape:
+  COMMENT meta first, aligned properties, CLOCK and LOGBOOK drawers, then
+  a title such as =#+title: C9001 — Region fixture=, body paragraphs and
+  several headings. Do not reorder old fixtures or alter their pinned
+  line/heading expectations to accommodate the new shape.
+- Cover canonical headings/property IDs/link bases with a nonempty prefix,
+  --tree, --zoom/fast section, mark preview cropping and chrome. Check that
+  a whole card link reuses its view and diagnostics keep source line counts.
+- Add Title-to-first-paragraph region drawing at 100 and 54 columns, both
+  directions and drawer policies, excluding all rows after the endpoint.
+  Add boundary affinities, raw-preferred origins, EOF with trailing blanks,
+  repeated includes, UTF-8, title links and annotations in sections.
+- Run existing both-copy search, point/toggle, marks/reload, initial-target,
+  editor, generated-link, C1470 and plain/corpus suites without relaxing
+  expectations. Check fused/reference parity and warm region allocations.
+  Real terminal checks use private pere-codex-2 at both widths; open every
+  screenshot and run the frame checker after reading the UI recipe.
+
+Cost, commits and validation:
+- Commit 1: explicit body range, owner conversions and start predicate;
+  route all inventoried consumers while body.start remains zero and
+  generated storage still follows the body. Add owner-level tests and
+  render-context contracts; all existing assertions stay unchanged.
+  Estimated net production +100 to +150 lines.
+- Commit 2: attach prefix, rebase origins/structure/annotations once and
+  connect existing render admission. Change only the inventoried byte
+  lookups, add regressions and update render context. Estimated net
+  production +140 to +210 lines; total +240 to +360, excluding tests/docs.
+- Cold preparation remains O(body + prefix + existing fact records), with
+  one heading pass and bounded cancellation checks. No extra body parse.
+  Warm readers get stored bounds and O(1) arithmetic/predicate checks.
+  No new per-frame scan or allocation; coordinate adjustment joins existing
+  cold row/run admission. Extend count_allocations for affected warm paths;
+  retain every existing ceiling. Stop if a second correspondence engine or
+  an out-of-scope shared-owner merge becomes necessary.
+- Each commit gets fmt, focused workspace tests and workspace/all-target
+  clippy with --features ext and -D warnings. Search docs for affected APIs.
+  On the rebased final tip run test-ledger and corpus checks; c check passes
+  before handoff. Use Cargo 1.100.0, the assigned target directory and PATH;
+  use the supplied SIGUSR1 unblock wrapper if that baseline is encountered.
+  Preserve Cargo.lock and the known C1420 cargo-deny baseline.
+- Run the standard fast guard for each changed existing-path commit:
+  bench_fast.py BASE CANDIDATE --cpu 18 through the bench Nix shell, with
+  its default motion cases and interleaved A/A null. Commit 1 compares its
+  rebased base; commit 2 compares commit 1. Expect near-1.0 instruction
+  ratios because warm painting gains no scans. Record verdicts and limits;
+  no extra arms or wall/latency/cycle measurement.
+
+Supervisor approval: approved with changes on 2026-11-25. Add the title
+preview setup exception above and retain C1470's endpoint byte assertion
+with a separate copied-origin check. The supervisor confirmed the consumer
+inventory and single start-predicate owner. Commit 1 changes no assertions.
+Target +240 to +360 production lines across both commits; stop and report
+if net production growth exceeds 400. Run the fast guard for each commit.
+
+
+Implementation inventory refinement: captured worker and attached-window
+sections in preparation, search_worker and shared currently pass canonical
+bases to the body-local section API. Route them through the same document
+owner's section_prepared accessor in commit 1; no test assertions change.
+The native file-edit boundary also needs explicit conversion in commit 2:
+command input uses canonical text, while survey.save applies FileEdit to
+physical resource text. Preserve the existing whole-file proof and writer;
+translate at that boundary, and add a titled-survey write regression.
+
+** Review decision
+:PROPERTIES:
+:ID: org:01a2150a-1c1b-758c-9eaf-4a7f92fd3e48
+:ADDED: [2026-11-25 Wed 16:28]
+:END:
+The supervisor permits storage-forced changes only to how tests find or
+observe bytes, using region records and copied origins. Expected behavior,
+line facts, heading counts, whole-resource proof, slot results, UTF-8 and
+allocation assertions remain unchanged. The revised inventory above names
+all planned exceptions before code; any additional exception returns for
+review first. Implementation is authorized with the changes recorded under Plan.
+
+** Body bounds
+:PROPERTIES:
+:ID: org:01a2151e-b888-7665-8213-768c966c3b8a
+:ADDED: [2026-11-25 Wed 16:51]
+:END:
+The preparatory commit =9ddecd092= adds owner-provided body bounds,
+canonical section conversion and the one start predicate. Metadata
+admission, full-view reuse, diagnostics, source EOF targeting, bootstrap,
+mark previews and captured worker sections use those APIs while generated
+text still follows the body. Existing assertions are unchanged. The new
+realistic card regression covers body/section bounds and zero-allocation
+owner reads. Net production growth is 69 lines.
+
+Rust 1.100.0 fmt and workspace/all-target clippy with =--features ext= and
+=-D warnings= pass. The full workspace test-ledger passes on this tree,
+including corpus/output parity. Its standard fast guard passes on core 18 with the interleaved A/A null.
+The guard compares e56a3a038 with 9ddecd092 using Rust 1.100.0 at
+170x48 and 54x30; this is instruction evidence, not a latency claim.
+
+** Progress note
+:PROPERTIES:
+:ID: org:01a2153c-55d5-77fd-a1e2-acd96a2e35f1
+:ADDED: [2026-11-25 Wed 17:23]
+:END:
+Restart checkpoint: =a4d086a1343deda9f694b68b425ce6b21631b5d2= on
+=codex/codex-2/C1438=. The worktree is clean. This WIP is not green;
+committing it without the final gates was explicitly requested for restart.
+
+Plan commit 1 is complete in =9ddecd092=: full test-ledger, fmt, clippy
+with =--features ext= and the core-18 fast guard passed. No existing
+assertions changed in that commit.
+
+Plan commit 2 is implemented but unfinished in the WIP. Generated bytes
+precede the body; structural/origin/annotation coordinates move once,
+render binding admits canonical ranges, and reload uses canonical node
+keys. The new realistic-card Title-to-body region regression failed on
+old storage and passes after the flip. The latest focused run passes
+line-mark retention, paragraph fallback, section search transfer, provider
+search/fold restoration and the titled-card physical-file write test.
+Fmt and diff checks pass. Net production growth across both steps is 277
+lines; the supervisor's stop limit is 400.
+
+Two unresolved failures from the full suite need the supervisor's review
+before changing additional test byte-lookup setup, per the approved Plan:
+- [[file-rev:a4d086a13:src/render/recipe_queries.rs][global_recipe_queries_match_producer_and_visible_boundaries]]
+  indexes before bind_positions; canonical admission then leaves that
+  previously built test index local. Proposed setup: bind before indexing.
+  Keep every position/prototype parity assertion unchanged.
+- [[file-rev:a4d086a13:src/tui/tests/support.rs][drawn_link_targets]]
+  calls Drawn::target_text on the body-only string, although bound targets
+  now name canonical bytes. This fails the link-fixture target inventory.
+  Proposed lookup: the existing RenderOutput::drawn_target owner. Keep all
+  expected target strings unchanged.
+
+Next: resolve those setup changes with the supervisor, rerun the full
+workspace ledger, run clippy with ext, finish docs/API checks, and run
+commit 2's fast guard against =9ddecd092=. Real terminal checks, opened
+screenshots at both widths and frame_check remain outstanding. Review the
+new cold relocation loops for cancellation before finishing. No manual
+UI server is running. Disposable logs and retained artifacts are listed in
+scratch.org; retain them through this context restart.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a2153d-3f9f-77b8-84ef-7a468317a126
+:ADDED: [2026-11-25 Wed 17:24]
+:END:
+The restart checkpoint lists two additional byte-lookup setup changes that
+require review before editing. May commit 2 bind positions before indexing
+in the recipe-query parity test and use the existing RenderOutput owner to
+resolve drawn link targets in the shared test fixture? All existing expected
+positions, parity results and target strings would remain unchanged.
+
+The worktree remains clean at =a4d086a13=. No source edits or new validation
+runs have been made since the restart. The approved production total remains
+277 net lines, below the 400-line stop limit.
+
+Supervisor call: APPROVED. Bind positions before indexing in the recipe-query
+parity test and resolve drawn link targets through the existing RenderOutput
+owner in the shared fixture. Both change only how tests find bytes; expected
+positions, parity results and target strings stay unchanged. List both with
+the other changed assertions in commit 2's message. Further setup-only byte
+lookup changes of this kind have standing approval; any expected-value
+change still requires a question.
+
+Validation notes: the real private terminal at 100 and 54 columns shades
+Title through the first word of the first paragraph and leaves Scope and
+Later paragraph unshaded. Reverse selection and shown drawers retain the
+same endpoint. Every screenshot was opened; the private server is stopped.
+The frame checker passes scroll, folds, jumps and stage cases at both
+widths on the realistic card. Narrowing reports fourteen missing-marker
+findings per width on both commit 1 and commit 2, with no mixed-reference
+rows; this is a preexisting limitation of this fixture/check combination.
+
+Documentation follow-up outside this card's allowed paths: the paragraph
+motion note in [[file-rev:9ddecd092:docs/context/drawing-and-input.org][drawing and input]]
+still says generated front matter is stored after the body. Its storage
+wording needs to say before the body when this card lands; the documented
+motion policy is unchanged. Historical cards and reports retain their old
+storage descriptions as historical evidence.
+
+The canonical-coordinate regression also found that line/column lookup on a
+section combined canonical bytes with section-local text. It now reads the
+shared whole-body owner, preserving file line counts. Cold relocation loops
+poll cancellation for origin runs, literal/appearance/action spans, heading
+links, properties, base scopes and fold records. Net production growth is
+290 lines across both commits, below the approved 400-line stop limit.
+
+** Prefix layout
+:PROPERTIES:
+:ID: org:01a2154e-ab4c-738a-81f7-9f002d11db0c
+:ADDED: [2026-11-25 Wed 17:43]
+:END:
+Generated metadata now precedes the body, so a Title-to-body region selects
+only the intervening rendered rows. Canonical structure, origins and
+annotations move once at preparation; section, search, marks, reload and
+physical-file writes retain their existing policies. The canonical section
+regression covers heading/title ranges, property IDs, link bases, file line
+counts and EOF. The region regression covers both directions and drawer
+policies at desktop and phone widths, and extends warm zero-allocation
+presentation to a realistic card. The titled-survey regression verifies
+physical answer writes.
+
+The branch rebases cleanly onto =4198dfdc1=. Commits are =eb544fd72= (body
+bounds) and =9cb11d34d= (prefix layout). Commit 2 lists every existing
+assertion/setup edit, including the two supervisor-approved fixture changes;
+all change only byte discovery or coordinate observation. Existing expected
+behavior, target strings, parity results and allocation ceilings remain.
+=scripts/loc_split.py= reports net production growth of 268 lines across
+both commits; the earlier 290-line estimate included non-code lines.
+
+Rust 1.100.0 formatting and both workspace/all-target clippys, with and
+without =--features ext= and with =-D warnings=, pass on the rebased tree.
+The full workspace test-ledger records a pass for =9cb11d34d=, including
+corpus/output parity and the unchanged zero-allocation assertions. The
+known C1420 URL advisory baseline remains; Cargo.lock is untouched.
+
+Commit 2's standard fast guard on core 18 passes its interleaved A/A null
+and all six default cases at 170x48 and 54x30. Geometric instruction ratios
+span 0.99964 to 1.00010. The harness reports improved overall because the
+narrow Org case decreases slightly; this is near-equivalent instruction
+cost, not a latency claim. The measured pre-rebase pair is =9ddecd092= and
+=ac27bc61c=, corresponding to the two final commits above. Reproduce the
+comparison with the standard bench shell and =bench_fast.py= using the
+final commit pair and =--cpu 18=; main's intervening source change only
+updates the shared region face color. Final terminal screenshots at 100
+and 54 were opened again after rebase and show that region color with the
+same bounded selection. All private manual viewers have stopped.
+
+The live-main card corpus also passes the repository parity, plain-marker
+and link-target filters with =PERE_RENDER_TEST_CORPUS_ROOT= set to the main
+checkout. =c check= passes. The task heading is DONE; card state and landing
+remain with the supervisor.
+
+** Review fix round 1
+:PROPERTIES:
+:ID: org:01a21567-624f-74bc-b417-95f55d4ab9e1
+:ADDED: [2026-11-25 Wed 18:10]
+:END:
+The supervisor's branch probes confirm display, plain/tree output, region,
+search, reload and zoom behavior. Review requests four regression cases that
+fail when their individual consumer routes are reverted: whole-card partial
+view classification, local-link view reuse, fallback source line reporting,
+and startup zoom/fast section offsets. Also require independent raw-byte
+oracles, mandatory document EOF origins, owner-based survey edit conversion,
+and the approved one-line storage wording correction in drawing and input.
+
+All four requested consumer reversions fail their new regressions:
+- Navigation's old zero-base checks start a completion stage for a whole
+  card. The fixed case retains the rows and no stage; a genuine prefix
+  section also reports its loaded body bytes correctly.
+- Link activation's old zero-base check rebuilds the whole-card view.
+  The test keeps the old row owner alive and detects the new owner after
+  a local Scope link, independently of the unchanged destination text.
+- Diagnostics' old zero-base check removes the physical fallback line.
+  The test requires the line of the source entity in the card body.
+- Bootstrap's old body-local base overwrite loses the generated prefix.
+  Both --zoom and large-file fast-section cases fail their canonical
+  landing assertions; physical origins and source line bases are checked
+  too. Each case uses an isolated startup process and the shared card.
+
+Each revert was applied alone, produced a test assertion failure rather
+than a compilation error, and was restored. All new cases pass with the
+routes installed. Existing raw/copy checks now derive raw bytes directly
+from the source fixture and body start; document EOF checks require their
+prepared origin. The paragraph-motion wording now says before the body.
+
+The regression commit is =02b042e24=. The survey owner conversion is a
+separate commit, =956847c0e=: landing and both replacement endpoints use
+=body_offset= before the unchanged guarded writer applies physical edits.
+The conversion runs only for an invoked save, remains linear in edit
+ranges, and adds no frame work. The standard motion guard should remain
+near 1.0 because that save path is absent from ordinary motion.
+
+The branch is rebased on main. Formatting, both workspace/all-target
+clippys with =-D warnings=, the focused regression/endpoint tests and the
+survey suite pass. The full workspace ledger records =956847c0e= with
+corpus/output parity and unchanged allocation expectations. Net production
+growth across the branch is 266 lines, below the 400-line stop limit.
+
+The standard fast guard comparing =02b042e24= with =956847c0e= passes on
+core 18 under Rust 1.100.0, with the interleaved A/A null and all six default
+motion cases at 170x48 and 54x30. This is instruction-only validation; no
+latency claim follows. The live-main card corpus also passes the repository
+parity, plain-marker and link-target filters. =c check= passes. The original
+C1420 dependency advisory baseline is unchanged and Cargo.lock is untouched.
+
+Review round 1 is complete. The branch is clean and the four consumer
+revert failures are recorded above; there are no pending review fixes.

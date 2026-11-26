@@ -1236,6 +1236,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-25 Wed 16:21] [[file:../C1437/index.org][C1437]] — 1b86279e7..fd1f13846; Opus plan and branch reviews; guard residual +0.0116% Doc170 within A/A 0.0365%, Doc54 inconclusive on a 1.77% null; generated-row gate is C1438's
 - [2026-11-25 Wed 16:28] [[file:../C1470/index.org][C1470]] — 1cf6919a2 3de1ebd37 8c85b1ca2 (cherry-picked over C1437; full ledger on combined main); Opus review and re-review
 - [2026-11-25 Wed 16:49] [[file:../C1471/index.org][C1471]] — 86386c9a4
+- [2026-11-25 Wed 18:25] [[file:../C1438/index.org][C1438]] — eb544fd72 9cb11d34d 02b042e24 956847c0e; Opus plan, branch and fix reviews; +268 production
 * meta
 :PROPERTIES:
 :LANE:     peregrine
