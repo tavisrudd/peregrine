@@ -543,12 +543,13 @@ fn document_prepared_action_clicks() {
     std::assert_matches!(result.unwrap(), crate::pick::Outcome::Cancelled);
 }
 
+type BodyRun = fn(&str, Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usize>);
+
 fn check_body_release(source: bool, width: u16, drag: bool) {
-    type Run = fn(&str, Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usize>);
     let (run, initial, column, row) = if source {
-        (run_source as Run, "sample_function", 10, 0)
+        (run_source as BodyRun, "sample_function", 10, 0)
     } else {
-        (run_document as Run, "First", 12, 1)
+        (run_document as BodyRun, "First", 12, 1)
     };
     let release = |at, column, row| {
         Step::Input(
@@ -580,7 +581,19 @@ fn check_body_release(source: bool, width: u16, drag: bool) {
                 }),
             ),
             Step::Frame(initial),
-            release(3, 8, 3),
+            Step::Input(Duration::from_millis(2), Event::Resize(width, 30)),
+            Step::Frame(initial),
+            Step::Input(
+                Duration::from_millis(3),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Drag(MouseButton::Left),
+                    column: 6,
+                    row: 3,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ),
+            Step::Frame(initial),
+            release(3, 6, 3),
             Step::Frame(initial),
         ]);
     } else {
@@ -591,6 +604,7 @@ fn check_body_release(source: bool, width: u16, drag: bool) {
     let output = output.borrow();
     assert!(!shows(&output, cp[2], "Target heading"));
     if drag {
+        assert_eq!(output.frames[*cp.last().unwrap()].cursor, Some((6, 3)));
         assert!(
             output
                 .frames
@@ -620,3 +634,50 @@ body_release_case!(body_mouse_drag_link_document_desktop, false, 100, true);
 body_release_case!(body_mouse_drag_link_document_phone, false, 54, true);
 body_release_case!(body_mouse_drag_link_source_desktop, true, 100, true);
 body_release_case!(body_mouse_drag_link_source_phone, true, 54, true);
+
+fn check_stationary_edge(source: bool, width: u16) {
+    let (run, initial, vanished) = if source {
+        (run_source as BodyRun, "sample_function", "let value_2 =")
+    } else {
+        (run_document as BodyRun, "First", "Para 2")
+    };
+    let edge = MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: 6,
+        row: 29,
+        modifiers: KeyModifiers::NONE,
+    };
+    run(
+        "stationary-edge.txt",
+        vec![
+            Step::Frame(initial),
+            Step::Input(Duration::ZERO, Event::Resize(width, 30)),
+            Step::Frame(initial),
+            press(1, 6, 1, KeyModifiers::NONE),
+            Step::Input(Duration::from_millis(2), Event::Mouse(edge)),
+            Step::FrameWithout(vanished),
+            Step::Input(
+                Duration::from_millis(3),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Up(MouseButton::Left),
+                    ..edge
+                }),
+            ),
+            k(4, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+}
+macro_rules! stationary_edge_case {
+    ($name:ident, $source:expr, $width:expr) => {
+        #[test]
+        fn $name() {
+            if isolated(stringify!($name)) {
+                check_stationary_edge($source, $width);
+            }
+        }
+    };
+}
+stationary_edge_case!(body_mouse_stationary_edge_document_desktop, false, 100);
+stationary_edge_case!(body_mouse_stationary_edge_document_phone, false, 54);
+stationary_edge_case!(body_mouse_stationary_edge_source_desktop, true, 100);
+stationary_edge_case!(body_mouse_stationary_edge_source_phone, true, 54);

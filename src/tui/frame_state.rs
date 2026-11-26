@@ -4,9 +4,12 @@
 use super::interaction_input::InputEvent;
 use super::quit_wait::{self, PendingSave, QuitWait};
 use super::*;
-use crate::faces;
 #[cfg(any(feature = "ext", test))]
 use crate::retirement::Retired;
+use crate::{
+    event_trace::{self, Context},
+    faces,
+};
 
 pub(super) use super::frame_echo::FrameEcho;
 #[cfg(test)]
@@ -233,7 +236,7 @@ pub(super) struct FrameInput {
     pub clicks: ClickCounter,
     pub body_pointer: Option<(MouseEvent, motion::VisualPoint)>,
     pub body_link: Option<BodyLink>,
-    pub released_link: Option<BodyLink>,
+    pub released_link: Option<(BodyLink, Option<Context>)>,
     pub replay_link_mouse: Option<MouseEvent>,
     /// The window or companion boundary under the pointer.
     pub divider_hover: Option<window::MouseTarget>,
@@ -812,6 +815,12 @@ impl FrameDrag {
             Self::Region(_) => None,
         }
     }
+    pub(super) fn region_due(&self) -> Option<Instant> {
+        match self {
+            Self::Region(drag) if !drag.released => drag.edge_due,
+            _ => None,
+        }
+    }
     fn released(&self) -> bool {
         matches!(self, Self::Region(drag) if drag.released)
     }
@@ -837,8 +846,29 @@ pub(super) struct RegionDrag {
     anchor: Option<Mark>,
     pressed: (u16, u16),
     latest: Option<(u16, u16)>,
+    pointer: (u16, u16),
+    edge_due: Option<Instant>,
+    reveal_pending: bool,
+    release_context: Option<Context>,
     moved: bool,
     released: bool,
+}
+
+const REGION_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
+impl RegionDrag {
+    fn edge_direction(&self, body: canvas::Rect) -> Option<bool> {
+        if body.height == 0 {
+            return None;
+        }
+        let row = self.pointer.1 as usize;
+        if row <= body.y {
+            Some(false)
+        } else if row >= body.y.saturating_add(body.height).saturating_sub(1) {
+            Some(true)
+        } else {
+            None
+        }
+    }
 }
 
 /// The boundary being dragged and its latest axis coordinate, which the
@@ -1652,6 +1682,10 @@ impl SessionRuntime {
                         .saturating_add(self.frame.display.presented.rects.total.y as u16),
                 ),
                 latest: None,
+                pointer: (0, 0),
+                edge_due: None,
+                reveal_pending: false,
+                release_context: None,
                 moved: false,
                 released: false,
             }));
@@ -1668,7 +1702,20 @@ impl SessionRuntime {
                 let at = (mouse.column, mouse.row);
                 drag.moved |= at != drag.pressed;
                 drag.latest = Some(at);
+                drag.pointer = at;
                 drag.released = mouse.kind == MouseEventKind::Up(MouseButton::Left);
+                if drag.released {
+                    drag.release_context = event_trace::current();
+                }
+                if drag.released
+                    || !drag.moved
+                    || drag.edge_direction(drag.origin.witness.body).is_none()
+                {
+                    drag.edge_due = None;
+                } else if !drag.reveal_pending {
+                    drag.edge_due
+                        .get_or_insert(Instant::now() + REGION_SCROLL_INTERVAL);
+                }
                 self.frame.display.redraw.request();
                 true
             }
@@ -1683,27 +1730,41 @@ impl SessionRuntime {
         let Some(FrameDrag::Region(mut drag)) = self.frame.input.drag.take() else {
             return;
         };
-        let current = self
-            .navigation
-            .position_witness(self.frame.display.presented);
-        if self
-            .navigation
-            .displayed_identity
-            .as_ref()
-            .and_then(|id| id.runtime())
-            != drag.runtime
-            || current
-                .as_ref()
-                .is_none_or(|witness| drag.origin.content_row(witness).is_none())
-        {
+        let Some(current) = self.region_drag_witness(&drag) else {
             return;
-        }
-        if let Some((column, row)) = drag.latest.take().filter(|_| drag.moved) {
+        };
+        let pointer = drag
+            .latest
+            .take()
+            .or_else(|| drag.reveal_pending.then_some(drag.pointer));
+        if let Some((column, row)) = pointer.filter(|_| drag.moved) {
+            let body = current.body;
+            if body.width == 0 || body.height == 0 {
+                return;
+            }
+            let column = (column as usize).clamp(body.x, body.x.saturating_add(body.width) - 1);
+            let row = (row as usize).clamp(body.y, body.y.saturating_add(body.height) - 1);
             let origin = self.frame.display.presented.rects.total;
-            if let Some(point) = (row as usize)
+            if let Some(point) = row
                 .checked_sub(origin.y)
-                .zip((column as usize).checked_sub(origin.x))
+                .zip(column.checked_sub(origin.x))
                 .and_then(|(row, column)| cursor_dispatch::pointer_point(self, row, column))
+                .or_else(|| {
+                    let backward = drag.edge_direction(body)?;
+                    // Empty projected rows have no pointer authority. Reuse the
+                    // accepted image's nearest proved row, then its pointer proof.
+                    let edge = self
+                        .frame
+                        .display
+                        .canvas
+                        .positions
+                        .nearest_row_cell(&current, row, backward)?;
+                    cursor_dispatch::pointer_point(
+                        self,
+                        edge.row.checked_sub(origin.y)?,
+                        column.checked_sub(origin.x)?,
+                    )
+                })
             {
                 let view = self.navigation.selected_view_mut();
                 if view.cell_point_valid(&point)
@@ -1720,12 +1781,24 @@ impl SessionRuntime {
                         mark_state::start_temporary(view, anchor);
                     }
                     cursor_dispatch::install_stop(view, point, true);
+                    drag.reveal_pending = false;
+                    if !drag.released && drag.edge_direction(body).is_some() {
+                        drag.edge_due
+                            .get_or_insert(Instant::now() + REGION_SCROLL_INTERVAL);
+                    } else {
+                        drag.edge_due = None;
+                    }
+                } else {
+                    return;
                 }
+            } else if self.frame.display.canvas.positions.current(&current) {
+                drag.reveal_pending = false;
+                drag.edge_due = None;
             }
         }
         if drag.released
             && !drag.moved
-            && current.as_ref() == Some(&drag.origin.witness)
+            && current == drag.origin.witness
             && self
                 .frame
                 .display
@@ -1733,11 +1806,69 @@ impl SessionRuntime {
                 .positions
                 .current(&drag.origin.witness)
         {
-            self.frame.input.released_link = drag.link.take();
+            self.frame.input.released_link =
+                drag.link.take().map(|link| (link, drag.release_context));
         }
-        if !drag.released {
+        if !drag.released || drag.reveal_pending {
             self.frame.input.drag = Some(FrameDrag::Region(drag));
         }
+    }
+
+    fn region_drag_witness(&self, drag: &RegionDrag) -> Option<cell_map::Witness> {
+        let current = self
+            .navigation
+            .position_witness(self.frame.display.presented)?;
+        (self
+            .navigation
+            .displayed_identity
+            .as_ref()
+            .and_then(|id| id.runtime())
+            == drag.runtime
+            && drag.origin.content_row(&current).is_some())
+        .then_some(current)
+    }
+
+    /// Only an armed deadline may reveal a row. Point waits for successful paint.
+    pub(super) fn scroll_region_drag(&mut self, now: Instant) -> bool {
+        if !self
+            .frame
+            .input
+            .drag
+            .as_ref()
+            .and_then(FrameDrag::region_due)
+            .is_some_and(|due| now >= due)
+        {
+            return false;
+        }
+        let Some(FrameDrag::Region(mut drag)) = self.frame.input.drag.take() else {
+            return false;
+        };
+        drag.edge_due = None;
+        if drag.latest.is_some() {
+            self.frame.input.drag = Some(FrameDrag::Region(drag));
+            return false;
+        }
+        let Some(witness) = self
+            .region_drag_witness(&drag)
+            .filter(|_| self.frame.input.overlay.is_none())
+        else {
+            return false;
+        };
+        let revealed = drag.edge_direction(witness.body).is_some_and(|forward| {
+            motion::reveal_cell_edge(self.navigation.selected_view_mut(), forward, 1)
+        });
+        if revealed {
+            drag.reveal_pending = true;
+            self.frame.display.redraw.request();
+        }
+        self.frame.input.drag = Some(FrameDrag::Region(drag));
+        revealed
+    }
+
+    /// Publication, rather than a polling loop, arms the edge landing frame.
+    pub(super) fn region_drag_presented(&self) -> bool {
+        matches!(self.frame.input.drag.as_ref(), Some(FrameDrag::Region(drag))
+            if drag.reveal_pending && self.region_drag_witness(drag).is_some_and(|witness| self.frame.display.canvas.positions.current(&witness)))
     }
 
     /// Mouse input on the divider between two windows, or any mouse input
@@ -3334,6 +3465,11 @@ impl FrameRuntime {
         use crate::event_trace::EventClass::{Animation, Interaction};
         let due = [
             (self.optional_deadline, "optional-work", Interaction),
+            (
+                self.input.drag.as_ref().and_then(FrameDrag::region_due),
+                "region-scroll",
+                Interaction,
+            ),
             (navigation.landing_deadline(), "landing-pulse", Animation),
             (
                 self.display.initial_resource.deadline(),

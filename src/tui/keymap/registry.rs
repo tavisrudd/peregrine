@@ -919,6 +919,7 @@ pub(in crate::tui) static GLOBAL: &[Command] = commands! {
     ShrinkWindowHorizontally, EnlargeWindowHorizontally, ShrinkWindowIfLargerThanBuffer,
     MouseDragModeLine, ModelineOpenPath, ModelineHoverPath, MouseDragVerticalLine, ShowLog,
     InteractionStats, InspectAction, ClosePreview,
+    MouseSetPoint, MouseDragRegion, MouseExtendRegion,
     DumpInteractionStats, StartMemorySampling, StopMemorySampling, ToggleDamageOverlay,
     Help, PreviousBuffer, NextBuffer, Suspend, FileInfo, StoreLink, EditInEditor,
     SearchHeadings, IsearchForward, ToggleTree, SelectAndHideTree, HideTree, ShowMarks,

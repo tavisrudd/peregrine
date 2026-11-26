@@ -9423,9 +9423,165 @@ fn body_mouse_anchor_and_link_releases_require_the_original_painted_owner() {
                     .input
                     .released_link
                     .as_ref()
-                    .map(|link| link.command),
+                    .map(|(link, _)| link.command),
                 (!invalid).then_some(command)
             );
         }
     }
+}
+
+#[test]
+fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
+    let fixture = Fixture::new("region-edge-scroll");
+    fs::write(
+        fixture.path("edge.org"),
+        format!(
+            "* Section\n{}",
+            (0..80)
+                .map(|i| format!("Prose line {i} for scrolling across the edge.\n\n"))
+                .collect::<String>()
+        ),
+    )
+    .unwrap();
+    for width in [100, 54] {
+        for source in [false, true] {
+            let mut runtime = if source {
+                rust_session(&fixture, width)
+            } else {
+                session_on(&fixture, "edge.org", width, TEST_MINIMUM)
+            };
+            runtime.navigation.selected_view_mut().scroll(4);
+            present_cursor_frame(&mut runtime, width);
+            let (press, start) = region_pointer(&runtime, false);
+            runtime.frame.input.body_pointer = Some((press, start));
+            runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+            let body = runtime
+                .navigation
+                .position_witness(runtime.frame.display.presented)
+                .unwrap()
+                .body;
+            let edge = MouseEvent {
+                kind: MouseEventKind::Drag(MouseButton::Left),
+                row: (body.y + body.height + 7) as u16,
+                ..press
+            };
+            let initial = cursor_hit(&runtime);
+            runtime.divider_input(edge);
+            assert_eq!(cursor_hit(&runtime), initial);
+            runtime.apply_drag();
+            present_cursor_frame(&mut runtime, width);
+            let anchor = runtime
+                .navigation
+                .selected_view()
+                .region_marks()
+                .unwrap()
+                .last();
+            let due = runtime
+                .frame
+                .input
+                .drag
+                .as_ref()
+                .and_then(super::FrameDrag::region_due)
+                .unwrap();
+            assert!(!runtime.scroll_region_drag(due - Duration::from_millis(1)));
+            let before = cursor_hit(&runtime);
+            let top = cursor_rows(&runtime).top;
+            assert!(runtime.scroll_region_drag(due));
+            assert_eq!(
+                cursor_rows(&runtime).top,
+                top + 1,
+                "source={source}, width={width}"
+            );
+            assert_eq!(
+                cursor_hit(&runtime),
+                before,
+                "a reveal supplies no new point authority"
+            );
+            assert!(!runtime.region_drag_presented());
+            runtime.apply_drag();
+            assert_eq!(cursor_hit(&runtime), before);
+            let (_, allocations) = crate::alloc_count::count_allocations(|| {
+                for _ in 0..100 {
+                    assert!(!runtime.scroll_region_drag(due + Duration::from_secs(1)));
+                }
+            });
+            assert_eq!(allocations, 0, "an awaiting reveal has no polling clock");
+            present_cursor_frame(&mut runtime, width);
+            assert!(runtime.region_drag_presented());
+            runtime.apply_drag();
+            assert_ne!(cursor_hit(&runtime), before);
+            assert_eq!(
+                runtime
+                    .navigation
+                    .selected_view()
+                    .region_marks()
+                    .unwrap()
+                    .last(),
+                anchor
+            );
+            assert!(!runtime.region_drag_presented());
+            // A stationary pointer keeps scrolling across blank projected rows.
+            for _ in 0..4 {
+                let next = runtime
+                    .frame
+                    .input
+                    .drag
+                    .as_ref()
+                    .and_then(super::FrameDrag::region_due)
+                    .unwrap();
+                let top = cursor_rows(&runtime).top;
+                assert!(runtime.scroll_region_drag(next));
+                assert_eq!(cursor_rows(&runtime).top, top + 1);
+                present_cursor_frame(&mut runtime, width);
+                runtime.apply_drag();
+            }
+            runtime.divider_input(MouseEvent {
+                kind: MouseEventKind::Up(MouseButton::Left),
+                ..edge
+            });
+            runtime.apply_drag();
+            assert!(runtime.frame.input.drag.is_none());
+            assert!(!runtime.scroll_region_drag(due + Duration::from_secs(1)));
+        }
+    }
+}
+
+#[test]
+fn body_mouse_edge_clock_retires_at_a_document_boundary_or_overlay() {
+    let fixture = Fixture::new("region-edge-stop");
+    let mut runtime = session(&fixture, 54);
+    present_cursor_frame(&mut runtime, 54);
+    let (mouse, point) = region_pointer(&runtime, false);
+    runtime.frame.input.body_pointer = Some((mouse, point));
+    runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+    runtime.divider_input(MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: mouse.column + 3,
+        row: 0,
+        ..mouse
+    });
+    runtime.apply_drag();
+    let due = runtime
+        .frame
+        .input
+        .drag
+        .as_ref()
+        .and_then(super::FrameDrag::region_due)
+        .unwrap();
+    assert!(!runtime.scroll_region_drag(due));
+    assert!(
+        runtime
+            .frame
+            .input
+            .drag
+            .as_ref()
+            .and_then(super::FrameDrag::region_due)
+            .is_none()
+    );
+    runtime.frame.input.overlay = Overlay::Confirm(Confirmation::new(
+        ConfirmAction::OpenUrl("https://example.com".into()),
+        Instant::now(),
+    ));
+    runtime.apply_drag();
+    assert!(runtime.frame.input.drag.is_none());
 }

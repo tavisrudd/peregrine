@@ -747,16 +747,25 @@ Tree-only views and viewport previews answer with their selected position.
   stores the latest pointer; =apply_drag= installs at most one endpoint per
   frame. The first extension installs a temporary mark once, retaining its
   anchor across later motion and release. Unproved cells cannot change point
-  or activation. Unrelated input and overlays cancel capture.
+  or activation. Intentional input, physical resize and overlays cancel capture;
+  unchanged-size worker wake envelopes preserve it.
   Shift-click runs =core/mouse-extend-region= through the same command executor.
   Keyboard shift selection and mouse selection call =mark_state::start_temporary=
   for their one mark insertion and temporary activation. An active explicit or
   temporary anchor is preserved. Plain click still deliberately deactivates both.
   Body links and anchor backlinks retain their accepted target and origin until
   release. Motion suppresses following even after returning to the press cell.
+  The release event context travels with the pending link through frame apply.
   The existing parked-link proof survives focus/repaint before entering the
   same region capture. Companion links, directory segments, preview content
   and prepared actions retain their press-to-act paths.
+  Region edge scrolling arms a 50 ms deadline on the frame drag owner, included
+  in existing readiness and terminal waits. Outside-body pointer rows give only
+  direction. The deadline reveals one row through =reveal_cell_edge= without
+  moving point. Successful publication arms one edge-landing frame, whose
+  pointer proof installs the endpoint and rearms the clock. Empty projected rows
+  reuse the accepted image's nearest proved edge row. Release, cancellation
+  and a nonmoving document edge retire it. Unarmed input does no new polling.
 - Paragraph motion (=core/forward-paragraph=, =core/backward-paragraph=, =C-<down>=,
   =C-<up>=, =M-}= and =M-{=): =motion::move_paragraph_in= is the one implementation, a scan
   over =CursorWindow::buffer_text= (borrowed) and the buffer's

@@ -877,7 +877,9 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         .collect();
     assert_eq!(clicks.len(), 2);
     let click_id = clicks[0];
-    assert_trace_resources(&records, click_id, ResourceRole::OwnerAtDispatch, &path, 1);
+    assert_trace_command(&records, click_id, tui::ViewCommand::MouseDragRegion);
+    // The pointer target and the named command each retain their dispatch owner.
+    assert_trace_resources(&records, click_id, ResourceRole::OwnerAtDispatch, &path, 2);
     assert!(records.iter().any(|record| matches!(record,
         Record::OwnerMode { id, mode } if *id == click_id && *mode == crate::document::mode::ORG_MODE.name)));
     assert!(records.iter().any(|record| matches!(record,
@@ -885,7 +887,28 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
     assert!(records.iter().any(|record| matches!(record,
         Record::PointerTarget { id, region: PointerRegion::Contents, point_byte: Some(byte), .. } if *id == click_id && *byte == click_byte as u64)));
     let link_id = clicks[1];
-    assert_trace_command(&records, link_id, tui::ViewCommand::MouseFollowLink);
+    assert_trace_command(&records, link_id, tui::ViewCommand::MouseDragRegion);
+    let release_id = records
+        .iter()
+        .filter_map(|record| match record {
+            Record::InputMouse { id, mouse }
+                if mouse.kind == MouseEventKind::Up(MouseButton::Left) =>
+            {
+                Some(*id)
+            }
+            _ => None,
+        })
+        .next_back()
+        .expect("the link release");
+    assert_ne!(release_id, link_id);
+    assert_trace_command(&records, release_id, tui::ViewCommand::MouseFollowLink);
+    assert_trace_resources(
+        &records,
+        release_id,
+        ResourceRole::OwnerAtDispatch,
+        &path,
+        1,
+    );
     assert_trace_resources(&records, link_id, ResourceRole::OwnerAtDispatch, &path, 3);
     assert_trace_resources(
         &records,

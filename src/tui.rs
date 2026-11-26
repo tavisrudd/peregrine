@@ -8,6 +8,7 @@ use crate::document::OrgCapabilities as _;
 use crate::document::OutlineDocument;
 use crate::document::index::source_line_offsets;
 use crate::document::mode::runtime::Runtime;
+use crate::event_trace;
 use crate::file_link::normalize_path;
 use crate::folds::{CycleEntry, Fold, Folds, GlobalCycle};
 use crate::glyph_width::visible_width;
@@ -5984,6 +5985,7 @@ fn run_core_loop(
                     }
                 }
             }
+            runtime.scroll_region_drag(now);
             if runtime
                 .frame
                 .input
@@ -6197,7 +6199,8 @@ fn run_core_loop(
                 if early_event.is_none() && runtime.apply_drag() {
                     break 'turn Ok(Continue);
                 }
-                if let Some(link) = runtime.frame.input.released_link.take() {
+                if let Some((link, context)) = runtime.frame.input.released_link.take() {
+                    let _release = context.map(event_trace::context_guard);
                     follow_pointer_link(runtime, source, link);
                 }
                 if early_event.is_none() {
@@ -6351,6 +6354,12 @@ fn run_core_loop(
                                 written.bytes > 0,
                                 diagnostic_pending,
                             );
+                        }
+                        if runtime.region_drag_presented() {
+                            runtime.frame.display.redraw.request();
+                            if early_event.is_none() {
+                                break 'turn Ok(Continue);
+                            }
                         }
                     } else {
                         // A bounded turn never publishes preparation. Wait briefly
@@ -6958,6 +6967,12 @@ fn run_core_loop(
                             flash_due,
                             runtime
                                 .frame
+                                .input
+                                .drag
+                                .as_ref()
+                                .and_then(frame_state::FrameDrag::region_due),
+                            runtime
+                                .frame
                                 .echo
                                 .pulse
                                 .as_ref()
@@ -7065,6 +7080,7 @@ fn run_core_loop(
             let mut tree_link = None;
             let (mouse_target, cancelled_step, cancelled_mode_toggle, pending_redraw) =
                 if let Some(input) = event_input.take() {
+                    let prior_surface = runtime.frame.display.surface;
                     let mut input = match try_io!('turn, input_orchestration::normalise_input(
                         runtime,
                         input,
@@ -7077,7 +7093,11 @@ fn run_core_loop(
                         input_orchestration::Normalised::Route(input) => input,
                         input_orchestration::Normalised::End(turn) => break 'turn Ok(turn),
                     };
-                    if !matches!(input, Event::Mouse(_)) {
+                    if matches!(
+                        input,
+                        Event::Key(_) | Event::Paste(_) | Event::FocusGained | Event::FocusLost
+                    ) || runtime.frame.display.surface != prior_surface
+                    {
                         runtime.frame.input.drag = None;
                     }
                     // Queued terminal input is routed once, after startup waits, through
