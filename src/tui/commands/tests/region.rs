@@ -2,8 +2,10 @@ use super::*;
 use crate::mode::DIRECTORY_MODE;
 use crate::tui::cursor_dispatch::{replay_stage_command, run as run_cursor};
 use crate::tui::entry_view::Opening;
+use crate::tui::frame_present::{self, PresentFacets};
 use crate::tui::mark_picker::{MarkPicker, Ring};
 use crate::tui::navigation::{Leave, Return, Visit};
+use crate::tui::presenter::clipboard_sequence;
 use crate::tui::visibility_dispatch::run_visibility_command;
 use crate::wake::WORKER_RESULTS;
 use crate::worker::ui_channel;
@@ -753,4 +755,91 @@ fn shift_selection_held_cursor_does_not_stamp_an_absent_stage_wait() {
             .unwrap()
             .active()
     );
+}
+
+fn present_region_selection(runtime: &mut SessionRuntime) {
+    let draft = frame_present::prepare_owned(runtime, false, false)
+        .unwrap()
+        .expect("region frame ready");
+    frame_present::publish(
+        PresentFacets {
+            navigation: &mut runtime.navigation,
+            frame: &mut runtime.frame,
+            messages: &mut runtime.messages,
+        },
+        &mut TestOutput::new(),
+        draft,
+        None,
+    )
+    .unwrap();
+}
+
+#[test]
+fn region_copy_alt_w_consumes_a_temporary_shift_selection() {
+    for width in [100, 54] {
+        for (create, needle, expected) in [
+            (
+                session as fn(&Fixture, usize) -> SessionRuntime,
+                "Bring",
+                "Bri",
+            ),
+            (rust_session, "let item", "let"),
+        ] {
+            let fixture = Fixture::new("shift-copy");
+            fs::write(fixture.path("a.org"), "* Packing\nBring *boots*.\n").unwrap();
+            let mut runtime = create(&fixture, width);
+            let mut locals = Locals::new(&runtime);
+            let view = runtime.navigation.selected_view_mut();
+            let byte = view.command_source().unwrap().0.find(needle).unwrap();
+            view.command_move(byte, false);
+            let marks = view.region_marks().unwrap().clone();
+            present_region_selection(&mut runtime);
+            let key = KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT);
+            for _ in 0..3 {
+                runtime.frame.input.admit_controller();
+                runtime.activate_key_modes();
+                let Resolution::Command(command) = runtime.frame.input.resolve_key(key, false)
+                else {
+                    panic!("shift motion resolves");
+                };
+                assert!(runtime.frame.input.shift_translated);
+                locals
+                    .run(
+                        &mut runtime,
+                        command,
+                        Invocation {
+                            key: Some(key),
+                            shift_translated: true,
+                            ..named()
+                        },
+                    )
+                    .unwrap();
+                present_region_selection(&mut runtime);
+            }
+            assert!(marks.temporary());
+            runtime.activate_key_modes();
+            let copy = KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT);
+            assert_eq!(
+                runtime.frame.input.resolve_key(copy, false),
+                Resolution::Command(Command::KillRingSave)
+            );
+            locals
+                .run(
+                    &mut runtime,
+                    Command::KillRingSave,
+                    Invocation {
+                        key: Some(copy),
+                        ..named()
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                locals.captured_output.borrow().bytes,
+                clipboard_sequence(expected).unwrap()
+            );
+            assert!(!marks.active());
+            assert!(!marks.temporary());
+            assert!(marks.last().is_some());
+        }
+    }
 }
