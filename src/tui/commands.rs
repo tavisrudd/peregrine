@@ -71,7 +71,7 @@ pub(super) fn execute(
     }
     let runtime = &mut *ex.runtime;
     match command {
-        MouseSetPoint | MouseDragRegion => {
+        MouseSetPoint | MouseDragRegion | MouseExtendRegion => {
             runtime.mouse_point_command(command);
             Ok(Some(Redraw))
         }

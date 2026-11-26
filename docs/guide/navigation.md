@@ -1495,6 +1495,12 @@ selection extends to painted text only and stays active after release.
 point without starting a drag. Plain keyboard motion keeps an explicit
 `C-SPC` region active.
 
+Shift-click extends the active region to the clicked body text. With no active
+region, it sets a temporary mark at the old point first. An explicit `C-SPC`
+anchor stays explicit. The command is `core/mouse-extend-region`.
+Kitty and foot reserve Shift-click for terminal selection; injected tmux events
+verify the application path, rather than physical reachability in those terminals.
+
 Hold Shift while moving point to start a temporary region, then keep holding
 Shift to extend or shrink it. Arrow, word, paragraph, line-edge, buffer-edge
 and page motions participate when the shifted key has no explicit binding.

@@ -748,6 +748,10 @@ Tree-only views and viewport previews answer with their selected position.
   frame. The first extension installs a temporary mark once, retaining its
   anchor across later motion and release. Unproved cells cannot change point
   or activation. Unrelated input and overlays cancel capture.
+  Shift-click runs =core/mouse-extend-region= through the same command executor.
+  Keyboard shift selection and mouse selection call =mark_state::start_temporary=
+  for their one mark insertion and temporary activation. An active explicit or
+  temporary anchor is preserved. Plain click still deliberately deactivates both.
 - Paragraph motion (=core/forward-paragraph=, =core/backward-paragraph=, =C-<down>=,
   =C-<up>=, =M-}= and =M-{=): =motion::move_paragraph_in= is the one implementation, a scan
   over =CursorWindow::buffer_text= (borrowed) and the buffer's

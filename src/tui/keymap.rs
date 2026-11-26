@@ -232,6 +232,7 @@ pub(crate) enum Command {
     MouseDragVerticalLine,
     MouseSetPoint,
     MouseDragRegion,
+    MouseExtendRegion,
     ShowLog,
     InteractionStats,
     RefreshInteractionStats,
@@ -1023,6 +1024,7 @@ impl Keymap {
         .unwrap();
         for (keys, command) in [
             ("<body> <down-mouse-1>", Command::MouseDragRegion),
+            ("<body> S-<down-mouse-1>", Command::MouseExtendRegion),
             ("<body> <mouse-1>", Command::MouseSetPoint),
             ("<body> <drag-mouse-1>", Command::MouseDragRegion),
         ] {
@@ -2177,6 +2179,7 @@ builtin_identities! {
     MouseDragVerticalLine => Id::global("mouse-drag-vertical-line"),
     MouseSetPoint => Id::global("mouse-set-point"),
     MouseDragRegion => Id::global("mouse-drag-region"),
+    MouseExtendRegion => Id::global("mouse-extend-region"),
     ShowLog => Id::global("messages"),
     ClosePreview => Id::global("close-preview"),
     InspectAction => Id::global("inspect-action"),
@@ -2429,6 +2432,9 @@ impl Command {
             }
             Self::MouseDragModeLine => {
                 "Drag a modeline separating top and bottom windows to resize them, keeping each at least three rows; the selected window stays selected."
+            }
+            Self::MouseExtendRegion => {
+                "Extend the active region to the painted body position, starting a temporary region from point when inactive."
             }
             Self::MouseSetPoint => {
                 "Move point to the painted body position and deactivate any active region."
@@ -3175,6 +3181,7 @@ impl Command {
             Self::MouseFollowLink
             | Self::MouseSetPoint
             | Self::MouseDragRegion
+            | Self::MouseExtendRegion
             | Self::MouseDragVerticalLine
             | Self::MouseDragModeLine
             | Self::WhichKeyPreviousPage

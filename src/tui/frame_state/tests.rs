@@ -9331,3 +9331,53 @@ fn body_mouse_region_motion_waits_for_frame_and_keeps_one_anchor_without_allocat
         }
     }
 }
+
+#[test]
+fn body_mouse_shift_click_preserves_active_kinds_and_plain_click_ends_them() {
+    let fixture = Fixture::new("shift-body-click");
+    for width in [100, 54] {
+        for source in [false, true] {
+            let mut runtime = cursor_test_session(&fixture, width, source);
+            present_cursor_frame(&mut runtime, width);
+            let (press, start) = region_pointer(&runtime, false);
+            let (end_press, end) = region_pointer(&runtime, true);
+            let marks = runtime
+                .navigation
+                .selected_view()
+                .region_marks()
+                .unwrap()
+                .clone();
+            for explicit in [false, true] {
+                runtime.frame.input.body_pointer = Some((press, start.clone()));
+                runtime.mouse_point_command(ViewCommand::MouseSetPoint);
+                if explicit {
+                    mark_state::run(
+                        runtime.navigation.selected_view_mut(),
+                        ViewCommand::SetMark,
+                        false,
+                    );
+                }
+                let anchor = runtime.navigation.selected_view().command_mark().unwrap();
+                runtime.frame.input.body_pointer = Some((end_press, end.clone()));
+                runtime.mouse_point_command(ViewCommand::MouseExtendRegion);
+                assert!(marks.active());
+                assert_eq!(marks.temporary(), !explicit);
+                assert_eq!(marks.last(), Some(anchor.clone()));
+                assert_eq!(cursor_hit(&runtime), Some(end.target.hit));
+                runtime.frame.input.body_pointer = Some((press, start.clone()));
+                runtime.mouse_point_command(ViewCommand::MouseExtendRegion);
+                assert_eq!(marks.last(), Some(anchor));
+                assert_eq!(marks.temporary(), !explicit);
+                // A plain click at either endpoint must deactivate, even without motion.
+                for point in [&start, &end] {
+                    runtime.frame.input.body_pointer = Some((press, point.clone()));
+                    runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+                    assert!(!marks.active());
+                    runtime.frame.input.body_pointer = Some((press, point.clone()));
+                    runtime.mouse_point_command(ViewCommand::MouseExtendRegion);
+                    assert!(marks.temporary());
+                }
+            }
+        }
+    }
+}

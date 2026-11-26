@@ -62,9 +62,7 @@ fn handle_active_shift_selection(
         if !marks.active()
             && let Some(point) = view.command_mark()
         {
-            let marks = marks.clone();
-            view.push_mark(point);
-            marks.activate_temporarily();
+            start_temporary(view, point);
         }
     } else {
         marks.activate(false);
@@ -72,9 +70,18 @@ fn handle_active_shift_selection(
     false
 }
 
-/// A plain body click deliberately deactivates explicit regions too.
-pub(super) fn mouse_set_point(view: &mut dyn SelectedView, point: VisualPoint, moved: bool) {
-    if let Some(marks) = view.region_marks() {
+/// Plain clicks deactivate explicit regions too; extending preserves the anchor.
+pub(super) fn mouse_point(
+    view: &mut dyn SelectedView,
+    point: VisualPoint,
+    moved: bool,
+    extend: bool,
+) {
+    if extend {
+        if let Some(anchor) = view.command_mark() {
+            start_temporary(view, anchor);
+        }
+    } else if let Some(marks) = view.region_marks() {
         marks.activate(false);
     }
     cursor_dispatch::install_stop(view, point, moved);

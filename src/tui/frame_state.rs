@@ -1597,8 +1597,16 @@ impl SessionRuntime {
         if !view.cell_point_valid(&point) {
             return;
         }
-        mark_state::mouse_set_point(view, point.clone(), moved);
-        if command == ViewCommand::MouseDragRegion {
+        mark_state::mouse_point(
+            view,
+            point.clone(),
+            moved,
+            command == ViewCommand::MouseExtendRegion,
+        );
+        if matches!(
+            command,
+            ViewCommand::MouseDragRegion | ViewCommand::MouseExtendRegion
+        ) {
             self.frame.input.drag = Some(FrameDrag::Region(RegionDrag {
                 origin: point,
                 anchor: view.command_mark(),

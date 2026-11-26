@@ -3924,6 +3924,9 @@ fn selected_body_mouse(
             view.press_hover(mouse, layout, target);
         }
     }
+    if press && !companion && mouse.modifiers == KeyModifiers::SHIFT {
+        return execute_body_point(executor, mouse, target, point, moved);
+    }
     if press {
         // Every press resolves the link binding, which ends a pending prefix.
         let keymap = &mut runtime.frame.input.keymap;
