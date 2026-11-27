@@ -866,7 +866,7 @@ impl App {
         let layout_epoch = LayoutEpoch {
             folds: self.buffer.shared_state().layout_generation(),
             scope: self.narrowed_to,
-            source_start: self.source_byte_base,
+            source_start: self.source_byte_base(),
             source_len: self.source.len(),
             tree_shown: self
                 .tree_cache

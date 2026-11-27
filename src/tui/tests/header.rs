@@ -157,7 +157,7 @@ fn prepared_header_links_keep_global_offsets_and_keyword_prefix_in_sections() {
     let base = text.find('*').unwrap();
     for width in [100, 54] {
         let mut app = App::from_document(&doc.section(base..text.len()), path, width, 30);
-        app.source_byte_base = base;
+
         app.source_line_base = 1;
         app.reflow(width, 30);
         let row = app

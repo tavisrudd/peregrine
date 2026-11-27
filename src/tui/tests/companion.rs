@@ -1355,7 +1355,7 @@ fn companion_focus_round_trips_preserve_contents_until_tree_movement() {
                     assert_eq!(
                         app.view.row_for_position(
                             app.buffer.prepared_document(),
-                            app.source_byte_base,
+                            app.source_byte_base(),
                             app.source_point().unwrap(),
                         ),
                         Some(app.cursor)
@@ -1711,7 +1711,7 @@ fn partial_link_rebuild_maps_hidden_tree_nodes_to_visible_ancestors() {
         },
     )
     .unwrap();
-    assert_eq!(nav.app.source_byte_base, 0);
+    assert_eq!(nav.app.source_byte_base(), 0);
     let tree = nav.app.tree_cache.as_ref().unwrap();
     let selected = tree.projection.node(tree.cursor).unwrap();
     let preview = tree.projection.node(tree.state.previewed.unwrap()).unwrap();

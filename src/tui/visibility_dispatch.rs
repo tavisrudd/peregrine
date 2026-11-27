@@ -77,7 +77,7 @@ pub(super) fn settle_fold_return(nav: &mut Navigation) {
         .facts
         .source_line_offsets
         .get(line.saturating_sub(1))
-        .and_then(|offset| offset.checked_add(nav.app.source_byte_base))
+        .and_then(|offset| offset.checked_add(nav.app.source_byte_base()))
     else {
         return;
     };

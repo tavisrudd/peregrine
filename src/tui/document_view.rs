@@ -78,6 +78,13 @@ pub(super) struct StagePlan {
     search_edit: bool,
 }
 impl App {
+    pub(super) fn source_byte_base(&self) -> usize {
+        self.buffer
+            .prepared_document()
+            .canonical_range_of(&self.source)
+            .start
+    }
+
     pub(in crate::tui) fn plan_stage(
         &self,
         change: (bool, Folds, Option<usize>),
@@ -97,7 +104,7 @@ impl App {
         let mut folded = self.folded.clone();
         if plan.search_edit {
             if let Some(search) = self.search() {
-                search.fold_undo.apply(&mut folded, self.source_byte_base);
+                search.fold_undo.apply(&mut folded, self.source_byte_base());
             }
         } else {
             super::fold_state::merge_edits(&mut folded, &plan.before, &plan.folded, 0);
@@ -133,7 +140,6 @@ pub(super) struct App {
     // Projection text and maps describe this window, including partial loads.
     pub(super) source: crate::resource::SharedText,
     pub(super) literals: Literals,
-    pub(super) source_byte_base: usize,
     /// The window currently holds a bounded prefix of the whole document.
     pub(super) partial_render: bool,
     /// A view requested the owning buffer's complete projection.
@@ -632,7 +638,6 @@ impl App {
             fold_range: 0..source.len(),
             source: source.clone(),
             literals,
-            source_byte_base: range.start,
             partial_render: false,
             full_stage_demand: false,
             facts,

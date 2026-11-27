@@ -742,7 +742,7 @@ fn tree_search_labels_do_not_cross_incompatible_adoptions() {
         };
         next.enter_tree();
         match case {
-            "section" => next.source_byte_base += 1,
+            "section" => next.source = next.source.section(1..next.source.len()),
             "drawers" => next.show_drawers = !app.show_drawers,
             "width" => next.reflow(54, 30),
             "theme" => next.theme_generation = app.theme_generation.wrapping_add(1),

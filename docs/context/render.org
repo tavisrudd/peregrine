@@ -232,10 +232,18 @@ and section bases are distinct from offsets into those body views. The shared
 =starts_at_body= predicate governs metadata admission, complete-view reuse and
 fallback line reporting; a zero section base is not that contract. Bootstrap
 and mark-preview cropping retain the canonical base of their prepared section.
+The document window derives =source_byte_base()= from its source slice through
+=OutlineDocument::canonical_range_of=, the same checked range query used by
+=canonical_range()=; no separate section-base field is stored.
 
-Generated-row preparation reads unshifted body facts, then attachment rebases
-canonical structure, copied origins and annotations once. Heading, property,
-link-base and fold queries retain canonical coordinates; line indexes remain
+Generated-row preparation reads unshifted body facts, then attachment calls
+=PreparedText::prepend= to rebase canonical structure, copied origins and
+annotations once. Its exhaustive destructures cover =PreparedText= and the
+borrowed =OrgPreparedFacts=; delegated shifts exhaustively destructure
+=SourceFacts= and =FoldFacts=. New fields must be handled before compilation
+succeeds. The Org owner stays separate, so saved positions do not retain it.
+Heading, property, link-base and fold queries retain canonical coordinates;
+line indexes remain
 body-local. The metadata writer records its rendered-byte and link extents.
 Shared position binding uses those stored facts to admit body runs and targets
 in canonical coordinates without scanning metadata text or adding a frame loop.

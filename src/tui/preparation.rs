@@ -22,10 +22,9 @@ struct ShellInputs {
 impl ShellInputs {
     fn capture(app: &App) -> Self {
         Self {
-            document: app
-                .buffer
-                .prepared_document()
-                .section_prepared(app.source_byte_base..app.source_byte_base + app.source.len()),
+            document: app.buffer.prepared_document().section_prepared(
+                app.source_byte_base()..app.source_byte_base() + app.source.len(),
+            ),
             runtime: app.buffer.runtime().clone(),
             path: app.buffer.path().to_path_buf(),
             height: app.height,
@@ -50,7 +49,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
     let render_width = app.frame_layout().rects.body.width;
     let tree_shown = app.tree_cache.as_ref().is_some_and(|tree| tree.state.shown);
     let companion_preview = app.companion_preview;
-    let source_byte_base = app.source_byte_base;
+    let source_byte_base = app.source_byte_base();
     let source_line_base = app.source_line_base;
     let total_source_lines = app.total_source_lines;
     let path_label = app.buffer.path_label().to_owned();
@@ -67,7 +66,7 @@ pub(super) fn spawn_view_update(app: &App) -> StageSlot {
         prepared.width = width;
         prepared.companion_preview = companion_preview || tree_shown;
         // The section's canonical base already bound the render's positions.
-        debug_assert_eq!(prepared.source_byte_base, source_byte_base);
+        debug_assert_eq!(prepared.source_byte_base(), source_byte_base);
         prepared.source_line_base = source_line_base;
         prepared.total_source_lines = total_source_lines;
         prepared.buffer.set_path_label(path_label);

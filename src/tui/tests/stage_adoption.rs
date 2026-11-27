@@ -36,7 +36,7 @@ fn stage_adoption_rebases_the_search_origin() {
         80,
         24,
     );
-    partial.source_byte_base = start;
+
     let b1 = partial
         .outline
         .iter()

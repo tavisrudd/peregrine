@@ -694,7 +694,7 @@ pub(super) fn preview_mark_with_runtime(
         runtime.clone(),
     );
     // The section's canonical base is `start`: its render is bound there.
-    debug_assert_eq!(app.source_byte_base, start);
+    debug_assert_eq!(app.source_byte_base(), start);
     app.source_line_base = line_base;
     app.total_source_lines = source.lines().count();
     app.buffer.set_title(document_title(source));

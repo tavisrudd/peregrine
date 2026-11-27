@@ -85,7 +85,7 @@ org-block = { bg = "#778899" }
             width,
             30,
         );
-        app.source_byte_base = base;
+
         app.reflow(width, 30);
         let mut segment = String::new();
         app.entry_segment(0, &mut segment, &Default::default());

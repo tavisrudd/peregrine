@@ -22,6 +22,7 @@ pub(crate) mod structure;
 
 use crate::document::diagnostics::Diagnostics;
 use crate::document::generated::GeneratedContent;
+use crate::document::generated_records::Region;
 use crate::document::index::DocumentFacts;
 use crate::document::literals::{LiteralKind, LiteralSpan, Literals};
 use crate::document::mode::{Document, OutlineHeading};
@@ -38,8 +39,10 @@ pub(crate) use capabilities::OrgCapabilities;
 use crate::folds::StartupVisibility;
 use crate::position::Affinity;
 use crate::render::StableHashMap;
+use crate::resource::SharedText;
 use crate::worker::WorkerPermit;
 use pere_core::mode::MajorMode;
+use pere_text::checked_substr_range;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
@@ -82,6 +85,74 @@ struct PreparedAnnotations {
     anchors: StableHashMap<Box<str>, usize>,
     appearance: Vec<SourceFace>,
     actions: actions::PreparedActions,
+}
+
+impl PreparedText {
+    /// Relocate all prepared-byte tables before publishing a generated prefix.
+    fn prepend(
+        &mut self,
+        org: &mut OrgPreparedFacts,
+        mut region: Region,
+        tail: String,
+    ) -> Result<(), String> {
+        let Self {
+            anchors: _,
+            startup_visibility: _,
+            diagnostics: _,
+            appearance,
+            actions,
+            origins,
+            facts,
+            text,
+            literals,
+            body,
+            fill_column: _,
+            generated,
+        } = self;
+        let OrgPreparedFacts {
+            structure,
+            conversion: _,
+            todo: _,
+        } = org;
+        let prefix = tail.len();
+        let mut combined = String::with_capacity(prefix + body.len());
+        combined.push_str(&tail);
+        combined.push_str(&text[body.clone()]);
+        let combined = SharedText::from(combined);
+        let permit = WorkerPermit::current();
+        let mut check = || permit.as_ref().map_or(Ok(()), WorkerPermit::check);
+        check()?;
+        let runs = region
+            .copies
+            .iter_mut()
+            .filter_map(|copy| {
+                let run = origins.copied_run(copy.body.clone(), copy.prepared.start);
+                copy.body.start += prefix;
+                copy.body.end += prefix;
+                run
+            })
+            .collect();
+        *origins = origins.with_generated(&combined, runs, prefix, &mut check)?;
+        body.start += prefix;
+        body.end += prefix;
+        literals.shift(prefix, &mut check)?;
+        for face in appearance {
+            check()?;
+            face.start += prefix;
+            face.end += prefix;
+        }
+        for action in &mut actions.spans {
+            check()?;
+            action.start += prefix;
+            action.end += prefix;
+        }
+        *text = combined;
+        *generated = Some(region);
+        *facts = Arc::new(OnceLock::new());
+        Arc::get_mut(structure.get_mut().expect("prepared structure"))
+            .expect("unpublished structure")
+            .shift(prefix, &mut check)
+    }
 }
 
 /// Loading owns a mode runtime until the buffer interpretation adopts it.
@@ -392,68 +463,22 @@ impl OutlineDocument {
     /// generated rows. The text becomes owned; views keep showing the
     /// file's text only.
     fn attach_generated(mut self) -> Result<Self, String> {
-        let Some((mut region, tail)) = generated::Region::build(&self) else {
+        let Some((region, tail)) = generated::Region::build(&self) else {
             return Ok(self);
         };
-        let body_len = self.canonical_len();
-        let mut text = String::with_capacity(body_len + tail.len());
-        text.push_str(&tail);
-        text.push_str(self.prepared.body());
-        let prefix = tail.len();
-        let permit = WorkerPermit::current();
-        let mut check = || permit.as_ref().map_or(Ok(()), WorkerPermit::check);
-        check()?;
-        let runs = region
-            .copies
-            .iter_mut()
-            .filter_map(|copy| {
-                let run = self
-                    .prepared
-                    .origins
-                    .copied_run(copy.body.clone(), copy.prepared.start);
-                copy.body.start += prefix;
-                copy.body.end += prefix;
-                run
-            })
-            .collect();
-        let origins = self
-            .prepared
-            .origins
-            .with_generated(&text, runs, prefix, &mut check)?;
-        let text = crate::resource::SharedText::from(text);
         // Preparation still owns its only reference; nothing has read it.
         let Some(prepared) = Arc::get_mut(&mut self.prepared) else {
             debug_assert!(false, "preparation shared before its region");
             return Ok(self);
         };
-        prepared.body = prefix..prefix + body_len;
-        prepared.literals.shift(prefix, &mut check)?;
-        for face in &mut prepared.appearance {
-            check()?;
-            face.start += prefix;
-            face.end += prefix;
-        }
-        for action in &mut prepared.actions.spans {
-            check()?;
-            action.start += prefix;
-            action.end += prefix;
-        }
-        prepared.text = text.clone();
-        prepared.origins = origins;
-        prepared.generated = Some(region);
-        prepared.facts = Arc::new(OnceLock::new());
+        prepared.prepend(
+            Arc::get_mut(&mut self.org).expect("unpublished Org facts"),
+            region,
+            tail,
+        )?;
         self.view.facts = prepared.facts.clone();
-        self.view.text = text.section(prepared.body.clone());
+        self.view.text = prepared.text.section(prepared.body.clone());
         self.view.literals = prepared.literals.section(prepared.body.clone());
-        Arc::get_mut(
-            Arc::get_mut(&mut self.org)
-                .expect("unpublished Org facts")
-                .structure
-                .get_mut()
-                .expect("prepared structure"),
-        )
-        .expect("unpublished structure")
-        .shift(prefix, &mut check)?;
         Ok(self)
     }
 
@@ -613,6 +638,7 @@ impl OutlineDocument {
             })
     }
 
+    #[cfg(test)]
     pub(crate) fn canonical_len(&self) -> usize {
         self.prepared.body.len()
     }
@@ -717,13 +743,11 @@ impl OutlineDocument {
     }
 
     pub(crate) fn canonical_range(&self) -> Range<usize> {
-        let base = pere_text::checked_substr_range(
-            &self.prepared.text,
-            &self.view.text,
-            "text borrows from prepared text",
-        )
-        .start;
-        base..base + self.view.text.len()
+        self.canonical_range_of(&self.view.text)
+    }
+
+    pub(crate) fn canonical_range_of(&self, text: &str) -> Range<usize> {
+        checked_substr_range(&self.prepared.text, text, "text borrows from prepared text")
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {

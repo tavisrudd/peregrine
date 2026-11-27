@@ -46,7 +46,7 @@ impl App {
                 .source_line_offsets
                 .partition_point(|offset| *offset <= heading.offset);
             (
-                Some(heading.offset + self.source_byte_base),
+                Some(heading.offset + self.source_byte_base()),
                 local_line - heading_line,
             )
         } else {
@@ -74,7 +74,7 @@ impl App {
         }
         let position = self.view.row_boundary_position(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             row,
             false,
         )?;
@@ -147,7 +147,7 @@ impl App {
         let twin = document.generated_twin(position)?;
         let row = self
             .view
-            .row_for_position(document, self.source_byte_base, &twin)?;
+            .row_for_position(document, self.source_byte_base(), &twin)?;
         Some((twin, row))
     }
 
@@ -162,7 +162,7 @@ impl App {
         self.view
             .contains_position(
                 self.buffer.prepared_document(),
-                self.source_byte_base,
+                self.source_byte_base(),
                 self.cursor,
                 position,
             )
@@ -174,7 +174,7 @@ impl App {
         self.cursor = row;
         self.point = self.view.row_boundary_position(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             row,
             false,
         );
@@ -217,7 +217,7 @@ impl App {
     pub(in crate::tui) fn set_prepared_point_from_row_byte(&mut self, row: usize, byte: usize) {
         let Some(position) = self.view.position_at_plain_byte(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             row,
             byte,
         ) else {
@@ -235,9 +235,9 @@ impl App {
             .and_then(SnapshotPosition::prepared)
             .filter(|position| position.revision() == &document.revision())
         {
-            if let Some(row) = self
-                .view
-                .row_for_position(document, self.source_byte_base, position)
+            if let Some(row) =
+                self.view
+                    .row_for_position(document, self.source_byte_base(), position)
             {
                 self.cursor = row;
             }
@@ -266,7 +266,7 @@ impl App {
         };
         if let Some(row) = self
             .view
-            .row_for_position(document, self.source_byte_base, &position)
+            .row_for_position(document, self.source_byte_base(), &position)
         {
             // A legacy row mark has no exact byte authority. Its default
             // column must not pull a later wrap back to the line's beginning.
@@ -281,7 +281,7 @@ impl App {
     pub(in crate::tui) fn local_line_for_mark(&self, mark: &Mark) -> Option<usize> {
         if let Some(offset) = mark
             .heading_offset
-            .and_then(|offset| offset.checked_sub(self.source_byte_base))
+            .and_then(|offset| offset.checked_sub(self.source_byte_base()))
             && let Ok(index) = self
                 .outline
                 .binary_search_by_key(&offset, |item| item.offset)
@@ -346,9 +346,9 @@ impl App {
     pub(in crate::tui) fn mark_row(&self, mark: &Mark) -> Option<MarkRow> {
         let document = self.buffer.prepared_document();
         if let Some(position) = mark.exact.as_ref().and_then(SnapshotPosition::prepared)
-            && let Some(row) = self
-                .view
-                .row_for_position(document, self.source_byte_base, position)
+            && let Some(row) =
+                self.view
+                    .row_for_position(document, self.source_byte_base(), position)
         {
             return Some(MarkRow {
                 row,
@@ -462,13 +462,13 @@ impl buffer::CommandEffects for App {
             && self
                 .buffer
                 .prepared_document()
-                .starts_at_body(self.source_byte_base)
+                .starts_at_body(self.source_byte_base())
         {
             0
         } else {
-            self.source_byte_base + range.start
+            self.source_byte_base() + range.start
         };
-        Some(start..self.source_byte_base + range.end)
+        Some(start..self.source_byte_base() + range.end)
     }
     fn command_accepts_byte(&self, byte: usize) -> bool {
         self.buffer
@@ -497,7 +497,7 @@ impl buffer::CommandEffects for App {
         let after = point.affinity() == Affinity::After;
         let outline = self.outline.clone();
         let generation = self.outline_generation;
-        let base = self.source_byte_base;
+        let base = self.source_byte_base();
         Ok(Box::new(move |permit| {
             permit.check()?;
             let mut nodes = Vec::new();
@@ -547,7 +547,7 @@ impl buffer::CommandEffects for App {
                 .then(|| {
                     self.view.nearest_visible_position(
                         self.buffer.prepared_document(),
-                        self.source_byte_base,
+                        self.source_byte_base(),
                         &position,
                     )
                 })
@@ -631,7 +631,7 @@ impl PointMotion for App {
         self.view
             .row_boundary_position(
                 self.buffer.prepared_document(),
-                self.source_byte_base,
+                self.source_byte_base(),
                 row,
                 false,
             )
@@ -705,7 +705,7 @@ impl motion::CursorWindow for App {
             .view
             .row_for_position(
                 self.buffer.prepared_document(),
-                self.source_byte_base,
+                self.source_byte_base(),
                 &position,
             )
             .is_some()
@@ -726,7 +726,7 @@ impl motion::CursorWindow for App {
         self.view
             .nearest_visible_position(
                 self.buffer.prepared_document(),
-                self.source_byte_base,
+                self.source_byte_base(),
                 &position,
             )
             .map_or(Projection::Unavailable, |position| Projection::Hidden {
@@ -749,7 +749,7 @@ impl motion::CursorWindow for App {
         };
         let Some(row) = self.view.row_for_position(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             &position,
         ) else {
             return;
@@ -785,7 +785,7 @@ impl motion::CursorWindow for App {
         };
         self.view.contains_position(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             row,
             &position,
         )
@@ -836,14 +836,14 @@ impl motion::CursorWindow for App {
             (row > self.cursor && row < end)
                 .then(|| {
                     self.view
-                        .row_boundary_position(document, self.source_byte_base, row, false)
+                        .row_boundary_position(document, self.source_byte_base(), row, false)
                 })
                 .flatten()
                 .or_else(|| {
                     let start = document.position(document.body_range().start, Affinity::Before)?;
                     self.view.nearest_visible_position_in(
                         document,
-                        self.source_byte_base,
+                        self.source_byte_base(),
                         &start,
                         document.body_range(),
                     )
@@ -871,7 +871,7 @@ impl motion::CursorWindow for App {
         };
         let Some(row) = self.view.row_for_position(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             &position,
         ) else {
             return;
@@ -950,7 +950,7 @@ impl buffer::LandOnMark for App {
             return;
         }
         undo.folds
-            .record(&before.folded, &self.folded, self.source_byte_base);
+            .record(&before.folded, &self.folded, self.source_byte_base());
         record_visibility_value(&mut undo.drawers, before.drawers, self.show_drawers);
         record_visibility_value(&mut undo.narrowing, before.narrowing, self.narrowed_to);
     }
@@ -963,7 +963,8 @@ impl buffer::LandOnMark for App {
         }
         self.refresh_buffer_state();
         let before = self.folded.clone();
-        undo.folds.undo(&mut self.folded, self.source_byte_base);
+        let base = self.source_byte_base();
+        undo.folds.undo(&mut self.folded, base);
         let folded = self.folded.clone();
         let drawers = undo
             .drawers
@@ -1072,15 +1073,15 @@ impl App {
                 .is_some_and(|position| {
                     position.revision() == &self.buffer.prepared_document().revision()
                         && position.byte()
-                            == self.source_byte_base + self.narrowed_source_range().end
+                            == self.source_byte_base() + self.narrowed_source_range().end
                 });
         // Generated text starts with a non-painted separator. Keep that exact
         // accessible boundary on its first row rather than revealing raw drawers.
-        let generated_start = self.source_byte_base > 0
+        let generated_start = self.source_byte_base() > 0
             && self
                 .buffer
                 .prepared_document()
-                .starts_at_body(self.source_byte_base)
+                .starts_at_body(self.source_byte_base())
             && mark
                 .exact
                 .as_ref()
@@ -1131,7 +1132,7 @@ impl App {
                 .and_then(SnapshotPosition::prepared)
                 .is_some_and(|position| {
                     position.revision() == &self.buffer.prepared_document().revision()
-                        && position.byte() == self.source_byte_base + self.source.len()
+                        && position.byte() == self.source_byte_base() + self.source.len()
                 })
         {
             let (start, end) = self.content_range();

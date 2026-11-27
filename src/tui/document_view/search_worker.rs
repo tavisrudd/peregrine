@@ -54,7 +54,7 @@ impl SearchCorpus for Corpus {
         super::search::DocumentSearchRows {
             view: &app.view,
             document: app.buffer.prepared_document(),
-            base: app.source_byte_base,
+            base: app.source_byte_base(),
             row_range: start..end,
             permit: Some(permit),
         }
@@ -82,7 +82,7 @@ impl Source {
             permit,
         )?;
         app.width = self.size.0;
-        app.source_byte_base = self.section.0;
+
         app.source_line_base = self.section.1;
         app.total_source_lines = self.section.2;
         app.picker_rows = self.picker;
@@ -121,7 +121,7 @@ impl Source {
             && self.window == (app.frame_id, app.window_id)
             && self.section
                 == (
-                    app.source_byte_base,
+                    app.source_byte_base(),
                     app.source_line_base,
                     app.total_source_lines,
                 )
@@ -242,7 +242,7 @@ impl SearchSource for Source {
                 if let crate::position::SnapshotPosition::Prepared(point) = point {
                     app.view.presented_boundary_for_position(
                         app.buffer.prepared_document(),
-                        app.source_byte_base,
+                        app.source_byte_base(),
                         point,
                     )
                 } else {
@@ -288,7 +288,7 @@ impl SearchSource for Source {
             .and_then(|point| {
                 app.view.presented_boundary_for_position(
                     app.buffer.prepared_document(),
-                    app.source_byte_base,
+                    app.source_byte_base(),
                     point,
                 )
             });
@@ -304,7 +304,7 @@ impl SearchSource for Source {
             let mut rows = super::search::DocumentSearchRows {
                 view: &app.view,
                 document: app.buffer.prepared_document(),
-                base: app.source_byte_base,
+                base: app.source_byte_base(),
                 row_range: from..to,
                 permit: Some(permit),
             };
@@ -350,10 +350,9 @@ impl App {
             self.buffer.shared_state().search_snapshot();
         Some(Source {
             generation: self.search_work_generation,
-            document: self
-                .buffer
-                .prepared_document()
-                .section_prepared(self.source_byte_base..self.source_byte_base + self.source.len()),
+            document: self.buffer.prepared_document().section_prepared(
+                self.source_byte_base()..self.source_byte_base() + self.source.len(),
+            ),
             runtime: self.buffer.runtime().clone(),
             path: self.buffer.path().to_path_buf(),
             capture: search_transfer::Capture::new(self)?,
@@ -370,7 +369,7 @@ impl App {
             theme: faces::current(),
             paragraph: self.paragraph_layout,
             section: (
-                self.source_byte_base,
+                self.source_byte_base(),
                 self.source_line_base,
                 self.total_source_lines,
             ),

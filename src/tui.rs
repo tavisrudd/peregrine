@@ -524,7 +524,7 @@ impl buffer::LineLinks for App {
                 card: false,
                 owned: true,
                 minimum_columns: 0,
-                prepared_offset: self.source_byte_base.checked_add(link.offset)?,
+                prepared_offset: self.source_byte_base().checked_add(link.offset)?,
             });
         }
         if let Some(link) = self
@@ -600,7 +600,7 @@ impl buffer::PresentedLinks for App {
                     card: false,
                 }
                 .target_text(),
-                prepared_offset: self.source_byte_base.checked_add(link.offset),
+                prepared_offset: self.source_byte_base().checked_add(link.offset),
             });
         }
         if self.tree_only() || self.viewport_preview.is_some() || layout.panel_input(target) {
@@ -910,7 +910,7 @@ impl App {
                 } else if let Some((_, row)) = self
                     .buffer
                     .prepared_document()
-                    .position(self.source_byte_base + offset, Affinity::Before)
+                    .position(self.source_byte_base() + offset, Affinity::Before)
                     .and_then(|position| self.shown_twin(&position))
                 {
                     // A hidden line a generated row repeats lands on that
@@ -930,7 +930,7 @@ impl App {
                 self.point = self
                     .buffer
                     .prepared_document()
-                    .position(self.source_byte_base + offset, Affinity::Before);
+                    .position(self.source_byte_base() + offset, Affinity::Before);
                 self.place_jump();
             }
             InitialTarget::Jump(JumpTarget::Id(id)) => {
@@ -1062,7 +1062,7 @@ impl App {
         self.stage_show_drawers(show);
         self.outline = Arc::new(prepared_outline_items(
             self.buffer.prepared_document(),
-            self.source_byte_base..self.source_byte_base + self.source.len(),
+            self.source_byte_base()..self.source_byte_base() + self.source.len(),
             show,
             self.source_line_base == 0,
         ));
@@ -1082,7 +1082,7 @@ impl App {
     /// The offset of the heading whose drawer sets the ID, or `None` for
     /// an ID in the file's own drawer before the first heading.
     fn org_id_heading_offset(&self, wanted: &str) -> io::Result<Option<usize>> {
-        let scope = self.source_byte_base..self.source_byte_base + self.source.len();
+        let scope = self.source_byte_base()..self.source_byte_base() + self.source.len();
         let document = self.buffer.prepared_document();
         let (selection, heading) =
             crate::target_selection::select_prepared_id(document, wanted, scope)
@@ -1100,7 +1100,7 @@ impl App {
             )
         })?;
         Ok(heading
-            .then_some(document.canonical_range().start + section.start - self.source_byte_base))
+            .then_some(document.canonical_range().start + section.start - self.source_byte_base()))
     }
 
     fn pulse_mark(&self) -> Option<Mark> {
@@ -1426,7 +1426,7 @@ impl App {
             })
             .flatten()
             .and_then(|anchor| {
-                let local_byte = anchor.byte.checked_sub(self.source_byte_base)?;
+                let local_byte = anchor.byte.checked_sub(self.source_byte_base())?;
                 if local_byte > self.source.len() {
                     return None;
                 }
@@ -1595,7 +1595,7 @@ impl App {
         let start = heading.map_or_default(|index| self.outline[index].offset);
         let document = self.buffer.prepared_document();
         let element = line.map_or(Element::Text, |line| {
-            elements.element_at(document, self.source_byte_base + line)
+            elements.element_at(document, self.source_byte_base() + line)
         });
         match (element, heading) {
             (Element::Heading, Some(index)) if line == Some(start) => {
@@ -1607,23 +1607,24 @@ impl App {
             (Element::Item, _) => {
                 // Only a line has an element other than text.
                 let line = line.unwrap_or(start);
-                let items = elements.list_items(document, self.source_byte_base + line);
+                let items = elements.list_items(document, self.source_byte_base() + line);
                 let depth = items.first().map_or(1, |item| item.depth);
                 let entries: Vec<CycleEntry> = items
                     .iter()
-                    .take_while(|item| item.offset < self.source_byte_base + self.source.len())
+                    .take_while(|item| item.offset < self.source_byte_base() + self.source.len())
                     .map(|item| {
                         #[cfg(test)]
                         tests::element_cycle::record_work(1, 1);
                         CycleEntry {
-                            offset: item.offset - self.source_byte_base,
+                            offset: item.offset - self.source_byte_base(),
                             level: item.depth - depth + 1,
                             body: item.body,
                         }
                     })
                     .collect();
                 let item_end = items.first().map_or(line, |item| {
-                    item.end.min(self.source_byte_base + self.source.len()) - self.source_byte_base
+                    item.end.min(self.source_byte_base() + self.source.len())
+                        - self.source_byte_base()
                 });
                 let mut folded = self.folded.clone();
                 let state = folded.cycle(&entries, item_end);
@@ -1681,7 +1682,7 @@ impl App {
                     level: item.level,
                     body: elements.entry_shows_text(
                         document,
-                        self.source_byte_base + item.offset,
+                        self.source_byte_base() + item.offset,
                         self.show_drawers,
                     ),
                 }
@@ -2064,7 +2065,7 @@ impl App {
                                 .filter(|position| {
                                     self.view.contains_position(
                                         self.buffer.prepared_document(),
-                                        self.source_byte_base,
+                                        self.source_byte_base(),
                                         row,
                                         position,
                                     )
@@ -2103,7 +2104,7 @@ impl App {
         let position = self.source_point()?;
         let boundary = self.view.plain_boundary_on_row_for_position(
             self.buffer.prepared_document(),
-            self.source_byte_base,
+            self.source_byte_base(),
             position,
             self.cursor,
         );
@@ -2583,7 +2584,7 @@ fn restore_fold_point(app: &mut App, saved: &FoldReturn) {
             app.point = Some(position.clone());
             if let Some(row) = app.view.row_for_position(
                 app.buffer.prepared_document(),
-                app.source_byte_base,
+                app.source_byte_base(),
                 position,
             ) {
                 app.cursor = row;

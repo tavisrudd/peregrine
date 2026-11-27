@@ -112,7 +112,7 @@ impl App {
         if self.full_plain_lines.is_empty() {
             Renderer::default().render_document(
                 self.buffer.prepared_document(),
-                self.source_byte_base,
+                self.source_byte_base(),
                 &RenderInput {
                     theme,
                     source: &self.source,
@@ -440,7 +440,7 @@ impl App {
                         landing_line =
                             position
                                 .byte()
-                                .checked_sub(self.source_byte_base)
+                                .checked_sub(self.source_byte_base())
                                 .map(|byte| {
                                     self.facts
                                         .source_line_offsets
@@ -450,9 +450,8 @@ impl App {
                     }
                     if search.mode == SearchMode::Lines {
                         let before = self.folded.clone();
-                        search
-                            .fold_undo
-                            .undo(&mut self.folded, self.source_byte_base);
+                        let base = self.source_byte_base();
+                        search.fold_undo.undo(&mut self.folded, base);
                         if let Some(line) = landing_line.filter(|line| *line > 0) {
                             self.reveal_line_ancestors(line, false);
                         }
@@ -632,7 +631,7 @@ impl App {
                     self.source_point().and_then(|point| {
                         self.view.presented_boundary_for_position(
                             self.buffer.prepared_document(),
-                            self.source_byte_base,
+                            self.source_byte_base(),
                             point,
                         )
                     })
@@ -641,7 +640,7 @@ impl App {
             let mut corpus = DocumentSearchRows {
                 view: &self.view,
                 document: self.buffer.prepared_document(),
-                base: self.source_byte_base,
+                base: self.source_byte_base(),
                 row_range: self.content_range().0..self.content_range().1,
                 permit: None,
             };
@@ -729,7 +728,7 @@ impl App {
                     let mut corpus = DocumentSearchRows {
                         view: &self.view,
                         document: self.buffer.prepared_document(),
-                        base: self.source_byte_base,
+                        base: self.source_byte_base(),
                         row_range: self.content_range().0..self.content_range().1,
                         permit: None,
                     };
@@ -896,7 +895,7 @@ impl App {
     }
 
     fn record_search_folds(&mut self, before: &Folds) {
-        let origin = self.source_byte_base;
+        let origin = self.source_byte_base();
         let after = self.folded.clone();
         if let Some(search) = self.search_mut() {
             search.fold_undo.record(before, &after, origin);
@@ -906,7 +905,8 @@ impl App {
     pub(super) fn undo_search_folds(&mut self) {
         let mut undo = self.search_mut().map(|s| std::mem::take(&mut s.fold_undo));
         if let Some(undo) = &mut undo {
-            undo.undo(&mut self.folded, self.source_byte_base);
+            let base = self.source_byte_base();
+            undo.undo(&mut self.folded, base);
         }
     }
 
@@ -925,9 +925,8 @@ impl App {
             }
             self.stage_start = None;
             let before = self.folded.clone();
-            search
-                .fold_undo
-                .undo(&mut self.folded, self.source_byte_base);
+            let base = self.source_byte_base();
+            search.fold_undo.undo(&mut self.folded, base);
             if self.folded != before || peer_layout_changed {
                 self.prepare_search_fold_return(displayed_folds, None);
             }

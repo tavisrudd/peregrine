@@ -195,7 +195,7 @@ impl App {
             .position(span.start, Affinity::After)
             .and_then(|position| {
                 self.view
-                    .row_for_position(document, self.source_byte_base, &position)
+                    .row_for_position(document, self.source_byte_base(), &position)
             })
         else {
             return;

@@ -70,7 +70,7 @@ impl buffer::StorePoint for App {
             .then(|| self.mark_at(self.cursor, self.top))
             .flatten()
             .and_then(|mark| {
-                let offset = mark.heading_offset?.checked_sub(self.source_byte_base)?;
+                let offset = mark.heading_offset?.checked_sub(self.source_byte_base())?;
                 let index = self.outline.partition_point(|item| item.offset < offset);
                 let item = self.outline[index..]
                     .iter()

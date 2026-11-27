@@ -52,7 +52,7 @@ impl Capture {
             SearchMode::Headings => app
                 .outline
                 .get(index)
-                .map(|node| Candidate::Node(node.offset + app.source_byte_base)),
+                .map(|node| Candidate::Node(node.offset + app.source_byte_base())),
         };
         let selected_occurrence = search.occurrences.selected();
         let endpoint = |position: &crate::position::SnapshotPosition| {
@@ -88,7 +88,7 @@ impl Capture {
             selected_start: selected_anchors.and_then(|(start, _)| endpoint(start)),
             selected_end: selected_anchors.and_then(|(_, end)| endpoint(end)),
             occurrence_state: search.occurrences.state(),
-            byte_base: app.source_byte_base,
+            byte_base: app.source_byte_base(),
             match_count: if native.mode == SearchMode::Lines {
                 search.occurrences.occurrences.len()
             } else {
@@ -142,7 +142,7 @@ impl Capture {
                 (Some(Candidate::Node(key)), Some(index)) => app
                     .outline
                     .get(index)
-                    .is_some_and(|node| node.offset + app.source_byte_base == key),
+                    .is_some_and(|node| node.offset + app.source_byte_base() == key),
                 (None, None) => true,
                 _ => false,
             }
@@ -218,7 +218,7 @@ impl Capture {
             Ok(match candidate {
                 Some(Candidate::Line(mark)) => app.row_for_mark(&position(mark)?),
                 Some(Candidate::Node(offset)) => key(offset)?
-                    .and_then(|offset| offset.checked_sub(app.source_byte_base))
+                    .and_then(|offset| offset.checked_sub(app.source_byte_base()))
                     .and_then(|offset| app.outline.iter().position(|node| node.offset == offset)),
                 None => None,
             })
@@ -237,7 +237,7 @@ impl Capture {
             before.try_visit(|offset, value| {
                 permit.check()?;
                 if let Some(local) = key(offset + self.byte_base)?
-                    .and_then(|offset| offset.checked_sub(app.source_byte_base))
+                    .and_then(|offset| offset.checked_sub(app.source_byte_base()))
                 {
                     folded.set(local, Some(value));
                 }
@@ -258,7 +258,7 @@ impl Capture {
                         ..
                     } => app.view.presented_boundary_for_position(
                         app.buffer.prepared_document(),
-                        app.source_byte_base,
+                        app.source_byte_base(),
                         position,
                     ),
                     _ => None,
@@ -267,7 +267,7 @@ impl Capture {
             let mut corpus = super::search::DocumentSearchRows {
                 view: &app.view,
                 document: app.buffer.prepared_document(),
-                base: app.source_byte_base,
+                base: app.source_byte_base(),
                 row_range: row_start..row_end,
                 permit: Some(permit),
             };

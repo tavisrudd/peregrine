@@ -40,7 +40,7 @@ impl App {
             .buffer
             .prepared_document()
             .shares_prepared(previous.buffer.prepared_document())
-            && self.source_byte_base == previous.source_byte_base
+            && self.source_byte_base() == previous.source_byte_base()
             && self.source.len() == previous.source.len()
             && self.show_drawers == previous.show_drawers;
         if same_outline {

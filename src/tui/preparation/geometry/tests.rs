@@ -360,7 +360,7 @@ fn geometry_slot_rebuilds_disjoint_sections_from_canonical_facts() {
     assert!(matches!(slot.poll(&mut app), StagePoll::Pending));
     assert!(install(&mut slot, &mut app));
     assert!(app.buffer.prepared_document().shares_prepared(&document));
-    assert_eq!(app.source_byte_base, 0);
+    assert_eq!(app.source_byte_base(), 0);
     assert_eq!(app.narrowed_to, Some(beta));
     let (start, end) = app.content_range();
     assert!((start..end).all(|row| !app.view.plain_row(row).contains("alpha body")));

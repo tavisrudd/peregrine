@@ -1181,21 +1181,27 @@ impl FoldFacts {
         prefix: usize,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
-        for offset in self
-            .lines
+        let Self {
+            lines,
+            bodies,
+            items,
+            drawers,
+            drawer_start: _,
+        } = self;
+        for offset in lines
             .iter_mut()
             .map(|(offset, _)| offset)
-            .chain(self.bodies.iter_mut().map(|(offset, _)| offset))
+            .chain(bodies.iter_mut().map(|(offset, _)| offset))
         {
             check()?;
             *offset += prefix;
         }
-        for item in &mut self.items.items {
+        for item in &mut items.items {
             check()?;
             item.offset += prefix;
             item.end += prefix;
         }
-        for range in &mut self.drawers {
+        for range in drawers {
             check()?;
             range.start += prefix;
             range.end += prefix;

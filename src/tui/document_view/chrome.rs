@@ -198,7 +198,7 @@ impl App {
         if self.viewport_preview.is_some() {
             let heading = self.header_outline(context)?.get(entry)?;
             Some(HeaderItem {
-                offset: heading.offset.checked_sub(self.source_byte_base)?,
+                offset: heading.offset.checked_sub(self.source_byte_base())?,
                 level: heading.level,
                 title: heading.title,
                 keyword: heading.keyword,
@@ -220,7 +220,7 @@ impl App {
     ) -> Option<usize> {
         let preview = self.viewport_preview.as_ref()?;
         let line = preview.source_line()?.checked_sub(1)?;
-        let offset = self.source_byte_base + self.facts.source_line_offsets.get(line)?;
+        let offset = self.source_byte_base() + self.facts.source_line_offsets.get(line)?;
         let headings = self.header_outline(context)?;
         let mut index = headings.lower_bound(offset, true).checked_sub(1)?;
         if !self.show_drawers {
@@ -228,7 +228,7 @@ impl App {
         }
         headings
             .get(index)
-            .filter(|heading| heading.offset >= self.source_byte_base)?;
+            .filter(|heading| heading.offset >= self.source_byte_base())?;
         Some(index)
     }
 }
@@ -322,7 +322,7 @@ impl HeaderOutline for App {
             headings.get(entry)?.parent.filter(|&parent| {
                 headings
                     .get(parent)
-                    .is_some_and(|heading| heading.offset >= self.source_byte_base)
+                    .is_some_and(|heading| heading.offset >= self.source_byte_base())
             })
         } else {
             self.outline[entry].parent
@@ -396,7 +396,7 @@ impl HeaderOutline for App {
     ) -> Option<(PreparedRevision, usize)> {
         Some((
             self.buffer.prepared_document().revision(),
-            self.source_byte_base + self.header_item(entry, context)?.offset,
+            self.source_byte_base() + self.header_item(entry, context)?.offset,
         ))
     }
 
@@ -443,7 +443,7 @@ impl App {
             return;
         };
         let document = self.buffer.prepared_document().whole();
-        let start = self.source_byte_base + item.offset;
+        let start = self.source_byte_base() + item.offset;
         let Some(tail) = document.get(start..) else {
             return;
         };

@@ -25,7 +25,7 @@ impl App {
         let line = (self
             .buffer
             .prepared_document()
-            .starts_at_body(self.source_byte_base))
+            .starts_at_body(self.source_byte_base()))
         .then(|| {
             self.facts
                 .source_line_offsets

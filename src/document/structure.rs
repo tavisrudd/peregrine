@@ -458,11 +458,23 @@ impl SourceFacts {
         prefix: usize,
         check: &mut impl FnMut() -> Result<(), String>,
     ) -> Result<(), String> {
+        let Self {
+            folds,
+            headings,
+            todo: _,
+            properties,
+            len,
+            start,
+            card: _,
+            title,
+            title_label: _,
+            base_directories,
+        } = self;
         let shift = |range: &mut Range<usize>| {
             range.start += prefix;
             range.end += prefix;
         };
-        for heading in &mut self.headings {
+        for heading in headings {
             check()?;
             heading.offset += prefix;
             heading.end += prefix;
@@ -477,7 +489,7 @@ impl SourceFacts {
                 }
             }
         }
-        for property in &mut self.properties {
+        for property in properties {
             check()?;
             property.offset += prefix;
             property.drawer += prefix;
@@ -486,19 +498,19 @@ impl SourceFacts {
             property.span.value.0 += prefix;
             property.span.value.1 += prefix;
         }
-        if let Some(title) = &mut self.title {
+        if let Some(title) = title {
             title.key.0 += prefix;
             title.key.1 += prefix;
             title.value.0 += prefix;
             title.value.1 += prefix;
         }
-        for base in &mut self.base_directories {
+        for base in base_directories {
             check()?;
             shift(&mut base.range);
         }
-        self.start += prefix;
-        self.len += prefix;
-        self.folds.shift(prefix, check)
+        *start += prefix;
+        *len += prefix;
+        folds.shift(prefix, check)
     }
 
     #[cfg(test)]

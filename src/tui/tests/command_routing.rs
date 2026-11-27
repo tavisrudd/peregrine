@@ -104,13 +104,13 @@ fn named_up_heading_widens_a_partial_zoom_only_at_its_root() {
     let section = zoom_source_section(&document, &target).unwrap();
     let start =
         pere_text::checked_substr_range(&document, section, "section borrows from document").start;
-    let mut app = App::from_document(
+    let app = App::from_document(
         &document.section(start..start + section.len()),
         path,
         80,
         24,
     );
-    app.source_byte_base = start;
+
     let mut nav = Navigation::new(app, None, true, path.to_owned());
 
     nav.app.start_search(1);
