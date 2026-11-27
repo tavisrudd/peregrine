@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1441
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,11 @@
 :CLOCK:
 CLOCK: [2026-11-25 Wed 18:57]--[2026-11-25 Wed 18:59] => 0:02
 CLOCK: [2026-11-25 Wed 19:02]--[2026-11-25 Wed 19:20] => 0:18
+CLOCK: [2026-11-26 Thu 15:19]--[2026-11-26 Thu 16:10] => 0:51
+CLOCK: [2026-11-26 Thu 16:10]--[2026-11-26 Thu 16:15] => 0:05
+CLOCK: [2026-11-26 Thu 16:15]--[2026-11-26 Thu 16:35] => 0:20
+CLOCK: [2026-11-26 Thu 16:35]--[2026-11-26 Thu 17:36] => 1:01
+CLOCK: [2026-11-26 Thu 17:39]--[2026-11-26 Thu 17:50] => 0:11
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -38,6 +43,40 @@ CLOCK: [2026-11-25 Wed 19:02]--[2026-11-25 Wed 19:20] => 0:18
 - Clock-out [2026-11-25 Wed 19:20]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-in [2026-11-26 Thu 15:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-26 Thu 16:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-in [2026-11-26 Thu 16:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-26 Thu 16:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-in [2026-11-26 Thu 16:15]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-26 Thu 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-in [2026-11-26 Thu 16:35]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-26 Thu 17:36]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-in [2026-11-26 Thu 17:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Clock-out [2026-11-26 Thu 17:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
+- Card state STARTED → DONE [2026-11-27 Fri 11:37]
+  Note: Landed d8204d26d..a29161aef (rebased over C1484); guard residual +0.014-0.102% and +815 production lines accepted by Tavis 2026-11-27
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
 #+title: C1441 — Mouse selection with drag and multi-click
 #+date: 2026-11-24
@@ -81,16 +120,22 @@ pointer chords in =src/tui/keymap.rs=, click counting in
 =src/tui/outline_tree.rs=, =docs/context/drawing-and-input.org=,
 =docs/guide/navigation.md=, their tests.
 
-Gate: drag, double and triple click in Org, Markdown and source at 100 and
+Gate: drag in Org, Markdown and source at 100 and
 54 columns; a plain click outside and inside an active region deactivates
 it, a Shift click extends it; links follow on release and a drag from a link selects; divider
 drags and tree double clicks unchanged; no allocation in warm pointer
-motion. Depends on C1437.
+motion. Multi-click selection is deferred to C1473 by the approved plan.
+Depends on C1437.
 
-* TODO Mouse selection
+* DONE Mouse selection
 :PROPERTIES:
 :ID: org:01a20fc8-0626-760b-ab0d-102c44c7595a
 :ADDED: [2026-11-24 Tue 15:58]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-26 Thu 17:49] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21592-0704-7aa1-9122-937019f88f4b
 :END:
 
 ** Plan
@@ -100,6 +145,12 @@ motion. Depends on C1437.
 :END:
 Supervisor approval with changes, 2026-11-25. These calls supersede the
 initial proposal; they are the supervisor's decisions.
+
+Supervisor's additional call, 2026-11-26: combine the six review findings
+with the approved inactive-path cuts. input_orchestration.rs may carry the
+typed Prefix/EdgeScroll deadline; frame_present.rs may carry edge replay.
+The C-x cancellation/timer regression and the +0.05% residual-attribution
+rule bind this fix round; details are under Question for supervisor.
 
 - Preserve the shared owners identified during review: body routing in
   =selected_body_mouse=, painted-cell proof in =cursor_dispatch= and
@@ -154,51 +205,204 @@ cursor_dispatch, help, mechanical frame_present changes, commands, and
 existing tree call sites plus tests are allowed. The frame counter must
 hold no tree payload. motion line extraction and cursor_motion are excluded.
 
+Supervisor's call, 2026-11-26: attribution and cuts are approved, including
+input_orchestration.rs for the deadline field and frame_present.rs for edge
+continuation. The shared deadline must name its owner with a typed enum.
+Add a regression in which C-x during a region drag cancels capture and
+still opens the prefix timer. With no capture or region, keyboard motion
+and publication must do no new drag drops, polling or deadline-array work.
+
+Fold these cuts into the six-finding fix round; reproduce behavior defects
+at 444ed9057 first. Rebase on C1439, then rerun the full guard detached.
+Report its verdict and loc_split.py production delta. Any residual increase
+above +0.05% gets one attribution line, not another cut round. Stop above
+900 production code lines. These are the supervisor's conditions.
+
+Supervisor's re-review call: LAND after three small corrections in one
+commit. Named set-point during drag must move without extending; reuse
+FrameRuntime::take_presented_pointer in publication tests and remove the
+test-only predicate copy; deadline clears must respect Prefix/EdgeScroll
+ownership. Existing owners are the frame drag tracker, mark_state's mouse
+policy and the publication replay consumer. Extend those owners only.
+Run focused tests, fmt, both clippys and the exact-tip ledger. No new guard:
+these corrections stay inside pointer capture and its tests. The residual
+guard result is going to Tavis; no further measurement is authorized.
+
 ** Implementation
 :PROPERTIES:
 :ID: org:01a2159c-54a2-7636-bb1a-3b894d255548
 :ADDED: [2026-11-25 Wed 19:08]
 :END:
-The divider-only refactor is committed as the first planned step. It
-introduces FrameDrag and apply_drag without changing divider behavior.
-Net production growth: 42 lines. Divider regressions, fmt and workspace
-clippy with ext pass. The frame click-counter step is also committed as 44a0308d9, with 30 net
-production lines. Click regressions and workspace clippy with ext pass.
+Mouse selection now shares the frame drag owner and executes named body
+commands through commands::execute. Plain clicks deactivate either active
+region kind; Shift-click reuses the keyboard policy's temporary activation.
+Links and Org anchor backlinks follow on release unless the gesture moved.
+Motion installs once per frame. Edge scrolling reveals one row per 50 ms
+and waits for publication before accepting the next endpoint. Empty rows
+reuse the accepted image's nearest proved row; worker wakes retain capture.
+One-row reveal requests retain the existing header-boundary normalization.
+Release execution retains its original event context across the frame turn.
+
+Rebased commits and production code lines (loc_split.py; tests excluded):
+- f07e93a2b: generalized drag owner, +40.
+- 163e9c36f: frame click counter, +26.
+- f6df1e4d4: named body point and drag commands, +268.
+- 23ac4f9fa: Shift-click extension, +26.
+- 411ede5d9: body link and anchor release, +138.
+- ace2b20bd: painted edge scrolling and release attribution, +149.
+- bb7d84edb: reviewed behavior fixes and inactive-path cuts, +136.
+- 058bdb544: named capture actions and deadline-owner corrections, +32.
+
+Total against main f36d35f96: +815 production code lines and +992 test code
+lines, below the binding 900-line limit. The final fix preserves unapplied
+divider movement on unrelated input; motion and release now execute their
+actual body bindings. No per-mode selection implementation was added.
+Word/line clicks remain C1473.
 
 ** Progress note
 :PROPERTIES:
 :ID: org:01a215a7-ee78-75e8-b76e-832dcb229388
 :ADDED: [2026-11-25 Wed 19:20]
 :END:
-Session-end handoff at 41c239381, a WIP explicitly marked not yet green.
+Ready at 058bdb544 on current main f36d35f96. The supervisor's LAND
+re-review conditions are complete in one commit, adding 32 production
+lines. Total C1441 delta: +815 production and +992 test code lines,
+below the binding 900-line production limit.
 
-- Done: d1aaa037c generalizes the frame drag owner (+42 net production
-  lines); 44a0308d9 moves timing/count/cell/owner to the frame (+30).
-  Tree first-row payload remains local. Divider, frame and click suites
-  passed, as did workspace clippy with ext for those commits.
-- WIP: 41c239381 adds body keymap/release/drag chords and named set-point
-  and drag-region execution through commands::execute (+278 net production
-  lines; cumulative +350). Plain clicks deactivate both active kinds;
-  captured motion stores only the latest pointer and apply_drag installs
-  once per frame. Generic temporary activation and point helpers live in
-  mark_state. Org/Markdown/Rust regressions at both widths cover deferred
-  mutation, retained anchor, warm zero allocations and failed-paint refusal.
-- Checks: body-loop regressions and the new drag regression passed before
-  the final small validity/input guards. Clippy then rejected the inline
-  drag enum's variant sizes; a local documented allowance keeps its bounded
-  record inline to avoid allocation per press. The rerun and final focused
-  test were queued on the shared build lock and stopped for session end.
-  Fmt and diff checks pass. No known failing behavioral test remains, but
-  the WIP tip has no completed green check set or workspace ledger pass.
-- Next: finish/check commit (c), including real-terminal verification, then
-  (d) Shift click reusing start_temporary from the keyboard policy,
-  (e) release-only body links and anchor backlinks, and (f) 50 ms edge
-  scrolling through existing deadlines and painted edge authority. Links
-  still follow on press in this WIP. Word/line selection remains C1473.
-- Remaining gates: more click-state/cancellation/owner regressions, private
-  terminal checks and opened screenshots, ext clippy, fast guard on core
-  17, docs check and exact-tip ledger. Rebase after C1439 lands. No rebase
-  has been performed yet. No open scope question remains.
+Rebound mouse-set-point motion tracks point without extending a region,
+using the existing frame apply and shared mark policy. Its regression
+fails at the prior tip and passes for successive motion and release.
+Publication tests consume take_presented_pointer directly; the copied
+test-only predicate is gone. Region deadline clears preserve Prefix timers;
+the Prefix clear is explicitly restricted to that owner.
 
-No private tmux server was started. The empty scratch directory was removed;
-no cache artifacts or background checks from this session remain.
+Formatting, focused frame/pointer tests, default and ext clippy and the
+exact-tip signal-reset full ledger pass. Private tmux at 100 and 54 columns
+checks drag/release, plain and Shift clicks and links following on release.
+Both screenshots were opened: region endpoints, spacing and link styling
+are correct. Private viewers and the server are stopped.
+
+No per-key code changed and no new measurement was run, per the
+supervisor's call. The retained residual guard result below (+0.014% to
++0.102% on four flagged cases; A/A maximum 0.061%) goes to Tavis rather
+than another measurement round. Cargo.lock is unchanged.
+
+** Cost attribution
+:PROPERTIES:
+:ID: org:01a21a34-b22b-71fa-ade9-5da9950e63f6
+:ADDED: [2026-11-26 Thu 16:33]
+:END:
+The two worst cases from the full guard were measured at every commit:
+170x48 Left/Right in Rust and frozen Stats. Each row compares against
+9c945c5f2 with the existing four paired rounds and interleaved A/A null.
+These are cumulative geometric instruction changes, not adjacent-commit
+paired tests. No production sources changed during attribution.
+
+| Commit    | Step          | Rust    | Stats   |
+|-----------+---------------+---------+---------|
+| 49f873ee9 | Drag owner    | +0.003% | -0.008% |
+| 5e43b4c2b | Click counter | +0.028% | -0.012% |
+| 4d920dea4 | Body commands | +0.083% | +0.134% |
+| 5de2e3d69 | Shift click   | +0.084% | +0.139% |
+| 598ff8093 | Release links | +0.088% | +0.216% |
+| 444ed9057 | Edge scroll   | +0.201% | +0.276% |
+
+The first consistent cost is in 4d920dea4; release handling and edge scroll
+add more. The first two commits are flat within observed A/A variation.
+
+Callgrind captured the same sixteen Stats keys at 95baa5a9a (main when this
+round started, production-identical to 9c945c5f2) and 4d920dea4. Both were
+non-native profiling builds, with core dumps disabled and cwd outside main.
+Rustix's use-libc-auxv feature was enabled only in both profiling builds:
+its raw PR_GET_AUXV path faults under Valgrind before the first input.
+The existing motion setup, completion checks and frame replay were reused.
+
+Inclusive instructions, grouping each demangled function across source
+locations; these costs overlap and must not be summed:
+
+| Function                    |      Main |  Body cmd | Increase |
+|-----------------------------+-----------+-----------+----------|
+| run_core_loop               | 1,739,172 | 1,742,762 |    3,590 |
+| frame_present::prepare      |   940,456 |   944,536 |    4,080 |
+| frame_present::compose_once |   917,416 |   921,480 |    4,064 |
+| frame_present::publish      |   225,221 |   226,079 |      858 |
+
+The new apply_drag symbol accounts for 368 instructions and Option<FrameDrag>
+drop glue for 160 during keyboard-only motion. LTO also moves attribution
+between inlined and outlined functions; this profile is diagnostic, not an
+exact partition of the native fast-tier increase.
+
+Proposed cuts for the already requested combined fix round:
+- Collapse the generalized drag owner to one early None return and one
+  variant dispatch. Cancel only a captured region on unrelated input,
+  preserving unapplied divider motion and avoiding unconditional drop glue.
+- Reuse the existing input deadline slot for mutually exclusive prefix and
+  edge timers. Arm/disarm at owner transitions; remove unconditional
+  scroll_region_drag polling and the extra deadline-array entry. Let an
+  accepted edge publication schedule its continuation, without polling
+  region_drag_presented on every ordinary frame.
+- Keep body_pointer/body_link cleanup inside pointer execution and replay,
+  rather than after every keyboard command. Take replay_link_mouse only
+  when an accepted link replay exists. Keep click timing inside left-press
+  dispatch; the frame counter itself showed no consistent regression.
+
+The supervisor approved both narrow scope extensions and the cuts above;
+the binding conditions are recorded under Question for supervisor.
+This table records attribution before the combined fix round. loc_split.py --rev 9c945c5f2 444ed9057
+reports +647 production code lines (+583 test); the earlier +674 count was
+physical production-file diff lines, including comments and blank lines.
+Current main advanced to C1439 during measurement; rebase the fix round.
+
+The full detached guard compares main 2b1138190 with c4ed39194, whose
+production sources are identical to final fix 20a59d1c7. The later amendment
+only corrects the release trace test; the later rebase adds decision notes.
+The verdict is regress: two cases fail and four pass. No second cut round
+will follow, per the supervisor's call.
+
+| Surface          | Desktop Left/Right | Gate    | Phone Up/Down | Gate    |
+|------------------+--------------------+---------+---------------+---------|
+| Org              | +0.064%            | regress | +0.023%       | pass    |
+| Rust             | +0.079%            | pass    | +0.001%       | pass    |
+| Frozen Stats     | +0.125%            | pass    | +0.077%       | regress |
+
+The largest paired A/A deviation is 0.090%. Residual attribution uses the
+largest measured increase, desktop Stats, with the same non-native
+callgrind method as above. The comparison uses production-identical main
+2b1138190 and the final fix. No production edits follow this measurement.
+
+Residual attribution: sixteen desktop Stats keys add 2,364 instructions
+(1,756,705 to 1,759,069, +0.135%). Generalized apply_drag grows from the
+old divider apply's 400 to 672 instructions; compose_once grows by 5,168
+inclusive instructions, overlapping other attribution. No FrameDrag drop
+symbol appears. LTO source attribution overlaps, so this is diagnostic,
+not an exact partition of the native guard increase. No second cuts made.
+
+Main landed C1475 before handoff. Rebase resolution only adopts its typed
+Follow input in the directory pointer call site; mouse selection code is
+unchanged. Fresh signal-reset ledger, clippys and detached full guard run
+against that main. A later rebase adds only C1475/C1439 card bookkeeping.
+The residual profile above precedes C1475 and remains diagnostic; there are
+no further production cuts.
+
+The post-C1475 full guard is the final verdict: regress, four cases flagged
+and two pass. It compares main 4483619ca with e5704f22a. Final tip
+bb7d84edb has the identical retained input-tree key f8ffc5ac21b8; only card
+bookkeeping differs. This supersedes the pre-C1475 guard verdict above.
+
+| Surface      | Desktop Left/Right | Gate    | Phone Up/Down | Gate    |
+|--------------+--------------------+---------+---------------+---------|
+| Org          | +0.073%            | regress | +0.052%       | pass    |
+| Rust         | +0.047%            | pass    | +0.014%       | regress |
+| Frozen Stats | +0.102%            | regress | +0.056%       | regress |
+
+The largest paired A/A deviation is 0.061%. The residual attribution above
+records the one additional diagnostic round; no further cuts were made.
+The implementation is ready for review with these regressions explicit.
+The task remains open for the supervisor's performance verdict.
+
+The signal-reset full ledger and the bookkeeping-only corpus follow-up
+both pass for bb7d84edb. Default and ext clippy pass with zero warnings.
+Fresh post-C1475 terminal checks at 100 and 54 columns verify selection
+endpoints and release following; both screenshots were opened and correct.
+The private server and viewers are stopped. Production delta remains +783;
+no Cargo.lock changes and no source edits after the measured fix.
