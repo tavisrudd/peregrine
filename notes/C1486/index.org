@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1486
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Tavis, 2026-11-27 (supervisor session)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a21e49-6826-7102-a058-a7cb8db29a3a
 :ADDED: [2026-11-27 Fri 11:34]
 :END:
+:CLOCK:
+CLOCK: [2026-11-27 Fri 11:46]--[2026-11-27 Fri 11:59] => 0:13
+CLOCK: [2026-11-27 Fri 12:00]--[2026-11-27 Fri 12:04] => 0:04
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-27 Fri 11:45]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+- Clock-in [2026-11-27 Fri 11:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e54-108b-7db1-9e05-d58092b2e756
+- Clock-out [2026-11-27 Fri 11:59]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e54-108b-7db1-9e05-d58092b2e756
+- Clock-in [2026-11-27 Fri 12:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e54-108b-7db1-9e05-d58092b2e756
+- Clock-out [2026-11-27 Fri 12:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e54-108b-7db1-9e05-d58092b2e756
+- Card state STARTED → DONE [2026-11-27 Fri 12:05]
+  Note: Landed d5e904bc2 bf64c7758; supervisor diff check and terminal check
   Agent: opus-5.5-medium
   Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
@@ -76,12 +96,40 @@ Done when:
 Stop and record if: reloading from the tree loses the tree or its selection
 and fixing that needs more than a small change in =reload.rs=.
 
-* TODO Tree C-l reloads
+* DONE Tree C-l reloads
 :PROPERTIES:
 :ID: org:01a21e49-6826-7102-a058-a7c84afebfb2
 :ADDED: [2026-11-27 Fri 11:34]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 12:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e54-108b-7db1-9e05-d58092b2e756
 :END:
 
 Reproduce on main with a test (stale document, tree focused, =C-l=), then bind
 the tree's =C-l= to =core/recenter-or-reload=, update the binding snapshot and
 any doc that lists the key, and check it in a terminal.
+
+The tree minor map explicitly binds =C-l= to the shared reload-or-recenter
+command. The regression fails on the original binding and passes with the
+change; it checks the retained tree and selected heading. A fresh document
+still recenters. The major-mode registry snapshot does not include minor
+mode bindings and is unchanged; the keymap precedence test covers this map.
+
+At 100 columns, an external edit showed the stale notice; =C-l= reloaded the
+body while the tree and selected heading remained visible. The screenshot
+showed the selected row and aligned panes. Formatting, focused tests, clippy
+and the exact-tip workspace ledger passed. No benchmark was required.
+
+Commits: =d5e904bc2= (+82 lines), =bf64c7758= (-5 lines).
+
+** Review follow-up
+:PROPERTIES:
+:ID: org:01a21e60-de48-73c7-82e1-259783e88033
+:ADDED: [2026-11-27 Fri 11:59]
+:END:
+
+The supervisor approved updating test expectations and doc lines affected
+by the tree binding. The help test's unbound command list now reflects the
+tree binding, and the new regression uses module-level imports.
