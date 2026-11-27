@@ -18,6 +18,12 @@ CLOCK: [2026-11-25 Wed 18:33]--[2026-11-25 Wed 19:20] => 0:47
 CLOCK: [2026-11-26 Thu 15:20]--[2026-11-26 Thu 15:34] => 0:14
 CLOCK: [2026-11-26 Thu 15:45]--[2026-11-26 Thu 15:49] => 0:04
 CLOCK: [2026-11-26 Thu 15:50]--[2026-11-26 Thu 16:16] => 0:26
+CLOCK: [2026-11-26 Thu 17:29]--[2026-11-26 Thu 17:29] => 0:00
+CLOCK: [2026-11-26 Thu 17:30]--[2026-11-26 Thu 17:30] => 0:00
+CLOCK: [2026-11-26 Thu 17:33]--[2026-11-26 Thu 17:37] => 0:04
+CLOCK: [2026-11-26 Thu 17:37]--[2026-11-26 Thu 17:39] => 0:02
+CLOCK: [2026-11-26 Thu 17:41]--[2026-11-26 Thu 17:48] => 0:07
+CLOCK: [2026-11-26 Thu 17:48]--[2026-11-26 Thu 17:48] => 0:00
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -70,6 +76,42 @@ CLOCK: [2026-11-26 Thu 15:50]--[2026-11-26 Thu 16:16] => 0:26
 - Card state TODO → STARTED [2026-11-26 Thu 17:28]
   Agent: opus-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
+- Clock-in [2026-11-26 Thu 17:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-out [2026-11-26 Thu 17:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-in [2026-11-26 Thu 17:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-out [2026-11-26 Thu 17:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-in [2026-11-26 Thu 17:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-out [2026-11-26 Thu 17:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-in [2026-11-26 Thu 17:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-out [2026-11-26 Thu 17:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a67-bc34-7ba2-abce-2d79e5c2e656
+- Clock-in [2026-11-26 Thu 17:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21a71-97a9-7292-83ea-1aac3256d3b1
+- Clock-out [2026-11-26 Thu 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21a71-97a9-7292-83ea-1aac3256d3b1
+- Clock-in [2026-11-26 Thu 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21a71-97a9-7292-83ea-1aac3256d3b1
+- Clock-out [2026-11-26 Thu 17:48]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21a71-97a9-7292-83ea-1aac3256d3b1
 :END:
 #+title: C1439 — Copy the region as rendered with M-w
 #+date: 2026-11-24
@@ -136,6 +178,240 @@ rendered table copies with a tab between cells and a newline per row, and
 nested-list indentation stays as spaces. Remaining work: replace the
 provisional rule in =copy_span= with this one, with table and nested-list
 fixtures at 100 and 54 columns. The landed core is on main (C1439 waiting).
+
+
+Production estimate before coding: provenance roles and the opt-in row
+accessor, +18 lines; the two table emitters, +8; conversion replay, +8;
+list indentation emission, +10; private intersecting slices in document
+projection, +45; region collection, +25. Estimated total: +114 production
+lines, with the unchanged decoration matches replaced mechanically. The
+160-line ceiling includes all production additions. Paint, cell-map and
+search specializations retain their existing work; only invoked copying
+requests classified slices.
+
+** Bounded retry result
+:PROPERTIES:
+:ID: org:01a21a78-ec88-7700-a35a-7460db93fcb0
+:ADDED: [2026-11-26 Thu 17:47]
+:END:
+The localized-role retry is incomplete and has stopped before crossing the
+160-line production ceiling. The WIP attempt is +158
+production lines by loc_split, against f36d35f96. Its file split is:
+
+| File                                       | Net production lines |
+|--------------------------------------------+----------------------|
+| src/provenance.rs                          |                  +13 |
+| src/render.rs                              |                  +30 |
+| src/render/conversion.rs                   |                   +1 |
+| src/render/fused.rs                        |                   +7 |
+| src/render/table.rs                        |                  +12 |
+| src/tui/document_view/projection.rs         |                  +71 |
+| src/tui/kill/region.rs                      |                  +24 |
+| Total                                      |                 +158 |
+
+The default decoration helper retains its signature. Internal borders use
+a dedicated separator helper; the border owners receive only their local
+internal-edge geometry. No Role argument is threaded through emission
+chains. Default matches use Decoration(_) and ordinary decorations retain
+the None role. The list baseline proves indentation loss: paragraph
+admission trims the original prefix and records layout decoration. The
+attempt records ItemIndent only in the classified specialization.
+
+The remaining private-slice work cannot fit the two lines left. The
+prototype partitions selected physical lines and renders table/list lines
+privately. That is not the approved finished contract: it still needs a
+whole intersecting table-block size preflight, context for physical list
+continuations, and complete fold/drawer eligibility at slice boundaries.
+The source-line predicate is provisional and must not become an independent
+table semantic owner. Full-table padding must remain bounded while clipped
+cells are recovered. Completing these requirements requires either a
+smaller supervisor-approved splice design or a larger production budget.
+
+The initial focused baseline runs all existing region cases: only the two
+supplied table and three-level list regressions fail. Cargo reports 1.100.0.
+The attempt is committed as WIP; no card files are committed on the worker
+branch.
+It is not ready, and no full ledger, clippy, terminal or fast guard pass is
+claimed for it.
+
+The final focused retry compiles without warnings. The three-level list
+fixture now passes at both widths. The table fixture still fails because
+the trailing empty cell loses its final tab; the other focused cases pass.
+Formatting and diff whitespace checks pass. No production edits followed
+the budget stop. The WIP attempt remains available for inspection;
+it must not be landed as a completed implementation.
+
+The supervisor accepted the budget stop and explicitly authorized committing
+the failing attempt as WIP. Commit b8f6908d8 retains the current production
+changes and supplied regressions; it is not a green or ready revision.
+
+Remaining production estimate, relative to that WIP, is +55 to +90 net
+lines. This is an implementation estimate, not a verified bound or approval
+to resume:
+
+- Table-block selection and whole-block size refusal, with shared producer
+  recognition and bounded padding: +20 to +30 lines.
+- Physical list continuation context at selected slice boundaries:
+  +15 to +25 lines.
+- Fold and drawer eligibility, including ancestors outside each slice:
+  +15 to +25 lines.
+- Trailing empty-cell selection and separator emission: +5 to +10 lines.
+
+The resulting total would be approximately +213 to +248 production lines
+against f36d35f96. Regression fixtures and documentation are additional
+non-production work. A redesigned splice may reduce that estimate; no such
+redesign has been implemented or measured. The budget decision goes to
+Tavis, per the supervisor. Work remains stopped.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21a68-571e-743b-b961-881e6d5d56aa
+:ADDED: [2026-11-26 Thu 17:29]
+:END:
+The requested rule cannot be implemented in =copy_span= alone with the
+current row-run contract. The collector filters out all source-free
+=Decoration= runs before calling it; table borders and list indentation
+are both decoration without source positions or semantic labels. Moreover,
+=copy_span= returns only a range of existing displayed bytes, while table
+borders contain no tab to return. Rule rows contain only decoration, so the
+function cannot identify or suppress them as rows either.
+
+May the scope include a shared producer/row-run representation that identifies
+table cell boundaries, rule rows and list indentation, and collector changes
+to emit tabs and row separators? The header rule could be omitted entirely,
+leaving one newline between the header and first data row, because it carries
+no cell data. No implementation changes have been made.
+
+
+
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21a6f-4b98-720a-a363-28ee70f84775
+:ADDED: [2026-11-26 Thu 17:37]
+:END:
+The list regression fails on main: nested item indentation is emitted as
+source-free decoration after the paragraph trims the original indentation.
+The table regression also fails on main. Both are left uncommitted on the
+worker branch; no production changes were made.
+
+The normal position renderer discards classified decoration in
+=Conversion::publish_row::<false>=, before the copy-only row accessor can
+see a role. Clipping also truncates cell text and its recipe. A copy-only
+classified private render can supply both roles and complete cells without
+adding paint or search work, but the existing private fold render bounds
+synchronous input at 64 KiB. Applying that bound to ordinary table copies
+would introduce a new refusal for selections that currently copy. Rendering
+without a bound can block on a large table and allocate padded rows far larger
+than the copied text. A bounded, context-preserving table-only render would
+need a new extraction path and may exceed the 160-line budget.
+
+Should ordinary table copies use a bounded private classified render with an
+explicit input-limit refusal, or should the budget and scope expand for a
+streamed/context-preserving table extraction that retains the current copy
+availability? The private-render choice also needs a width bound that avoids
+quadratic table padding.
+
+
+
+** Budget result
+:PROPERTIES:
+:ID: org:01a21a71-2d7b-710f-8ca7-15a939a569da
+:ADDED: [2026-11-26 Thu 17:39]
+:END:
+The first role implementation exceeded the supervisor's 160-line production
+ceiling before the collector or private-slice work: adding the role argument
+to =decoration_if= and formatting its callers produced 292 net production
+lines. The production attempt was removed; the two failing list and table
+regressions remain uncommitted in the worker worktree. Both fail on main,
+confirming the missing indentation and cell separators. No implementation or
+full validation is complete.
+
+A follow-up could retain the existing default decoration interface and add a
+role-aware emission entry point sharing the same underlying owner, if the
+supervisor accepts that interpretation of the emission instruction. It would
+avoid reformatting every ordinary decoration call. The private-slice
+selection and merge still need to be designed within the remaining budget.
+
+** Supervisor private-render decision
+:PROPERTIES:
+:ID: org:01a21a6f-b133-7205-9f77-f6bc145eee8f
+:ADDED: [2026-11-26 Thu 17:37]
+:END:
+The supervisor directs copy-only private rendering through the existing
+fold-cleared =PositionRenderer= slice path. Render only intersecting table
+blocks and, if needed, list items; other rows reuse the installed view. Bound
+each private slice by =STAGED_FOLD_BYTES= and use the existing size refusal
+for an oversized table. Document this limit beside the fold-slice limit in the
+navigation guide. Copy clipped cells in full. Rendering remains synchronous;
+the 160-line production ceiling remains in force.
+
+** Supervisor plan review
+:PROPERTIES:
+:ID: org:01a21a6b-e7e4-7734-b441-2d48359378ac
+:ADDED: [2026-11-26 Thu 17:33]
+:END:
+The supervisor approves the plan with these changes: store roles as
+=Kind::Decoration(Role)=, with =None=, =CellSeparator= and =ItemIndent=;
+change the two shared table border emitters. Check whether conversion needs
+any changes before touching it. The row index escape-code border detection
+in =src/render.rs= remains debt.
+
+First prove whether list indentation is lost and whether it is decoration;
+use =ItemIndent= only if needed. Copy wrapped table cells as one source row,
+joining cell fragments with spaces, and copy clipped cells in full, independent
+of width. Omit header rules. Cover Org links and empty cells, Markdown alignment
+rules, adjacent code-block box drawing and a three-level wrapped list. Paint,
+cell-map and search paths do no new work; copy opts into the marked runs. Aim
+for 60–110 net production lines and stop above 160.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21a69-4c1b-74e1-9baf-b004e6a239da
+:ADDED: [2026-11-26 Thu 17:30]
+:END:
+Recommend producer roles, estimated 120–200 net production lines. The
+shared provenance run kind marks internal table cell separators and the
+structural leading indentation of a list item. The table emitters mark only
+internal borders, not outer borders or header rules; paragraph/list layout
+marks only item indentation, not heading margins or wrap continuation padding.
+Preserve these roles through conversion and classified replay, and expose them
+only to copy through the existing =INCLUDE_HIDDEN= row-run path. Painting and
+search continue their existing paths and do no additional per-row work.
+
+The collector owns the copy policy: emit one tab for each marked separator
+between selected cell runs, including empty-cell anchors, and emit marked
+indentation as spaces when the selected region includes the item start. Omit
+header rules: they have no cells; the existing hard-line join supplies one
+newline between header and data. Wrapped table rows need their visual row
+boundaries and blank cells retained, so the collector emits tabs per displayed
+row without mistaking continuation padding for list indentation. Partial
+selections and both copy commands get regression coverage. Verify roles survive
+clipping and replay; do not infer source positions for decoration.
+
+Files: =src/provenance.rs=, =src/render.rs=, =src/render/fused.rs=,
+=src/render/table.rs=, =src/render/conversion.rs= and associated tests;
+=src/tui/kill/region.rs= and tests; navigation guide and affected context docs.
+The existing table and paragraph emitters are the only semantic owners; the
+existing region collector remains the only copy-policy owner. Inspect the
+classified replay and row index carefully before implementation, since roles
+must survive both without adding paint-path iteration.
+
+Alternative: derive from the existing runs, estimated 50–90 production lines
+in the collector and copy-only row extraction. Test for a border glyph in
+decoration between selected source runs and leading whitespace decoration
+before the first selected run. This cannot reliably distinguish table borders
+from code-block box drawing or bullets, structural list indent from heading
+margins and hanging-wrap padding, or empty and wrapped table cells from outer
+borders. The current position index also drops decoration. Reject this guess.
+A separate copy-only row metadata API, estimated 150–250 production lines
+across the same producers, conversion, row index and collector, repeats the run
+transport and introduces a second representation; roles reuse the shared one.
+
+Add realistic Org and Markdown table and three-level wrapped list fixtures at
+100 and 54 columns, including partial selection, empty cells and border/rule
+exclusion; show they fail on main. Update the navigation guide, run the
+assigned checks and inspect the requested private-terminal clipboard payload.
 
 ** Plan
 :PROPERTIES:
@@ -555,3 +831,15 @@ floor, and this round did not change that case's paint path. This is the
 supervisor's acceptance with that limit; the measured guard verdict above
 is retained. No further measurement. The Opus reviewer is re-reviewing
 3fd04e66d; stand by for that result without new commits.
+
+** Budget decision
+:PROPERTIES:
+:ID: org:01a21e49-efd2-74ff-8d5e-8a933375ce63
+:ADDED: [2026-11-27 Fri 11:34]
+:END:
+Tavis raised the production ceiling to about 260 net lines (2026-11-27).
+Work continues from the WIP commit on =codex/codex-2/C1439-tables= with the
+approved design: the role-aware decoration entry point beside the unchanged
+default helper, the two table border emitters, and the private classified
+render only for intersecting tables, bounded by =STAGED_FOLD_BYTES=. Stop
+above 260 with the file split.
