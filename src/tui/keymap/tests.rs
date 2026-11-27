@@ -3580,3 +3580,19 @@ fn region_copy_commands_are_available_to_m_x_for_every_text_mode() {
         }
     }
 }
+
+#[test]
+fn document_and_tree_inherit_pop_mark_binding() {
+    let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
+    let key = KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE);
+    for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+        for minors in [&[][..], &[Mode::Tree][..]] {
+            map.set_modes(mode, minors);
+            assert_eq!(map.feed(key), Resolution::Command(Command::PopMark));
+            assert_eq!(
+                map.last_resolution().unwrap().map,
+                ResolvedMap::Scope(Scope::Major(FUNDAMENTAL_MODE.name))
+            );
+        }
+    }
+}

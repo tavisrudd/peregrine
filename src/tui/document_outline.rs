@@ -1584,12 +1584,6 @@ impl App {
         if self.tree_search().is_some() {
             return self.tree_search_key(key);
         }
-        if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
-            if self.pop_mark() {
-                self.pulse_current_line();
-            }
-            return false;
-        }
         if matches!(
             key.code,
             KeyCode::Char('/') | KeyCode::Char('s') | KeyCode::Char('r')

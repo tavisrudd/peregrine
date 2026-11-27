@@ -1,10 +1,11 @@
 //! Exact wrapped marks, fold return and peer fold authority.
 
 use super::support::{app, land_stage, outline_offset};
+use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::folds::Folds;
 use crate::tui::App;
 use crate::tui::buffer::CommandEffects;
-use crate::tui::keymap::Command as ViewCommand;
+use crate::tui::keymap::{Command as ViewCommand, Keymap, Mode, Resolution};
 use crate::tui::motion::PointMotion;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::path::Path;
@@ -56,9 +57,9 @@ fn mark_ring_pops_jumps_in_order_without_recording_scrolls() {
     let second = app.current_mark().unwrap();
     app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
     assert_eq!(*app.buffer.marks(), vec![first.clone(), second.clone()]);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark().unwrap().source_line, second.source_line);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(first.clone()));
     assert_eq!(app.buffer.marks().snapshot(), vec![first.clone(), second]);
 }
@@ -76,7 +77,7 @@ fn heading_keys_push_marks_only_when_the_point_moves() {
     }
     press(&mut app, 'u');
     assert_eq!(app.buffer.marks().len(), 6);
-    press(&mut app, 'b');
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.heading_at_cursor().unwrap().title, "First");
 }
 
@@ -99,7 +100,7 @@ fn clicking_content_line_pushes_mark_but_scrolling_does_not() {
         ..click
     }));
     assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(origin));
 }
 
@@ -117,7 +118,7 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
     assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     assert!(!app.buffer.marks().active());
     assert_eq!(app.buffer.marks().last(), Some(origin.clone()));
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(origin.clone()));
 
     app.start_search(1);
@@ -129,7 +130,7 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
     app.tree_key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
     app.tree_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert_eq!(*app.buffer.marks(), vec![origin.clone(), origin.clone()]);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(origin.clone()));
 
     app.start_outline_search();
@@ -141,7 +142,7 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
         *app.buffer.marks(),
         vec![origin.clone(), origin.clone(), origin.clone()]
     );
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(origin));
 }
 
@@ -169,7 +170,7 @@ fn mark_pop_restores_wrapped_row_screen_offset_and_reveals_fold() {
     app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
     app.folded.insert(app.outline[0].offset);
     app.reflow(app.width, app.height);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(mark.clone()));
     assert!(!app.folded.contains(&app.outline[0].offset));
     assert_eq!(
@@ -574,7 +575,7 @@ fn mark_pop_from_tree_returns_to_saved_contents() {
     let origin = app.current_mark().unwrap();
     app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
     app.enter_tree();
-    app.tree_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert!(!app.tree_only());
     assert_eq!(app.current_mark(), Some(origin));
 }
@@ -593,6 +594,45 @@ fn background_view_replacement_keeps_mark_ring() {
         24,
     ));
     assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(origin));
+}
+
+#[test]
+fn rebound_pop_mark_and_unbound_b_in_document_and_tree() {
+    for mode in [&ORG_MODE, &MARKDOWN_MODE] {
+        for tree in [true, false] {
+            let mut app = app();
+            app.move_point(1);
+            let origin = app.current_mark().unwrap();
+            app.push_mark(origin.clone());
+            app.move_point(1);
+            if tree {
+                app.enter_tree();
+            }
+            let point = app.current_mark();
+            let marks = app.buffer.marks().snapshot();
+            let key = KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE);
+            let mut map = Keymap::default();
+            map.bind_kbd("z", ViewCommand::PopMark).unwrap();
+            map.set_modes(mode, if tree { &[Mode::Tree] } else { &[] });
+            assert_eq!(map.feed(key), Resolution::Unbound);
+            assert!(!if tree {
+                app.tree_key(key)
+            } else {
+                app.key(key)
+            });
+            assert_eq!(app.current_mark(), point);
+            assert_eq!(app.buffer.marks().snapshot(), marks);
+            assert_eq!(app.tree_only(), tree);
+
+            let rebound = KeyEvent::new(KeyCode::Char('z'), KeyModifiers::NONE);
+            let Resolution::Command(command) = map.feed(rebound) else {
+                panic!("rebound pop-mark did not resolve");
+            };
+            assert_eq!(command, ViewCommand::PopMark);
+            assert!(app.named_input_command(command));
+            assert_eq!(app.current_mark(), Some(origin));
+        }
+    }
 }

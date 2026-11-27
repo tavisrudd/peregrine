@@ -3,6 +3,7 @@
 use super::support::plain_rows;
 use crate::document::OutlineDocument;
 use crate::document::prepared_text::Projection;
+use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::{App, Canvas, motion::PointMotion};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -587,7 +588,7 @@ fn title_row_keeps_marks_and_position() {
     assert!(app.position_indicator().starts_with("1/"));
     app.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
     assert!(app.cursor > 0);
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.cursor, 0);
 
     let mut late = App::new(LATE_TITLE_SOURCE, Path::new("x.org"), 80, 24);
@@ -603,7 +604,7 @@ fn title_row_keeps_marks_and_position() {
     }
     late.set_point_row(intro);
     late.key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT));
-    late.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    late.named_input_command(ViewCommand::PopMark);
     assert_eq!(late.cursor, intro);
 }
 

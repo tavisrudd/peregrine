@@ -1,5 +1,6 @@
 //! Wheels, candidates and tree double-click.
 
+use crate::tui::keymap::Command as ViewCommand;
 use crate::tui::motion::PointMotion;
 use crate::tui::{App, Canvas, HEADER_ROWS, first_visible_match};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -132,7 +133,7 @@ fn tree_double_click_opens_selected_heading() {
     assert_eq!(app.heading_at_cursor().unwrap().title, "Child");
     assert_eq!(app.buffer.marks().last(), Some(origin.clone()));
     assert!(!app.buffer.marks().active());
-    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE));
+    app.named_input_command(ViewCommand::PopMark);
     assert_eq!(app.current_mark(), Some(origin));
 
     app.enter_tree();

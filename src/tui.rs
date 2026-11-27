@@ -1868,9 +1868,6 @@ impl App {
             }
             KeyCode::Home => mark_state::edge(self, Move::Start),
             KeyCode::Char('G') | KeyCode::End => mark_state::edge(self, Move::End),
-            KeyCode::Char('b') => {
-                self.named_input_command(keymap::Command::PopMark);
-            }
             KeyCode::Char('k') => {
                 self.named_input_command(keymap::Command::NextItem);
             }
