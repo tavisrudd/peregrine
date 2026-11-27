@@ -1239,6 +1239,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-25 Wed 18:25] [[file:../C1438/index.org][C1438]] — eb544fd72 9cb11d34d 02b042e24 956847c0e; Opus plan, branch and fix reviews; +268 production
 - [2026-11-25 Wed 18:54] [[file:../C1440/index.org][C1440]] — d35f41c24..fb63ab5db, follow-up a549b918c; Opus plan and branch reviews; guard +0.023-0.062% accepted
 - [2026-11-26 Thu 16:51] [[file:../C1476/index.org][C1476]] — Landed 28dd0d81b, 792f2595a
+- [2026-11-26 Thu 17:26] [[file:../C1475/index.org][C1475]] — Landed e68f47486, 4483619ca; +15 production accepted (Tavis exception for the Follow types, rustfmt layout)
 * meta
 :PROPERTIES:
 :LANE:     peregrine

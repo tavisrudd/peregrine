@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1475
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,8 +10,56 @@
 :ID: org:01a219f5-b977-72f0-aeb9-fa97f90eaa27
 :ADDED: [2026-11-26 Thu 15:24]
 :END:
+:CLOCK:
+CLOCK: [2026-11-26 Thu 16:53]--[2026-11-26 Thu 16:54] => 0:01
+CLOCK: [2026-11-26 Thu 16:54]--[2026-11-26 Thu 16:56] => 0:02
+CLOCK: [2026-11-26 Thu 16:56]--[2026-11-26 Thu 16:57] => 0:01
+CLOCK: [2026-11-26 Thu 16:57]--[2026-11-26 Thu 16:58] => 0:01
+CLOCK: [2026-11-26 Thu 16:58]--[2026-11-26 Thu 17:09] => 0:11
+CLOCK: [2026-11-26 Thu 17:17]--[2026-11-26 Thu 17:26] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-26 Thu 16:53]
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
+- Clock-in [2026-11-26 Thu 16:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-out [2026-11-26 Thu 16:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-in [2026-11-26 Thu 16:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-out [2026-11-26 Thu 16:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-in [2026-11-26 Thu 16:56]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-out [2026-11-26 Thu 16:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-in [2026-11-26 Thu 16:57]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-out [2026-11-26 Thu 16:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-in [2026-11-26 Thu 16:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-out [2026-11-26 Thu 17:09]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-in [2026-11-26 Thu 17:17]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Clock-out [2026-11-26 Thu 17:26]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21a47-4d29-72f0-9dde-283d701a9f58
+- Card state STARTED → DONE [2026-11-26 Thu 17:26]
+  Note: Landed e68f47486, 4483619ca; +15 production accepted (Tavis exception for the Follow types, rustfmt layout)
   Agent: opus-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
@@ -69,22 +117,27 @@ Out of scope: the shared path-target model (the card for directory link segments
 facts, selection restore policy, any change to follow behaviour.
 
 Done when:
-- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+- [X] Every assertion in the existing tests of the touched modules still passes, unchanged in
   meaning; tests are moved or shared, never weakened or deleted.
 - [ ] Production code does not grow: the commit's finding note records the net production
   line delta (=git diff --stat= for non-test files), and it is zero or negative.
-- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+- [X] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
   modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
-- [ ] Any context doc the change makes untrue is updated in the same commit.
-- [ ] History replay of a followed link restores query and selection exactly as before.
+- [X] Any context doc the change makes untrue is updated in the same commit.
+- [X] History replay of a followed link restores query and selection exactly as before.
 
 Stop and record if: =Location= equality cannot hold the new value without changing history
 semantics, or the flags cannot be derived from the value alone.
 
-* TODO One Follow value in request and Opening
+* DONE One Follow value in request and Opening
 :PROPERTIES:
 :ID: org:01a219f7-980f-7371-a00b-00e37191d2cc
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-26 Thu 17:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
 
 Introduce =Follow { link: PathBuf, from_end: usize }= (name may differ) and use it in
@@ -93,12 +146,133 @@ Introduce =Follow { link: PathBuf, from_end: usize }= (name may differ) and use 
 and =selected_initial= from it; delete the post-construction writes at both sites and the
 =follow_component()= conversion.
 
-* TODO Follow in history and root changes
+** Plan
+:PROPERTIES:
+:ID: org:01a21a48-2005-73a6-aeaa-b169609ca727
+:ADDED: [2026-11-26 Thu 16:54]
+:END:
+The existing owners are =RootRequest= and =Opening= for preparation and
+admission, =Location= for history, =RootChange= for pointer routing, and
+=resolve_follow= in [[file-rev:2b1138190:src/directory/links.rs][directory links]] for worker resolution. Reuse those
+owners; carry one follow value through them, with no second resolver. Keep
+existing follow and history assertions, check replay and pending edits, and
+record the production line delta and any removed helpers or stale doc lines.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21a48-2004-76ea-a95b-425c01b736bc
+:ADDED: [2026-11-26 Thu 16:54]
+:END:
+The flag stop condition applies. A fresh follow sets =preserve_query= true
+in [[file-rev:2b1138190:src/tui/entry_view.rs][reroot_selecting]], but history replay leaves it false in =travel=.
+At admission, true replaces the saved query with edits in the currently shown
+listing; false restores the history query. Thus the follow value alone does
+not determine this flag without changing replay behavior. Should replay be an
+explicit additional input to the opening constructor, keeping its flag false?
+
+
+Supervisor decision: pass an explicit fresh-navigation or history-replay
+origin to =open_root= alongside the follow value. Derive the opening flags
+from that pair; replay keeps query preservation disabled.
+
+** Question on remaining opening flags
+:PROPERTIES:
+:ID: org:01a21a4a-00ad-70aa-9875-0c36ff745598
+:ADDED: [2026-11-26 Thu 16:56]
+:END:
+The approved fresh/history enum derives the follow flags, but other existing
+paths also change flags after =open_root= returns: root toggle sets query
+preservation and zoom, history replay sets zoom, and entering or jumping sets
+zoom through =reroot=. Removing every post-construction flag write therefore
+needs additional opening origins or inputs for those paths. May those existing
+root-navigation cases be included in this cleanup while preserving their
+behavior? The first draft also grows production code, so it cannot meet the
+gate yet; the implementation will need further simplification.
+
+
+Supervisor decision: only the two follow sites must stop writing opening flags
+after construction. Root toggle, zoom and reroot still write flags after
+construction; C1477 should consider those under selection-restore policy.
+Use fresh navigation and history replay as the two opening origins. One
+bounded rework must shrink production overall; otherwise retain the draft in
+a WIP commit and report the split of the delta.
+
+
+** Question on command call
+:PROPERTIES:
+:ID: org:01a21a4a-b9b1-70ed-9e70-3ffb99927b16
+:ADDED: [2026-11-26 Thu 16:57]
+:END:
+Removing the remaining =unwrap_or(0)= cleanly also removes the now-unused
+segment parameter from =Opening::follow_link=. Its production caller in
+[[file-rev:2b1138190:src/tui/commands.rs][commands.rs]] passes =None=, and that file is outside the allowed paths.
+May the call drop that argument? The follow tests in scope need the same
+mechanical call update. This avoids retaining a conversion or unused API.
+
+
+Supervisor decision: call sites may be repointed to the new follow value or
+removed argument. The command call in =src/tui/commands.rs= drops its segment
+argument; pointer and follow-history test calls also use the new value.
+
+
+* DONE Follow in history and root changes
 :PROPERTIES:
 :ID: org:01a219f7-980f-7371-a00b-00e2fda6a02a
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-26 Thu 17:26] \\
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
 
 Store the same value in =history::Location= (replacing =follow_link: Option<usize>=) and in
 =RootChange::Follow=. Replace the =Some(0)= / =Some(n)= / =None= match in =travel= with direct
 use of the value. Run the follow and history tests; record the net production delta.
+
+** Result and gate exception
+:PROPERTIES:
+:ID: org:01a21a55-8541-73ff-8cfb-ff2b4a925541
+:ADDED: [2026-11-26 Thu 17:09]
+:END:
+Commit =e68f47486= carries one follow value through request, opening, pointer
+change and history. Fresh follows preserve pending edits; history replay keeps
+its saved query and selection. Root-toggle, zoom and reroot post-construction
+writes remain for C1477 to consider. The obsolete =follow_component= helper
+and comments describing the former component-only fields were removed. The
+command and pointer call sites and their tests were repointed. No context doc
+lines required changes.
+
+Tavis accepted the production-size exception on 2026-11-26. Against
+=2b1138190=,
+=scripts/loc_split.py --rev= reports +4 production code lines: the new =Follow=
+and opening-origin definitions contribute +10, while all other production
+code contributes -6. The non-test =git diff --stat= is +2 lines. The exception covers the new types.
+
+Format, focused follow and history tests, serial segment-click tests, default
+and extension clippy, and the exact-tip workspace test ledger pass. One first
+parallel segment-click run hit a fixture =File exists= collision; its serial
+rerun and the full workspace run pass. The docs name search found no stale
+context lines. No test assertions were removed or weakened.
+
+** Review follow-up
+:PROPERTIES:
+:ID: org:01a21a65-644a-7255-8fcc-1b91b5e041c4
+:ADDED: [2026-11-26 Thu 17:26]
+:END:
+Commit =4483619ca= gives the opening origin its own parameter and uses a
+reasoned clippy exception for the shared opening path. The directory link
+resolver takes a plain component index, with zero retaining whole-link
+semantics. The supervisor granted =src/directory/links.rs= for this change.
+
+The follow-up adds 11 production code lines. The final branch against
+=2b1138190= is +15 by =scripts/loc_split.py --rev= and +13 by non-test
+=git diff --stat=. Tavis's recorded exception above applies to the earlier +4
+result; the follow-up was requested by the supervisor after that decision.
+The extra +11 is rustfmt's one-argument-per-line layout of the two calls
+the review asked to untuple, with no new logic; the supervisor accepted it
+under Tavis's exception (supervisor's call).
+
+Format, focused follow, history and segment tests, default and extension
+clippy, and the exact-tip workspace ledger pass on the rebased tip. A docs
+name search found no stale context lines.
