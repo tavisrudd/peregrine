@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1439
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -65,6 +65,9 @@ CLOCK: [2026-11-26 Thu 15:50]--[2026-11-26 Thu 16:16] => 0:26
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 - Card state WAITING → TODO [2026-11-26 Thu 17:16]
   Note: Tavis answered the table rule (decision-region-copy-tables)
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
+- Card state TODO → STARTED [2026-11-26 Thu 17:28]
   Agent: opus-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:

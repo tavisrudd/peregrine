@@ -189,7 +189,6 @@ comes first in this group, in slice order.
 - [[file:../C1463/index.org][C1463]] — Directory content search skips links to files (after C1431).
 - [[file:../C1464/index.org][C1464]] — A broken link counts as a match but selects nothing (after C1431).
 - [[file:../C1461/index.org][C1461]] — Visible mark and region group (members C1436–C1442).
-- [[file:../C1439/index.org][C1439]] — M-w table and nested-list copy rule (Tavis, 2026-11-26; core landed).
 - [[file:../C391/index.org][C391]] — Persistent kill ring and pere clips (the ring C1472 builds on; after C1439).
 - [[file:../C1472/index.org][C1472]] — M-w copies the current line without a region (Tavis, 2026-11-25; after C391 and C1439).
 - [[file:../C1473/index.org][C1473]] — Double-click sexp and triple-click line selection in the body (after C1441; split from it).
