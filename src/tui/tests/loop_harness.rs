@@ -5,6 +5,7 @@ use crate::document::OutlineDocument;
 use crate::document::mode::{MARKDOWN_MODE, ORG_MODE};
 use crate::document::prepared_text::Projection;
 use crate::glyph_width::visible_width;
+use crate::resource::DiskState;
 use crate::tui::bootstrap::Initialized;
 use crate::tui::frame_state::{Fixture, session};
 use crate::tui::navigation::{Buffer, DocumentBuffer, Leave};
@@ -21,7 +22,7 @@ use crossterm::event::{
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
-    fs::write,
+    fs::{self, write},
     io,
     rc::Rc,
     sync::{Arc, Mutex},
@@ -1674,15 +1675,15 @@ fn tree_control_l_reloads_stale_document_and_keeps_selection() {
         .next()
         .unwrap()
         .to_owned();
-    let original = std::fs::read_to_string(&path).unwrap();
-    std::fs::write(&path, format!("* Freshly inserted\n{original}")).unwrap();
+    let original = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("* Freshly inserted\n{original}")).unwrap();
     runtime
         .navigation
         .app
         .buffer
         .prepared_document()
         .resource()
-        .observe_disk(&crate::resource::DiskState::Missing);
+        .observe_disk(&DiskState::Missing);
     let steps = vec![
         Step::Frame("Alpha"),
         Step::Input(

@@ -523,13 +523,7 @@ fn unbound_rows_of_org_rust_and_directory_help() {
     );
     assert_eq!(
         unbound_rows("*directory*.org"),
-        expected(&[
-            "org-enter",
-            "picker-accept",
-            "picker-cancel",
-            "picker-mode",
-            "recenter-or-reload",
-        ])
+        expected(&["org-enter", "picker-accept", "picker-cancel", "picker-mode",])
     );
 }
 
