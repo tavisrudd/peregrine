@@ -741,7 +741,10 @@ Tree-only views and viewport previews answer with their selected position.
   retain their existing owners. Plain body presses resolve the global body
   keymap area and run =core/mouse-drag-region= through =commands::execute=;
   Motion resolves the body drag binding; release resolves =core/mouse-set-point=
-  to finish the capture. Rebindings pass through the same executor and use the
+  to finish the capture. Rebinding motion to that command records a point-only
+  action on the existing drag owner: frame apply deactivates the region, moves
+  point without extending it. Capture continues tracking point until release.
+  Rebindings pass through the same executor and use the
   painted-cell proof and shared stop installation. A plain accepted click
   deactivates explicit and temporary regions, unlike plain keyboard motion.
   =FrameInput::drag= captures region and divider gestures. Region motion only

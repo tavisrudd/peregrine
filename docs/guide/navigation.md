@@ -1497,7 +1497,9 @@ Dragging sideways on any other body row does not scroll. Each new selection endp
 Release, another interaction or a document boundary stops edge scrolling.
 The body press and motion bindings run `core/mouse-drag-region`; the release
 binding runs `core/mouse-set-point`, finishing the gesture while retaining its
-selection. Rebinding any of these events runs the chosen command. Invoking
+selection. Rebinding any of these events runs the chosen command. Binding drag motion
+to `core/mouse-set-point` moves point and deactivates the region without
+extending it. Invoking
 `core/mouse-set-point` on a fresh body position moves point without starting
 a drag. Plain keyboard motion keeps an explicit
 `C-SPC` region active.

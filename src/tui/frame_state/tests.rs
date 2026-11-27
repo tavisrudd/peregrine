@@ -9507,7 +9507,12 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
                 before,
                 "a reveal supplies no new point authority"
             );
-            assert!(!runtime.region_drag_presented());
+            assert!(
+                runtime
+                    .frame
+                    .take_presented_pointer(&runtime.navigation, runtime.frame.display.presented)
+                    .is_none()
+            );
             runtime.apply_drag();
             assert_eq!(cursor_hit(&runtime), before);
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -9516,8 +9521,15 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
                 }
             });
             assert_eq!(allocations, 0, "an awaiting reveal has no polling clock");
+            // The unaccepted-image probe consumed its one-shot replay.
+            runtime.frame.input.replay_after_present = Some(super::ReplayAfterPresent::Drag);
             present_cursor_frame(&mut runtime, width);
-            assert!(runtime.region_drag_presented());
+            assert!(matches!(
+                runtime
+                    .frame
+                    .take_presented_pointer(&runtime.navigation, runtime.frame.display.presented),
+                Some(super::PresentedPointer::Drag)
+            ));
             runtime.apply_drag();
             assert_ne!(cursor_hit(&runtime), before);
             assert_eq!(
@@ -9529,7 +9541,12 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
                     .last(),
                 anchor
             );
-            assert!(!runtime.region_drag_presented());
+            assert!(
+                runtime
+                    .frame
+                    .take_presented_pointer(&runtime.navigation, runtime.frame.display.presented)
+                    .is_none()
+            );
             // A stationary pointer keeps scrolling across blank projected rows.
             for _ in 0..4 {
                 let next = runtime
@@ -9651,4 +9668,101 @@ fn review_frame_click_counter_drives_tree_double_press() {
         !runtime.navigation.selected_view().tree_focused(),
         "a timely second real press accepts the first tree row"
     );
+}
+
+#[test]
+fn rebound_drag_set_point_moves_without_extending() {
+    let fixture = Fixture::new("region-rebound-point");
+    let mut runtime = session(&fixture, 54);
+    present_cursor_frame(&mut runtime, 54);
+    let (press, start) = region_pointer(&runtime, false);
+    let (mut motion, end) = region_pointer(&runtime, true);
+    let marks = runtime
+        .navigation
+        .selected_view()
+        .region_marks()
+        .unwrap()
+        .clone();
+    runtime.frame.input.body_pointer = Some((press, start.clone()));
+    runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+    motion.kind = MouseEventKind::Drag(MouseButton::Left);
+    runtime.region_drag_input(motion);
+    runtime.apply_drag();
+    assert!(marks.temporary());
+    let anchor = marks.last();
+    runtime
+        .frame
+        .input
+        .keymap
+        .bind_kbd_in(
+            keymap::Scope::Global,
+            "<body> <drag-mouse-1>",
+            ViewCommand::MouseSetPoint,
+        )
+        .unwrap();
+    let motion = MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        ..press
+    };
+    let command = runtime
+        .frame
+        .input
+        .keymap
+        .mouse_command(keymap::PointerArea::Body, motion)
+        .unwrap();
+    runtime.frame.input.body_event = Some(motion);
+    runtime.mouse_point_command(command);
+    assert_eq!(
+        cursor_hit(&runtime),
+        Some(end.target.hit),
+        "motion waits for frame apply"
+    );
+    runtime.apply_drag();
+    assert_eq!(cursor_hit(&runtime), Some(start.target.hit));
+    assert!(
+        !marks.active(),
+        "mouse-set-point does not extend the region"
+    );
+    assert_eq!(marks.last(), anchor);
+    let motion = MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        ..region_pointer(&runtime, true).0
+    };
+    runtime.frame.input.body_event = Some(motion);
+    runtime.mouse_point_command(command);
+    runtime.apply_drag();
+    assert_eq!(cursor_hit(&runtime), Some(end.target.hit));
+    assert!(
+        !marks.active(),
+        "successive motion also moves without selecting"
+    );
+    runtime.frame.input.body_event = Some(MouseEvent {
+        kind: MouseEventKind::Up(MouseButton::Left),
+        ..motion
+    });
+    runtime.mouse_point_command(ViewCommand::MouseSetPoint);
+    runtime.apply_drag();
+    assert!(runtime.frame.input.drag.is_none());
+}
+
+#[test]
+fn region_drag_updates_preserve_a_prefix_deadline() {
+    let fixture = Fixture::new("region-prefix-owner");
+    let mut runtime = session(&fixture, 54);
+    present_cursor_frame(&mut runtime, 54);
+    let (press, start) = region_pointer(&runtime, false);
+    let (mut motion, _) = region_pointer(&runtime, true);
+    runtime.frame.input.body_pointer = Some((press, start));
+    runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+    let deadline = Some(super::InputDeadline::Prefix(
+        Instant::now() + Duration::from_secs(1),
+    ));
+    runtime.frame.input.input_deadline = deadline;
+    motion.kind = MouseEventKind::Drag(MouseButton::Left);
+    runtime.region_drag_input(motion);
+    assert_eq!(runtime.frame.input.input_deadline, deadline);
+    runtime.apply_drag();
+    assert_eq!(runtime.frame.input.input_deadline, deadline);
+    runtime.cancel_region_drag();
+    assert_eq!(runtime.frame.input.input_deadline, deadline);
 }

@@ -864,6 +864,7 @@ pub(super) struct RegionDrag {
     release_context: Option<Context>,
     moved: bool,
     released: bool,
+    selecting: bool,
 }
 
 const REGION_SCROLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -1673,6 +1674,19 @@ impl SessionRuntime {
     /// Named body commands enter only with a currently painted point proof.
     pub(super) fn mouse_point_command(&mut self, command: ViewCommand) {
         if let Some(mouse) = self.frame.input.body_event.take() {
+            if let Some(FrameDrag::Region(drag)) = self.frame.input.drag.as_mut() {
+                match command {
+                    ViewCommand::MouseSetPoint => {
+                        if mouse.kind != MouseEventKind::Up(MouseButton::Left) {
+                            drag.selecting = false;
+                        }
+                    }
+                    ViewCommand::MouseDragRegion | ViewCommand::MouseExtendRegion => {
+                        drag.selecting = true;
+                    }
+                    _ => return,
+                }
+            }
             self.region_drag_input(mouse);
             return;
         }
@@ -1701,6 +1715,13 @@ impl SessionRuntime {
             .displayed_identity
             .as_ref()
             .and_then(|id| id.runtime());
+        self.clear_region_wait();
+        if matches!(
+            self.frame.input.input_deadline,
+            Some(InputDeadline::Prefix(_))
+        ) {
+            self.frame.input.input_deadline = None;
+        }
         let view = self.navigation.selected_view_mut();
         if !view.cell_point_valid(&point) {
             return;
@@ -1713,7 +1734,6 @@ impl SessionRuntime {
             moved,
             command == ViewCommand::MouseExtendRegion && !preserve_point,
         );
-        self.frame.input.input_deadline = None;
         if matches!(
             command,
             ViewCommand::MouseDragRegion | ViewCommand::MouseExtendRegion
@@ -1737,6 +1757,7 @@ impl SessionRuntime {
                 release_context: None,
                 moved: false,
                 released: false,
+                selecting: true,
             }));
         }
         self.frame.display.redraw.request();
@@ -1754,22 +1775,27 @@ impl SessionRuntime {
         drag.released = mouse.kind == MouseEventKind::Up(MouseButton::Left);
         if drag.released {
             drag.release_context = event_trace::current();
-            self.frame.input.window_wait = Some(WindowWait::BodyFrame);
         }
-        if drag.released
+        let released = drag.released;
+        let clear = drag.released
+            || !drag.selecting
             || !drag.moved
             || drag
                 .edge_direction(drag.origin.witness.body, self.frame.display.surface.height)
-                .is_none()
-        {
-            self.frame.input.input_deadline = None;
-        } else if !drag.reveal_pending {
+                .is_none();
+        let arm = !drag.reveal_pending;
+        if clear {
+            self.clear_region_wait();
+        } else if arm {
             self.frame
                 .input
                 .input_deadline
                 .get_or_insert(InputDeadline::EdgeScroll(
                     Instant::now() + REGION_SCROLL_INTERVAL,
                 ));
+        }
+        if released {
+            self.frame.input.window_wait = Some(WindowWait::BodyFrame);
         }
         self.frame.display.redraw.request();
         true
@@ -1787,7 +1813,7 @@ impl SessionRuntime {
             .latest
             .take()
             .or_else(|| drag.reveal_pending.then_some(drag.pointer));
-        if let Some((column, row)) = pointer.filter(|_| drag.moved) {
+        if let Some((column, row)) = pointer.filter(|_| drag.moved || !drag.selecting) {
             let body = current.body;
             if body.width == 0 || body.height == 0 {
                 self.clear_region_wait();
@@ -1821,15 +1847,20 @@ impl SessionRuntime {
                 if view.cell_point_valid(&point)
                     && let Some(marks) = view.region_marks().cloned()
                 {
-                    if drag.anchor.is_none() && drag.link.is_some() {
-                        mark_state::mouse_point(view, Some(drag.origin.clone()), true, false);
-                        drag.anchor = view.command_mark();
+                    if !drag.selecting {
+                        mark_state::mouse_point(view, None, true, false);
                         drag.link = None;
-                    }
-                    if !marks.active()
-                        && let Some(anchor) = drag.anchor.take()
-                    {
-                        mark_state::start_temporary(view, anchor);
+                    } else {
+                        if drag.anchor.is_none() && drag.link.is_some() {
+                            mark_state::mouse_point(view, Some(drag.origin.clone()), true, false);
+                            drag.anchor = view.command_mark();
+                            drag.link = None;
+                        }
+                        if !marks.active()
+                            && let Some(anchor) = drag.anchor.take()
+                        {
+                            mark_state::start_temporary(view, anchor);
+                        }
                     }
                     cursor_dispatch::install_stop(view, point, true);
                     drag.reveal_pending = false;
@@ -1837,6 +1868,7 @@ impl SessionRuntime {
                         self.frame.input.window_wait = None;
                     }
                     if !drag.released
+                        && drag.selecting
                         && drag
                             .edge_direction(body, self.frame.display.surface.height)
                             .is_some()
@@ -1848,7 +1880,7 @@ impl SessionRuntime {
                                 Instant::now() + REGION_SCROLL_INTERVAL,
                             ));
                     } else {
-                        self.frame.input.input_deadline = None;
+                        self.clear_region_wait();
                     }
                 } else {
                     self.clear_region_wait();
@@ -1856,7 +1888,7 @@ impl SessionRuntime {
                 }
             } else if self.frame.display.canvas.positions.current(&current) {
                 drag.reveal_pending = false;
-                self.frame.input.input_deadline = None;
+                self.clear_region_wait();
             }
         }
         if drag.released
@@ -1913,13 +1945,6 @@ impl SessionRuntime {
         }
         self.frame.input.drag = Some(FrameDrag::Region(drag));
         revealed
-    }
-
-    /// Publication, rather than a polling loop, arms the edge landing frame.
-    #[cfg(test)]
-    pub(super) fn region_drag_presented(&self) -> bool {
-        matches!(self.frame.input.drag.as_ref(), Some(FrameDrag::Region(drag))
-            if drag.reveal_pending && drag.witness(&self.navigation, self.frame.display.presented).is_some_and(|witness| self.frame.display.canvas.positions.current(&witness)))
     }
 
     /// Mouse input on the divider between two windows, or any mouse input

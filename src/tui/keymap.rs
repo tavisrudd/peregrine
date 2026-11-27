@@ -2466,7 +2466,7 @@ impl Command {
                 "Extend the active region to the painted body position, starting a temporary region from point when inactive."
             }
             Self::MouseSetPoint => {
-                "Finish a body gesture while retaining its selection; without a gesture, move point and deactivate the region."
+                "On release, finish the body gesture retaining its selection; otherwise move point and deactivate the region."
             }
             Self::MouseDragRegion => {
                 "Move point to the painted body position; drag to select a temporary region."
