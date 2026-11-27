@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1487
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1482 plan review, 2026-11-27 (supervisor)
 :CREATED_BY: opus-5.5-medium
@@ -13,6 +13,9 @@
 :END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1482 [2026-11-27 Fri 12:13]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+- Card state TODO → STARTED [2026-11-27 Fri 12:50]
   Agent: opus-5.5-medium
   Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
