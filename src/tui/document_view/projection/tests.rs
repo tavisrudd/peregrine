@@ -1427,3 +1427,17 @@ fn copy_row_range_is_bounded_to_the_selected_paragraph() {
     assert_eq!(rows.len(), 1);
     assert!(app.view.plain_row(rows.start).contains("Body 0"));
 }
+
+#[test]
+fn classified_item_copy_matches_installed_paragraph_joins() {
+    let text = "- Parent item starts here with the supplies needed for the long walk along the river toward the cabin\n  and continues on a second line with [[https://example.com][warm boots]].\n  - Child keeps the map.\n- Next\n";
+    for width in [100, 54] {
+        let app = App::new(text, Path::new("list.org"), width, 30);
+        let range = 0..text.find("  - Child").unwrap();
+        assert_eq!(
+            app.region_text(range.clone(), false).unwrap(),
+            app.region_text_slice(range, false, false, 0).unwrap(),
+            "width {width}"
+        );
+    }
+}

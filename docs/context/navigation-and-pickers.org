@@ -1121,6 +1121,10 @@ retain kernel waiting; this fact does not change polling or adoption.
   header rules and outer borders contribute no copied text. Soft-wrap gaps stop
   at the next row's first source run, including hidden markup. Trailing hidden syntax advances
   the prior boundary while physical line endings remain separators.
+  A source-aligned paragraph wrap can retain a newline in copied text;
+  installed and classified private rows agree on this existing limitation.
+  Its follow-up belongs in paragraph layout/provenance and the shared
+  collector, rather than a mode-specific copier.
   The clipboard bound stops collection,
   and successful copy deactivates through =activate(false)=. Narrowing and
   successful-copy feedback are one echo. The non-painted separator before

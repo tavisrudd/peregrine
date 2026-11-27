@@ -10,7 +10,7 @@ use crate::document::OutlineDocument;
 use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 use crate::folds::Fold;
-use crate::org_scan::fold_hides;
+use crate::org_scan::{ListItem, fold_hides, indentation};
 use crate::position::Affinity;
 use crate::render::{RenderInput, RendererImpl, heading_fold_hidden, table_line};
 use crate::tui::kill::region::{append, collect};
@@ -159,40 +159,6 @@ fn region_rows(
 }
 
 impl App {
-    // Reuse canonical element extents for a slice starting within a list/drawer.
-    fn region_context(&self, mut first: usize) -> usize {
-        let document = self.buffer.prepared_document();
-        if let Some(elements) = document.mode().elements() {
-            let offsets = &self.facts.source_line_offsets;
-            for &start in offsets[..offsets.partition_point(|at| *at < first)]
-                .iter()
-                .rev()
-            {
-                if start >= first {
-                    continue;
-                }
-                let at = start + self.source_byte_base;
-                if elements.element_at(document, at) == Element::Heading {
-                    break;
-                }
-                let end = match elements.element_at(document, at) {
-                    Element::Item => elements
-                        .list_items(document, at)
-                        .first()
-                        .map(|item| item.end.saturating_sub(self.source_byte_base)),
-                    Element::Drawer => {
-                        fold_hides(&self.source, start, Fold::Drawer).map(|span| span.end)
-                    }
-                    _ => None,
-                };
-                if end.is_some_and(|end| first < end) {
-                    first = start;
-                }
-            }
-        }
-        first
-    }
-
     pub(in crate::tui) fn region_text(
         &self,
         range: Range<usize>,
@@ -200,51 +166,85 @@ impl App {
     ) -> Result<String, String> {
         let document = self.buffer.prepared_document();
         let offsets = &self.facts.source_line_offsets;
+        let elements = document.mode().elements();
+        let blocks = &self.facts.source_blocks;
+        let table_at = |index: usize| {
+            let start = offsets[index];
+            let end = offsets.get(index + 1).copied().unwrap_or(self.source.len());
+            table_line(self.source[start..end].trim())
+                && !self.literals.view(start..end).overlaps(0, 1)
+                && !blocks
+                    .get(
+                        blocks
+                            .partition_point(|(at, _)| *at <= start)
+                            .wrapping_sub(1),
+                    )
+                    .is_some_and(|(_, end)| start < *end)
+        };
         let mut output = String::new();
         let mut cursor = range.start;
         let mut checked_table_end = 0;
-        let mut copy = |bytes, classified| {
+        let mut copy = |bytes, classified, context| {
             append(
                 &mut output,
-                &self.region_text_slice(bytes, visible, classified)?,
+                &self.region_text_slice(bytes, visible, classified, context)?,
             )
         };
-        let first = offsets
-            .partition_point(|at| *at + self.source_byte_base <= range.start)
-            .saturating_sub(1);
+        let mut item = None;
+        let mut drawer = None;
+        let mut cursor_context = 0;
         for (index, &start) in offsets
             .iter()
             .enumerate()
-            .skip(first)
             .take_while(|(_, at)| **at + self.source_byte_base < range.end)
         {
-            let end = offsets.get(index + 1).copied().unwrap_or(self.source.len());
-            let line = self.source[start..end].trim();
-            let table = table_line(line)
-                && !self.literals.view(start..end).overlaps(0, 1)
-                && !self
-                    .facts
-                    .source_blocks
-                    .iter()
-                    .any(|(a, b)| *a <= start && start < *b);
-            let item = document.mode().elements().is_some_and(|elements| {
-                elements.element_at(document, self.region_context(start) + self.source_byte_base)
-                    == Element::Item
+            let at = start + self.source_byte_base;
+            let mut end = offsets.get(index + 1).copied().unwrap_or(self.source.len());
+            if item.is_none_or(|item: ListItem| item.end <= at) {
+                item = elements
+                    .and_then(|elements| elements.list_items(document, at).first())
+                    .copied();
+            }
+            if elements.is_some_and(|elements| elements.element_at(document, at) == Element::Drawer)
+            {
+                drawer =
+                    fold_hides(&self.source, start, Fold::Drawer).map(|span| (start, span.end));
+            }
+            let drawer = drawer.filter(|(_, end)| start < *end);
+            let context = drawer.map(|(start, _)| start).unwrap_or_else(|| {
+                item.map_or(start, |item| {
+                    item.offset.saturating_sub(self.source_byte_base)
+                })
             });
-            if !table && !item {
+            if at <= cursor && cursor < end + self.source_byte_base {
+                cursor_context = context;
+            }
+            if end + self.source_byte_base <= cursor {
                 continue;
             }
-            if table && start >= checked_table_end {
-                let row = |i: usize| {
-                    let end = offsets.get(i + 1).copied().unwrap_or(self.source.len());
-                    table_line(self.source[offsets[i]..end].trim())
+            let table = table_at(index);
+            if !table {
+                let Some(item) = item else {
+                    continue;
                 };
+                // An unindented single-line item already has complete installed runs.
+                if item.end <= end + self.source_byte_base
+                    && indentation(&self.source[start..end]).1 == 0
+                {
+                    continue;
+                }
+                let item_end = item.end.saturating_sub(self.source_byte_base);
+                end = (index + 1..offsets.len())
+                    .find(|&next| offsets[next] >= item_end || table_at(next))
+                    .map_or(item_end, |next| offsets[next].min(item_end));
+            }
+            if table && start >= checked_table_end {
                 let mut first = index;
                 let mut last = index + 1;
-                while first > 0 && row(first - 1) {
+                while first > 0 && table_at(first - 1) {
                     first -= 1;
                 }
-                while last < offsets.len() && row(last) {
+                while last < offsets.len() && table_at(last) {
                     last += 1;
                 }
                 checked_table_end = offsets.get(last).copied().unwrap_or(self.source.len());
@@ -255,13 +255,21 @@ impl App {
             let selected = (start + self.source_byte_base).max(cursor)
                 ..(end + self.source_byte_base).min(range.end);
             if cursor < selected.start {
-                copy(cursor..selected.start, false)?;
+                copy(cursor..selected.start, false, cursor_context)?;
             }
-            copy(selected.clone(), true)?;
+            copy(
+                selected.clone(),
+                true,
+                if table {
+                    drawer.map_or(start, |(start, _)| start)
+                } else {
+                    context
+                },
+            )?;
             cursor = selected.end;
         }
         if cursor < range.end {
-            copy(cursor..range.end, false)?;
+            copy(cursor..range.end, false, cursor_context)?;
         }
         Ok(output)
     }
@@ -271,6 +279,7 @@ impl App {
         range: Range<usize>,
         visible: bool,
         classified: bool,
+        context: usize,
     ) -> Result<String, String> {
         if self.partial_render {
             return Err("Not copied: document rendering is incomplete".to_owned());
@@ -297,7 +306,7 @@ impl App {
                 .row_for_line(
                     self.facts
                         .source_line_offsets
-                        .partition_point(|at| *at + self.source_byte_base <= range.start),
+                        .partition_point(|at| *at <= context),
                 )
                 .is_none()
         {
@@ -340,15 +349,7 @@ impl App {
                 .rfind('\n')
                 .map_or(0, |at| at + 1);
             let table = classified && table_line(self.source[first..].lines().next().unwrap_or(""));
-            let context = self.region_context(first);
-            if !table
-                || document.mode().elements().is_some_and(|elements| {
-                    elements.element_at(document, context + self.source_byte_base)
-                        == Element::Drawer
-                })
-            {
-                first = context;
-            }
+            first = first.min(context);
             let last = if local.end > first && self.source[..local.end].ends_with('\n') {
                 local.end
             } else {
@@ -369,9 +370,14 @@ impl App {
             let last = fold_hides(&self.source, first, Fold::Drawer)
                 .map_or(last, |span| last.max(span.end));
             if last - first > STAGED_FOLD_BYTES {
-                return Err(
-                    "Not copied: folded region exceeds the synchronous render limit".to_owned(),
-                );
+                let context = if classified && !table {
+                    "list context"
+                } else {
+                    "folded region"
+                };
+                return Err(format!(
+                    "Not copied: {context} exceeds the synchronous render limit"
+                ));
             }
             base += first;
             let folds = if visible {

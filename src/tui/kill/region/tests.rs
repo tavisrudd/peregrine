@@ -10,7 +10,7 @@ use crate::tui::keymap::Command;
 use crate::tui::mark_state;
 use crate::tui::presenter::clipboard_sequence;
 use crate::tui::{App, FileLink, SourceView};
-use std::{fs, io, path::Path};
+use std::{fs, io, path::Path, time::Instant};
 
 fn all(view: &mut dyn SelectedView, visible: bool) -> String {
     let range = view.command_accessible_range().unwrap();
@@ -270,6 +270,77 @@ fn table_copy_partial_cells_and_adjacent_literal_borders() {
                 "{copied:?}"
             );
         }
+    }
+}
+
+#[test]
+fn multiline_items_copy_as_one_paragraph_in_org_and_markdown() {
+    let text = "- Parent item starts here\n  and continues on a second line.\n- Next\n";
+    for (mode, name) in [(&ORG_MODE, "list.org"), (&MARKDOWN_MODE, "list.md")] {
+        for width in [100, 54] {
+            let document = OutlineDocument::from_source(mode, text, Path::new(name));
+            let mut view = App::from_document(&document, Path::new(name), width, 30);
+            let source = view.command_source().unwrap().0;
+            let partial = source.find("starts here").unwrap()..source.find("second").unwrap();
+            for visible in [false, true] {
+                assert_eq!(
+                    all(&mut view, visible),
+                    "– Parent item starts here and continues on a second line.\n– Next\n",
+                    "{name}, width {width}, visible {visible}"
+                );
+                assert_eq!(
+                    view.command_region_text(partial.clone(), visible).unwrap(),
+                    "starts here and continues on a ",
+                    "{name}, width {width}, visible {visible}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn oversized_list_context_names_the_list_limit_without_a_fold() {
+    let text = format!("- Parent\n{}- Next\n", "  continued words.\n".repeat(4000));
+    let mut view = App::new(&text, Path::new("list.org"), 100, 30);
+    let start = text.rfind("continued").unwrap();
+    for visible in [false, true] {
+        assert_eq!(
+            view.command_region_text(start..start + 9, visible)
+                .unwrap_err(),
+            "Not copied: list context exceeds the synchronous render limit"
+        );
+    }
+}
+
+#[test]
+#[ignore = "One debug copy timing per review fixture, run explicitly"]
+fn region_copy_review_timing() {
+    for (mode, name, text) in [
+        (
+            &MARKDOWN_MODE,
+            "items.md",
+            (0..3000)
+                .map(|i| format!("- item {i:04}\n"))
+                .collect::<String>(),
+        ),
+        (
+            &ORG_MODE,
+            "paragraphs.org",
+            (0..3000)
+                .map(|i| format!("p{i:04}\n\n"))
+                .collect::<String>(),
+        ),
+    ] {
+        let document = OutlineDocument::from_source(mode, &text, Path::new(name));
+        let mut view = App::from_document(&document, Path::new(name), 100, 30);
+        let start = Instant::now();
+        let copied = all(&mut view, false);
+        let elapsed = start.elapsed();
+        assert!(copied.contains("2999"));
+        println!(
+            "{name}: {:.3} ms (one debug sample, copy only)",
+            elapsed.as_secs_f64() * 1000.0
+        );
     }
 }
 

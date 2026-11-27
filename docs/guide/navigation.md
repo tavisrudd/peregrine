@@ -1558,8 +1558,10 @@ descriptions, rendered substitutions and generated metadata rows, while hidden
 markup, styling and decoration are omitted. Tables copy one source row per
 line, with tabs between cells, including empty cells; header rules are omitted.
 Wrapped cells join into one cell, and clipped cells copy in full at either
-window width. Nested lists keep their indentation as spaces. A raw drawer shown
-with `d` is separate text and copies separately from generated metadata.
+window width. Nested lists keep their indentation as spaces, and physical
+continuation lines are copied together. A display wrap exactly at a physical
+paragraph newline can retain that newline. A raw drawer shown with `d` is
+separate text and copies separately from generated metadata.
 
 Copy clamps the region to the window's narrowing and reports
 `(clamped to the narrowed region)` in the copy echo. Success deactivates the mark.
