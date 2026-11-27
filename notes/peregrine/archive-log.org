@@ -1243,6 +1243,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-27 Fri 11:33] [[file:../C1484/index.org][C1484]] — Landed 77b75f5aa 047abadf6; +37 production guard lines accepted by Tavis 2026-11-27
 - [2026-11-27 Fri 11:37] [[file:../C1441/index.org][C1441]] — Landed f07e93a2b..a29161aef (rebased over C1484); guard residual +0.014-0.102% and +815 production lines accepted by Tavis 2026-11-27
 - [2026-11-27 Fri 12:05] [[file:../C1486/index.org][C1486]] — Landed d5e904bc2 bf64c7758; supervisor diff check and terminal check
+- [2026-11-27 Fri 12:45] [[file:../C1482/index.org][C1482]] — Landed ae0dcbab4 270194b68; production -5; Opus plan and branch review
 * meta
 :PROPERTIES:
 :LANE:     peregrine

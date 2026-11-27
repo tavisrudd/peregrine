@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1482
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -11,11 +11,38 @@
 :ADDED: [2026-11-26 Thu 15:24]
 :DEPENDS_ON: C1441
 :END:
+:CLOCK:
+CLOCK: [2026-11-27 Fri 12:07]--[2026-11-27 Fri 12:09] => 0:02
+CLOCK: [2026-11-27 Fri 12:13]--[2026-11-27 Fri 12:37] => 0:24
+CLOCK: [2026-11-27 Fri 12:41]--[2026-11-27 Fri 12:45] => 0:04
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1441 [2026-11-26 Thu 15:26]
   Agent: sonnet-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
 - Card state TODO → STARTED [2026-11-27 Fri 12:07]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+- Clock-in [2026-11-27 Fri 12:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+- Clock-out [2026-11-27 Fri 12:09]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+- Clock-in [2026-11-27 Fri 12:13]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+- Clock-out [2026-11-27 Fri 12:37]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+- Clock-in [2026-11-27 Fri 12:41]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+- Clock-out [2026-11-27 Fri 12:45]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+- Card state STARTED → DONE [2026-11-27 Fri 12:45]
+  Note: Landed ae0dcbab4 270194b68; production -5; Opus plan and branch review
   Agent: opus-5.5-medium
   Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
@@ -70,49 +97,283 @@ context docs named by =rg -n '^#\+routes:' docs/context=.
 Out of scope: changing which jumps push marks, mark ring identity, the region.
 
 Done when:
-- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+- [X] Every assertion in the existing tests of the touched modules still passes, unchanged in
   meaning; tests are moved or shared, never weakened or deleted.
-- [ ] Production code does not grow: the commit's finding note records the net production
+- [X] Production code does not grow: the commit's finding note records the net production
   line delta (=git diff --stat= for non-test files), and it is zero or negative.
-- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+- [X] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
   modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
-- [ ] Any context doc the change makes untrue is updated in the same commit.
-- [ ] A regression test that fails on main and passes after the change covers the behaviour bug.
+- [X] Any context doc the change makes untrue is updated in the same commit.
+- [X] A regression test that fails on main and passes after the change covers the behaviour bug.
   Every converted site notifies explicit motion; a test per site class (link, search,
   click, picker) asserts the origin mark is pushed and point motion is announced, and the
   source view's =b= follows a rebinding of pop-mark.
-- [ ] Input-path change: the fast guard =scripts/bench_fast.py= runs per
+- [X] Input-path change: the fast guard =scripts/bench_fast.py= runs per
   =docs/context/measurement.org=.
 
 Stop and record if: C1441 has not landed; a site needs the origin captured before its navigation
 in a way =jump='s closure cannot express (add one explicit-origin sibling, not a second
 pattern, and say why).
 
-* TODO Explicit-origin sibling of jump
+* DONE Explicit-origin sibling of jump
 :PROPERTIES:
 :ID: org:01a219f7-993a-709a-b422-20cad54c04e4
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 12:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
 :END:
 
 Where search and picker exits capture the origin earlier than the navigation, add one
 =jump_from(origin, ..)= beside =jump= so both share the notification and the push. Convert
 the =src/tui.rs= and =navigation.rs= sites first and run the mark tests.
 
-* TODO Convert remaining sites
+** Plan for review
+:PROPERTIES:
+:ID: org:01a21e69-cb80-75a1-9b90-cc77c11a9325
+:ADDED: [2026-11-27 Fri 12:09]
+:END:
+
+Source is unchanged. Base is =193e69a75=; C1441 is an ancestor
+(integration =19a6e2ddf=). Cargo reports =1.100.0=. The shared owner
+to extend is =mark_state::jump=, with one =jump_from= sibling sharing
+notification and changed-point insertion. Preserve success guards and
+existing mark admission, including no-op and cancellation behaviour.
+
+Concept search covered origin capture, direct mark insertion, changed-point
+insertion, companion origins, explicit-motion notification and raw input.
+The hand-written sites found are:
+
+- =src/tui.rs:792=: breadcrumb heading click; ordinary =jump=.
+- =src/tui.rs:2076=: document body fallback click; ordinary =jump=.
+- =src/tui.rs:3456=: partial-zoom Up; =jump_from= because the origin
+  belongs to the old facade and navigation uses its replacement.
+- =src/tui/navigation.rs:4002=: same-document untargeted link revisit;
+  capture before =revisit_in_place= and use =jump_from= on its App,
+  since navigation borrows the enclosing controller.
+- =src/tui/navigation.rs:4340=: prepared document landing, with insertions
+  at 4348 and 4364; =jump_from= retains the origin across revisit and
+  possible facade replacement, with the existing successful-landing guards.
+- =src/tui/link_activation.rs:752=: prepared local target, insertion at
+  800; =jump_from= retains the origin across full-document replacement.
+- =src/tui/link_preview.rs:592=: same-file preview acceptance;
+  =jump_from= retains the host origin across window-owned mark landing.
+- =src/tui/document_view/search.rs:465=: accepted document search;
+  =jump_from= uses the search-start origin rather than the current preview.
+- =src/tui/document_view/projection.rs:821-846=: projection preview click;
+  ordinary =jump= can surround the accepted cursor update after validation.
+- =src/tui/source_view.rs:5467=: accepted source search; =jump_from=
+  uses the search-start origin.
+- =src/tui/source_view.rs:5515=: accepted symbol picker; =jump_from=
+  uses the picker-start origin, before preview moved point.
+- =src/tui/source_view.rs:7042=: direct source fallback body click;
+  currently inserts only when the physical line changes. Preserve that
+  gate rather than admitting same-line column marks.
+- =src/tui/source_view.rs:4417=: symbol zoom inserts unconditionally,
+  including unchanged point. Converting to changed-point insertion would
+  change mark admission and conflicts with the out-of-scope rule.
+- =src/tui/window.rs:2254=: =record_companion_jump= compares the final
+  contents mark and calls =push_origin=. Both focus-return acceptance and
+  inactive tree-click acceptance reach it. Its adapters are
+  =document_outline.rs:645= and =source_view.rs:9104=. This is another
+  implementation of changed-point origin recording, outside allowed paths.
+- =src/tui/navigation.rs:3031=: =switch_buffer= records departure when
+  =Leave.point= requests it. This is unconditional departure policy, not
+  changed-point insertion; preserve it.
+
+Other insertions are region operations in =mark_state=, extension effect
+collection/publication in =buffer.rs=, =commands/effects.rs= and
+ =preparation/geometry.rs=, and the test-only source =record_link_origin=.
+They implement explicit mark requests rather than the copied jump policy.
+Existing =jump= users are document structural commands and source local
+link landing; =edge= already delegates to it.
+
+C1441's primary body route is =SessionRuntime::mouse_point_command= through
+=mark_state::mouse_point= and =CursorWindow::install_stop=. It handles
+temporary regions and drag origins; it does not copy changed-point mark
+insertion. Do not wrap that selection path in a second jump policy. Its
+tree clicks use the shared companion controller above; the old direct
+document/source body handlers remain distinct fallback paths to inspect.
+
+Before production edits, extend existing fixtures with failing regressions:
+an accepted document search must both retain its saved origin and advance
+the visibility motion epoch; source raw input after removing the old =b=
+binding and binding pop-mark elsewhere must not pop or exit on =b=.
+Then cover link, search, click and picker admission plus notification,
+including cancellation and unchanged-point cases, without weakening tests.
+
+The source binding already exists in =pere-syntax/src/prog.rs:WINDOW_KEYS=:
+=b= names =core/pop-to-mark-command=, with its existing command doc string.
+Remove both raw source =b= checks, reuse this inherited binding and test
+rebinding through existing keymap/session fixtures. A normal bound key
+already resolves before fallback; an unbound key is consumed by the frame
+loop. Establish which reachable path reproduces the claimed rebinding bug
+before claiming a failing real-loop regression.
+
+Cost estimate: zero new work on unrelated dispatches. Converted jumps keep
+one origin capture, one final comparison and at most one insertion; the
+added explicit-motion call updates bounded visibility state. Accepted
+search/picker exits use their retained origin, with no additional capture.
+The source key already pays generic resolution; deleting fallback checks
+adds no map lookup, context construction or allocation. Verify moved-path
+cost against the old route, then run the prescribed fast instruction guard
+on core 17 after code is green; no wall-time claim is planned.
+
+Keep production growth at zero or negative by moving changed-point insertion
+into the shared owner and deleting converted boilerplate. Record non-test
+line deltas per commit and for the branch. Run scoped regressions, fmt,
+clippy, docs searches and the final workspace ledger; check UI at 100 and
+54 columns with private terminal screenshots before final handoff.
+
+Original review question: include =window.rs= and
+=document_outline.rs= so the companion origin policy can share the owner,
+or explicitly exclude that policy from this card. Also clarify treatment of
+unconditional symbol-zoom and buffer-departure insertions. No source edit
+will bypass those scope and admission constraints.
+
+Supervisor review approved implementation with these binding changes:
+
+- Extend allowed paths only to =src/tui/window.rs=. Bound the shared
+  jump helpers on =CompanionView + ?Sized=, using =contents_mark= and
+  =push_origin=. Delete =record_companion_jump= and
+  =SelectedView::push_mark_if_point_changed=.
+- =jump_from(view, origin)= announces motion and inserts a changed-point
+  origin after navigation, without a closure. Keep existing success guards.
+  =jump= still announces before capture and navigation, sharing insertion.
+- Failing-main regressions cover direct link activation, companion accept,
+  projection left click, same-file link preview and direct source input =b=.
+  Search accept and symbol picker already announce motion; their tests and
+  session rebinding tests are coverage that passes on main.
+- Source fallback clicks retain the physical-line-change origin gate.
+  Projection clicks announce only in the left-down arm, never on wheel.
+- Source =push_origin= reconstruction must preserve the complete mark
+  produced by =current_mark=, not only its exact position.
+- Delete both source raw =b= checks and reuse the inherited binding.
+  Direct unbound =b= must neither pop nor close.
+- Unconditional symbol-zoom and cross-buffer departure insertions remain
+  explicit mark requests outside this cleanup. Document raw =b= and the
+  tree direct pop remain outside scope for a separate supervisor card.
+- Preserve the no-growth gate and run the fast guard after green checks.
+
+Baseline reproduction against unchanged =193e69a75= production code failed
+for prepared backlink activation, projection preview left click and direct
+unbound source =b=. The first two left the explicit-motion epoch unchanged;
+the last popped the saved mark. Source companion acceptance and same-file
+link-preview acceptance already advance the epoch on main, so those tests
+are retained as passing-main coverage, rather than claimed as regressions.
+Document companion acceptance is checked separately from its source adapter.
+That separate test also failed on main with the origin correctly inserted but
+the explicit-motion epoch unchanged. Document search, source search, symbol
+picker acceptance and session rebinding coverage all passed on main.
+
+* DONE Convert remaining sites
 :PROPERTIES:
 :ID: org:01a219f7-993a-709a-b422-20c9bf1dba1b
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 12:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
 :END:
 
 Convert =link_preview.rs=, =link_activation.rs=, =document_view/search.rs=,
 =document_view/projection.rs= and the two =source_view.rs= sites; add the per-class tests named in
 the gate. Record the net production delta.
 
-* TODO Source view b through the keymap
+The shared companion owner now records accepted origins through =jump_from=;
+all converted sites retain their previous success and admission guards.
+Initial non-test Rust file diff: 85 added, 86 removed, net -1. Test fixture
+updates retain the pop-mark assertions through named execution instead of
+the deleted source raw-key fallback. Source mark reconstruction preserves
+the complete mark from =current_mark=.
+
+Implementation commit =ae0dcbab4= contains the
+[[file-rev:ae0dcbab4:src/tui/mark_state.rs][shared jump owner]]
+and its callers, regression coverage and context updates. It is rebased on
+current main; the final ledger confirms the full pass plus the new Org corpus.
+
+Dispatch cost: ordinary bound source =b= already used the generic resolver
+before this change, so its production path gains no lookup or context work.
+The deleted fallback loses its raw-key comparisons. Accepted jumps add the
+bounded motion notification where it was missing. Source origin insertion
+also uses the existing companion adapter's literal-position clone, with no
+text scan or new allocation; tree acceptance already used that adapter.
+The shared input guard does not isolate the cost of an accepted jump.
+
+Fmt, warning-free workspace clippy, the affected application tests and the
+full workspace ledger pass. Documentation searches found and replaced the
+obsolete context reference to the removed changed-point helper. The known
+baseline =url 2.5.8= advisory still fails deny; bans and sources pass.
+
+Fast instruction guard: PASS for =193e69a75= against =ae0dcbab4= on
+core 17, with both clean arms using Rust 1.100.0 and the same fast profile.
+All six Org, source and statistics cases at 170x48 and 54x30 passed corrected
+equivalence with the interleaved A/A null. Candidate/control geometric
+ratios ranged from 0.99942 to 1.00007; maximum A/A deviation was 0.099%,
+and maximum model-based detectable regression was 0.958%. This is a shared
+input-path guard, not an isolated jump-cost or latency claim.
+
+Per-case verdicts from that completed fast guard:
+
+| Surface    | Terminal | Motion     | Verdict |
+|------------+----------+------------+---------|
+| Org        | 170x48   | Left/right | PASS    |
+| Rust       | 170x48   | Left/right | PASS    |
+| Statistics | 170x48   | Left/right | PASS    |
+| Org        | 54x30    | Up/down    | PASS    |
+| Rust       | 54x30    | Up/down    | PASS    |
+| Statistics | 54x30    | Up/down    | PASS    |
+
+Supervisor's landing review requested restoration of the source fallback
+click's original early return. The shared jump notification and origin
+decision run immediately after the line assignment, before cell acceptance.
+The source edit removes four lines from the previous tip; the branch's
+non-test Rust file delta is now -5. The supervisor waived another fast guard
+for this restoration; the completed guard above remains the evidence.
+
+Landing follow-up =270194b68= restores that early return. Fmt, focused
+source/mark tests, warning-free workspace clippy and the full workspace
+ledger pass on the final code. The final commit is rebased on main; the
+exact-tip ledger confirms the recorded pass. No card files are committed.
+
+Kernel waits excluded variable idle slices. One-minute host load ranged
+from 2.41 to 7.46. The committed fixture pin is =62a2537607b9=;
+the statistics case uses the Org fixture. Corpus SHA-256 values:
+- Org: =b66b4ae085ad1f45149d5b55ea2988a98bce9dd0ac8d4f26d4ada2a6ecb24ff7=
+- Rust: =e5125ce182f8c4a9857138749f0683692bff26031e899e09895ff87e27b65427=
+
+Reproduce the prescribed comparison from the implementation checkout:
+#+begin_src sh
+export PATH=$HOME/.cargo/bin:$PATH
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py 193e69a75 ae0dcbab4 --cpu 17 --label C1482
+#+end_src
+
+* DONE Source view b through the keymap
 :PROPERTIES:
 :ID: org:01a219f7-993a-709a-b422-20c836a0349d
 :ADDED: [2026-11-26 Thu 15:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 12:36] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e67-ace3-7ab0-8b24-65c1121cf9f9
+:END:
 
 Remove the raw =b= key to =PopMark= handling in the source view, bind pop-mark in the source
 mode keymap with its doc string, and test that rebinding the command changes the key.
+
+Both source raw =b= checks are removed; the inherited named binding and its
+existing doc string remain authoritative. Direct unbound input neither pops
+nor closes. Session rebinding coverage resolves the replacement key and
+lands through the named command.
+
+Private-terminal checks at 100 and 54 columns exercised Org and Rust search
+acceptance and mark return, tree acceptance and source symbol selection.
+Four opened screenshots showed complete content, the expected selected
+heading or source line, and fitted modelines. Same-file companion clicks
+landed in the host, and =b= restored the exact link point. The private server
+and viewers are stopped. Source =b= returned without closing the view.
