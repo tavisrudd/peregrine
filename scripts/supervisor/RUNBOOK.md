@@ -976,3 +976,17 @@ commit card notes only when no worker's fast-forward is pending.
     (SendMessage) is cheaper for fix-round re-reviews than a fresh one.
   - Never `git commit -a` on main: in-flight card notes from workers sit
     modified in the main checkout.
+- Session lessons (2026-11-27):
+  - Check the cage before assuming its limits: when PID 1 is `systemd`, the
+    supervisor runs on the host and `make deploy` works directly; the private
+    `pere-codex` tmux server still dies with the session.
+  - A transient `.git/MERGE_RR.lock` failure in a `&&` chain stops the chain
+    after the commits it already made; check `git log` and rerun only the
+    remaining steps.
+  - Resuming the plan reviewer (SendMessage) for the branch review worked
+    well three times: it knows the plan and checks each required change.
+  - Codex reaches a no-growth gate by adding code beside the old path; when a
+    fix round grows, ask for "replace, don't add" with the old path named.
+    It met C1480's gate with unrelated equivalent tidy-ups; accept with the
+    split recorded in the close note rather than spend a round when quota is
+    low.
