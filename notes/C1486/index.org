@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1486
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   Tavis, 2026-11-27 (supervisor session)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+:ID: org:01a21e49-6826-7102-a058-a7cb8db29a3a
+:ADDED: [2026-11-27 Fri 11:34]
+:END:
+#+title: C1486 — C-l in the outline tree reloads a stale document
+#+date: 2026-11-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a21e49-6826-7102-a058-a7cad2ec5b99
+:ADDED: [2026-11-27 Fri 11:34]
+:END:
+
+Where: the outline tree (the =core/tree= minor mode, summoned with =t= beside
+a document or source view), when the viewed file has changed on disk since
+it was opened, so the modeline marks it stale.
+
+Today: =C-l= in the body runs =core/recenter-or-reload=, which reloads a
+stale buffer and otherwise recenters. The tree's own minor-mode map binds
+=C-l= to plain =core/recenter= instead (the tree key list in
+[[file-rev:047abadf6:src/tui/keymap.rs][Keymap::default_bindings]]), and a
+minor mode's binding wins, so =C-l= in the tree only recenters and the stale
+document stays stale until the user leaves the tree.
+
+Why: the reload key behaves differently depending on which window has focus,
+and the tree is where a user lands to browse a file that just changed.
+
+Target: =C-l= in the tree does what it does in the body: reload a stale
+document (keeping the tree shown with its selection on the same node where
+that node still exists), and recenter the tree otherwise.
+
+Reuse: [[file-rev:047abadf6:src/tui/navigation/reload.rs][recenter_or_reload]]
+already checks staleness, reloads, and falls back to =recenter_current=, which
+recenters the tree when it is visible. The likely fix is binding the tree's
+=C-l= to =core/recenter-or-reload= (or dropping the tree binding so the global
+one applies); no new command.
+
+Origin: Tavis, 2026-11-27.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a21e49-6826-7102-a058-a7c962d92bb5
+:ADDED: [2026-11-27 Fri 11:34]
+:END:
+
+Allowed paths: =src/tui/keymap.rs=, its registry binding snapshot
+(=src/tui/keymap/registry/tests/major_bindings.txt=), the tree and reload tests
+under =src/tui/tests/=, =src/tui/navigation/reload.rs= only if the tree
+selection is lost on reload, and =docs/guide/navigation.md= if it lists the
+tree's =C-l=.
+
+Out of scope: other minor modes' =C-l= (pickers and isearch keep plain
+recenter), reload behaviour itself.
+
+Done when:
+- a regression test, failing on main, shows =C-l= in the visible tree reloads
+  a stale document and keeps the tree visible;
+- =C-l= in the tree on a fresh document still recenters the tree;
+- fmt, clippy, focused tests, and one terminal check at one width;
+- no benchmark (keymap-only change; =AGENTS.md= additive rule).
+
+Stop and record if: reloading from the tree loses the tree or its selection
+and fixing that needs more than a small change in =reload.rs=.
+
+* TODO Tree C-l reloads
+:PROPERTIES:
+:ID: org:01a21e49-6826-7102-a058-a7c84afebfb2
+:ADDED: [2026-11-27 Fri 11:34]
+:END:
+
+Reproduce on main with a test (stale document, tree focused, =C-l=), then bind
+the tree's =C-l= to =core/recenter-or-reload=, update the binding snapshot and
+any doc that lists the key, and check it in a terminal.
