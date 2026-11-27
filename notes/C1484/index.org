@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1484
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -10,10 +10,51 @@
 :ID: org:01a219f5-bd45-73f7-9f9b-0adfc6de2ec9
 :ADDED: [2026-11-26 Thu 15:24]
 :END:
+:CLOCK:
+CLOCK: [2026-11-26 Thu 18:49]--[2026-11-26 Thu 18:50] => 0:01
+CLOCK: [2026-11-26 Thu 18:51]--[2026-11-26 Thu 18:51] => 0:00
+CLOCK: [2026-11-26 Thu 18:51]--[2026-11-26 Thu 18:56] => 0:05
+CLOCK: [2026-11-26 Thu 18:57]--[2026-11-26 Thu 19:16] => 0:19
+CLOCK: [2026-11-26 Thu 19:16]--[2026-11-26 Thu 19:26] => 0:10
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-11-26 Thu 18:49]
   Agent: opus-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
+- Clock-in [2026-11-26 Thu 18:49]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-out [2026-11-26 Thu 18:50]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-in [2026-11-26 Thu 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-out [2026-11-26 Thu 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-in [2026-11-26 Thu 18:51]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-out [2026-11-26 Thu 18:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-in [2026-11-26 Thu 18:57]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-out [2026-11-26 Thu 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-in [2026-11-26 Thu 19:16]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Clock-out [2026-11-26 Thu 19:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21ab1-8411-7493-926c-da39aa814c0f
+- Card state STARTED → DONE [2026-11-27 Fri 11:33]
+  Note: Landed 77b75f5aa 047abadf6; +37 production guard lines accepted by Tavis 2026-11-27
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
 #+title: C1484 — Generated-prefix shift through one prepared-document API
 #+date: 2026-11-26
@@ -40,8 +81,9 @@ field added to the prepared document will not know to shift.
 
 Target: one shift API on the prepared document that moves every per-byte table and that new
 tables must register with (a method that destructures the struct exhaustively so a new field
-fails to compile), and =source_byte_base= derived from =canonical_range().start= instead of
-stored.
+fails to compile). The supervisor withdrew the derived =source_byte_base= target:
+it stays a stored section fact under =decision-hot-path-facts=. See the
+supervisor's withdrawal below for the measured regression and rationale.
 
 Existing pieces to reuse: the C1438 card-document tests; the prepared-document types in
 =src/document/=.
@@ -62,35 +104,438 @@ Allowed paths: =src/document.rs= and its tests, =src/document/=, =src/tui/docume
 Out of scope: changing the generated prefix, any other document producer.
 
 Done when:
-- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+- [X] Every assertion in the existing tests of the touched modules still passes, unchanged in
   meaning; tests are moved or shared, never weakened or deleted.
 - [ ] Production code does not grow: the commit's finding note records the net production
   line delta (=git diff --stat= for non-test files), and it is zero or negative.
-- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+- [X] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
   modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
-- [ ] Any context doc the change makes untrue is updated in the same commit.
-- [ ] A test fails to compile or run if a per-byte table is added without being shifted
+- [X] Any context doc the change makes untrue is updated in the same commit.
+- [X] A test fails to compile or run if a per-byte table is added without being shifted
   (the exhaustive destructure), and card-document positions are unchanged.
 
 Stop and record if: a table cannot be shifted uniformly (for example one that stores both
 absolute and relative offsets); record the exception instead of special-casing it.
 
-* TODO One shift API on the prepared document
+* DONE One shift API on the prepared document
 :PROPERTIES:
 :ID: org:01a219f7-9990-70d1-a8ba-0ac0bcac0168
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 11:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
 
 Add a single method on the prepared document that shifts every per-byte table by a prefix,
 written with an exhaustive destructure, and make =attach_generated= call it; delete the field
 by field shifts.
 
-* TODO Derive source_byte_base
+** Shift result
+:PROPERTIES:
+:ID: org:01a21ac2-f4b1-77ef-bd29-45a6efdfdb2a
+:ADDED: [2026-11-26 Thu 19:08]
+:END:
+The generated-prefix shift now has one owner, =PreparedText::prepend= in
+[[file-rev:2ec4814cb:src/document.rs][document preparation]]. It borrows the separate Org attachment, preserving the
+existing saved-position lifetime assertion. Exhaustive destructures cover
+=PreparedText=, =OrgPreparedFacts=, =SourceFacts= and =FoldFacts=. Existing
+literal, origin, structure and fold shift methods keep their coordinate
+rules; no mixed-coordinate special case was added. No new loop was added;
+the existing loops and cancellation checks moved with the behavior.
+
+The implementation lives in the mode-owned document module, keeping the
+generic prepared-text module free of Org dependencies and the private Org
+signature out of the viewer interface. Both existing architecture guards
+remain intact. The only helper cleanup is making =canonical_len= test-only:
+it has no production reader after the shift moves, and its test remains.
+The render context now documents the shift guards and stored section base.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a21ab2-904c-75fb-9a3a-9e9a319225f4
+:ADDED: [2026-11-26 Thu 18:50]
+:END:
+The shared owner to extend is =PreparedText=, with one exhaustive
+(no =..=) destructure in its prefix API, called by =attach_generated=.
+Keep the existing cancellation checks and reuse the existing table methods.
+No source changes have been made; the exceptions below need review first.
+
+Shift sites found in [[file-rev:2ec4814cb:src/document.rs][attach_generated]]:
+- Generated copies: add the prefix to each =body= range; their =prepared=,
+  =key= and =value= coordinates already address the generated prefix.
+- Origins: reuse =Origins::with_generated=; add the prefix to body-run
+  prepared ranges, prepend copied runs, retain physical-source mappings.
+- Literals: reuse =Literals::shift= for span starts and ends.
+- Appearance and actions: move the existing start/end loops into the owner.
+- Body: move its range past the prefix. Replace text and generated region,
+  reset lazy document facts, then refresh the view from those shared owners.
+- Structure: reuse =SourceFacts::shift= for heading offsets, ends, title
+  ranges, main-title ends, title links, properties, title spans and base
+  directories, plus its start/end bound. It delegates to =FoldFacts::shift=
+  for line/body offsets, item byte extents and drawer ranges; indices stay.
+- Startup visibility is lazy: its existing initializer rebases folds from
+  =body.start=. Anchors store source line numbers; diagnostics and fill
+  column have no prepared-byte coordinates. These do not shift.
+
+The other shift implementations found are origin-mapping slice adjustment,
+Markdown literal editing, survey replacement landing and generated-row
+construction. They serve different coordinate transformations; do not copy
+or merge them into this API. Preserve the existing C1438 assertions and
+extend their fixtures only if coverage is missing. Verify the exhaustive
+compile guard, net production delta at most zero, both clippy variants,
+tests and the pinned fast instruction guard before implementation readiness.
+
+Stop-rule exceptions: generated copies and origins contain coordinates
+that must move alongside coordinates that must stay fixed. Structure also
+contains byte offsets and stable record indices. Existing methods distinguish
+these already. Confirm that delegating to those methods satisfies the stop
+rule before moving them; do not invent another special case. Structure is
+owned separately by =OrgPreparedFacts=, so an exhaustive =PreparedText=
+destructure alone cannot guard a newly added Org table.
+
+=source_byte_base= has readers outside the allowed paths: production files
+under =src/tui/document_view/=, plus =navigation.rs=,
+=visibility_dispatch.rs=, =store_link.rs=, =mark_picker.rs=,
+=link_preview.rs=, =preparation.rs=, =preparation/geometry.rs=,
+=link_activation.rs=, =prepared_action.rs= and =selectable.rs= in =src/tui/=.
+Tests outside the listed modules also read or assign it. Removing the field
+requires a scope decision for these callers and their test setup; no retained
+stored copy or compatibility shim is proposed.
+
+** Supervisor's call
+:PROPERTIES:
+:ID: org:01a21ab3-247f-7556-8c0e-c30cd77a2296
+:ADDED: [2026-11-26 Thu 18:51]
+:END:
+The supervisor approved the plan on 2026-11-26. Existing mixed-coordinate
+owners satisfy the stop rule: delegate to =Origins::with_generated=,
+=Literals::shift=, =SourceFacts::shift= and =FoldFacts::shift= without new
+special cases. The =PreparedText= destructure must include the structure
+owner; =SourceFacts= and =FoldFacts= also need exhaustive destructures.
+Compile failure is the guard; individual guard tests are unnecessary.
+
+Replace =source_byte_base= with a method derived from
+=canonical_range().start=. The supervisor authorizes every production or
+test file whose only change repoints field reads to the method, plus test
+setup that replaces field assignments by canonical-range setup. Record the
+changed-file list here. Any other caller change needs a question. Production
+must not grow, assertions retain their meaning, and the fast guard runs last.
+
+* DONE Retain stored section base
 :PROPERTIES:
 :ID: org:01a219f7-9990-70d1-a8ba-0abf8f271dab
 :ADDED: [2026-11-26 Thu 15:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 11:33] \\
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+:END:
 
-Remove the stored =source_byte_base= and compute it from =canonical_range().start= at its
-readers (=tui.rs= link and position code, fold undo in =document_view.rs=). Record the net
-production delta.
+Retain =source_byte_base= as the section writer's stored fact, read directly
+on row and frame paths. The supervisor withdrew derivation after the fast
+guard found an instruction regression. Restore every derive-only caller and
+test change; retain the exhaustive shift API and report the production split.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a21ab3-8bab-75fe-b7dd-7a9fe737f96a
+:ADDED: [2026-11-26 Thu 18:51]
+:END:
+May the two production assignments in the following files be removed as
+redundant once the base is derived from the window's canonical text range?
+Both constructors already receive the selected document section:
+- [[file-rev:2ec4814cb:src/tui/document_view/shared.rs][capture_attached_view]] assigns =view.source_byte_base = range.start=.
+- [[file-rev:2ec4814cb:src/tui/document_view/search_worker.rs][Source::prepare_app]] assigns =app.source_byte_base = self.section.0=.
+
+These are outside the original allowed paths, and removing assignments is
+beyond repointing reads or changing test setup. The supervisor's approved
+scope says to return with one question for such changes. No source changes
+have been made.
+
+The supervisor approved deleting any stored-field assignment that becomes
+redundant after derivation. This includes the two production assignments
+above and equivalent test assignments. Record each deletion with the final
+changed-file list.
+
+** Implementation question
+:PROPERTIES:
+:ID: org:01a21ab7-e2a3-75cc-9b65-ea14a00c58f8
+:ADDED: [2026-11-26 Thu 18:56]
+:END:
+The first draft is uncommitted and not ready. Formatting passes; the first
+default clippy compile exposed the following conflicts. No assertion has
+been removed or weakened, and no benchmark or final test pass is claimed.
+
+The existing canonical-preparation identity test requires the Org owner to
+drop after all document facades drop while a saved position stays alive.
+Moving =OrgPreparedFacts= into =PreparedText= changes that ownership lifetime
+because saved positions retain =PreparedText=. That cannot preserve the
+existing assertion's meaning.
+
+May the shift API instead borrow the separate Org owner and destructure
+=OrgPreparedFacts= exhaustively as well as =PreparedText=, =SourceFacts=
+and =FoldFacts=? This keeps the existing lifetime contract and still makes
+new tables in those owners a compile-time obligation.
+
+The first draft also grows non-test Rust by 40 lines (271 added, 231
+removed), chiefly exhaustive patterns and method-call wrapping. The
+zero-growth gate is not met. A clean implementation needs either guidance
+on an in-scope consolidation that pays for those guards or a revised gate;
+no unrelated cleanup or formatting compression has been added to offset it.
+
+Finally, six caller sites need to compute the derived base before borrowing
+mutable fields: one in =position.rs=, two in =projection.rs= and three in
+=search.rs= under =src/tui/document_view/=. May those necessary local
+bindings count as part of the approved field-to-method repoint?
+
+Changed files in the withdrawn derived-base candidate (read repoints
+except the approved shift, declaration, borrow-order and setup changes):
+- =docs/context/render.org=
+- =src/document.rs=
+- =src/document/structure.rs=
+- =src/org_scan.rs=
+- =src/tui.rs=
+- =src/tui/document_view.rs=
+- =src/tui/document_view/adoption.rs=
+- =src/tui/document_view/chrome.rs=
+- =src/tui/document_view/chrome/tests.rs=
+- =src/tui/document_view/diagnostics.rs=
+- =src/tui/document_view/paint.rs=
+- =src/tui/document_view/position.rs=
+- =src/tui/document_view/projection.rs=
+- =src/tui/document_view/projection/tests.rs=
+- =src/tui/document_view/reload.rs=
+- =src/tui/document_view/search.rs=
+- =src/tui/document_view/search_transfer.rs=
+- =src/tui/document_view/search_worker.rs=
+- =src/tui/document_view/shared.rs=
+- =src/tui/link_activation.rs=
+- =src/tui/link_preview.rs=
+- =src/tui/mark_picker.rs=
+- =src/tui/mark_picker/tests.rs=
+- =src/tui/mark_ring/tests.rs=
+- =src/tui/navigation.rs=
+- =src/tui/navigation/tests.rs=
+- =src/tui/preparation.rs=
+- =src/tui/preparation/geometry.rs=
+- =src/tui/preparation/geometry/tests.rs=
+- =src/tui/prepared_action.rs=
+- =src/tui/selectable.rs=
+- =src/tui/store_link.rs=
+- =src/tui/tests/bootstrap.rs=
+- =src/tui/tests/command_routing.rs=
+- =src/tui/tests/companion.rs=
+- =src/tui/tests/document_scan.rs=
+- =src/tui/tests/editor.rs=
+- =src/tui/tests/header.rs=
+- =src/tui/tests/input.rs=
+- =src/tui/tests/link_activation.rs=
+- =src/tui/tests/marks.rs=
+- =src/tui/tests/search.rs=
+- =src/tui/tests/stage_adoption.rs=
+- =src/tui/tests/tree_search.rs=
+- =src/tui/visibility_dispatch.rs=
+
+Withdrawn candidate assignment deletions: the App initializer in
+=src/tui/document_view.rs=; the two production assignments already approved
+above; and test assignments in =document_view/chrome/tests.rs=,
+=tests/command_routing.rs=, =tests/document_scan.rs=, =tests/header.rs=,
+=tests/input.rs= (two), =tests/search.rs= and =tests/stage_adoption.rs=,
+all under =src/tui/=. Those test constructors already pass their section.
+The =tests/tree_search.rs= section-invalidation setup now slices its canonical
+source instead of incrementing the removed field. No helpers or imports have
+been deleted under the standing cleanup approval.
+
+** Supervisor's implementation call
+:PROPERTIES:
+:ID: org:01a21ab8-dbe2-7519-aa16-458bd468b756
+:ADDED: [2026-11-26 Thu 18:57]
+:END:
+The supervisor approved borrowing the separate Org owner on 2026-11-26.
+The shift API exhaustively destructures =PreparedText= and
+=OrgPreparedFacts=, and the delegated shifts exhaustively destructure
+=SourceFacts= and =FoldFacts=. Their existing lifetime contract and assertion
+stay unchanged. The six borrow-order sites may compute the derived base
+before lending mutable fields.
+
+Finish to green without formatting compression or unrelated cleanup. Report
+production code deltas from =loc_split.py --rev=, split into exhaustive
+guards, the derived-base repoint and everything else. The supervisor will
+decide whether the derive part stays and take remaining guard growth to
+Tavis for a gate exception. This is permission to report the split for
+review, not a claim that the original zero-growth gate has passed.
+
+** Derived-base draft split
+:PROPERTIES:
+:ID: org:01a21ac2-f4b0-7795-86d5-b78173614d10
+:ADDED: [2026-11-26 Thu 19:08]
+:END:
+Commit =77b75f5aa= is based on =2ec4814cb=; rebasing onto current main
+made no changes. =scripts/loc_split.py --rev 2ec4814cb 77b75f5aa= reports
+production +45 and test code -4. Its production code-line split is:
+
+| Part                         | Delta |
+|------------------------------+-------|
+| Exhaustive guards            |   +38 |
+| Derived base and repoint     |    +8 |
+| Everything else              |    -1 |
+| Total                        |   +45 |
+
+The guard blocks contribute 14, 5, 12 and 7 code lines respectively for
+=PreparedText=, =OrgPreparedFacts=, =SourceFacts= and =FoldFacts=. The derive
+part includes the shared canonical-range query and its import plus all TUI
+production changes; test-gated methods are classified by the script. The
+remainder includes moving =canonical_len= out of production classification.
+Raw diff for non-test Rust files: 280 added, 226 removed, net +54 lines.
+All changed files including documentation: 327 added, 265 removed, net +62.
+No assertion was weakened or removed. The original growth checkbox stays
+open for the supervisor's decision under the approved review procedure.
+
+The window retains a =SharedText= source slice while its buffer retains the
+whole document. =canonical_range_of= is the extracted shared checked-range
+query: both =canonical_range()= and =source_byte_base()= use it without
+retaining another base or constructing another facade.
+
+Desktop and phone screenshots show the generated title, state, card links,
+Unicode body and local link label correctly aligned. Search and cancellation
+retain the complete document. The private viewer and tmux server are stopped.
+
+Formatting, default and =ext= clippy with warnings denied, and the full
+workspace ledger pass on the exact committed source tree. The post-rebase
+ledger confirms that recorded pass without rerunning an identical tree.
+The documentation-name search is complete. The fast instruction guard compared the committed base and candidate on
+core 17; its failing outcome is recorded below.
+
+** Performance question
+:PROPERTIES:
+:ID: org:01a21ac9-9053-7656-aa68-766e6f190198
+:ADDED: [2026-11-26 Thu 19:15]
+:END:
+The fast instruction guard fails for commit =77b75f5aa= against
+=2ec4814cb=, Rust 1.100.0, bench-fast profile, pinned to core 17 with kernel
+waits. The run used the default interleaved A/A null and no latency cohort.
+The regression verdict takes precedence over within-one-percent equivalence.
+
+| Surface               | Geometry | Instructions per key | Verdict |
+|-----------------------+----------+----------------------+---------|
+| Org left/right        | 170x48   | +0.4606%             | regress |
+| Source left/right     | 170x48   | -0.0362%             | pass    |
+| Statistics left/right | 170x48   | +0.6607%             | regress |
+| Org up/down           | 54x30    | +0.4525%             | regress |
+| Source up/down        | 54x30    | -0.0007%             | pass    |
+| Statistics up/down    | 54x30    | +0.6027%             | regress |
+
+The largest absolute A/A deviation was 0.0589%; the current modeled minimum
+detectable change stayed below one percent in each case. These are
+instruction counts per key, not wall latency. Reproduction uses
+=scripts/bench_fast.py 2ec4814cb 77b75f5aa --cpu 17 --label c1484=
+through the locked bench shell documented in the measurement context.
+
+May the derived-base portion be removed, retaining its field and callers,
+while keeping the exhaustive shift API? The supervisor reserved that
+choice when approving the +38 / +8 / -1 production split. Movement costs
+are consistent with the derived query adding work to document callers, but
+this whole-change comparison does not isolate it from the guard change.
+No additional arm or rerun has been added. Formatting, both clippy variants,
+the workspace ledger and the real-terminal smoke remain green; the branch
+is not reported ready because the fast guard failed. No commit was made
+after the failing benchmark.
+
+** Supervisor's withdrawal
+:PROPERTIES:
+:ID: org:01a21aca-7a50-7693-9a09-5f0123e90ad6
+:ADDED: [2026-11-26 Thu 19:16]
+:END:
+The supervisor withdrew the Context's derived-base target on 2026-11-26.
+=source_byte_base= remains stored, written once when the window's section
+changes and read directly on per-row and per-frame paths. This follows the
+window plan's =decision-hot-path-facts=. The supervisor considers the
+per-call derivation the most likely cause of the measured Org and Statistics
+instruction regression; the original whole-change comparison did not
+isolate it.
+
+Every derive-only repoint, borrow-order binding and test setup change is
+reverted to =2ec4814cb=. The extracted =canonical_range_of= helper and its
+import are removed; the original canonical-range query stays. The shift API
+and exhaustive guards over =PreparedText=, =OrgPreparedFacts=, =SourceFacts=
+and =FoldFacts= remain. The render context describes the stored fact.
+
+The supervisor requested a detached fast-guard rerun. If it still regresses
+beyond the A/A null, callgrind on the worst case at main and at the tip is
+the next action before any other work. Report the verdict and production
+split for review.
+
+** Stored-base result
+:PROPERTIES:
+:ID: org:01a21acf-b79e-7799-9882-858997606bb3
+:ADDED: [2026-11-26 Thu 19:22]
+:END:
+Commit =047abadf6= restores the stored base on top of =77b75f5aa=. The
+branch diff from =2ec4814cb= now touches only the document preparation,
+source facts, scanner fold facts and render context. All TUI files and all
+test files match the base; no assertion or test setup change remains.
+The production split from =scripts/loc_split.py --rev= is:
+
+| Revision change        | Guards | Derive | Other | Production |
+|------------------------+--------+--------+-------+------------|
+| Base to first commit   |    +38 |     +8 |    -1 |        +45 |
+| Follow-up              |      0 |     -8 |     0 |         -8 |
+| Base to final tip      |    +38 |      0 |    -1 |        +37 |
+
+The final code-line comparison reports test +4 because =canonical_len=
+is now test-only. Raw final diff: Rust +43 lines, documentation +7, total
++50. The follow-up's raw net is -12. Guard growth remains for the
+supervisor's gate review; the original zero-growth checkbox stays open.
+
+The final changed files are:
+- =src/document.rs=
+- =src/document/structure.rs=
+- =src/org_scan.rs=
+- =docs/context/render.org=
+
+Formatting, default and =ext= clippy with warnings denied, and the full
+workspace ledger pass on this tree. The branch is rebased onto current
+main; the exact-tree ledger confirms the pass after rebase. The docs search
+finds no remaining current reference to the removed derived-base helper.
+The detached fast guard compared main with the committed tip on core 17;
+its result and limitation follow.
+
+** Final guard verdict
+:PROPERTIES:
+:ID: org:01a21ad2-f58c-75c3-bf44-0bda2be1f6d7
+:ADDED: [2026-11-26 Thu 19:26]
+:END:
+The detached fast guard for =2ec4814cb= versus =047abadf6= is
+=inconclusive=. No case has a positive candidate/control estimate or a
+regression verdict. The phone source case passes corrected equivalence but
+has a current modeled minimum detectable change of 1.490%, above the guard's
+1% requirement. The A/A absolute deviation stays below its 0.5% bound.
+
+| Surface               | Geometry | Instructions per key | Verdict      |
+|-----------------------+----------+----------------------+--------------|
+| Org left/right        | 170x48   | -0.0434%             | pass         |
+| Source left/right     | 170x48   | -0.1203%             | pass         |
+| Statistics left/right | 170x48   | -0.0534%             | pass         |
+| Org up/down           | 54x30    | -0.0361%             | improved     |
+| Source up/down        | 54x30    | -0.0981%             | inconclusive |
+| Statistics up/down    | 54x30    | -0.0343%             | improved     |
+
+The largest absolute A/A deviation is 0.2858%. These are instructions per
+key, not wall latency. The run uses Rust 1.100.0, bench-fast profile,
+kernel waits and core 17 with the default interleaved A/A cohort. No rounds
+or arms were added. The supervisor's conditional callgrind step is not
+triggered: there is no measured regression beyond the null to profile.
+
+Reproduction uses the locked bench shell's
+=scripts/bench_fast.py 2ec4814cb 047abadf6 --cpu 17 --label c1484-stored-base=.
+The branch is reported for review with this measurement limitation and the
++37 production split (+38 guards, 0 derive, -1 other); the guard is not
+claimed as a pass. The original growth gate still needs the supervisor's
+recorded exception procedure. The old +0.45–0.66% regression estimates do
+not recur after restoring the stored base.
+
+The private terminal server and viewers are stopped. The task temporary
+directory is removed; retained comparison artifacts remain available.
