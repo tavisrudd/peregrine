@@ -789,13 +789,13 @@ impl App {
                 self.header.set_hover(Some(offset));
                 self.echo_message = None;
                 if let Some(index) = self.outline.iter().position(|item| item.offset == offset) {
-                    let before = self.current_mark();
-                    self.viewport_preview = None;
-                    if self.narrowed_to.is_some_and(|root| root != offset) {
-                        self.widen_content();
-                    }
-                    self.preview_outline_candidate(index);
-                    self.push_mark_if_point_changed(before);
+                    mark_state::jump(self, |app| {
+                        app.viewport_preview = None;
+                        if app.narrowed_to.is_some_and(|root| root != offset) {
+                            app.widen_content();
+                        }
+                        app.preview_outline_candidate(index);
+                    });
                 }
                 (true, true)
             }
@@ -2073,17 +2073,17 @@ impl App {
                             if position.is_none() && !point_input.fixture() {
                                 return true;
                             }
-                            let before = self.current_mark();
-                            self.set_point_row(row);
-                            self.keep_point_visible();
-                            #[cfg(test)]
-                            if matches!(point_input, cell_map::PointInput::UnpresentedFixture) {
-                                self.set_editor_column_from_click(row, _column);
-                            }
-                            if let Some(position) = position {
-                                self.point = Some(position);
-                            }
-                            self.push_mark_if_point_changed(before);
+                            mark_state::jump(self, |app| {
+                                app.set_point_row(row);
+                                app.keep_point_visible();
+                                #[cfg(test)]
+                                if matches!(point_input, cell_map::PointInput::UnpresentedFixture) {
+                                    app.set_editor_column_from_click(row, _column);
+                                }
+                                if let Some(position) = position {
+                                    app.point = Some(position);
+                                }
+                            });
                         }
                     }
                 }
@@ -3459,7 +3459,7 @@ fn widen_from_partial_zoom(
                 full.select_heading(root);
             }
             full.up_entry();
-            full.push_mark_if_point_changed(before);
+            mark_state::jump_from(&mut full, before);
         }
         AfterPartialZoom::Tree => {
             window::companion_command(&mut full, ViewCommand::ToggleTree);

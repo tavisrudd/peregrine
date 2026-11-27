@@ -4002,7 +4002,7 @@ impl Navigation {
             let before = self.app.current_mark();
             self.revisit_in_place(&key, true);
             self.app.pulse_link_target("");
-            self.app.push_mark_if_point_changed(before);
+            mark_state::jump_from(&mut self.app, before);
             return Follow::Shown;
         }
         Follow::Open(self.document_job(link.clone(), None, width, height))
@@ -4345,7 +4345,7 @@ impl Navigation {
             target.as_ref().map(|t| (t, whole)),
             pulse.as_deref(),
         )? {
-            self.app.push_mark_if_point_changed(before);
+            mark_state::jump_from(&mut self.app, before);
             return Ok(());
         }
         let mut next = App::from_document_with_runtime(
@@ -4361,7 +4361,7 @@ impl Navigation {
             pulse.as_deref(),
         )?;
         next.buffer.transfer_marks_from(&mut self.app.buffer);
-        next.push_mark_if_point_changed(before);
+        mark_state::jump_from(&mut next, before);
         self.app.carry_window_state(&mut next);
         self.app = next;
         self.switched_source = Some(contents);

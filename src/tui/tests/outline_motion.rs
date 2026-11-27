@@ -322,12 +322,14 @@ fn preview_keys_and_wheel_move_its_own_rows() {
     let preview = app.viewport_preview.as_mut().unwrap();
     preview.cursor = 10;
     preview.top = 10;
+    let epochs = app.cursor_visibility.motion_epochs();
     app.preview_mouse(MouseEvent {
         kind: MouseEventKind::ScrollDown,
         column: 0,
         row: 3,
         modifiers: KeyModifiers::NONE,
     });
+    assert_eq!(app.cursor_visibility.motion_epochs(), epochs);
     // With the top at row 10, the wheel drags point along.
     assert_eq!(at(&app), (11, 11, true));
     app.preview_key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));

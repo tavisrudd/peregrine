@@ -253,7 +253,9 @@ fn header_preview_and_tree_handlers_consume_supplied_allocations() {
         row: 6,
         modifiers: KeyModifiers::NONE,
     };
+    let epoch = app.cursor_visibility.motion_epochs().0;
     assert!(app.preview_mouse_in(click, layout.body_input(target)));
+    assert!(app.cursor_visibility.motion_epochs().0 > epoch);
     // The supplied body maps the click, including a row the header covers.
     let (_, row) = layout
         .body_input(target)

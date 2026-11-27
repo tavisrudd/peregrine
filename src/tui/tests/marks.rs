@@ -111,7 +111,9 @@ fn accepted_search_and_tree_jump_push_marks_but_cancel_does_not() {
     for ch in "berry".chars() {
         app.key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
     }
+    let epoch = app.cursor_visibility.motion_epochs().0;
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.cursor_visibility.motion_epochs().0 > epoch);
     assert_eq!(*app.buffer.marks(), vec![origin.clone()]);
     assert!(!app.buffer.marks().active());
     assert_eq!(app.buffer.marks().last(), Some(origin.clone()));

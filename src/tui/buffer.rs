@@ -822,16 +822,6 @@ pub(super) trait CommandEffects {
         None
     }
 
-    fn push_mark_if_point_changed(&mut self, before: Option<Mark>) {
-        if let Some(before) = before
-            && self
-                .command_mark()
-                .is_some_and(|after| !after.same_location(&before))
-        {
-            self.push_mark(before);
-        }
-    }
-
     fn push_mark(&mut self, mark: Mark) {
         if let Some(marks) = self.region_marks() {
             marks.insert(mark);

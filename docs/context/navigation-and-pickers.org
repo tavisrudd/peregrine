@@ -734,8 +734,12 @@ window owners.
   default supplies none, including directory windows. The shared inner owns
   one current mark, up to sixteen older marks and one atomic activation kind:
   inactive, explicit or temporary.
-  =CommandEffects::push_mark= is the generic writer; its shared
-  =push_mark_if_point_changed= gate records actual jumps. =MarkRing::insert=
+  =CommandEffects::push_mark= is the generic writer. =mark_state::jump=
+  announces explicit motion before navigating; =jump_from= accepts an origin
+  retained before a preview or facade replacement and announces at acceptance.
+  Both share changed-point insertion through the companion capability, including
+  tree acceptance. Explicit region and buffer-departure mark requests keep
+  their own admission rules. =MarkRing::insert=
   skips active regions, saves the previous mark and publishes through the
   installed handle's binding. Clone shares local state but has no binding.
   Global publication adds an entry only when the newest buffer differs.

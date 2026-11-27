@@ -12,6 +12,7 @@ use super::{
     cell_map::RegionPaint,
     keymap::Command,
     mark_ring::MarkRing,
+    mark_state,
     motion::CursorWindow,
     motion::{Moved, OutlineMotion, PointMotion},
     outline_tree::Companion,
@@ -2145,7 +2146,7 @@ fn focus_companion_inner(view: &mut dyn CompanionView, tree: bool, cancel: bool)
                     view.keep_point_visible();
                 }
             } else {
-                record_companion_jump(view, origin);
+                mark_state::jump_from(view, Some(origin));
             }
         }
         // A narrow tree hid the contents and any retained preview changed
@@ -2249,15 +2250,6 @@ pub(super) fn companion_key(view: &mut dyn CompanionView, key: KeyEvent) -> bool
         _ => return false,
     };
     companion_command(view, command)
-}
-
-fn record_companion_jump(view: &mut dyn CompanionView, origin: Mark) {
-    if view
-        .contents_mark()
-        .is_some_and(|mark| !mark.same_location(&origin))
-    {
-        view.push_origin(origin);
-    }
 }
 
 /// Geometry binds companion label hits to named acceptance commands.
@@ -2435,7 +2427,7 @@ pub(super) fn synchronize_companion(view: &mut dyn CompanionView) {
                         tree.accepting = false;
                         let origin = tree.origin.take();
                         if let Some(origin) = origin {
-                            record_companion_jump(view, origin);
+                            mark_state::jump_from(view, Some(origin));
                         }
                     }
                 }

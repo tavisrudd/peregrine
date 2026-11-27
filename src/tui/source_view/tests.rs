@@ -1,3 +1,4 @@
+use super::super::cell_map::PointInput;
 use super::super::command_palette::CommandPalette;
 use super::super::file_picker::FilePicker;
 use super::super::frame_state::tests::{Fixture, rust_session};
@@ -889,9 +890,13 @@ fn inactive_source_companion_clicks_jump_or_focus() {
     };
     let binding = window::inactive_companion_mouse(&view, click).unwrap();
     assert_eq!(binding.command, ViewCommand::AcceptTree);
+    let origin = view.current_mark();
+    let epoch = view.cursor_visibility.motion_epochs().0;
     window::run_companion_mouse(&mut view, binding);
     assert!(!view.tree_only());
     assert_eq!(view.point, 3);
+    assert_eq!(view.buffer.marks.last(), Some(origin));
+    assert!(view.cursor_visibility.motion_epochs().0 > epoch);
     let top = view.top;
     let binding = window::inactive_companion_mouse(
         &view,
@@ -6512,11 +6517,11 @@ fn source_marks_support_back() {
         vec![10, 1]
     );
     // Back pops the view's own marks, newest first.
-    view.handle(key(KeyCode::Char('b')));
+    view.named_input_command(Command::PopMark);
     view.wait_for_search_work();
     assert_eq!(view.point, 1);
     assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(1));
-    view.handle(key(KeyCode::Char('b')));
+    view.named_input_command(Command::PopMark);
     view.wait_for_search_work();
     assert_eq!(view.point, 10);
     assert_eq!(view.link_flash.as_ref().map(|pulse| pulse.line), Some(10));
@@ -6536,12 +6541,6 @@ fn source_link_marks_skip_landing_only_while_still_there() {
         ..link
     };
     let mut view = SourceView::open(&link, 80, 12).unwrap();
-    let key = || {
-        Event::Key(crossterm::event::KeyEvent::new(
-            KeyCode::Char('b'),
-            KeyModifiers::NONE,
-        ))
-    };
     view.record_link_origin();
     view.go_to(2);
     view.record_link_landing();
@@ -6552,14 +6551,14 @@ fn source_link_marks_skip_landing_only_while_still_there() {
     assert!(view.expire_link_flash(started + Duration::from_millis(16)));
     assert!(view.expire_link_flash(started + Duration::from_millis(800)));
     assert_eq!(view.marks.len(), 1);
-    view.handle(key());
+    view.named_input_command(Command::PopMark);
     view.wait_for_search_work();
     assert_eq!(view.point, 1);
     view.record_link_origin();
     view.go_to(2);
     view.record_link_landing();
     view.go_to(3);
-    view.handle(key());
+    view.named_input_command(Command::PopMark);
     view.wait_for_search_work();
     assert_eq!(view.point, 1);
     std::fs::remove_file(path).unwrap();
@@ -6584,11 +6583,13 @@ fn imenu_accept_and_mouse_selection_push_source_marks() {
     )));
     view.wait_for_search_work();
     key(&mut view, KeyCode::Down, KeyModifiers::NONE);
+    let epoch = view.cursor_visibility.motion_epochs().0;
     view.handle(Event::Key(crossterm::event::KeyEvent::new(
         KeyCode::Enter,
         KeyModifiers::NONE,
     )));
     view.wait_for_search_work();
+    assert!(view.cursor_visibility.motion_epochs().0 > epoch);
     assert_eq!(view.point, 2);
     assert_eq!(view.marks.last().unwrap().source_line, 1);
     let layout = view.frame_layout();
@@ -6761,7 +6762,9 @@ fn source_isearch_accepts_and_cancels_with_marks() {
         view.handle(key(KeyCode::Char(ch), KeyModifiers::NONE));
         view.wait_for_search_work();
     }
+    let epoch = view.cursor_visibility.motion_epochs().0;
     view.handle(key(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(view.cursor_visibility.motion_epochs().0 > epoch);
     view.wait_for_search_work();
     assert!(view.search().is_none());
     assert_eq!(view.marks.last().unwrap().source_line, 10);
@@ -7557,9 +7560,8 @@ fn c307_literal_point_crosses_newlines_and_retains_mark_affinity() {
     view.move_character(false);
     view.restore_mark(saved.clone());
     assert_eq!(view.current_mark().exact, saved.exact);
-    let document = saved.clone();
-    super::super::window::CompanionView::push_origin(&mut view, document);
-    assert_eq!(view.buffer.marks.last().unwrap().exact, saved.exact);
+    CompanionView::push_origin(&mut view, saved.clone());
+    assert_eq!(view.buffer.marks.last().unwrap(), saved);
 }
 
 #[test]
@@ -11071,4 +11073,28 @@ fn region_narrowed_source_whole_buffer_and_copy_use_the_symbol_extent() {
         );
     }
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn unbound_source_b_neither_pops_nor_closes() {
+    let link = file_link("unbound.rs");
+    let mut view = view_from_text(
+        &link,
+        &RUST_MODE,
+        "fn first() {}\nfn second() {}\n",
+        100,
+        30,
+    );
+    let origin = view.current_mark();
+    view.push_mark(origin);
+    view.show_line(2);
+    let point = view.current_mark();
+    let marks = view.buffer.marks.snapshot();
+    assert!(!view.handle_input(
+        Event::Key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE)),
+        None,
+        PointInput::UnpresentedFixture,
+    ));
+    assert_eq!(view.current_mark(), point);
+    assert_eq!(view.buffer.marks.snapshot(), marks);
 }

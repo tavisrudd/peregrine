@@ -1681,7 +1681,9 @@ Tree-only views and viewport previews answer with their selected position.
   Farther-right hits focus the companion without changing contents point or
   viewport. The frame resolves these bindings before ordinary window focus
   dispatch. A pending contents-only visit uses the existing acceptance hold;
-  synchronization lands it and records the origin without giving tree focus.
+  synchronization lands it and records the origin through =mark_state::jump_from=
+  without giving tree focus. Focus-return acceptance uses the same explicit-motion
+  notification and changed-point insertion.
   Ctrl-left-click resolves =core/tree-select-and-hide= through the tree minor
   keymap and the same label hit bounds. The shared acceptance primitive selects
   the clicked entry and keeps the existing preview/stage barrier before hiding.

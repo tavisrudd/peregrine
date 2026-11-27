@@ -840,10 +840,10 @@ impl App {
                     preview.set_cursor(index as usize);
                     preview.wheel_scrolled = false;
                 }
+                mark_state::jump_from(self, click_mark);
             }
             _ => return false,
         }
-        self.push_mark_if_point_changed(click_mark);
         true
     }
 

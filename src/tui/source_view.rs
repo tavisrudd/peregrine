@@ -5464,7 +5464,7 @@ impl SourceView {
                     });
                 }
                 if has_matches {
-                    self.push_mark_if_point_changed(Some(search.origin.clone()));
+                    mark_state::jump_from(self, Some(search.origin.clone()));
                 } else {
                     self.queue_search_restore(search.layout.clone(), search.origin.clone());
                 }
@@ -5512,7 +5512,7 @@ impl SourceView {
                     if picker.matches.is_empty() {
                         self.restore_origin(picker.layout, picker.origin);
                     } else {
-                        self.push_mark_if_point_changed(Some(picker.origin));
+                        mark_state::jump_from(self, Some(picker.origin));
                         self.go_to(self.point);
                     }
                 }
@@ -6949,9 +6949,6 @@ impl SourceView {
                     self.named_input_command(super::keymap::Command::ToggleTree);
                     return false;
                 }
-                if key.modifiers.is_empty() && key.code == KeyCode::Char('b') {
-                    return !self.named_input_command(super::keymap::Command::PopMark);
-                }
                 if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('g') {
                     return false;
                 }
@@ -6972,7 +6969,7 @@ impl SourceView {
                 {
                     return false;
                 }
-                if matches!(key.code, KeyCode::Char('q') | KeyCode::Char('b')) {
+                if key.code == KeyCode::Char('q') {
                     return true;
                 }
                 if key.code == KeyCode::Esc {
@@ -7038,38 +7035,41 @@ impl SourceView {
                     if hit.is_none() && !point_input.fixture() {
                         return false;
                     }
-                    if line <= self.buffer.total && line != self.point {
-                        self.push_mark(self.current_mark());
-                        self.point = line;
-                    }
                     if line <= self.buffer.total {
+                        let origin = (line != self.point).then(|| self.current_mark());
+                        self.point = line;
                         if let Some(hit) = hit {
                             self.accept_cell_position(hit);
                             self.point_part = Some((line, self.visible.part_at(self.top + offset)));
-                            return false;
+                        } else {
+                            #[cfg(test)]
+                            {
+                                // Columns hidden by comment links are skipped, so the
+                                // column is the source character under the click.
+                                self.comment_link_line(line);
+                                let hidden = self
+                                    .comment_links
+                                    .get(&line)
+                                    .map_or(&[][..], |links| &links.hidden);
+                                let column = char_column_at(
+                                    &self.source_line_text(line),
+                                    hidden,
+                                    _column
+                                        + self.literal_lines.get(line - 1).map_or_default(
+                                            |literal| {
+                                                literal.rows
+                                                    [self.visible.part_at(self.top + offset)]
+                                                .columns
+                                                .start
+                                            },
+                                        ),
+                                );
+                                self.set_source_column(line, column);
+                                self.point_part =
+                                    Some((line, self.visible.part_at(self.top + offset)));
+                            }
                         }
-                        #[cfg(test)]
-                        {
-                            // Columns hidden by comment links are skipped, so the
-                            // column is the source character under the click.
-                            self.comment_link_line(line);
-                            let hidden = self
-                                .comment_links
-                                .get(&line)
-                                .map_or(&[][..], |links| &links.hidden);
-                            let column = char_column_at(
-                                &self.source_line_text(line),
-                                hidden,
-                                _column
-                                    + self.literal_lines.get(line - 1).map_or_default(|literal| {
-                                        literal.rows[self.visible.part_at(self.top + offset)]
-                                            .columns
-                                            .start
-                                    }),
-                            );
-                            self.set_source_column(line, column);
-                            self.point_part = Some((line, self.visible.part_at(self.top + offset)));
-                        }
+                        mark_state::jump_from(self, origin);
                     }
                 }
                 _ => {}

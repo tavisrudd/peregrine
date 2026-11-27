@@ -807,6 +807,7 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
         .unwrap()
     );
     assert_eq!(nav.current_path, path);
+    let epoch = nav.app.cursor_visibility.motion_epochs().0;
     assert!(
         nav.open_link_preview_point(
             owner,
@@ -829,6 +830,7 @@ fn companion_click_opens_the_proved_source_column_and_restores_intent_on_return(
             .byte(),
         linked().source.find("Alpha body").unwrap() + 6
     );
+    assert!(nav.app.cursor_visibility.motion_epochs().0 > epoch);
     assert!(nav.app.pop_mark());
     assert_eq!(
         nav.app.source_point().map(|point| point.byte()),

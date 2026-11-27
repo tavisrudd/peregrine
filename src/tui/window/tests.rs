@@ -1804,3 +1804,29 @@ fn entry_preview_preferred_width_is_bounded() {
     assert_eq!(pair.entries.width, 54);
     assert_eq!(pair.preview.width, 54);
 }
+
+#[test]
+fn companion_accept_announces_motion_and_retains_origin() {
+    use crate::tui::App;
+    use std::path::Path;
+    let mut app = App::new(
+        "* One\nbody\n* Two\nbody\n",
+        Path::new("tree-jump.org"),
+        100,
+        30,
+    );
+    let origin = app.current_mark().unwrap();
+    app.enter_tree();
+    focus_companion(&mut app, false, false);
+    let epoch = app.cursor_visibility.motion_epochs().0;
+    run_companion_mouse(
+        &mut app,
+        CompanionMouseBinding {
+            command: Command::AcceptTree,
+            entry: Some(1),
+        },
+    );
+    assert_eq!(app.current_mark().unwrap().source_line, 3);
+    assert_eq!(app.buffer.marks().last(), Some(origin));
+    assert!(app.cursor_visibility.motion_epochs().0 > epoch);
+}

@@ -4,12 +4,11 @@
 use crate::faces;
 use crate::provenance::Run;
 use crate::render::{RenderInput, Renderer};
-use crate::tui::buffer::CommandEffects;
 use crate::tui::motion::{OutlineMotion, PointMotion};
 use crate::tui::window::render_width;
 use crate::tui::{
     App, Folds, HeadingRow, MatchedRows, Orderless, Search, SearchMode, SearchSelection, ViewMode,
-    initial_search_selection, search_ui,
+    initial_search_selection, mark_state, search_ui,
 };
 use crate::tui::{STAGED_FOLD_BYTES, half_page};
 use crate::{document::prepared_text::PreparedPosition, position::Affinity};
@@ -462,7 +461,7 @@ impl App {
                             self.prepare_search_fold_return(displayed_folds, landing_line);
                         }
                     }
-                    self.push_mark_if_point_changed(search.origin_mark);
+                    mark_state::jump_from(self, search.origin_mark);
                     if search.mode == SearchMode::Headings {
                         self.place_jump();
                     } else {

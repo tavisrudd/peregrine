@@ -1,8 +1,9 @@
 //! Passive link selection over the shared preview engine and frame policy.
 use super::{
     App, Navigation,
-    buffer::{CommandEffects, LineLinks, PreviewLink, SelectedLink},
+    buffer::{LineLinks, PreviewLink, SelectedLink},
     canvas::{Canvas, Rect},
+    mark_state,
     motion::PointMotion,
     preview::{AuxiliaryPreview, PreviewOptions, PreviewReadiness, Target},
     window::{FrameLayout, LinkPreviewSpace},
@@ -593,7 +594,7 @@ impl Navigation {
             if !self.window_mut().land_on_mark(&mark) {
                 return Ok(false);
             }
-            self.app.push_mark_if_point_changed(before);
+            mark_state::jump_from(&mut self.app, before);
             return Ok(true);
         }
         Ok(self.accept_picked(key, buffer))

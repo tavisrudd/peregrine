@@ -116,7 +116,9 @@ SourceView keeps projection capture, canonical fold mutation, point clamping
 and visibility rebuilding in its existing UI owner.
 
 Named source window commands use existing motion, search, mark and fold
-operations directly. Focused-tree movement lends the existing TreeWindow to
+operations directly. Source pop-mark uses the inherited fundamental-mode =b=
+binding and named command; unbound raw =b= neither pops nor closes the view.
+Focused-tree movement lends the existing TreeWindow to
 =outline_tree::named_tree_motion=, shared with documents; synchronization keeps
 the contents preview aligned with tree selection. Named execution does not
 invent a physical key or take ownership of mode state. Native text, symbol and

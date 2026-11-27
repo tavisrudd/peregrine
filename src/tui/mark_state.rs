@@ -8,6 +8,7 @@ use super::keymap::Command;
 use super::mark_ring::MarkRing;
 use super::motion::{Move, VisualPoint};
 use super::pulse::LinkPulse;
+use super::window::CompanionView;
 
 /// Apply interactive selection once against the landed selected buffer.
 /// A staged motion retains its invocation before any mark or point mutation.
@@ -188,11 +189,27 @@ pub(super) fn pop(view: &mut dyn SelectedView) -> bool {
 }
 
 /// Record the origin only when a shared window operation changes point.
-pub(super) fn jump<V: SelectedView + ?Sized>(view: &mut V, navigate: impl FnOnce(&mut V)) {
+pub(super) fn jump<V: CompanionView + ?Sized>(view: &mut V, navigate: impl FnOnce(&mut V)) {
     view.point_motion_started();
-    let before = view.command_mark();
+    let before = view.contents_mark();
     navigate(view);
-    view.push_mark_if_point_changed(before);
+    push_changed(view, before);
+}
+
+/// Accept navigation whose origin was retained before preview or replacement.
+pub(super) fn jump_from<V: CompanionView + ?Sized>(view: &mut V, origin: Option<Mark>) {
+    view.point_motion_started();
+    push_changed(view, origin);
+}
+
+fn push_changed<V: CompanionView + ?Sized>(view: &mut V, origin: Option<Mark>) {
+    if let Some(origin) = origin
+        && view
+            .contents_mark()
+            .is_some_and(|after| !after.same_location(&origin))
+    {
+        view.push_origin(origin);
+    }
 }
 
 pub(super) fn edge(view: &mut dyn SelectedView, motion: Move) {

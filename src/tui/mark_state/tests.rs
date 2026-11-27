@@ -4,6 +4,9 @@ use crate::position::SnapshotPosition;
 use crate::tui::App;
 use crate::tui::buffer::CommandEffects;
 use crate::tui::frame_state::{Fixture, rust_session};
+use crate::tui::keymap::{Resolution, Scope};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use pere_lang::modes::RUST_MODE;
 
 fn document_end(mode: &'static pere_core::mode::MajorMode, name: &str, text: &str) {
     let fixture = Fixture::new("whole-buffer-end");
@@ -126,4 +129,36 @@ fn assert_end(view: &mut dyn SelectedView, expected: usize, source_end: Option<u
             .expect("document EOF retains its prepared position");
         assert_eq!(position.copied_origin().unwrap().offset, source_end);
     }
+}
+
+#[test]
+fn source_session_pop_mark_uses_the_rebound_command() {
+    let fixture = Fixture::new("pop-mark-rebound");
+    let mut runtime = rust_session(&fixture, 100);
+    let view = runtime.navigation.selected_view_mut();
+    let origin = view.command_mark();
+    edge(view, Move::End);
+    assert_ne!(view.command_mark(), origin);
+    let map = &mut runtime.frame.input.keymap;
+    map.set_modes(&RUST_MODE, &[]);
+    map.bind_kbd_in(Scope::Major(RUST_MODE.name), "b", Command::Recenter)
+        .unwrap();
+    map.bind_kbd_in(Scope::Major(RUST_MODE.name), "B", Command::PopMark)
+        .unwrap();
+    assert_eq!(
+        map.resolve_single(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE)),
+        Resolution::Command(Command::Recenter)
+    );
+    let Resolution::Command(command) =
+        map.resolve_single(KeyEvent::new(KeyCode::Char('B'), KeyModifiers::NONE))
+    else {
+        panic!("rebound pop-mark did not resolve")
+    };
+    assert!(
+        runtime
+            .navigation
+            .selected_view_mut()
+            .selected_named_command(command)
+    );
+    assert_eq!(runtime.navigation.selected_view().command_mark(), origin);
 }

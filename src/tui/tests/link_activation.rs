@@ -5,8 +5,8 @@ use crate::document::literals::Literals;
 use crate::navigation_target::{InitialTarget, JumpTarget};
 use crate::position::Affinity;
 use crate::position::Snapshot;
-use crate::tui::buffer::{CommandEffects, SelectedView};
-use crate::tui::{App, FileLink, SourceView};
+use crate::tui::buffer::SelectedView;
+use crate::tui::{App, FileLink, SourceView, mark_state};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use pere_syntax::prog::FUNDAMENTAL_MODE;
 use std::{path::Path, time::Duration};
@@ -34,9 +34,11 @@ fn prepared_backlink_choices_land_on_bare_and_described_links_and_return_to_anch
             activate_prepared_position(&mut nav, &anchor_position, screen).unwrap();
             assert_eq!(nav.app.current_mark().unwrap().source_line, 3);
 
+            let epoch = nav.app.cursor_visibility.motion_epochs().0;
             let choice = document.position(target, Affinity::Before).unwrap();
             activate_prepared_position(&mut nav, &choice, screen).unwrap();
             assert_eq!(nav.app.current_mark().unwrap().source_line, line);
+            assert!(nav.app.cursor_visibility.motion_epochs().0 > epoch);
             assert!(
                 nav.app.exact_point().is_some(),
                 "backlink needs a visible point"
@@ -817,7 +819,7 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
     let origin = app.current_mark().unwrap();
     app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
         .unwrap();
-    app.push_mark_if_point_changed(Some(origin));
+    mark_state::jump_from(&mut app, Some(origin));
     app.pulse_link_target("* Target");
     let pulse = app.link_flash.as_ref().unwrap();
     assert_eq!(pulse.line, 3);
@@ -833,7 +835,7 @@ fn link_marks_keep_both_ends_and_skip_current_landing() {
     app.apply_initial_target(&InitialTarget::Jump(JumpTarget::Heading("Target".into())))
         .unwrap();
     let origin = app.mark_for_line(2, 0, 0);
-    app.push_mark_if_point_changed(origin);
+    mark_state::jump_from(&mut app, origin);
     app.set_point_row(
         app.view
             .source_lines
