@@ -30,8 +30,8 @@ pub(crate) use code::{CodeHighlightCache, install_worker_panic_hook};
 pub(crate) use fused::Unsupported;
 use meta_rows::Extent;
 pub(crate) use meta_rows::MetaRows;
-pub(crate) use table::KEY_COLUMN_ATTRIBUTE;
 use table::table_layouts;
+pub(crate) use table::{KEY_COLUMN_ATTRIBUTE, table_line};
 /// Displayed action geometry, prepared alongside appearance and reused by
 /// hover and linked selection without interpreting text during painting.
 #[derive(Clone, Copy)]

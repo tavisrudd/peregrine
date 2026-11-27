@@ -1555,8 +1555,11 @@ folded bodies. In region mode, `w` and `y` run the same command.
 `M-x copy-region-visible` copies the region with folded bodies omitted; it
 includes visible buffer text beyond the terminal viewport. Copies retain link
 descriptions, rendered substitutions and generated metadata rows, while hidden
-markup, styling and decoration are omitted. A raw drawer shown with `d` is
-separate text and copies separately from generated metadata.
+markup, styling and decoration are omitted. Tables copy one source row per
+line, with tabs between cells, including empty cells; header rules are omitted.
+Wrapped cells join into one cell, and clipped cells copy in full at either
+window width. Nested lists keep their indentation as spaces. A raw drawer shown
+with `d` is separate text and copies separately from generated metadata.
 
 Copy clamps the region to the window's narrowing and reports
 `(clamped to the narrowed region)` in the copy echo. Success deactivates the mark.
@@ -1564,8 +1567,10 @@ Without an active region, nothing is copied.
 The terminal clipboard uses OSC 52, with a maximum of 48 KiB of UTF-8 text;
 a larger copy is refused. Copying folded bodies also refuses a region slice
 larger than 64 KiB before rendering it, including a surrounding source block
-needed to preserve literal text. Refusal or a clipboard write failure keeps the
-region active. Copy also refuses while the document render is incomplete;
+needed to preserve literal text. An intersecting table block or a private list
+context above 64 KiB is also refused before rendering, even for a partial cell
+selection. Refusal or a clipboard write failure keeps the region active.
+Copy also refuses while the document render is incomplete;
 it never copies just the prepared prefix.
 
 Directory windows and other views without text marks report "No mark set in

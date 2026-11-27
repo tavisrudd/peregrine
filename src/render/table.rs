@@ -17,6 +17,11 @@ fn table_rule(line: &str) -> bool {
     line.trim().starts_with("|-")
 }
 
+/// Shared structural row recognition; callers supply literal/block eligibility.
+pub(crate) fn table_line(line: &str) -> bool {
+    table_rule(line) || (line.trim_start().starts_with('|') && line.trim_end().ends_with('|'))
+}
+
 /// Inline objects whose starts lie in this row. Bound the slice before
 /// looking for literals, so a row never scans another row's markup.
 fn row_spans<'a>(markup: Markup<'a>, offset: usize, len: usize) -> &'a [super::InlineSpan] {
@@ -497,11 +502,7 @@ pub(super) fn table_layouts(
             flush_group(&mut group, in_center);
         }
         in_center = block_at(&structure.centers, &mut center_cursor, offset).is_some();
-        if !hidden
-            && !in_source
-            && (table_rule(line)
-                || (line.trim_start().starts_with('|') && line.trim_end().ends_with('|')))
-        {
+        if !hidden && !in_source && table_line(line) {
             group.push((offset, line));
         }
         offset = end;

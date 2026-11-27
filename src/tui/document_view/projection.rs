@@ -9,9 +9,10 @@ use super::*;
 use crate::document::OutlineDocument;
 use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
+use crate::folds::Fold;
 use crate::org_scan::fold_hides;
 use crate::position::Affinity;
-use crate::render::{RenderInput, RendererImpl, heading_fold_hidden};
+use crate::render::{RenderInput, RendererImpl, heading_fold_hidden, table_line};
 use crate::tui::kill::region::{append, collect};
 use pere_core::mode::Element;
 use std::ops::Range;
@@ -158,6 +159,40 @@ fn region_rows(
 }
 
 impl App {
+    // Reuse canonical element extents for a slice starting within a list/drawer.
+    fn region_context(&self, mut first: usize) -> usize {
+        let document = self.buffer.prepared_document();
+        if let Some(elements) = document.mode().elements() {
+            let offsets = &self.facts.source_line_offsets;
+            for &start in offsets[..offsets.partition_point(|at| *at < first)]
+                .iter()
+                .rev()
+            {
+                if start >= first {
+                    continue;
+                }
+                let at = start + self.source_byte_base;
+                if elements.element_at(document, at) == Element::Heading {
+                    break;
+                }
+                let end = match elements.element_at(document, at) {
+                    Element::Item => elements
+                        .list_items(document, at)
+                        .first()
+                        .map(|item| item.end.saturating_sub(self.source_byte_base)),
+                    Element::Drawer => {
+                        fold_hides(&self.source, start, Fold::Drawer).map(|span| span.end)
+                    }
+                    _ => None,
+                };
+                if end.is_some_and(|end| first < end) {
+                    first = start;
+                }
+            }
+        }
+        first
+    }
+
     pub(in crate::tui) fn region_text(
         &self,
         range: Range<usize>,
@@ -167,6 +202,7 @@ impl App {
         let offsets = &self.facts.source_line_offsets;
         let mut output = String::new();
         let mut cursor = range.start;
+        let mut checked_table_end = 0;
         let mut copy = |bytes, classified| {
             append(
                 &mut output,
@@ -184,19 +220,37 @@ impl App {
         {
             let end = offsets.get(index + 1).copied().unwrap_or(self.source.len());
             let line = self.source[start..end].trim();
-            let table = line.starts_with('|')
-                && line.ends_with('|')
+            let table = table_line(line)
                 && !self.literals.view(start..end).overlaps(0, 1)
                 && !self
                     .facts
                     .source_blocks
                     .iter()
                     .any(|(a, b)| *a <= start && start < *b);
-            let item = document.published_structure().is_some_and(|facts| {
-                facts.folds.element(start + self.source_byte_base) == Element::Item
+            let item = document.mode().elements().is_some_and(|elements| {
+                elements.element_at(document, self.region_context(start) + self.source_byte_base)
+                    == Element::Item
             });
             if !table && !item {
                 continue;
+            }
+            if table && start >= checked_table_end {
+                let row = |i: usize| {
+                    let end = offsets.get(i + 1).copied().unwrap_or(self.source.len());
+                    table_line(self.source[offsets[i]..end].trim())
+                };
+                let mut first = index;
+                let mut last = index + 1;
+                while first > 0 && row(first - 1) {
+                    first -= 1;
+                }
+                while last < offsets.len() && row(last) {
+                    last += 1;
+                }
+                checked_table_end = offsets.get(last).copied().unwrap_or(self.source.len());
+                if checked_table_end - offsets[first] > STAGED_FOLD_BYTES {
+                    return Err("Not copied: table exceeds the synchronous render limit".to_owned());
+                }
             }
             let selected = (start + self.source_byte_base).max(cursor)
                 ..(end + self.source_byte_base).min(range.end);
@@ -223,10 +277,29 @@ impl App {
         }
         let document = self.buffer.prepared_document();
         if classified
+            && !self.show_drawers
+            && document.outline().is_some_and(|outline| {
+                let last = |metadata| {
+                    outline
+                        .range(0..range.start + 1, metadata)
+                        .last()
+                        .map(|heading| heading.offset)
+                };
+                last(true) != last(false)
+            })
+        {
+            return Ok(String::new());
+        }
+        if classified
             && visible
             && self
-                .region_text_slice(range.clone(), true, false)?
-                .is_empty()
+                .view
+                .row_for_line(
+                    self.facts
+                        .source_line_offsets
+                        .partition_point(|at| *at + self.source_byte_base <= range.start),
+                )
+                .is_none()
         {
             return Ok(String::new());
         }
@@ -266,9 +339,23 @@ impl App {
             let mut first = self.source[..local.start]
                 .rfind('\n')
                 .map_or(0, |at| at + 1);
-            let last = self.source[local.end..]
-                .find('\n')
-                .map_or(self.source.len(), |at| local.end + at + 1);
+            let table = classified && table_line(self.source[first..].lines().next().unwrap_or(""));
+            let context = self.region_context(first);
+            if !table
+                || document.mode().elements().is_some_and(|elements| {
+                    elements.element_at(document, context + self.source_byte_base)
+                        == Element::Drawer
+                })
+            {
+                first = context;
+            }
+            let last = if local.end > first && self.source[..local.end].ends_with('\n') {
+                local.end
+            } else {
+                self.source[local.end..]
+                    .find('\n')
+                    .map_or(self.source.len(), |at| local.end + at + 1)
+            };
             let blocks = &self.facts.source_blocks;
             if let Some(&(start, end)) = blocks.get(
                 blocks
@@ -279,6 +366,8 @@ impl App {
                 first = start;
             }
             let last = self.whole_block_end(first, last, usize::MAX, usize::MAX);
+            let last = fold_hides(&self.source, first, Fold::Drawer)
+                .map_or(last, |span| last.max(span.end));
             if last - first > STAGED_FOLD_BYTES {
                 return Err(
                     "Not copied: folded region exceeds the synchronous render limit".to_owned(),
@@ -286,14 +375,14 @@ impl App {
             }
             base += first;
             let folds = if visible {
-                self.folded.clone()
+                self.folded.window(first..last)
             } else {
                 Folds::new()
             };
             let input = RenderInput {
                 theme: faces::current(),
                 source: &self.source[first..last],
-                width: if classified {
+                width: if table {
                     (last - first) * 4 + 16
                 } else {
                     window::render_width(self.rendered_width)

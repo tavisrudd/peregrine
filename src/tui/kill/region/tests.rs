@@ -239,6 +239,90 @@ fn tables_copy_cells_and_skip_rule_rows() {
 }
 
 #[test]
+fn table_copy_preserves_leading_middle_and_empty_rows_when_clipped() {
+    let text = "| A | B | C | D | E | F | G | H | I | J | K | L | M | N |\n| | Middle | | | | | | | | | | | | End |\n| | | | | | | | | | | | | | |\n";
+    for width in [100, 54] {
+        let mut view = App::new(text, Path::new("wide.org"), width, 30);
+        for visible in [false, true] {
+            assert_eq!(
+                all(&mut view, visible),
+                "A\tB\tC\tD\tE\tF\tG\tH\tI\tJ\tK\tL\tM\tN\n\tMiddle\t\t\t\t\t\t\t\t\t\t\t\tEnd\n\t\t\t\t\t\t\t\t\t\t\t\t\t\n"
+            );
+        }
+    }
+}
+
+#[test]
+fn table_copy_partial_cells_and_adjacent_literal_borders() {
+    let text = "| Name | Route | Note |\n|------+-------+------|\n| Alice | Valley | |\n| Bob | South | Ready |\n\n#+begin_example\n│ literal │ border │\n| not | a table |\n#+end_example\n";
+    for width in [100, 54] {
+        let mut view = App::new(text, Path::new("table.org"), width, 30);
+        for visible in [false, true] {
+            let start = text.find("Alice").unwrap() + 1;
+            let end = text.find("Valley").unwrap() + 3;
+            assert_eq!(
+                view.command_region_text(start..end, visible).unwrap(),
+                "lice\tVal"
+            );
+            let copied = all(&mut view, visible);
+            assert!(
+                copied.contains("│ literal │ border │\n| not | a table |"),
+                "{copied:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn list_copy_keeps_physical_continuation_context() {
+    let text = "- Parent\n  - Child starts here\n    and continues with *warm boots* for the valley walk.\n    - Grandchild\n";
+    for width in [100, 54] {
+        let mut view = App::new(text, Path::new("list.org"), width, 30);
+        let start = text.find("and continues").unwrap();
+        let end = text.find("    - Grandchild").unwrap();
+        for visible in [false, true] {
+            assert_eq!(
+                view.command_region_text(start..end, visible).unwrap(),
+                "and continues with warm boots for the valley walk.\n"
+            );
+        }
+    }
+}
+
+#[test]
+fn table_copy_retains_ancestor_fold_and_drawer_policy() {
+    let text = "* Trip\n- Supplies\n  | Name | Route |\n  |------+-------|\n  | Alice | Valley |\n:LOGBOOK:\n| Hidden | Drawer |\n:END:\n* COMMENT Private\n| Secret | Table |\n* Work\nReady.\n";
+    for width in [100, 54] {
+        let mut view = App::new(text, Path::new("fold.org"), width, 30);
+        let item = text.find("- Supplies").unwrap();
+        view.folded.set(item, Some(Fold::Subtree));
+        view.reflow(width, 30);
+        let start = text.find("Alice").unwrap();
+        for visible in [false, true] {
+            assert_eq!(
+                view.command_region_text(start..start + 5, visible).unwrap(),
+                if visible { "" } else { "Alice" }
+            );
+            let copied = all(&mut view, visible);
+            assert!(!copied.contains("Hidden"), "{copied:?}");
+            assert!(!copied.contains("Secret"), "{copied:?}");
+        }
+    }
+}
+
+#[test]
+fn table_copy_checks_whole_intersecting_block_before_rendering() {
+    let text = format!("| Name | Route |\n{}", "| Alice | Valley |\n".repeat(4000));
+    let mut view = App::new(&text, Path::new("large.org"), 100, 30);
+    let start = text.find("Alice").unwrap();
+    assert!(
+        view.command_region_text(start..start + 5, false)
+            .unwrap_err()
+            .contains("synchronous render limit")
+    );
+}
+
+#[test]
 fn clipboard_success_deactivates_and_refusal_or_failed_write_does_not() {
     let fixture = Fixture::new("region-clipboard");
     fs::write(fixture.path("a.org"), "* Packing\nBring *boots*.\n").unwrap();

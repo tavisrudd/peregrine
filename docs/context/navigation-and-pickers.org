@@ -1116,8 +1116,10 @@ retain kernel waiting; this fact does not change polling or adoption.
   text method. Its one collector consumes =SearchTextProducer::displayed_runs=
   from the existing document and source adapters, sharing
   =Run::rendered_intersection= with painting. Copied intersections are linear;
-  overlapping replacements are atomic. Soft-wrap gaps stop at the next row's
-  first source run, including hidden markup. Trailing hidden syntax advances
+  overlapping replacements are atomic. Classified producer decorations supply
+  table cell separators as tabs and structural list indentation as spaces;
+  header rules and outer borders contribute no copied text. Soft-wrap gaps stop
+  at the next row's first source run, including hidden markup. Trailing hidden syntax advances
   the prior boundary while physical line endings remain separators.
   The clipboard bound stops collection,
   and successful copy deactivates through =activate(false)=. Narrowing and

@@ -3323,6 +3323,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     let written = table.cells.len();
                     let drawn_before = self.drawn.len();
                     self.inline(ctx, &mut table.cells, from, to)?;
+                    if KEEP_CLASSIFIED && from == to {
+                        provenance::blank_if::<MAPPED>(
+                            &mut self.line_provenance,
+                            written,
+                            from..to,
+                        );
+                    }
                     if MAPPED {
                         if table.joined.enabled() {
                             table.conversion.clear();
@@ -3370,6 +3377,10 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     table
                         .cell_recs
                         .push((written, table.cells.len(), width, min, number));
+                    if KEEP_CLASSIFIED && table.joined.enabled() {
+                        // Keep empty cell domains distinct in the packed conversion.
+                        table.cells.push(' ');
+                    }
                     cell_offset += cell.len() + 1;
                 }
             }
@@ -3527,8 +3538,8 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     (0, 0, 0)
                 };
                 table.column_rows.push(table.visual_rows.len());
-                let fits =
-                    width <= table.widths[column] && copy_cell::<MAPPED>(table, from, to, column);
+                let fits = width <= table.widths[column]
+                    && copy_cell::<MAPPED, KEEP_CLASSIFIED>(table, from, to, column);
                 if !fits {
                     height = height.max(wrap_cell::<MAPPED>(
                         ctx,
@@ -3624,7 +3635,13 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                                 start,
                                 &mut self.paragraph.layout,
                             );
-                            let _ = first;
+                            if KEEP_CLASSIFIED && row.1 == row.2 {
+                                self.paragraph.layout.positions_since(
+                                    first,
+                                    start..start,
+                                    &mut self.provenance,
+                                );
+                            }
                             table.joined.compose_window_classified(
                                 &table.visual_provenance,
                                 row.1..row.2,
@@ -4578,7 +4595,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
 /// reset), in one pass over the cell's text, without glyph records or a
 /// style table. A cell that starts with a blank, which `wrap_cell` drops,
 /// is left to it: returns false having written nothing.
-fn copy_cell<const MAPPED: bool>(
+fn copy_cell<const MAPPED: bool, const KEEP_CLASSIFIED: bool>(
     table: &mut TableArena,
     from: usize,
     to: usize,
@@ -4630,6 +4647,9 @@ fn copy_cell<const MAPPED: bool>(
     }
     if !active.is_empty() {
         provenance::appearance_if::<MAPPED>(visual, visual_provenance, "\x1b[0m");
+    }
+    if KEEP_CLASSIFIED && from == to {
+        provenance::blank_if::<MAPPED>(visual_provenance, written, from..to);
     }
     let shown = visible_width(&visual[written..]);
     visual_rows.push((column, written, visual.len(), shown));
