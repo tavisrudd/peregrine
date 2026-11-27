@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1487
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1482 plan review, 2026-11-27 (supervisor)
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,24 @@
 :ADDED: [2026-11-27 Fri 12:13]
 :DEPENDS_ON: C1482
 :END:
+:CLOCK:
+CLOCK: [2026-11-27 Fri 12:51]--[2026-11-27 Fri 13:02] => 0:11
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1482 [2026-11-27 Fri 12:13]
   Agent: opus-5.5-medium
   Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 - Card state TODO → STARTED [2026-11-27 Fri 12:50]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+- Clock-in [2026-11-27 Fri 12:51]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e8f-37d7-7f00-86cc-70a47d09170f
+- Clock-out [2026-11-27 Fri 13:02]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e8f-37d7-7f00-86cc-70a47d09170f
+- Card state STARTED → DONE [2026-11-27 Fri 13:02]
+  Note: Landed 721b9898a; supervisor diff check (keymap-only)
   Agent: opus-5.5-medium
   Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
@@ -68,12 +81,30 @@ reaches the document view and the tree, and an unbound =b= neither pops
 nor does anything else; production does not grow; fmt, clippy and focused
 tests pass; no benchmark (keymap-only).
 
-* TODO Pop-mark through the keymap
+* DONE Pop-mark through the keymap
 :PROPERTIES:
 :ID: org:01a21e6d-5a1f-729f-9a0c-c53e8eac5e7b
 :ADDED: [2026-11-27 Fri 12:13]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 13:02] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a21e8f-37d7-7f00-86cc-70a47d09170f
 :END:
 
 Bind =b= to =core/pop-to-mark-command= in the document and tree maps
 (checking what each map binds today), delete the raw checks, and add the
 rebinding regression.
+
+Org and Markdown inherit =b= from =fundamental-mode=; the tree minor map
+does not override it. Both raw branches were test-only adapters. The real
+event loop already stops unbound input before the view. Removing the branches
+leaves no other raw =b= action. The regression failed on the starting revision
+in each adapter and covers rebinding and unbound input; the default-map test
+checks inheritance in both modes and tree focus. Existing binding snapshots
+and navigation documentation remain accurate.
+
+Commit =721b9898a= changes no production lines. The focused UI suite and
+clippy passed, as did the exact-tip workspace ledger. At 100 columns, body
+and tree =b= each returned to the saved
+mark; the opened screenshot showed the restored heading and tree selection.
