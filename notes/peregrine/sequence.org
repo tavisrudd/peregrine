@@ -167,7 +167,6 @@ lowest risk to highest.
 - [[file:../C1477/index.org][C1477]] — One miss policy for directory selection restore.
 - [[file:../C1483/index.org][C1483]] — Mark identity is one FileKey.
 - [[file:../C1485/index.org][C1485]] — Region vanishes for marks without an exact position.
-- [[file:../C1484/index.org][C1484]] — Generated-prefix shift through one prepared-document API.
 - [[file:../C1481/index.org][C1481]] — One point accessor over SnapshotPosition.
 - [[file:../C1478/index.org][C1478]] — Directory test harness shares one link fixture and opening helper.
 
