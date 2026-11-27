@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1480
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -11,11 +11,31 @@
 :ADDED: [2026-11-26 Thu 15:24]
 :DEPENDS_ON: C1441
 :END:
+:CLOCK:
+CLOCK: [2026-11-27 Fri 13:05]--[2026-11-27 Fri 13:07] => 0:02
+CLOCK: [2026-11-27 Fri 13:10]--[2026-11-27 Fri 13:39] => 0:29
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1441 [2026-11-26 Thu 15:26]
   Agent: sonnet-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
 - Card state TODO → STARTED [2026-11-27 Fri 13:05]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+- Clock-in [2026-11-27 Fri 13:05]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e9c-c492-7fc3-9730-cd3b39552c9d
+- Clock-out [2026-11-27 Fri 13:07]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e9c-c492-7fc3-9730-cd3b39552c9d
+- Clock-in [2026-11-27 Fri 13:10]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e9c-c492-7fc3-9730-cd3b39552c9d
+- Clock-out [2026-11-27 Fri 13:39]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e9c-c492-7fc3-9730-cd3b39552c9d
+- Card state STARTED → DONE [2026-11-27 Fri 13:45]
+  Note: Landed 31ec94be9; Opus plan and branch review LAND. Card change about +8 production, offset by three equivalent frame_state.rs tidy-ups to -2; pending-search release test is coverage (passes on main)
   Agent: opus-5.5-medium
   Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
@@ -33,7 +53,8 @@ Where: global key dispatch, for every command that behaves differently when its 
 was produced by shift translation (shift selection: Shift plus an arrow key selecting a region,
 as with Emacs's =this-command-keys-shift-translated=).
 
-Today the "shift translated" bit travels beside the command in five parallel slots:
+Before this cleanup, the "shift translated" bit travelled beside the command
+in five parallel slots:
 =FrameInput.shift_translated= and =deferred_shift_translation: Option<(ViewCommand, bool)>= in
 [[file-rev:a8c3582d9:src/tui/frame_state.rs][frame_state.rs]], =PendingSearchCommand.shift_translated= in the same file,
 =Navigation.stage_wait_shift_translated= in [[file-rev:a8c3582d9:src/tui/navigation.rs][navigation.rs]], and
@@ -46,8 +67,7 @@ C1440's commits =a549b918c= and =d58232f24= were already fixing exactly that kin
 
 Target: one =ResolvedCommand { command, shift_translated }= value, matching Emacs's
 per-invocation flag, stored in =stage_wait=, the deferred command slot and the pending search
-slot, so a deferral cannot separate the pair. This card runs after C1441 (in flight), which
-touches the same files.
+slot, so a deferral cannot separate the pair. C1441 has landed and touches the same files.
 
 Existing pieces to reuse: the C1440 shift selection tests in =src/tui/commands/tests/region.rs=
 and =src/tui/frame_state/tests.rs=; =ResolutionEvidence=.
@@ -68,38 +88,285 @@ Out of scope: how shift translation is decided, shift selection behaviour, motio
 changes.
 
 Done when:
-- [ ] Every assertion in the existing tests of the touched modules still passes, unchanged in
+- [X] Every assertion in the existing tests of the touched modules still passes, unchanged in
   meaning; tests are moved or shared, never weakened or deleted.
-- [ ] Production code does not grow: the commit's finding note records the net production
+- [X] Production code does not grow: the commit's finding note records the net production
   line delta (=git diff --stat= for non-test files), and it is zero or negative.
-- [ ] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
+- [X] =cargo fmt --check=, clippy with =-D warnings= and the tests that cover the touched
   modules pass through =scripts/guarded-cargo=; the docs check of AGENTS.md section 4 is done.
-- [ ] Any context doc the change makes untrue is updated in the same commit.
-- [ ] A shift-selected motion deferred through each slot (stage wait, deferred command,
+- [X] Any context doc the change makes untrue is updated in the same commit.
+- [X] A shift-selected motion deferred through each slot (stage wait, deferred command,
   pending search) still extends the region.
-- [ ] Because this touches the input path, the fast guard =scripts/bench_fast.py= runs per
+- [X] Because this touches the input path, the fast guard =scripts/bench_fast.py= runs per
   =docs/context/measurement.org= and the result is recorded.
 
 Stop and record if: C1441 has not landed; the value cannot be =Copy= without a per-key cost
 (measure before accepting any allocation).
 
-* TODO ResolvedCommand value
+* DONE ResolvedCommand value
 :PROPERTIES:
 :ID: org:01a219f7-98e5-7739-997f-871602bcc89d
 :ADDED: [2026-11-26 Thu 15:26]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 13:31] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e9c-c492-7fc3-9730-cd3b39552c9d
+:END:
 
-Define =ResolvedCommand { command, shift_translated }= beside =ResolutionEvidence= and have
-the keymap resolution return it. Replace =stage_wait_shift_translated=, the
-=(ViewCommand, bool)= tuple and the pending search bool with it; delete the hand re-pairing at
-the four deferral sites.
+Define =ResolvedCommand { command, shift_translated }= beside resolution
+evidence for stage, deferred-command and pending-search slots. Keep keymap
+provenance and invocation interfaces intact under the approved revision.
 
-* TODO Frame input and verification
+** Plan for review
+:PROPERTIES:
+:ID: org:01a21e9e-f3f7-713f-a1b4-1de808266faf
+:ADDED: [2026-11-27 Fri 13:07]
+:END:
+
+The source remains unchanged. The base is =a9f35fa3a=; both C1441 and
+C1482 are ancestors. Cargo reports =1.100.0=. This is a transport cleanup,
+with a zero-or-negative production line gate, not a new selection policy.
+
+*** Existing owners and carriers
+:PROPERTIES:
+:ID: org:01a21e9e-f3f7-713f-a1b4-1de7e0d32815
+:ADDED: [2026-11-27 Fri 13:07]
+:END:
+
+Concept searches covered translation, command resolution, invocation,
+stage waits, deferred commands, search holds and their release/cancel paths
+throughout =src/tui.rs= and =src/tui/=, including C1440 and C1441 additions.
+The shared key resolver owns translation; =mark_state= owns selection.
+Neither policy will gain a second implementation.
+
+- =ResolutionEvidence.shift_translated= is written by the winning keymap
+  lookup. =Keymap::shift_translated= reads the latest evidence separately
+  from the returned command. Exact, override, pointer and typing-fallback
+  resolutions are unshifted; only the existing shifted retry sets true.
+- =FrameInput.shift_translated= is a current-resolution slot. Its writers
+  are =resolve_key= and =take_unkeyed_command=. The latter clears it,
+  including when consuming a translated deferred command.
+- =FrameInput.deferred_command= and =deferred_shift_translation= are a
+  command slot plus an optional command/bool tuple. =resolve_key= repairs
+  their association by comparing the tuple's command. Cancellation and
+  search discard clear both manually.
+- =Navigation.stage_wait=, =stage_wait_shift_translated= and
+  =stage_wait_key= hold a motion across stage adoption. =wait_for_stage=
+  writes false; =mark_state::handle_active_shift_selection= stamps the
+  invocation bit afterward if that exact command actually waited.
+- =PendingSearchCommand= stores command and bool separately, in both the
+  held head and =pending_search_commands= tail. =hold_search_command=
+  copies the current bit; =release_search_command= reconstructs the tuple.
+- =commands::Invocation.shift_translated= is another separate copy. The
+  event loop reconstructs it from original-key presence and frame input;
+  =mark_state= reads it. Named dispatch currently forces it false.
+- =WindowWait::Command= and =InputChoice::Named= carry command identities
+  without translation. They are additional command transport boundaries,
+  even though present window-switch commands do not select a region.
+- =cursor_dispatch::Pending= retains an already-started cursor motion.
+  Its region is established before continuation, so it needs no independent
+  translation bit. =last_admitted_command= and which-key choices likewise
+  retain identities, not invocations; do not turn them into new carriers.
+- C1441's retained pointer/body/link/drag data uses explicit mouse commands
+  and mouse-extension semantics, not key shift translation. Preserve that
+  policy and the captured pointer command. C1482's jump origin stays with
+  its current shared owner.
+
+The hand pairing sites are =mark_state='s stage stamp,
+=cursor_dispatch::replay_stage_command=, =FrameInput::hold_search_command=,
+=release_search_command=, =resolve_key= and the event-loop Invocation
+construction. The four sites named on the card are not the full inventory.
+
+Other command-slot writers also need conversion: divider mouse dispatch
+and =release_window_wait= in =frame_state.rs=; diagnostic refresh and
+prepared-button dispatch in =commands.rs=; initialization in =bootstrap.rs=.
+Other stage writers/readers are =cursor_dispatch::run_projection=,
+=commands::view::viewport_preview= and
+=visibility_dispatch::{run_visibility_command,run_waiting_command}=.
+Presence-only stage readers in readiness, frame presentation and input
+orchestration need no new selection logic.
+
+*** Value and data flow
+:PROPERTIES:
+:ID: org:01a21e9e-f3f7-713f-a1b4-1de6fc32e440
+:ADDED: [2026-11-27 Fri 13:07]
+:END:
+
+Define one =Copy= value beside =ResolutionEvidence=:
+=ResolvedCommand { command: Command, shift_translated: bool }=.
+The winning keymap lookup creates it where the command and translated-node
+result are already known. Override, mouse, paste/fallback and named/internal
+creation sites explicitly create an unshifted value. No resolver repeats a
+lookup to recover the bit.
+
+Proposed full transport: =Resolution::Command= carries that value;
+=ResolutionEvidence= keeps lookup provenance rather than a second flag.
+=FrameInput= keeps the current resolved value instead of its bare bool,
+and its deferred slot stores the same value without the auxiliary tuple.
+The stage slot, search head/tail and window-command wait carry it too.
+=InputChoice::Named= preserves the value for unkeyed replay.
+=Invocation= carries the resolved value instead of its separate flag;
+the executor derives command identity from it rather than accepting a
+second independently supplied command. Identity-only queries project
+=.command= at their existing boundary.
+
+Per key, the resolver writes the value once after winning lookup. Dispatch
+reads its command identity for admission and routing, and =mark_state=
+reads its bit for selection. A wait copies the whole value into the
+existing owner slot; adoption/release takes that value unchanged, and
+replay passes it directly to dispatch. Prefix/unbound results have no
+resolved value. Cancellation drops the existing slot. Physical keys and
+cursor-publication permits keep their current ownership.
+
+This adds no allocation, collection, side table, context build or alternate
+invalidation. The value is an enum identity and a bool, both already Copy.
+Fermi estimate: ordinary keys retain bounded scalar reads/copies, while
+replay removes tuple ownership filtering and separate flag resets/stamps.
+There is no expected motion speedup; the fast guard must exclude a loss.
+Preserve the inactive-region early return and existing evidence-size
+assertions' purpose; check actual value/evidence layout before accepting it.
+
+*** Regressions and gates
+:PROPERTIES:
+:ID: org:01a21e9e-f3f7-713f-a1b4-1de5bcb355c9
+:ADDED: [2026-11-27 Fri 13:07]
+:END:
+
+Before production edits, extend the existing region fixture and held-search
+fixtures; do not duplicate their setup. Exercise stage wait, direct deferred
+replay and pending-search release, asserting the original anchor, active
+region and a changed point/range after the resumed motion. Include an
+intervening plain key, keyed replay and unkeyed replay where supported, so
+stale state cannot accidentally satisfy the assertions. Existing stage and
+keyed-deferred tests appear to pass on main; that is source inspection,
+not a claimed test run. Record which new cases actually pass on unchanged
+main before the refactor. The unkeyed flag reset is a candidate failing
+case; distinguish representable transport coverage from the real search
+admission policy, which remains out of scope.
+
+Keep existing assertions' meaning, including C1441 mouse selection and
+C1482 jump-origin coverage. After green, run fmt, focused workspace tests,
+clippy and the signal-restored test-ledger command supplied in the
+assignment, with long jobs detached and polled. Run the docs-name search
+and update affected area context. Run only the card's fast guard against
+the committed base/candidate on core 17, with its interleaved A/A null.
+Record useful conclusions and limitations, not disposable receipts.
+The final commit note and message record net line change; production must
+not grow. Card files remain on main and are not committed on this branch.
+
+** Approved plan revision
+:PROPERTIES:
+:ID: org:01a21ea1-b8bd-76b5-8c84-81d0e3f9ae8b
+:ADDED: [2026-11-27 Fri 13:10]
+:END:
+
+The supervisor approved a narrower plan on 2026-11-27. This supersedes
+"Value and data flow" and the speculative carriers in the review plan.
+Only deferred command, pending-search command and stage-wait pairs become
+=ResolvedCommand= values. =Resolution::Command=, resolution evidence,
+=Keymap::shift_translated=, Invocation and executor signatures stay intact.
+=FrameInput.shift_translated= remains the current invocation's bit, with
+its comment corrected. Named/unkeyed dispatch remains unshifted; there is
+no unkeyed-shift regression on main.
+
+The value is Copy beside ResolutionEvidence, with =From<Command>= for
+unshifted construction. =wait_for_stage= accepts =impl Into<ResolvedCommand>=.
+The non-cursor mark-policy branch supplies the resolved value. The cursor
+branch updates the one waiting value only when its command matches, keeping
+the absent-wait guard. Stage replay and search release copy the complete
+value; =resolve_key= reads its bit without a second owner filter or tuple.
+Search admission pairs command and current bit once when the hold is made.
+No allocation, side table or new policy is introduced.
+
+The supervisor authorized mechanical deferred-slot repoints in =tui.rs=,
+=commands.rs= and bootstrap, the stage projection in visibility dispatch,
+and stage assertion repoints in command/visibility tests. Other edits
+outside the original allowed paths must stop for review. Overlay and input
+orchestration edits are denied. WindowWait, InputChoice and cursor Pending
+remain unchanged.
+
+The added held-search test and existing stage/deferred tests are coverage,
+not defect regressions: no supported keyed slot drops the bit on main.
+Run the new test against unchanged production first and record its result.
+Preserve the evidence size assertion unchanged. Production must not grow;
+run the fast guard and full gate before reporting ready.
+
+** Baseline coverage
+:PROPERTIES:
+:ID: org:01a21ea8-ee59-751f-8c0a-244bf92db72a
+:ADDED: [2026-11-27 Fri 13:18]
+:END:
+
+The added held pending-search selection case passes with production at
+=a9f35fa3a= in document and source buffers at 100 and 54 columns. Existing
+stage-wait and deferred-translation coverage also passes unchanged in
+meaning. The baseline shift-selection filter passed. These tests protect
+working behavior; no supported slot was found dropping the bit on main.
+
+** Delivered transport
+:PROPERTIES:
+:ID: org:01a21eb4-bf81-7203-ae73-0e335aa37546
+:ADDED: [2026-11-27 Fri 13:31]
+:END:
+
+Commit =31ec94be9= merges the stage-wait, deferred-command and pending-search
+pairs into one Copy value. The stored lookup provenance and current
+invocation bit remain with their existing owners. Cursor-stage stamping
+retains its exact-command and absent-wait guards; search release copies
+the complete value. Cancellation no longer clears a separate tuple.
+
+The commit's non-test Rust diff is 85 insertions and 87 deletions: net
+production -2 lines. The whole commit is +162 lines, including coverage,
+mechanical test repoints and the input context update. The search replay
+path uses one conditional take instead of a separate check and unwrap.
+There is no allocation, side table, new loop or mode-specific behavior.
+
+Fmt, clippy with warnings denied and the full test-ledger gate pass after
+rebasing onto =bd2c8fe5c=. Coverage includes the preserved stage/deferred
+assertions, held-search selection at both widths in document/source buffers,
+and the existing zero-allocation resolution and evidence-layout checks.
+The docs-name check found no stale live transport documentation outside
+this card's historical plan. Internal transport changes introduce no new
+UI behavior. Cargo deny repeats the supervisor baseline's url advisory
+=RUSTSEC-2026-0592=; bans and sources pass, and Cargo.lock is unchanged.
+
+* DONE Frame input and verification
 :PROPERTIES:
 :ID: org:01a219f7-98e5-7739-997f-8715c3ec987a
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 13:38] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e9c-c492-7fc3-9730-cd3b39552c9d
 :END:
 
 Make =FrameInput= carry the resolved value instead of a separate bit where that removes a slot,
 run the shift selection tests and the fast benchmark guard, and record the net production delta
 and the benchmark result in the card.
+
+** Fast guard result
+:PROPERTIES:
+:ID: org:01a21ebb-876a-72f7-bc62-54283e010398
+:ADDED: [2026-11-27 Fri 13:38]
+:END:
+
+The fast guard passes for =bd2c8fe5c= versus =31ec94be9= on core 17,
+using clean bench-fast builds with Rust 1.100.0. All quick cases at
+170x48 and 54x30 pass their instruction-equivalence checks. Geometric
+candidate/control ratios range from 0.999915 to 1.000129; the largest
+A/A deviation is 0.0506%. This is a wash, with no measured regression or
+claimed speedup. One-minute host load ranged from 3.24 to 10.82.
+
+The comparison uses the pinned fixture revision =62a2537607b9= and hash
+manifest in =scripts/fixture_cache.py=, covering document, source and
+generated statistics buffers. It measures instructions per completed key,
+not latency percentiles. No extra comparison or harness was added.
+
+#+begin_src sh
+export PATH="$HOME/.cargo/bin:$PATH"
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py bd2c8fe5c 31ec94be9 \
+  --cpu 17 --label C1480
+#+end_src
