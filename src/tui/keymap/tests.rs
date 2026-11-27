@@ -2673,18 +2673,14 @@ fn which_key_controls_defer_to_pending_binding_and_override() {
     );
 }
 #[test]
-fn control_l_recenters_tree_and_keeps_local_menu_bindings() {
+fn control_l_reloads_tree_and_keeps_local_menu_bindings() {
     let mut map = Keymap::document_defaults(crate::test_fixtures::catalog());
     let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
     for mode in [None, Some(Mode::Tree)] {
         map.set_modes(&ORG_MODE, &mode.into_iter().collect::<Vec<_>>());
         assert_eq!(
             map.feed(key),
-            Resolution::Command(if mode == Some(Mode::Tree) {
-                Command::Recenter
-            } else {
-                Command::RecenterOrReload
-            })
+            Resolution::Command(Command::RecenterOrReload)
         );
     }
     for mode in [

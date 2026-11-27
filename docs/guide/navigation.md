@@ -860,7 +860,8 @@ otherwise it is discarded.
 
 Opening or focusing the tree preserves the contents cursor, viewport, and breadcrumb header.
 Moving the tree selection then previews its heading or symbol in the contents.
-`TAB` toggles the selected entry's fold; `C-l` recenters the tree selection.
+`TAB` toggles the selected entry's fold. `C-l` reloads a stale document and
+otherwise recenters the tree selection.
 `RET` or `t` (`core/tree-accept`) keeps that position and focuses contents;
 `Esc` or `C-g` (`core/tree-leave`) restores the position from before tree
 focus. From contents, the first `t` opens the tree. When the tree and

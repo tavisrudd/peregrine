@@ -1424,7 +1424,7 @@ impl Keymap {
             .unwrap();
         for (key, command) in [
             ("TAB", Command::ToggleFold),
-            ("C-l", Command::Recenter),
+            ("C-l", Command::RecenterOrReload),
             ("t", Command::AcceptTree),
             ("q", Command::HideTree),
             ("-", Command::HideTree),

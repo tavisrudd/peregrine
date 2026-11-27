@@ -1653,6 +1653,91 @@ fn last_rows(output: &Rc<RefCell<TestOutput>>) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn tree_control_l_reloads_stale_document_and_keeps_selection() {
+    if !isolated(
+        module_path!(),
+        "tree_control_l_reloads_stale_document_and_keeps_selection",
+    )
+    .0
+    {
+        return;
+    }
+    let fixture = Fixture::new("tree-control-l-stale");
+    let path = fixture.path("a.org");
+    let mut runtime = session(&fixture, 100);
+    runtime.navigation.app.enter_tree();
+    let tree = runtime.navigation.app.tree_cache.as_mut().unwrap();
+    tree.cursor = 32;
+    let selected = runtime.navigation.app.source[tree.offsets[32]..]
+        .lines()
+        .next()
+        .unwrap()
+        .to_owned();
+    let original = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, format!("* Freshly inserted\n{original}")).unwrap();
+    runtime
+        .navigation
+        .app
+        .buffer
+        .prepared_document()
+        .resource()
+        .observe_disk(&crate::resource::DiskState::Missing);
+    let steps = vec![
+        Step::Frame("Alpha"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ),
+        Step::Frame("File reloaded"),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ];
+    let (initialized, _) = run_session_steps(runtime, &path, steps);
+    let app = &initialized.runtime.navigation.app;
+    assert!(app.source.starts_with("* Freshly inserted"));
+    let tree = app.tree_cache.as_ref().unwrap();
+    assert!(app.tree_visible && tree.state.shown);
+    assert_eq!(
+        app.source[tree.offsets[tree.cursor]..]
+            .lines()
+            .next()
+            .unwrap(),
+        selected
+    );
+}
+
+#[test]
+fn tree_control_l_recenters_fresh_document() {
+    if !isolated(module_path!(), "tree_control_l_recenters_fresh_document").0 {
+        return;
+    }
+    let fixture = Fixture::new("tree-control-l-fresh");
+    let path = fixture.path("a.org");
+    let mut runtime = session(&fixture, 100);
+    runtime.navigation.app.enter_tree();
+    let tree = runtime.navigation.app.tree_cache.as_mut().unwrap();
+    tree.cursor = 32;
+    tree.top = 20;
+    let steps = vec![
+        Step::Frame("Alpha"),
+        Step::Input(
+            Duration::ZERO,
+            key(KeyCode::Char('l'), KeyModifiers::CONTROL),
+        ),
+        Step::Input(Duration::ZERO, key(KeyCode::Char('-'), KeyModifiers::ALT)),
+    ];
+    let (initialized, _) = run_session_steps(runtime, &path, steps);
+    let tree = initialized
+        .runtime
+        .navigation
+        .app
+        .tree_cache
+        .as_ref()
+        .unwrap();
+    assert_eq!(tree.cursor, 32);
+    assert_ne!(tree.top, 20);
+}
+
 super::support::case_tests! { split_reload_by_name_case;
     /// C1162: `M-x reload-buffer` in a split reloads the changed file, as `C-l`
     /// does: the palette settles the windows it shrank and the link preview it
