@@ -30,7 +30,7 @@ fn input_choice_keeps_event_provenance_command_pair_and_follower_order() {
     let early = Event::Key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::NONE));
     let first_follower = Event::Key(KeyEvent::new(KeyCode::Char('1'), KeyModifiers::NONE));
     let second_follower = Event::Key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
-    runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
+    runtime.input.deferred_command = Some(ViewCommand::OtherWindow.into());
     runtime.input.deferred_event = Some(InputEvent::synthetic(paired.clone()));
     runtime
         .input
@@ -90,7 +90,7 @@ fn resize_does_not_consume_unkeyed_command_or_held_follower() {
     let mut runtime = frame(0, 100);
     let resize = Event::Resize(54, 30);
     let held = Event::Key(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::CONTROL));
-    runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
+    runtime.input.deferred_command = Some(ViewCommand::OtherWindow.into());
     runtime
         .input
         .typeahead
@@ -110,7 +110,7 @@ fn resize_does_not_consume_unkeyed_command_or_held_follower() {
     );
     assert!(!from_deferred);
     assert_eq!(
-        runtime.input.deferred_command,
+        runtime.input.deferred_command.map(|d| d.command),
         Some(ViewCommand::OtherWindow)
     );
     assert_eq!(
@@ -133,7 +133,7 @@ fn input_polling_does_not_read_past_deferred_work_and_idle_path_is_allocation_fr
     let mut runtime = frame(0, 100);
     let original = Event::Key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
     let held = Event::Key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
-    runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
+    runtime.input.deferred_command = Some(ViewCommand::OtherWindow.into());
     runtime.input.deferred_event = Some(InputEvent::synthetic(original.clone()));
     runtime
         .input
@@ -221,7 +221,7 @@ fn resize_provenance_tracks_the_event_waiting_before_selection() {
         KeyCode::Char('d'),
         KeyModifiers::CONTROL,
     ))));
-    runtime.input.deferred_command = Some(ViewCommand::OtherWindow);
+    runtime.input.deferred_command = Some(ViewCommand::OtherWindow.into());
     let resize = Event::Resize(54, 30);
 
     let super::super::input_orchestration::InputChoice::Event {
@@ -238,7 +238,7 @@ fn resize_provenance_tracks_the_event_waiting_before_selection() {
     );
     assert!(from_deferred);
     assert_eq!(
-        runtime.input.deferred_command,
+        runtime.input.deferred_command.map(|d| d.command),
         Some(ViewCommand::OtherWindow)
     );
     assert!(!runtime.input.release_typeahead_if(true));

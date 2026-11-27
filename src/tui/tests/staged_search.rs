@@ -337,7 +337,10 @@ fn visibility_commands_wait_for_the_stage_then_run() {
         run_visibility_command(nav, &document, None, command, screen, None)
     };
     assert_eq!(run(&mut nav, ViewCommand::FoldLevel(1)), None);
-    assert_eq!(nav.stage_wait, Some(ViewCommand::FoldLevel(1)));
+    assert_eq!(
+        nav.stage_wait.map(|d| d.command),
+        Some(ViewCommand::FoldLevel(1))
+    );
     assert_eq!(nav.app.folded, before);
     assert!(nav.app.echo_message.is_none());
     assert_eq!(
@@ -351,7 +354,7 @@ fn visibility_commands_wait_for_the_stage_then_run() {
         run_waiting_command(&mut nav, &document, None, screen),
         (true, None)
     );
-    assert_eq!(nav.stage_wait, None);
+    assert_eq!(nav.stage_wait.map(|d| d.command), None);
     assert_eq!(nav.app.folded, depth);
     // It staged: `TAB` right after it waits for that stage.
     assert!(nav.staging());
@@ -381,6 +384,6 @@ fn visibility_commands_wait_for_the_stage_then_run() {
     land_stage(&mut nav);
     // With no stage, a command runs at once.
     assert_eq!(run(&mut nav, ViewCommand::Widen), None);
-    assert_eq!(nav.stage_wait, None);
+    assert_eq!(nav.stage_wait.map(|d| d.command), None);
     assert_eq!(nav.app.narrowed_to, None);
 }

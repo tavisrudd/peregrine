@@ -63,7 +63,10 @@ fn named_visibility_actions_stay_with_the_visibility_owner() {
             run_visibility_command(&mut nav, &document, None, command, screen, Some(rebound)),
             None
         );
-        assert_eq!(nav.take_stage_wait(), Some((command, Some(rebound))));
+        assert_eq!(
+            nav.take_stage_wait().map(|(d, key)| (d.command, key)),
+            Some((command, Some(rebound)))
+        );
     }
 }
 

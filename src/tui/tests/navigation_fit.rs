@@ -609,7 +609,7 @@ fn pending_reload_ignores_passive_pointer_and_cancels_intentional_input() {
         &mut output,
     )
     .unwrap();
-    initialized.runtime.frame.input.deferred_command = Some(ViewCommand::ReloadBuffer);
+    initialized.runtime.frame.input.deferred_command = Some(ViewCommand::ReloadBuffer.into());
     initialized.runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
         KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
     )));

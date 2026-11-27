@@ -1097,7 +1097,7 @@ fn deferred_controller_command_replies_after_dispatch() {
                 .as_mut()
                 .unwrap()
                 .begin("execute-down".into(), false);
-            runtime.frame.input.deferred_command = Some(tui::ViewCommand::LineDown);
+            runtime.frame.input.deferred_command = Some(tui::ViewCommand::LineDown.into());
             runtime.frame.input.deferred_event = Some(tui::InputEvent::synthetic(Event::Key(
                 KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
             )));

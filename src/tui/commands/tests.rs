@@ -206,7 +206,10 @@ fn window_commands_wait_for_stages_and_split() {
     );
     assert_eq!(runtime.frame.selection.windows().len(), 1);
     assert_eq!(
-        runtime.navigation.take_stage_wait(),
+        runtime
+            .navigation
+            .take_stage_wait()
+            .map(|(d, key)| (d.command, key)),
         Some((Command::SplitWindowRight, Some(key)))
     );
     let stage = runtime.navigation.stage_rx.take().unwrap().recv().unwrap();

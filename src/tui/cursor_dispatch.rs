@@ -11,7 +11,6 @@ use super::{
 };
 
 use crossterm::event::Event;
-use std::mem::take;
 
 pub(super) struct Pending {
     pub command: ViewCommand,
@@ -60,18 +59,15 @@ fn is_cursor_command(command: ViewCommand) -> bool {
 /// Retaining the original event lets cursor replay recognize held followers.
 pub(super) fn replay_stage_command(runtime: &mut SessionRuntime) {
     if runtime.navigation.staging()
-        || !runtime
-            .navigation
-            .stage_wait
-            .is_some_and(|command| command.is_window_command() || command.shift_select())
+        || !runtime.navigation.stage_wait.is_some_and(|resolved| {
+            resolved.command.is_window_command() || resolved.command.shift_select()
+        })
     {
         return;
     }
-    let shift_translated = take(&mut runtime.navigation.stage_wait_shift_translated);
     let (command, key) = runtime.navigation.take_stage_wait().unwrap();
     runtime.frame.input.deferred_command = Some(command);
-    runtime.frame.input.deferred_shift_translation = Some((command, shift_translated));
-    let permit = is_cursor_command(command)
+    let permit = is_cursor_command(command.command)
         .then(|| runtime.frame.input.cursor_publication.take_admitted())
         .flatten();
     if let Some(key) = key {

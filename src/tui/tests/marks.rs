@@ -371,7 +371,10 @@ fn local_mark_pop_stays_resolved_across_a_resize_stage() {
         ),
         None
     );
-    assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+    assert_eq!(
+        nav.stage_wait.map(|d| d.command),
+        Some(ViewCommand::PopMark)
+    );
     assert_eq!(nav.app.folded, folded);
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert_eq!(nav.app.current_mark(), Some(folded_point));
@@ -423,7 +426,10 @@ fn local_mark_pop_stays_resolved_across_a_resize_stage() {
         ),
         None
     );
-    assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+    assert_eq!(
+        nav.stage_wait.map(|d| d.command),
+        Some(ViewCommand::PopMark)
+    );
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     land_stage(&mut nav);
     let (ran, mark_event) = run_waiting_command(&mut nav, &document, None, screen);
@@ -516,7 +522,10 @@ fn pop_mark_uses_canonical_peer_folds_without_reflowing_the_held_point() {
         ),
         None
     );
-    assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+    assert_eq!(
+        nav.stage_wait.map(|d| d.command),
+        Some(ViewCommand::PopMark)
+    );
     assert_eq!(nav.app.buffer.marks().snapshot(), marks);
     assert_eq!(nav.app.current_mark(), Some(folded_point));
 

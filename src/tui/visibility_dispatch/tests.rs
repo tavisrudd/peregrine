@@ -135,7 +135,10 @@ fn named_entry_folds_do_not_replay_rebound_arrows() {
                 )
                 .is_none()
             );
-            assert_eq!(nav.stage_wait, Some(ViewCommand::UnfoldEntry));
+            assert_eq!(
+                nav.stage_wait.map(|d| d.command),
+                Some(ViewCommand::UnfoldEntry)
+            );
             let stage = nav.stage_rx.take().unwrap().recv().unwrap();
             nav.app.adopt_stage(stage);
             assert_eq!(
@@ -178,7 +181,10 @@ fn staged_mark_pop_stays_a_mark_after_a_later_fold() {
         ),
         None
     );
-    assert_eq!(nav.stage_wait, Some(ViewCommand::PopMark));
+    assert_eq!(
+        nav.stage_wait.map(|d| d.command),
+        Some(ViewCommand::PopMark)
+    );
     let stage = nav.stage_rx.take().unwrap().recv().unwrap();
     nav.app.adopt_stage(stage);
     assert_eq!(

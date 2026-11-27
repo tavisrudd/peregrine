@@ -4,7 +4,7 @@ use super::buffer::SelectedView;
 use super::commands::Invocation;
 use super::cursor_dispatch;
 use super::frame_state::SessionRuntime;
-use super::keymap::Command;
+use super::keymap::{Command, ResolvedCommand};
 use super::mark_ring::MarkRing;
 use super::motion::{Move, VisualPoint};
 use super::pulse::LinkPulse;
@@ -49,13 +49,19 @@ fn handle_active_shift_selection(
         return false;
     }
     if staging {
+        let resolved = ResolvedCommand {
+            command,
+            shift_translated: invocation.shift_translated,
+        };
         if cursor_dispatch::cursor_command(command).is_some() {
             cursor_dispatch::run(runtime, command, invocation.key);
+            if let Some(waiting) = runtime.navigation.stage_wait.as_mut()
+                && waiting.command == command
+            {
+                *waiting = resolved;
+            }
         } else {
-            runtime.navigation.wait_for_stage(command, invocation.key);
-        }
-        if runtime.navigation.stage_wait == Some(command) {
-            runtime.navigation.stage_wait_shift_translated = invocation.shift_translated;
+            runtime.navigation.wait_for_stage(resolved, invocation.key);
         }
         return true;
     }

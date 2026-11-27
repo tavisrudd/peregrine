@@ -3,6 +3,7 @@ use crate::document::mode::{Document, MARKDOWN_MODE, ORG_MODE};
 use crate::document::{Escapes, MarkdownDocument, prepared_text::Projection};
 use crate::test_fixtures::{REGION_CARD, key as press, poll_until, replace_preserving_mtime};
 use crate::tui::buffer::{BufferMarks, CommandEffects, SelectedView};
+use crate::tui::keymap::Command;
 use crate::tui::keymap::registry::{DerivedMode, registered_mode_keymap_with};
 use crate::tui::tests::support as appearance;
 use crate::tui::tests::support::file_link;

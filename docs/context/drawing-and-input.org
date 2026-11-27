@@ -3362,8 +3362,12 @@ unmodified events.
 The generic mark policy runs once before command movement. Search and directory
 entry input return before this executor, and focused trees are excluded through
 =SelectedView::tree_focused=. Staged motions carry the flag through the existing
-stage wait and held/deferred input, applying selection after adoption. Cursor
-continuations extend the established region without reanchoring it. MarkRing's
+stage wait and held/deferred input, applying selection after adoption.
+=ResolvedCommand= carries command identity and translation together in stage,
+deferred-command and pending-search slots. Keymap evidence retains lookup
+provenance, while =FrameInput.shift_translated= describes only the current
+resolution. Unkeyed dispatch remains unshifted. Cursor continuations extend
+the established region without reanchoring it. MarkRing's
 stored activation kind supplies the existing activity readers; ordinary input
 checks translation and one relaxed activation load before eligibility, staging
 or focus work. The inactive path passes the invocation by reference and

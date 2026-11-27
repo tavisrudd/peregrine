@@ -442,6 +442,22 @@ pub(super) enum ResolvedMap {
     Fallback(Mode),
 }
 
+/// A resolved invocation retained across a command wait.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ResolvedCommand {
+    pub command: Command,
+    pub shift_translated: bool,
+}
+
+impl From<Command> for ResolvedCommand {
+    fn from(command: Command) -> Self {
+        Self {
+            command,
+            shift_translated: false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct ResolutionEvidence {
     pub map: ResolvedMap,

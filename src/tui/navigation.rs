@@ -32,7 +32,7 @@ use super::buffer_store::{
 };
 #[cfg(test)]
 use super::file_link_bytes;
-use super::keymap::Command;
+use super::keymap::ResolvedCommand;
 use super::{
     App, FileLink, FileMark, FoldReturn, GlobalMarkRing, Mark, SourceView, ViewMode,
     async_open::{
@@ -48,6 +48,7 @@ use super::{
 };
 use crate::command_name::NameDisplay;
 use crate::navigation_target::{InitialTarget, JumpTarget};
+use crossterm::event::KeyEvent;
 pub(in crate::tui) mod buffer_list;
 mod kill;
 mod readiness;
@@ -1035,10 +1036,9 @@ pub(super) struct Navigation {
     /// A command that changes folds, drawers or narrowing, given while the
     /// document was staging ([`Navigation::staging`]); it runs once the
     /// stage lands, and input given after it waits behind it.
-    pub(super) stage_wait: Option<Command>,
-    pub(super) stage_wait_shift_translated: bool,
+    pub(super) stage_wait: Option<ResolvedCommand>,
     /// Original event for a keyed cursor or window command in the wait slot.
-    stage_wait_key: Option<crossterm::event::KeyEvent>,
+    stage_wait_key: Option<KeyEvent>,
     pub(super) partial_zoom: bool,
     pub(super) fold_return: Option<FoldReturn>,
     pub(super) global_marks: GlobalMarkRing,
@@ -1533,7 +1533,6 @@ impl Navigation {
             switched_source: None,
             stage_rx,
             stage_wait: None,
-            stage_wait_shift_translated: false,
             stage_wait_key: None,
             partial_zoom,
             fold_return: None,
@@ -1604,22 +1603,19 @@ impl Navigation {
 
     pub(super) fn wait_for_stage(
         &mut self,
-        command: Command,
-        key: Option<crossterm::event::KeyEvent>,
+        command: impl Into<ResolvedCommand>,
+        key: Option<KeyEvent>,
     ) {
         super::interaction_context::disposition(
             crate::event_trace::InputDispositionKind::Deferred,
             Some("document-stage"),
         );
         debug_assert!(self.stage_wait.is_none());
-        self.stage_wait = Some(command);
+        self.stage_wait = Some(command.into());
         self.stage_wait_key = key;
-        self.stage_wait_shift_translated = false;
     }
 
-    pub(super) fn take_stage_wait(
-        &mut self,
-    ) -> Option<(Command, Option<crossterm::event::KeyEvent>)> {
+    pub(super) fn take_stage_wait(&mut self) -> Option<(ResolvedCommand, Option<KeyEvent>)> {
         let key = self.stage_wait_key.take();
         self.stage_wait.take().map(|command| (command, key))
     }

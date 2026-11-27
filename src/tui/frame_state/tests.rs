@@ -257,7 +257,7 @@ fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
 
     input.snapshot_refresh_pending = true;
     input.interaction_timing.snapshot_ready = true;
-    input.deferred_command = Some(ViewCommand::InteractionStats);
+    input.deferred_command = Some(ViewCommand::InteractionStats.into());
     let cancel = InputEvent::observed(
         Event::Key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL)),
         super::super::interaction_statistics::Kind::Key,
@@ -268,7 +268,7 @@ fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
     assert!(!input.interaction_timing.snapshot_ready);
     assert!(input.deferred_command.is_none());
     input.snapshot_refresh_pending = true;
-    input.deferred_command = Some(ViewCommand::OtherWindow);
+    input.deferred_command = Some(ViewCommand::OtherWindow.into());
     assert!(
         input
             .input_after_snapshot(InputEvent::synthetic(Event::Key(KeyEvent::new(
@@ -277,7 +277,10 @@ fn stats_refresh_holds_original_inputs_until_adoption_and_allows_interrupt() {
             ),)))
             .is_some()
     );
-    assert_eq!(input.deferred_command, Some(ViewCommand::OtherWindow));
+    assert_eq!(
+        input.deferred_command.map(|d| d.command),
+        Some(ViewCommand::OtherWindow)
+    );
 }
 
 #[test]
@@ -622,7 +625,7 @@ fn early_cancel_is_not_replaced_by_deferred_acceptance() {
         &crate::mode::DIRECTORY_MODE,
         &[KeyMode::Minibuffer, KeyMode::EntrySearch],
     );
-    frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+    frame.input.deferred_command = Some(ViewCommand::MenuAccept.into());
     frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
         KeyCode::Null,
         KeyModifiers::NONE,
@@ -650,7 +653,7 @@ fn early_cancel_is_not_replaced_by_deferred_acceptance() {
             ViewCommand::Help,
         ),
     ] {
-        frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+        frame.input.deferred_command = Some(ViewCommand::MenuAccept.into());
         frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
             KeyCode::Null,
             KeyModifiers::NONE,
@@ -663,7 +666,7 @@ fn early_cancel_is_not_replaced_by_deferred_acceptance() {
         );
         assert!(frame.input.deferred_event.is_none());
     }
-    frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+    frame.input.deferred_command = Some(ViewCommand::MenuAccept.into());
     for event in [
         Event::Key(KeyEvent::new_with_kind(
             KeyCode::Enter,
@@ -679,14 +682,17 @@ fn early_cancel_is_not_replaced_by_deferred_acceptance() {
         }),
     ] {
         assert!(!frame.input.interrupt_acceptance(&event, false));
-        assert_eq!(frame.input.deferred_command, Some(ViewCommand::MenuAccept));
+        assert_eq!(
+            frame.input.deferred_command.map(|d| d.command),
+            Some(ViewCommand::MenuAccept)
+        );
     }
     assert!(!frame.input.interrupt_acceptance(
         &Event::Key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
         true
     ));
     // A deferred event taken early by pacing still consumes its command.
-    frame.input.deferred_command = Some(ViewCommand::BuryBuffer);
+    frame.input.deferred_command = Some(ViewCommand::BuryBuffer.into());
     assert_eq!(
         frame
             .input
@@ -704,7 +710,7 @@ fn unkeyed_continuation_keeps_held_input_and_cancels_once() {
         .input
         .typeahead
         .push_back(InputEvent::synthetic(held.clone()));
-    frame.input.deferred_command = Some(ViewCommand::OtherWindow);
+    frame.input.deferred_command = Some(ViewCommand::OtherWindow.into());
     assert!(frame.input.has_deferred_input());
     assert_eq!(frame.input.deferred_event, None);
     let (command, allocations) =
@@ -716,7 +722,7 @@ fn unkeyed_continuation_keeps_held_input_and_cancels_once() {
         Some(&InputEvent::synthetic(held.clone()))
     );
     assert_eq!(frame.input.take_unkeyed_command(), None);
-    frame.input.deferred_command = Some(ViewCommand::MenuAccept);
+    frame.input.deferred_command = Some(ViewCommand::MenuAccept.into());
     frame.input.cancel_deferred(ViewCommand::MenuAccept);
     assert!(!frame.input.has_deferred_input());
     assert_eq!(
@@ -725,13 +731,16 @@ fn unkeyed_continuation_keeps_held_input_and_cancels_once() {
     );
 
     // A genuine key remains paired until event admission consumes it.
-    frame.input.deferred_command = Some(ViewCommand::OtherWindow);
+    frame.input.deferred_command = Some(ViewCommand::OtherWindow.into());
     frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
         KeyCode::Char('o'),
         KeyModifiers::CONTROL,
     ))));
     assert_eq!(frame.input.take_unkeyed_command(), None);
-    assert_eq!(frame.input.deferred_command, Some(ViewCommand::OtherWindow));
+    assert_eq!(
+        frame.input.deferred_command.map(|d| d.command),
+        Some(ViewCommand::OtherWindow)
+    );
 }
 
 /// Frames in most tests use a 40-column window minimum, a configured
@@ -785,7 +794,6 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             window_wait: None,
             deferred_command: None,
             shift_translated: false,
-            deferred_shift_translation: None,
             pending_search_command: None,
             pending_search_commands: VecDeque::with_capacity(MAX_TYPEAHEAD),
             executing_search_command: None,
@@ -2457,7 +2465,7 @@ fn zoxide_finish_in_a_pick_accepts_without_opening_a_listing() {
 fn entry_replacement_revokes_explicit_standalone_deferred_acceptance() {
     let fixture = Fixture::new("zoxide-deferred");
     let mut runtime = session(&fixture, 100);
-    runtime.frame.input.deferred_command = Some(ViewCommand::PickerAccept);
+    runtime.frame.input.deferred_command = Some(ViewCommand::PickerAccept.into());
     runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(KeyEvent::new(
         KeyCode::Null,
         KeyModifiers::NONE,
@@ -3302,7 +3310,10 @@ fn staged_edge_arrows_replay_the_original_event_and_batch_followers() {
                     cursor_dispatch::replay_stage_command(&mut waited);
                 });
                 assert_eq!(allocations, 0, "stage admission and blocked replay");
-                assert_eq!(waited.navigation.stage_wait, Some(command));
+                assert_eq!(
+                    waited.navigation.stage_wait.map(|d| d.command),
+                    Some(command)
+                );
                 assert!(waited.frame.input.deferred_event.is_none());
                 assert!(waited.frame.input.pending_cursor.is_none());
                 assert_eq!(waited.frame.input.typeahead.len(), count - 1);
@@ -3313,7 +3324,15 @@ fn staged_edge_arrows_replay_the_original_event_and_batch_followers() {
                     cursor_dispatch::replay_stage_command(&mut waited);
                 });
                 assert_eq!(allocations, 0, "landed stage replay");
-                assert_eq!(waited.frame.input.deferred_command.take(), Some(command));
+                assert_eq!(
+                    waited
+                        .frame
+                        .input
+                        .deferred_command
+                        .take()
+                        .map(|d| d.command),
+                    Some(command)
+                );
                 let mut replay = waited.frame.input.deferred_event.take().unwrap();
                 assert_eq!(replay.event, Event::Key(original));
                 assert!(replay.stamp.is_none());
@@ -3354,7 +3373,12 @@ fn stage_window_replay_keeps_modifiers_and_clears_the_event() {
         .wait_for_stage(ViewCommand::OtherWindow, Some(original));
     cursor_dispatch::replay_stage_command(&mut runtime);
     assert_eq!(
-        runtime.frame.input.deferred_command.take(),
+        runtime
+            .frame
+            .input
+            .deferred_command
+            .take()
+            .map(|d| d.command),
         Some(ViewCommand::OtherWindow)
     );
     assert_eq!(
@@ -3712,11 +3736,14 @@ fn a_motion_given_while_an_unfold_stages_waits_for_it() {
         let mut batched = overview(&shifttab);
         shifttab(&mut batched);
         run_cursor_fixture(&mut batched, ViewCommand::LineDown, Some(down));
-        assert_eq!(batched.navigation.stage_wait, Some(ViewCommand::LineDown));
+        assert_eq!(
+            batched.navigation.stage_wait.map(|d| d.command),
+            Some(ViewCommand::LineDown)
+        );
         assert!(batched.frame.input.pending_cursor.is_none());
         land_stage(&mut batched);
         // The loop replays the waiting command by name once the stage lands.
-        let waiting = batched.navigation.stage_wait.take().unwrap();
+        let waiting = batched.navigation.stage_wait.take().unwrap().command;
         dispatch_and_drain(
             &mut batched,
             waiting,
@@ -5130,7 +5157,7 @@ fn a_press_on_the_divider_runs_whatever_its_binding_names() {
     assert!(session.divider_input(mouse(MouseEventKind::Down(Left), 60, 5)));
     assert!(session.frame.input.drag.is_none());
     assert_eq!(
-        session.frame.input.deferred_command,
+        session.frame.input.deferred_command.map(|d| d.command),
         Some(ViewCommand::OtherWindow)
     );
     std::assert_matches!(
@@ -5770,11 +5797,11 @@ fn frame_preview_adoption_preserves_an_unkeyed_deferred_command() {
     picker.preview.wait_loaded();
     picker.preview.pending_accept = true;
     session.frame.input.overlay = Overlay::MarkPicker(Box::new(picker));
-    session.frame.input.deferred_command = Some(ViewCommand::Recenter);
+    session.frame.input.deferred_command = Some(ViewCommand::Recenter.into());
     assert!(session.frame.input.deferred_event.is_none());
     assert!(!admit_frame_previews(&mut session));
     assert_eq!(
-        session.frame.input.deferred_command,
+        session.frame.input.deferred_command.map(|d| d.command),
         Some(ViewCommand::Recenter)
     );
     assert!(session.frame.input.deferred_event.is_none());
@@ -7315,7 +7342,7 @@ fn a_window_change_waiting_for_an_open_preserves_named_and_keyed_intent() {
         assert_eq!(allocations, 0);
         assert!(session.frame.input.window_wait.is_none());
         assert_eq!(
-            session.frame.input.deferred_command,
+            session.frame.input.deferred_command.map(|d| d.command),
             Some(ViewCommand::OtherWindow)
         );
         assert_eq!(
@@ -9161,8 +9188,10 @@ fn shift_selection_deferred_translation_belongs_to_its_command_event() {
     let input = &mut frame.input;
     input.keymap.set_modes(&ORG_MODE, &[]);
     let shifted = KeyEvent::new(KeyCode::Down, KeyModifiers::SHIFT);
-    input.deferred_command = Some(ViewCommand::LineDown);
-    input.deferred_shift_translation = Some((ViewCommand::LineDown, true));
+    input.deferred_command = Some(ResolvedCommand {
+        command: ViewCommand::LineDown,
+        shift_translated: true,
+    });
     let plain = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
     assert_eq!(
         input.resolve_key(plain, false),
@@ -9170,24 +9199,29 @@ fn shift_selection_deferred_translation_belongs_to_its_command_event() {
     );
     assert!(!input.shift_translated);
     assert_eq!(
-        input.deferred_shift_translation,
-        Some((ViewCommand::LineDown, true))
+        input.deferred_command,
+        Some(ResolvedCommand {
+            command: ViewCommand::LineDown,
+            shift_translated: true
+        })
     );
     assert_eq!(
         input.resolve_key(shifted, true),
         KeyResolution::Command(ViewCommand::LineDown)
     );
     assert!(input.shift_translated);
-    assert!(input.deferred_shift_translation.is_none());
+    assert!(input.deferred_command.is_none());
     assert_eq!(
         input.resolve_key(plain, false),
         KeyResolution::Command(ViewCommand::ForwardChar)
     );
     assert!(!input.shift_translated);
-    input.deferred_command = Some(ViewCommand::LineDown);
-    input.deferred_shift_translation = Some((ViewCommand::LineDown, true));
+    input.deferred_command = Some(ResolvedCommand {
+        command: ViewCommand::LineDown,
+        shift_translated: true,
+    });
     input.cancel_deferred(ViewCommand::LineDown);
-    assert!(input.deferred_shift_translation.is_none());
+    assert!(input.deferred_command.is_none());
 }
 
 #[test]

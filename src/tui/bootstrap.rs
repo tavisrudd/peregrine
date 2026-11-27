@@ -4,8 +4,8 @@
 use super::{
     App, Canvas, FileLink, FrameTimer, InitialTarget, JumpTarget, Keymap, LinkPulse, MessageLog,
     Navigation, Overlay, PageRamp, PositionNotice, ResolvedSource, ScreenSize, SourceView,
-    UiOutput, ViewCommand, WheelRamp, WorkerJob, announce_duplicate_id, announce_face_problems,
-    async_open, buffer, config, disk_log, display_home_path, document_title, entry_view, external,
+    UiOutput, WheelRamp, WorkerJob, announce_duplicate_id, announce_face_problems, async_open,
+    buffer, config, disk_log, display_home_path, document_title, entry_view, external,
     fatal_signal, file_monitor, frame_state, frontend, initial_source_mark, key_input,
     large_file_section, navigation, panic_report, pick_invocation, run_core, spawn_named,
     stage_ends, terminal_region, which_key, window, zoom_source_section,
@@ -1078,7 +1078,7 @@ pub(super) fn initialize<'a>(
     let wheel_window = None;
     let page_ramp = PageRamp::default();
     let deferred_event: Option<super::interaction_input::InputEvent> = None;
-    let deferred_command: Option<ViewCommand> = None;
+    let deferred_command = None;
     // The launch spelling, as loaded; no UI-thread path resolution.
     let start_path = path.to_owned();
     let root_path = entry_launch.as_ref().map_or_else(
@@ -1229,7 +1229,6 @@ pub(super) fn initialize<'a>(
                 window_wait: None,
                 deferred_command,
                 shift_translated: false,
-                deferred_shift_translation: None,
                 pending_cursor: None,
                 pending_search_command: None,
                 pending_search_commands: VecDeque::with_capacity(

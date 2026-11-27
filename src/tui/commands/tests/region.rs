@@ -3,6 +3,7 @@ use crate::mode::DIRECTORY_MODE;
 use crate::tui::cursor_dispatch::{replay_stage_command, run as run_cursor};
 use crate::tui::entry_view::Opening;
 use crate::tui::frame_present::{self, PresentFacets};
+use crate::tui::frame_state::SearchCommandOwner;
 use crate::tui::mark_picker::{MarkPicker, Ring};
 use crate::tui::navigation::{Leave, Return, Visit};
 use crate::tui::presenter::clipboard_sequence;
@@ -523,7 +524,10 @@ fn shift_selection_waits_for_the_staged_document_before_activation() {
         runtime.frame.input.admit_controller();
         locals.run(&mut runtime, command, invocation).unwrap();
         assert!(!marks.active(), "no activation against staged preview");
-        assert_eq!(runtime.navigation.stage_wait, Some(command));
+        assert_eq!(
+            runtime.navigation.stage_wait.map(|d| d.command),
+            Some(command)
+        );
         assert!(
             runtime
                 .navigation
@@ -674,7 +678,10 @@ fn unshifted_paragraph_stage_replay_through_execute_keeps_its_landing() {
                 None
             );
             replay_stage_command(&mut runtime);
-            assert_eq!(runtime.navigation.stage_wait, Some(command));
+            assert_eq!(
+                runtime.navigation.stage_wait.map(|d| d.command),
+                Some(command)
+            );
             assert_eq!(runtime.navigation.selected_view().character_hit(), origin);
             assert!(runtime.frame.input.deferred_command.is_none());
             runtime.navigation.stage_rx = None;
@@ -744,7 +751,10 @@ fn shift_selection_held_cursor_does_not_stamp_an_absent_stage_wait() {
         "the held run does not create a separate stage wait"
     );
     assert!(
-        !runtime.navigation.stage_wait_shift_translated,
+        !runtime
+            .navigation
+            .stage_wait
+            .is_some_and(|d| d.shift_translated),
         "translation belongs only to an actual stage wait"
     );
     assert!(
@@ -840,6 +850,94 @@ fn region_copy_alt_w_consumes_a_temporary_shift_selection() {
             assert!(!marks.active());
             assert!(!marks.temporary());
             assert!(marks.last().is_some());
+        }
+    }
+}
+
+#[test]
+fn shift_selection_pending_search_release_extends_the_region() {
+    for create in [session, rust_session] {
+        for width in [100, 54] {
+            let fixture = Fixture::new("shift-search-release");
+            let mut runtime = create(&fixture, width);
+            let mut locals = Locals::new(&runtime);
+            let origin = runtime.navigation.selected_view().command_mark().unwrap();
+            let marks = runtime
+                .navigation
+                .selected_view()
+                .region_marks()
+                .unwrap()
+                .clone();
+            let owner = SearchCommandOwner {
+                runtime: runtime
+                    .navigation
+                    .displayed_identity
+                    .as_ref()
+                    .unwrap()
+                    .runtime()
+                    .unwrap(),
+                window: runtime.navigation.selected_window_ref(),
+                generation: 1,
+            };
+            let key = KeyEvent::new(KeyCode::End, KeyModifiers::SHIFT);
+            assert_eq!(
+                runtime.frame.input.resolve_key(key, false),
+                Resolution::Command(Command::End)
+            );
+            assert!(runtime.frame.input.shift_translated);
+            runtime
+                .frame
+                .input
+                .hold_search_command(owner, Command::End, Event::Key(key), false);
+            assert!(
+                !runtime
+                    .frame
+                    .input
+                    .release_search_command(Some(owner), false)
+            );
+            assert!(!marks.active());
+            let plain = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
+            assert_eq!(
+                runtime.frame.input.resolve_key(plain, false),
+                Resolution::Command(Command::ForwardChar)
+            );
+            assert!(!runtime.frame.input.shift_translated);
+            assert!(
+                runtime
+                    .frame
+                    .input
+                    .release_search_command(Some(owner), true)
+            );
+            let mut event = runtime.frame.input.deferred_event.take().unwrap();
+            assert_eq!(event.event, Event::Key(key));
+            runtime.frame.input.admit_input(&mut event);
+            assert_eq!(
+                runtime.frame.input.resolve_key(key, true),
+                Resolution::Command(Command::End)
+            );
+            let shift_translated = runtime.frame.input.shift_translated;
+            assert!(shift_translated);
+            locals
+                .run(
+                    &mut runtime,
+                    Command::End,
+                    Invocation {
+                        key: Some(key),
+                        shift_translated,
+                        ..named()
+                    },
+                )
+                .unwrap();
+            assert!(marks.active());
+            assert_eq!(marks.last(), Some(origin.clone()));
+            assert!(
+                !runtime
+                    .navigation
+                    .selected_view()
+                    .command_mark()
+                    .unwrap()
+                    .same_location(&origin)
+            );
         }
     }
 }

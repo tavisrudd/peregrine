@@ -3892,7 +3892,7 @@ fn selected_body_mouse(
         }) {
             // A button runs its named command as a key bound to that command would.
             if let Some(command) = view.prepared_button(byte, &runtime.registry) {
-                runtime.frame.input.deferred_command = Some(command);
+                runtime.frame.input.deferred_command = Some(command.into());
                 runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                     KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
                 )));
@@ -5123,7 +5123,7 @@ fn poll_frontend_requests(
                                 .interaction_timing
                                 .continue_event(context.event_id);
                         }
-                        runtime.frame.input.deferred_command = Some(command);
+                        runtime.frame.input.deferred_command = Some(command.into());
                         runtime.frame.input.deferred_event = Some(InputEvent::synthetic(
                             Event::Key(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE)),
                         ));
@@ -5292,11 +5292,12 @@ fn poll_entry_early(
             && !runtime.frame.input.has_deferred_input()
             && entries.take_pending_accept()
         {
-            runtime.frame.input.deferred_command =
-                Some(runtime.navigation.primary.pick_invocation.as_mut().map_or(
+            runtime.frame.input.deferred_command = Some(Into::into(
+                runtime.navigation.primary.pick_invocation.as_mut().map_or(
                     ViewCommand::MenuAccept,
                     pick_invocation::Invocation::pending_command,
-                ));
+                ),
+            ));
             runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                 KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
             )));
@@ -5416,7 +5417,7 @@ fn dispatch_shared_paste(runtime: &mut frame_state::SessionRuntime, text: &str) 
                         .input
                         .release_search_command(state.map(|(owner, _)| owner), false);
                 } else {
-                    runtime.frame.input.deferred_command = Some(command);
+                    runtime.frame.input.deferred_command = Some(command.into());
                     runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                         KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
                     )));
@@ -5572,7 +5573,7 @@ fn run_core_loop(
                                 .accept_snapshot(snapshot)
                         {
                             runtime.frame.input.deferred_command =
-                                Some(ViewCommand::InteractionStats);
+                                Some(ViewCommand::InteractionStats.into());
                         } else {
                             runtime.frame.input.snapshot_refresh_pending = false;
                             runtime.frame.input.interaction_timing.cancel_snapshot();
@@ -5808,7 +5809,7 @@ fn run_core_loop(
                         // reclassify it as a fold-return command.
                         mark_state::pop(runtime.navigation.selected_view_mut());
                     } else {
-                        runtime.frame.input.deferred_command = Some(command);
+                        runtime.frame.input.deferred_command = Some(command.into());
                         runtime.frame.input.deferred_event =
                             key.map(|key| InputEvent::synthetic(Event::Key(key)));
                     }
@@ -6357,7 +6358,8 @@ fn run_core_loop(
                                             .frame
                                             .input
                                             .keymap
-                                            .mouse_command(keymap::PointerArea::Body, mouse);
+                                            .mouse_command(keymap::PointerArea::Body, mouse)
+                                            .map(Into::into);
                                     }
                                 }
                             }
@@ -7061,7 +7063,9 @@ fn run_core_loop(
                 }) && runtime.frame.input.interaction_timing.snapshot_ready
                 {
                     runtime.frame.input.interaction_timing.cancel_snapshot();
-                    if runtime.frame.input.deferred_command == Some(ViewCommand::InteractionStats) {
+                    if runtime.frame.input.deferred_command.map(|d| d.command)
+                        == Some(ViewCommand::InteractionStats)
+                    {
                         runtime.frame.input.deferred_command = None;
                     }
                 }

@@ -1048,7 +1048,7 @@ fn named_companion_accept_waits_for_viewport_adoption_and_relands_selection() {
                 None,
             )
             .unwrap();
-            assert_eq!(nav.stage_wait, Some(command));
+            assert_eq!(nav.stage_wait.map(|d| d.command), Some(command));
             assert_eq!(nav.app.companion().unwrap().previewed, Some(1));
             window::synchronize_companion(&mut nav.app);
             let next = nav.stage_rx.take().unwrap().recv().unwrap();
@@ -1109,7 +1109,10 @@ fn contents_hide_waits_for_staged_geometry_before_hiding() {
         )
         .unwrap()
     );
-    assert_eq!(nav.stage_wait, Some(ViewCommand::HideTree));
+    assert_eq!(
+        nav.stage_wait.map(|d| d.command),
+        Some(ViewCommand::HideTree)
+    );
     assert!(nav.app.companion().unwrap().shown);
 
     window::synchronize_companion(&mut nav.app);

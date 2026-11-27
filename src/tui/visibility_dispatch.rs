@@ -240,7 +240,10 @@ pub(super) fn run_waiting_command(
     if nav.staging() {
         return (false, None);
     }
-    match nav.take_stage_wait() {
+    match nav
+        .take_stage_wait()
+        .map(|(resolved, key)| (resolved.command, key))
+    {
         Some((command, _)) if command.companion_action() => {
             window::companion_command(nav.selected_view_mut(), command);
             (true, None)

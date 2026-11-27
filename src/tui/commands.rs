@@ -1092,7 +1092,7 @@ mod diagnostics {
             .window_showing_resource(Path::new(crate::mode::INTERACTION_STATS_PATH), None)
             == Some(runtime.navigation.selected_window_ref())
         {
-            runtime.frame.input.deferred_command = Some(ViewCommand::InteractionStats);
+            runtime.frame.input.deferred_command = Some(ViewCommand::InteractionStats.into());
             runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                 KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
             )));
@@ -1158,7 +1158,7 @@ mod view {
             .app
             .prepared_button_at_point(&runtime.registry)
         {
-            runtime.frame.input.deferred_command = Some(command);
+            runtime.frame.input.deferred_command = Some(command.into());
             runtime.frame.input.deferred_event = Some(InputEvent::synthetic(Event::Key(
                 KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
             )));
