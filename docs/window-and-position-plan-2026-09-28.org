@@ -1707,6 +1707,14 @@ and colour follow the source-view wrap sigil under card C895).
   mouse click in the body deactivates an active region and moves point; a
   Shift click extends the region to the clicked position instead
   ([[file:../notes/C1441/index.org][C1441]]).
+- <<decision-region-copy-tables>> User decision, 2026-11-26: =M-w= copies a
+  rendered table with a tab between cells and a newline per row, and keeps
+  nested-list indentation as spaces
+  ([[file:../notes/C1439/index.org][C1439]]).
+- <<decision-multi-click-units>> User decision, 2026-11-26: in the body, a
+  double click selects the sexp at the click, as Emacs does, and a triple
+  click selects the rendered line, up to the next rendered line break
+  ([[file:../notes/C1473/index.org][C1473]]).
 - <<decision-vc-status>> User decision, 2026-11-24: directory mode shows
   version-control status, Git first behind an interface open to other
   systems ([[file:../notes/C1435/report--vc-status-design.org][the

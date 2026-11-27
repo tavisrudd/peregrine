@@ -16,7 +16,7 @@
   Agent: opus-5.5-medium
   Session-ID: ec1c91ca-356d-4376-a5aa-3ce7dcb94adb
 :END:
-#+title: C1473 — Double-click word and triple-click line selection in the body
+#+title: C1473 — Double-click sexp and triple-click line selection in the body
 #+date: 2026-11-25
 #+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
 
@@ -36,14 +36,18 @@ special in the body (the tree keeps its own double click).
 Why it matters: the region design (=decision-region=) asks for double click
 to select a word and triple click a line, as in Emacs and every terminal.
 
-Target: a double click selects the word under the pointer and a triple click
-selects a line, each as a temporary region extendable by a drag, using the
-click counter C1441 moves to the frame. Open question for Tavis: what "line"
-means in rendered text. Selection follows what is rendered, and a filled Org
-paragraph or a soft-wrapped line spans several screen rows, while =C-a= and
-=C-e= are row-based. The candidates are the screen row, the rendered logical
-line (up to the next rendered line break), or the source line; no generic
-logical-line boundary exists today.
+Target (Tavis, 2026-11-26, window plan =decision-multi-click-units=): a
+double click selects the sexp at the click, as Emacs does, and a triple click
+selects the rendered line, up to the next rendered line break (a filled Org
+paragraph or a soft-wrapped line spans several screen rows; =C-a= and =C-e=
+stay row-based). Each is a temporary region extendable by a drag, using the
+click counter C1441 moves to the frame. In Emacs a double click selects the
+symbol or word under the pointer, and on an opening or closing delimiter or a
+string quote the whole balanced expression. No sexp motion or bounds owner
+exists in peregrine today, and no generic rendered-line boundary either; the
+plan names one owner for each, answered by the major mode (source modes can
+use their tree-sitter tree, Org and Markdown their rendered delimiters), not
+a per-view copy.
 
 Reuse: the shared click counter and drag owner from C1441, the existing word
 motion in =src/tui/cursor_motion.rs= (its =word()= and continuations) for
@@ -59,11 +63,12 @@ to keep C1441 to drag, click and link-release behaviour.
 :ADDED: [2026-11-25 Wed 19:02]
 :END:
 
-Allowed paths: =src/tui/cursor_motion.rs= (a word-bounds-at-cell entry over
-the existing word motion), the line boundary owner chosen with Tavis, the
-body mouse commands from C1441, their tests, =docs/guide/navigation.md=.
+Allowed paths: =src/tui/cursor_motion.rs= (bounds-at-cell entries over the
+existing motion owners), the sexp and rendered-line bounds owners the
+approved plan names, the body mouse commands from C1441, their tests,
+=docs/guide/navigation.md=.
 
-Gate: Tavis's answer on "line" recorded; double and triple click in Org,
+Gate: double and triple click in Org,
 Markdown and source at 100 and 54 columns, extended by drag; tests that fail
 on main.
 
@@ -73,4 +78,8 @@ on main.
 :ADDED: [2026-11-25 Wed 19:02]
 :END:
 
-Ask Tavis the line question first; then plan.
+Tavis answered on 2026-11-26 (=decision-multi-click-units=): double click
+selects the sexp, triple click the rendered line. Plan first: name the one
+owner for sexp bounds at a cell (a major-mode capability answered by
+tree-sitter in source modes and by rendered delimiters, symbols and words in
+Org and Markdown) and for rendered-line bounds; Opus plan review before code.

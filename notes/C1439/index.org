@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1439
 :LANE:     peregrine
-:TODO_STATE: WAITING
+:TODO_STATE: TODO
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -61,6 +61,10 @@ CLOCK: [2026-11-26 Thu 15:50]--[2026-11-26 Thu 16:16] => 0:26
   Session-ID: 01a219f0-d901-7643-9849-b3b743e0dd00
 - Card state STARTED → WAITING [2026-11-26 Thu 16:25]
   Note: Core landed (95baa5a9a..3fd04e66d); table-cell and nested-list copy rule awaits Tavis (provisional rule in copy_span)
+  Agent: opus-5.5-medium
+  Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
+- Card state WAITING → TODO [2026-11-26 Thu 17:16]
+  Note: Tavis answered the table rule (decision-region-copy-tables)
   Agent: opus-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f
 :END:
@@ -123,6 +127,12 @@ C1438.
 :ID: org:01a20fc8-05fa-73a8-8999-7412026d6926
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+
+Tavis's answer, 2026-11-26 (window plan =decision-region-copy-tables=): a
+rendered table copies with a tab between cells and a newline per row, and
+nested-list indentation stays as spaces. Remaining work: replace the
+provisional rule in =copy_span= with this one, with table and nested-list
+fixtures at 100 and 54 columns. The landed core is on main (C1439 waiting).
 
 ** Plan
 :PROPERTIES:
