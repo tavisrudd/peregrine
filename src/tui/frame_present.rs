@@ -24,8 +24,12 @@ pub(super) struct StartupAdmission<'a, 'files> {
     pub path: &'a Path,
 }
 
+pub(super) enum PresentedPointer {
+    Link(buffer::SelectedLink),
+    Drag,
+}
 pub(super) struct PresentedOutcome {
-    pub link: Option<buffer::SelectedLink>,
+    pub link: Option<PresentedPointer>,
     pub flushed_at: Instant,
     pub startup_buffers: Option<navigation::StartupBuffers>,
 }
@@ -766,16 +770,6 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     let serial = frame.display.presenter.presented_serial();
     commit_preview_paints(navigation, frame, serial, flushed_at);
     frame.display.presented = layout;
-    if frame.input.deferred_event.is_none()
-        && matches!(
-            frame.input.replay_after_present.as_ref(),
-            Some(frame_state::ReplayAfterPresent::Press(_))
-        )
-        && let Some(frame_state::ReplayAfterPresent::Press(event)) =
-            frame.input.replay_after_present.take()
-    {
-        frame.input.deferred_event = Some(super::interaction_input::InputEvent::synthetic(event));
-    }
     let wait = frame.display.timer.wait;
     if let Some(outlier) = frame.display.timer.presented(writing, Instant::now()) {
         // Over budget: to `*log*` only, never the echo area.
@@ -796,7 +790,7 @@ pub(super) fn publish<Storage: AsRef<FrameScratch>>(
     let startup_buffers = startup.and_then(|startup| startup.extras.after_present(startup.path));
     super::preparation::prepare_tree_width(navigation, !frame.input.overlay.is_none());
     frame.display.redraw.clear();
-    let link = frame.take_presented_link(navigation, layout);
+    let link = frame.take_presented_pointer(navigation, layout);
     Ok(PresentedOutcome {
         link,
         flushed_at: flushed_at.expect("successful presentation reports its flush"),

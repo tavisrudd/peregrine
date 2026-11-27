@@ -1491,11 +1491,15 @@ a failed restoration names the affected window and buffer in the echo area.
 A plain body click moves point and deactivates any active region, including
 one set with `C-SPC`. Drag from body text to select a temporary region. The
 selection extends to painted text only and stays active after release. Hold the
-pointer at or beyond the top or bottom body edge to scroll one row every
-50 ms. Each new selection endpoint waits for that row to be painted.
+pointer outside the top or bottom body row to scroll one row every 50 ms.
+When the body touches the terminal boundary, its edge row also scrolls.
+Dragging sideways on any other body row does not scroll. Each new selection endpoint waits for that row to be painted.
 Release, another interaction or a document boundary stops edge scrolling.
-`core/mouse-drag-region` owns the body gesture; `core/mouse-set-point` moves
-point without starting a drag. Plain keyboard motion keeps an explicit
+The body press and motion bindings run `core/mouse-drag-region`; the release
+binding runs `core/mouse-set-point`, finishing the gesture while retaining its
+selection. Rebinding any of these events runs the chosen command. Invoking
+`core/mouse-set-point` on a fresh body position moves point without starting
+a drag. Plain keyboard motion keeps an explicit
 `C-SPC` region active.
 
 Body links and Org anchor backlinks act on button release without a drag.

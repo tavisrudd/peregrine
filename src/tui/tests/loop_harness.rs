@@ -901,13 +901,14 @@ fn scripted_key_and_click_keep_the_dispatch_owner() {
         .next_back()
         .expect("the link release");
     assert_ne!(release_id, link_id);
+    assert_trace_command(&records, release_id, tui::ViewCommand::MouseSetPoint);
     assert_trace_command(&records, release_id, tui::ViewCommand::MouseFollowLink);
     assert_trace_resources(
         &records,
         release_id,
         ResourceRole::OwnerAtDispatch,
         &path,
-        1,
+        2,
     );
     assert_trace_resources(&records, link_id, ResourceRole::OwnerAtDispatch, &path, 3);
     assert_trace_resources(

@@ -4,7 +4,7 @@ use crate::glyph_width::visible_width;
 use crate::test_fixtures::REGION_CARD;
 use crate::document::generated::Region;
 use crate::tui::highlight_excerpt;
-use super::super::frame_present::{self, PresentFacets};
+use super::super::frame_present::{self, PresentFacets, PresentedPointer};
 use std::{io, ops::Range, time::Instant};
 
 use crate::tui::tests::support::TestOutput;
@@ -326,7 +326,7 @@ fn captured_parked_link_is_consumed_only_after_its_origin_is_presented() {
                 "changed source proof must revoke link"
             );
         } else {
-            let link = outcome.link.expect("the captured link remains eligible");
+            let PresentedPointer::Link(link) = outcome.link.expect("the captured link remains eligible") else { panic!("a link replay"); };
             assert_eq!(link.target, "https://example.com/x");
         }
         assert!(session.frame.input.replay_after_present.is_none());

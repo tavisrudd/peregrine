@@ -438,17 +438,23 @@ fn document_link_pointer_command_obeys_scope_and_binding_removal() {
                 ..click
             }
         ),
-        Some(Command::MouseFollowLink)
+        Some(Command::EditInEditor)
     );
-    for modifiers in [
-        KeyModifiers::SHIFT,
-        KeyModifiers::CONTROL | KeyModifiers::SHIFT | KeyModifiers::ALT,
-        KeyModifiers::META,
-        KeyModifiers::SUPER | KeyModifiers::HYPER,
+    for (modifiers, command) in [
+        (KeyModifiers::SHIFT, Command::MouseExtendRegion),
+        (
+            KeyModifiers::CONTROL | KeyModifiers::SHIFT | KeyModifiers::ALT,
+            Command::EditInEditor,
+        ),
+        (KeyModifiers::META, Command::EditInEditor),
+        (
+            KeyModifiers::SUPER | KeyModifiers::HYPER,
+            Command::MouseFollowLink,
+        ),
     ] {
         assert_eq!(
             map.mouse_command(PointerArea::DocumentLink, MouseEvent { modifiers, ..click }),
-            Some(Command::MouseFollowLink)
+            Some(command)
         );
     }
     assert_eq!(

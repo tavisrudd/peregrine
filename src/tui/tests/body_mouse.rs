@@ -72,6 +72,14 @@ fn k(ms: u64, code: KeyCode, modifiers: KeyModifiers) -> Step {
 
 /// Run `steps` on the Org fixture and return its frames and checkpoints.
 fn run_document(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<usize>) {
+    run_document_configured(name, steps, |_| {})
+}
+
+fn run_document_configured(
+    name: &str,
+    steps: Vec<Step>,
+    configure: impl FnOnce(&mut tui::frame_state::SessionRuntime),
+) -> (Rc<RefCell<TestOutput>>, Vec<usize>) {
     let text = document_text();
     let fixture = crate::test_fixtures::FixtureDir::new(&[
         ("doc.org", text.as_bytes()),
@@ -89,6 +97,7 @@ fn run_document(name: &str, steps: Vec<Step>) -> (Rc<RefCell<TestOutput>>, Vec<u
     let _session = tui::key_input::ScriptSession::start(script).unwrap();
     let mut transport = tui::presenter::UiOutput::memory(Rc::clone(&output));
     let mut initialized = initialize_document_script(&source, &path, &mut transport);
+    configure(&mut initialized.runtime);
     let (result, _) =
         tui::run_initialized_core(&source, None, &mut transport, &mut initialized, false);
     dump(name, &output.borrow(), &checkpoints.borrow());
@@ -681,3 +690,209 @@ stationary_edge_case!(body_mouse_stationary_edge_document_desktop, false, 100);
 stationary_edge_case!(body_mouse_stationary_edge_document_phone, false, 54);
 stationary_edge_case!(body_mouse_stationary_edge_source_desktop, true, 100);
 stationary_edge_case!(body_mouse_stationary_edge_source_phone, true, 54);
+
+fn release(ms: u64, column: u16, row: u16, modifiers: KeyModifiers) -> Step {
+    Step::Input(
+        Duration::from_millis(ms),
+        Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            column,
+            row,
+            modifiers,
+        }),
+    )
+}
+
+#[test]
+fn review_drag_and_release_run_their_rebound_body_commands() {
+    if !isolated("review_drag_and_release_run_their_rebound_body_commands") {
+        return;
+    }
+    let (output, cp) = run_document_configured(
+        "rebound-drag.txt",
+        vec![
+            Step::Frame("First"),
+            press(1, 3, 1, KeyModifiers::NONE),
+            Step::Input(
+                Duration::from_millis(2),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Drag(MouseButton::Left),
+                    column: 6,
+                    row: 1,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ),
+            Step::Frame("First"),
+            release(3, 6, 1, KeyModifiers::NONE),
+            Step::Frame("First"),
+            k(4, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+        |runtime| {
+            for (key, command) in [
+                ("<drag-mouse-1>", tui::ViewCommand::EndOfLine),
+                ("<mouse-1>", tui::ViewCommand::BeginningOfLine),
+            ] {
+                runtime
+                    .frame
+                    .input
+                    .keymap
+                    .bind_kbd_in(
+                        tui::keymap::Scope::Global,
+                        &format!("<body> {key}"),
+                        command,
+                    )
+                    .unwrap();
+            }
+        },
+    );
+    let output = output.borrow();
+    let (column, row) = cursor_row(&output, cp[1]);
+    assert_eq!(
+        column,
+        row.trim_end().chars().count(),
+        "the rebound drag runs end-of-line"
+    );
+    assert_eq!(
+        cursor_row(&output, cp[2]).0,
+        2,
+        "the rebound release runs beginning-of-line"
+    );
+}
+
+#[test]
+fn review_shift_link_obeys_the_document_link_binding() {
+    if !isolated("review_shift_link_obeys_the_document_link_binding") {
+        return;
+    }
+    run_document_configured(
+        "shift-link-binding.txt",
+        vec![
+            Step::Frame("First"),
+            press(1, 12, 1, KeyModifiers::SHIFT),
+            release(2, 12, 1, KeyModifiers::SHIFT),
+            Step::Frame("Target heading"),
+            k(3, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+        |runtime| {
+            runtime
+                .frame
+                .input
+                .keymap
+                .bind_kbd_in(
+                    tui::keymap::Scope::Global,
+                    "<document-link> S-<down-mouse-1>",
+                    tui::ViewCommand::MouseFollowLink,
+                )
+                .unwrap();
+        },
+    );
+}
+
+#[test]
+fn review_key_keeps_unapplied_divider_motion() {
+    if !isolated("review_key_keeps_unapplied_divider_motion") {
+        return;
+    }
+    let (output, cp) = run_document_configured(
+        "divider-key.txt",
+        vec![
+            Step::Frame("First"),
+            Step::Input(Duration::ZERO, Event::Resize(100, 30)),
+            Step::Frame("First"),
+            k(1, KeyCode::Char('x'), KeyModifiers::CONTROL),
+            k(1, KeyCode::Char('2'), KeyModifiers::NONE),
+            Step::Frame("First"),
+            press(2, 99, 13, KeyModifiers::NONE),
+            Step::Input(
+                Duration::from_millis(2),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Drag(MouseButton::Left),
+                    column: 99,
+                    row: 16,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ),
+            k(2, KeyCode::Right, KeyModifiers::NONE),
+            Step::Frame("First"),
+            release(3, 99, 16, KeyModifiers::NONE),
+            Step::Frame("First"),
+            k(4, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+        |runtime| runtime.frame.display.frame_rate = tui::frame_rate::FrameRate::Fps30,
+    );
+    let output = output.borrow();
+    let row = output.frames[*cp.last().unwrap()]
+        .rows
+        .iter()
+        .position(|row| row.contains("(Org)"))
+        .unwrap();
+    assert_eq!(
+        row, 16,
+        "the recorded divider move survives a key before its frame"
+    );
+}
+
+#[test]
+fn review_other_window_link_keeps_an_early_release() {
+    if !isolated("review_other_window_link_keeps_an_early_release") {
+        return;
+    }
+    run_document(
+        "other-link-early-release.txt",
+        vec![
+            Step::Frame("First"),
+            Step::Input(Duration::ZERO, Event::Resize(100, 30)),
+            Step::Frame("First"),
+            k(1, KeyCode::Char('x'), KeyModifiers::CONTROL),
+            k(1, KeyCode::Char('3'), KeyModifiers::NONE),
+            Step::Frame("│"),
+            press(2, 63, 1, KeyModifiers::CONTROL),
+            release(2, 63, 1, KeyModifiers::CONTROL),
+            Step::Frame("Target heading"),
+            k(3, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+}
+
+#[test]
+fn review_prefix_during_region_drag_keeps_its_timer() {
+    if !isolated("review_prefix_during_region_drag_keeps_its_timer") {
+        return;
+    }
+    let (output, checkpoints) = run_document(
+        "drag-prefix.txt",
+        vec![
+            Step::Frame("First"),
+            press(1, 3, 1, KeyModifiers::NONE),
+            Step::Input(
+                Duration::from_millis(2),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Drag(MouseButton::Left),
+                    column: 8,
+                    row: 29,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ),
+            Step::Frame("First"),
+            k(3, KeyCode::Char('x'), KeyModifiers::CONTROL),
+            Step::Frame("PgUp/PgDn page"),
+            Step::Input(
+                Duration::from_millis(4),
+                Event::Mouse(MouseEvent {
+                    kind: MouseEventKind::Drag(MouseButton::Left),
+                    column: 18,
+                    row: 1,
+                    modifiers: KeyModifiers::NONE,
+                }),
+            ),
+            Step::FrameWithout("PgUp/PgDn page"),
+            k(4, KeyCode::Char('g'), KeyModifiers::CONTROL),
+            k(5, KeyCode::Char('-'), KeyModifiers::ALT),
+        ],
+    );
+    let output = output.borrow();
+    assert_eq!(
+        output.frames[checkpoints[1]].cursor, output.frames[checkpoints[3]].cursor,
+        "C-x canceled capture before the later unpressed motion"
+    );
+}

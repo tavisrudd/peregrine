@@ -13,7 +13,7 @@ fn focus_change_cancels_prefix_and_both_which_key_states() {
             keymap.feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             KeyResolution::Prefix
         );
-        let mut due = Some(Instant::now());
+        let mut due = Some(frame_state::InputDeadline::Prefix(Instant::now()));
         let mut shown = visible;
         // Clicks in the same window or a frame panel retain the prefix.
         for target in [

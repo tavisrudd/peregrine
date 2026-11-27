@@ -312,7 +312,7 @@ fn expired_notice_stops_before_later_readiness_owners() {
 #[test]
 fn prefix_deadline_false_poll_prevents_later_owner_polls() {
     let mut runtime = frame(0, 100);
-    runtime.input.which_key_due = Some(Instant::now() + Duration::from_secs(1));
+    runtime.input.input_deadline = Some(super::super::frame_state::InputDeadline::Prefix(Instant::now() + Duration::from_secs(1)));
     let mut echo = frame_echo();
     echo.notice = Some((
         "notice".to_owned(),

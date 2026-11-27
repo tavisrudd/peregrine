@@ -1159,7 +1159,7 @@ pub(super) fn initialize<'a>(
     let position_echo = String::with_capacity(96);
     let mtime_echo = String::with_capacity(96);
     let echo_line = String::with_capacity(256);
-    let which_key_due: Option<Instant> = None;
+    let input_deadline: Option<frame_state::InputDeadline> = None;
     let which_key_visible = false;
     // The frame in progress, from its input to its present; the first is
     // measured from launch.
@@ -1220,7 +1220,7 @@ pub(super) fn initialize<'a>(
                 keymap,
                 last_admitted_command: None,
                 snapshot_refresh_pending: false,
-                which_key_due,
+                input_deadline,
                 which_key_visible,
                 typeahead,
                 deferred_event,
@@ -1245,6 +1245,7 @@ pub(super) fn initialize<'a>(
                 drag: None,
                 clicks: Default::default(),
                 body_pointer: None,
+                body_event: None,
                 body_link: None,
                 released_link: None,
                 replay_link_mouse: None,

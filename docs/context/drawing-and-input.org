@@ -740,7 +740,8 @@ Tree-only views and viewport previews answer with their selected position.
   and source views alike. Prepared actions, previews and companion routing
   retain their existing owners. Plain body presses resolve the global body
   keymap area and run =core/mouse-drag-region= through =commands::execute=;
-  =core/mouse-set-point= is the point-only alternative. Both use the existing
+  Motion resolves the body drag binding; release resolves =core/mouse-set-point=
+  to finish the capture. Rebindings pass through the same executor and use the
   painted-cell proof and shared stop installation. A plain accepted click
   deactivates explicit and temporary regions, unlike plain keyboard motion.
   =FrameInput::drag= captures region and divider gestures. Region motion only
@@ -759,10 +760,14 @@ Tree-only views and viewport previews answer with their selected position.
   The existing parked-link proof survives focus/repaint before entering the
   same region capture. Companion links, directory segments, preview content
   and prepared actions retain their press-to-act paths.
-  Region edge scrolling arms a 50 ms deadline on the frame drag owner, included
-  in existing readiness and terminal waits. Outside-body pointer rows give only
+  Region edge scrolling uses the existing input deadline slot, with typed
+  =Prefix= and =EdgeScroll= owners. A prefix key cancels region capture before
+  arming its own timer. No capture adds a deadline or a publication poll.
+  The 50 ms edge timer arms only outside the body rows, except where a body
+  edge touches the terminal boundary. Outside-body pointer rows give only
   direction. The deadline reveals one row through =reveal_cell_edge= without
-  moving point. Successful publication arms one edge-landing frame, whose
+  moving point. The existing after-present replay carries an edge continuation.
+  Successful publication arms one edge-landing frame, whose
   pointer proof installs the endpoint and rearms the clock. Empty projected rows
   reuse the accepted image's nearest proved edge row. Release, cancellation
   and a nonmoving document edge retire it. Unarmed input does no new polling.

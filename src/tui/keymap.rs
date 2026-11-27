@@ -1061,6 +1061,21 @@ impl Keymap {
                     Command::MouseDragRegion
                 },
             );
+            for (kind, command) in [
+                (
+                    MouseEventKind::Drag(MouseButton::Left),
+                    Command::MouseDragRegion,
+                ),
+                (
+                    MouseEventKind::Up(MouseButton::Left),
+                    Command::MouseSetPoint,
+                ),
+            ] {
+                map.bind(
+                    &Self::pointer_keys(PointerArea::Body, MouseEvent { kind, ..mouse }).unwrap(),
+                    command,
+                );
+            }
             let command = if modifiers == KeyModifiers::CONTROL {
                 Command::OpenLinkOtherWindow
             } else {
@@ -1073,7 +1088,13 @@ impl Keymap {
             for area in [PointerArea::DocumentLink, PointerArea::DocumentAnchor] {
                 map.bind(
                     &Self::pointer_keys(area, mouse).unwrap(),
-                    if area == PointerArea::DocumentAnchor && modifiers.is_empty() {
+                    if modifiers == KeyModifiers::SHIFT {
+                        Command::MouseExtendRegion
+                    } else if modifiers.contains(KeyModifiers::ALT)
+                        && command != Command::OpenLinkOtherWindow
+                    {
+                        Command::EditInEditor
+                    } else if area == PointerArea::DocumentAnchor && modifiers.is_empty() {
                         Command::OrgAnchorBacklinks
                     } else {
                         command
@@ -2445,7 +2466,7 @@ impl Command {
                 "Extend the active region to the painted body position, starting a temporary region from point when inactive."
             }
             Self::MouseSetPoint => {
-                "Move point to the painted body position and deactivate any active region."
+                "Finish a body gesture while retaining its selection; without a gesture, move point and deactivate the region."
             }
             Self::MouseDragRegion => {
                 "Move point to the painted body position; drag to select a temporary region."

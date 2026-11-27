@@ -335,7 +335,7 @@ const AREAS: &[Area] = &[
     },
     Area {
         title: "Marks",
-        intro: "Jumps push an inactive buffer mark unless its region is active. A push from another buffer also enters the global ring; pickers browse without consuming marks.",
+        intro: "Body presses and motion select through their bindings; release finishes the gesture. Shift-click extends the region. Jumps push an inactive buffer mark unless its region is active. A push from another buffer also enters the global ring; pickers browse without consuming marks.",
         commands: &[
             Command::KillRingSave,
             Command::CopyRegionVisible,

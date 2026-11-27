@@ -26,7 +26,7 @@ fn prefix_help_delay_does_not_hold_keymap_activation_completion() {
         KeyResolution::Prefix
     );
     let due = Instant::now() + super::super::WHICH_KEY_DELAY;
-    runtime.frame.input.which_key_due = Some(due);
+    runtime.frame.input.input_deadline = Some(super::InputDeadline::Prefix(due));
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
             assert!(!super::super::interaction_readiness::task_pending(&runtime));
@@ -34,10 +34,13 @@ fn prefix_help_delay_does_not_hold_keymap_activation_completion() {
         }
     });
     assert_eq!(allocations, 0);
-    assert_eq!(runtime.frame.input.which_key_due, Some(due));
+    assert_eq!(
+        runtime.frame.input.input_deadline,
+        Some(super::InputDeadline::Prefix(due))
+    );
     assert!(!runtime.frame.input.which_key_visible);
     // Expiry still schedules the independently observed help setup.
-    runtime.frame.input.which_key_due = Some(Instant::now());
+    runtime.frame.input.input_deadline = Some(super::InputDeadline::Prefix(Instant::now()));
     assert!(!super::super::interaction_readiness::pending(&runtime));
 }
 
@@ -773,7 +776,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             keymap,
             last_admitted_command: None,
             snapshot_refresh_pending: false,
-            which_key_due: None,
+            input_deadline: None,
             which_key_visible: false,
             typeahead: VecDeque::new(),
             deferred_event: None,
@@ -796,6 +799,7 @@ fn frame_with_minimum(id: usize, width: usize, minimum: usize) -> FrameRuntime {
             drag: None,
             clicks: Default::default(),
             body_pointer: None,
+            body_event: None,
             body_link: None,
             released_link: None,
             replay_link_mouse: None,
@@ -8649,7 +8653,7 @@ fn frames_keep_prefix_echo_and_presented_geometry_independent() {
                 .feed(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::NONE)),
             KeyResolution::Prefix
         );
-        frame.input.which_key_due = Some(Instant::now());
+        frame.input.input_deadline = Some(super::InputDeadline::Prefix(Instant::now()));
         frame.input.which_key_visible = true;
     }
     desktop.echo.line.push_str("desktop message");
@@ -8667,13 +8671,13 @@ fn frames_keep_prefix_echo_and_presented_geometry_independent() {
         &mut desktop.selection,
         window::MouseTarget::Companion(WindowId::FIRST),
         &mut desktop.input.keymap,
-        &mut desktop.input.which_key_due,
+        &mut desktop.input.input_deadline,
         &mut desktop.input.which_key_visible
     ));
     assert!(desktop.input.keymap.which_key_choices().is_none());
-    assert!(desktop.input.which_key_due.is_none());
+    assert!(desktop.input.input_deadline.is_none());
     assert!(phone.input.keymap.which_key_choices().is_some());
-    assert!(phone.input.which_key_due.is_some());
+    assert!(phone.input.input_deadline.is_some());
     assert!(phone.input.which_key_visible);
     desktop.echo.line.clear();
     desktop.display.requested.width = 40;
@@ -9299,7 +9303,7 @@ fn body_mouse_region_motion_waits_for_frame_and_keeps_one_anchor_without_allocat
             assert!(!marks.active(), "a plain click ends an explicit region");
             let anchor = runtime.navigation.selected_view().command_mark().unwrap();
             motion.kind = MouseEventKind::Drag(MouseButton::Left);
-            assert!(runtime.divider_input(motion));
+            assert!(runtime.region_drag_input(motion));
             assert_eq!(
                 cursor_hit(&runtime),
                 Some(start.target.hit),
@@ -9311,13 +9315,20 @@ fn body_mouse_region_motion_waits_for_frame_and_keeps_one_anchor_without_allocat
             assert_eq!(cursor_hit(&runtime), Some(end.target.hit));
             let (_, allocations) = crate::alloc_count::count_allocations(|| {
                 for _ in 0..100 {
-                    runtime.divider_input(motion);
+                    let command = runtime
+                        .frame
+                        .input
+                        .keymap
+                        .mouse_command(keymap::PointerArea::Body, motion)
+                        .unwrap();
+                    runtime.frame.input.body_event = Some(motion);
+                    runtime.mouse_point_command(command);
                     runtime.apply_drag();
                 }
             });
             assert_eq!(allocations, 0, "warm {file} motion at {width}");
             motion.kind = MouseEventKind::Up(MouseButton::Left);
-            runtime.divider_input(motion);
+            runtime.region_drag_input(motion);
             runtime.apply_drag();
             assert!(runtime.frame.input.drag.is_none());
             assert_eq!(marks.last(), Some(anchor));
@@ -9412,7 +9423,7 @@ fn body_mouse_anchor_and_link_releases_require_the_original_painted_owner() {
             if invalid {
                 runtime.frame.display.canvas.positions.failed();
             }
-            runtime.divider_input(MouseEvent {
+            runtime.region_drag_input(MouseEvent {
                 kind: MouseEventKind::Up(MouseButton::Left),
                 ..mouse
             });
@@ -9466,7 +9477,7 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
                 ..press
             };
             let initial = cursor_hit(&runtime);
-            runtime.divider_input(edge);
+            runtime.region_drag_input(edge);
             assert_eq!(cursor_hit(&runtime), initial);
             runtime.apply_drag();
             present_cursor_frame(&mut runtime, width);
@@ -9479,9 +9490,8 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
             let due = runtime
                 .frame
                 .input
-                .drag
-                .as_ref()
-                .and_then(super::FrameDrag::region_due)
+                .input_deadline
+                .and_then(super::InputDeadline::edge)
                 .unwrap();
             assert!(!runtime.scroll_region_drag(due - Duration::from_millis(1)));
             let before = cursor_hit(&runtime);
@@ -9525,9 +9535,8 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
                 let next = runtime
                     .frame
                     .input
-                    .drag
-                    .as_ref()
-                    .and_then(super::FrameDrag::region_due)
+                    .input_deadline
+                    .and_then(super::InputDeadline::edge)
                     .unwrap();
                 let top = cursor_rows(&runtime).top;
                 assert!(runtime.scroll_region_drag(next));
@@ -9535,7 +9544,7 @@ fn body_mouse_edge_scroll_waits_for_deadline_then_for_painted_cells() {
                 present_cursor_frame(&mut runtime, width);
                 runtime.apply_drag();
             }
-            runtime.divider_input(MouseEvent {
+            runtime.region_drag_input(MouseEvent {
                 kind: MouseEventKind::Up(MouseButton::Left),
                 ..edge
             });
@@ -9554,7 +9563,7 @@ fn body_mouse_edge_clock_retires_at_a_document_boundary_or_overlay() {
     let (mouse, point) = region_pointer(&runtime, false);
     runtime.frame.input.body_pointer = Some((mouse, point));
     runtime.mouse_point_command(ViewCommand::MouseDragRegion);
-    runtime.divider_input(MouseEvent {
+    runtime.region_drag_input(MouseEvent {
         kind: MouseEventKind::Drag(MouseButton::Left),
         column: mouse.column + 3,
         row: 0,
@@ -9564,18 +9573,16 @@ fn body_mouse_edge_clock_retires_at_a_document_boundary_or_overlay() {
     let due = runtime
         .frame
         .input
-        .drag
-        .as_ref()
-        .and_then(super::FrameDrag::region_due)
+        .input_deadline
+        .and_then(super::InputDeadline::edge)
         .unwrap();
     assert!(!runtime.scroll_region_drag(due));
     assert!(
         runtime
             .frame
             .input
-            .drag
-            .as_ref()
-            .and_then(super::FrameDrag::region_due)
+            .input_deadline
+            .and_then(super::InputDeadline::edge)
             .is_none()
     );
     runtime.frame.input.overlay = Overlay::Confirm(Confirmation::new(
@@ -9584,4 +9591,64 @@ fn body_mouse_edge_clock_retires_at_a_document_boundary_or_overlay() {
     ));
     runtime.apply_drag();
     assert!(runtime.frame.input.drag.is_none());
+}
+
+#[test]
+fn review_sideways_drag_on_last_painted_row_has_no_scroll_deadline() {
+    let fixture = Fixture::new("sideways-edge");
+    let path = fixture.path("sideways.rs");
+    fs::write(
+        &path,
+        format!(
+            "fn example() {{\n{}\n}}",
+            "    let text = \"selection edge row\";\n".repeat(100)
+        ),
+    )
+    .unwrap();
+    let mut runtime = rust_session_from_path(&fixture, 54, path);
+    present_cursor_frame(&mut runtime, 54);
+    let (_, first) = region_pointer(&runtime, false);
+    let body = first.witness.body;
+    let row = body.y + body.height - 1;
+    let point = cursor_dispatch::pointer_point(&runtime, row, 8).unwrap();
+    let press = mouse(MouseEventKind::Down(MouseButton::Left), 8, row as u16);
+    runtime.frame.input.body_pointer = Some((press, point));
+    runtime.mouse_point_command(ViewCommand::MouseDragRegion);
+    runtime.region_drag_input(MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: 12,
+        ..press
+    });
+    runtime.apply_drag();
+    let top = cursor_rows(&runtime).top;
+    assert!(!runtime.scroll_region_drag(Instant::now() + Duration::from_secs(1)));
+    assert_eq!(cursor_rows(&runtime).top, top);
+    assert!(
+        runtime
+            .frame
+            .input
+            .input_deadline
+            .and_then(super::InputDeadline::edge)
+            .is_none(),
+        "the last visible body row is text, not a scroll trigger"
+    );
+}
+
+#[test]
+fn review_frame_click_counter_drives_tree_double_press() {
+    let fixture = Fixture::new("frame-tree-double");
+    let mut runtime = session(&fixture, 100);
+    window::focus_companion(runtime.navigation.selected_view_mut(), true, false);
+    present_cursor_frame(&mut runtime, 100);
+    let press = mouse(MouseEventKind::Down(MouseButton::Left), 3, 1);
+    let target = window::MouseTarget::Companion(runtime.frame.selection.selected());
+    runtime.count_pointer_click(press, target);
+    runtime.navigation.app.tree_mouse(press);
+    assert!(runtime.navigation.selected_view().tree_focused());
+    runtime.count_pointer_click(press, target);
+    runtime.navigation.app.tree_mouse(press);
+    assert!(
+        !runtime.navigation.selected_view().tree_focused(),
+        "a timely second real press accepts the first tree row"
+    );
 }

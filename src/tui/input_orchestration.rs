@@ -41,8 +41,8 @@ pub(super) fn wait_for_input(
     if owners.link_preview && !poll(Duration::from_millis(1))? {
         return Ok(false);
     }
-    if let Some(due) = input.which_key_due
-        && !poll(due.saturating_duration_since(Instant::now()))?
+    if let Some(due) = input.input_deadline
+        && !poll(due.at().saturating_duration_since(Instant::now()))?
     {
         return Ok(false);
     }
@@ -911,7 +911,7 @@ pub(super) fn select_input_window(
     frame: &mut window::Frame,
     target: window::MouseTarget,
     keymap: &mut Keymap,
-    which_key_due: &mut Option<Instant>,
+    input_deadline: &mut Option<frame_state::InputDeadline>,
     which_key_visible: &mut bool,
 ) -> bool {
     let Some(focus) = target.focus() else {
@@ -922,7 +922,7 @@ pub(super) fn select_input_window(
         return false;
     }
     keymap.select_window(left, frame.selected());
-    *which_key_due = None;
+    *input_deadline = None;
     *which_key_visible = false;
     true
 }
