@@ -161,7 +161,6 @@ lowest risk to highest.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C1460/index.org][C1460]] — Opening a link farm makes a realpath walk per link.
 - [[file:../C1479/index.org][C1479]] — Accessible range has one owner on the Narrowing trait (after C1439).
-- [[file:../C1480/index.org][C1480]] — Shift translation travels with the resolved command (after C1441).
 - [[file:../C1474/index.org][C1474]] — Directory link segments use the shared path-target model.
 - [[file:../C1477/index.org][C1477]] — One miss policy for directory selection restore.
 - [[file:../C1483/index.org][C1483]] — Mark identity is one FileKey.

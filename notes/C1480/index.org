@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1480
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1441 [2026-11-26 Thu 15:26]
   Agent: sonnet-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+- Card state TODO → STARTED [2026-11-27 Fri 13:05]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
 #+title: C1480 — Shift translation travels with the resolved command
 #+date: 2026-11-26
