@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1439
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1434 region report and Tavis's answers (2026-11-24)
 :CREATED_BY: opus-5.5-medium
@@ -24,6 +24,10 @@ CLOCK: [2026-11-26 Thu 17:33]--[2026-11-26 Thu 17:37] => 0:04
 CLOCK: [2026-11-26 Thu 17:37]--[2026-11-26 Thu 17:39] => 0:02
 CLOCK: [2026-11-26 Thu 17:41]--[2026-11-26 Thu 17:48] => 0:07
 CLOCK: [2026-11-26 Thu 17:48]--[2026-11-26 Thu 17:48] => 0:00
+CLOCK: [2026-11-27 Fri 11:46]--[2026-11-27 Fri 11:56] => 0:10
+CLOCK: [2026-11-27 Fri 11:56]--[2026-11-27 Fri 12:19] => 0:23
+CLOCK: [2026-11-27 Fri 12:26]--[2026-11-27 Fri 12:32] => 0:06
+CLOCK: [2026-11-27 Fri 12:33]--[2026-11-27 Fri 13:11] => 0:38
 :END:
 :LOGBOOK:
 - GROUPS (none) → C1461 [2026-11-24 Tue 16:22]
@@ -112,6 +116,34 @@ CLOCK: [2026-11-26 Thu 17:48]--[2026-11-26 Thu 17:48] => 0:00
 - Clock-out [2026-11-26 Thu 17:48]
   Agent: gpt-6.1-sol-medium
   Session-ID: 01a21a71-97a9-7292-83ea-1aac3256d3b1
+- Clock-in [2026-11-27 Fri 11:46]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-out [2026-11-27 Fri 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-in [2026-11-27 Fri 11:56]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-out [2026-11-27 Fri 12:19]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-in [2026-11-27 Fri 12:26]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-out [2026-11-27 Fri 12:32]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-in [2026-11-27 Fri 12:33]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Clock-out [2026-11-27 Fri 13:11]
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- Card state STARTED → DONE [2026-11-27 Fri 13:17]
+  Note: Landed dffc08b05 01ff7477a 3dc1e50ae; +270 production within Tavis's raised ceiling; Opus review and re-review LAND
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :END:
 #+title: C1439 — Copy the region as rendered with M-w
 #+date: 2026-11-24
@@ -167,17 +199,28 @@ narrowing clamp and the size refusal; both commands; a tmux check that the
 clipboard receives the text at both widths. Depends on C1436, C1437 and
 C1438.
 
-* TODO Copy commands
+* DONE Copy commands
 :PROPERTIES:
 :ID: org:01a20fc8-05fa-73a8-8999-7412026d6926
 :ADDED: [2026-11-24 Tue 15:58]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-11-27 Fri 12:14] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- State "TODO"       from "DONE" [2026-11-27 Fri 12:32] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+- State "DONE"       from "TODO" [2026-11-27 Fri 13:11] \\
+  Agent: gpt-6.1-sol-medium
+  Session-ID: 01a21e54-1098-77a3-8dd8-fd078ecce182
+:END:
 
 Tavis's answer, 2026-11-26 (window plan =decision-region-copy-tables=): a
 rendered table copies with a tab between cells and a newline per row, and
-nested-list indentation stays as spaces. Remaining work: replace the
-provisional rule in =copy_span= with this one, with table and nested-list
-fixtures at 100 and 54 columns. The landed core is on main (C1439 waiting).
+nested-list indentation stays as spaces. The collector implements this rule,
+with table and nested-list fixtures at 100 and 54 columns. The completion
+result below records the finished implementation and validation.
 
 
 Production estimate before coding: provenance roles and the opt-in row
@@ -188,6 +231,287 @@ lines, with the unchanged decoration matches replaced mechanically. The
 160-line ceiling includes all production additions. Paint, cell-map and
 search specializations retain their existing work; only invoked copying
 requests classified slices.
+
+** Bounded rework result
+:PROPERTIES:
+:ID: org:01a21e85-f677-74b1-a521-014a1a773e33
+:ADDED: [2026-11-27 Fri 12:40]
+:END:
+Ready at =3dc1e50ae=, rebased onto main =a9f35fa3a=. The bounded
+replacement keeps the P1 continuation fix and P3 list-context message
+within +270 production lines against =f36d35f96=, below the unchanged
++280 ceiling. The review-fix commit adds +7 production lines over its
+parent. Focused regressions, formatting, default and ext workspace clippy
+with warnings denied, and the signal-reset exact-tip ledger pass. The
+notes-only final rebase reuses the identical source pass at =1e6e0b019=
+and records a fresh corpus pass at =3dc1e50ae=. Cargo is 1.100.0.
+The known url advisory remains baseline; Cargo.lock is unchanged.
+The paint path is unchanged, so no instruction benchmark was run.
+
+A single forward walk of canonical element records replaces the backward
+context search. It carries the enclosing item and drawer prefix into the
+existing fold-slice renderer, which remains the sole owner of input bounds,
+whole source-block expansion, fold policy and private rendering. An item
+and its physical continuation lines share one classified slice; tables
+inside it still receive separate row slices, keeping padding bounded.
+Source-block eligibility uses binary lookup. Unindented single-line items
+reuse complete installed rows and need no private render. The same refusal
+path chooses "list context" or "folded region" as its noun.
+
+The Org and Markdown continuation regressions pass at 100 and 54 columns,
+for both copy variants and partial selections. The unfolded oversized list
+fixture now gets the exact list-context refusal. Existing table, nested
+indentation, fold/drawer and clipboard regressions remain green.
+
+| Debug fixture                   | Before (ms) | After (ms) |
+|---------------------------------+-------------+------------|
+| 3000 Markdown list items        |    2871.183 |      4.250 |
+| 3000 heading-less Org paragraphs |     517.019 |      7.241 |
+
+Each entry is one debug whole-copy timing at 100 columns on the shared
+host, excluding document construction. These are not release benchmarks
+or latency distributions. The two inputs and timing boundary are fixed in
+the committed ignored =region_copy_review_timing= test. The before run
+uses =38e01a123= production with that same test body; the after run uses
+the final copy implementation, before unrelated main integration. No
+additional samples were taken.
+
+The requested 100-column wrapped-item/table clipboard check passes. The
+short review fixture also passes in a 54-column terminal. Opened screenshots
+show the parent paragraph wrapping on screen, the nested child indented,
+and table borders intact; copied table borders and header rules are omitted.
+The 100-column OSC 52 payload is exactly the concatenation below, with
+escape notation shown literally. The private viewer and server exited;
+owned temporary fixtures and screenshots were removed after inspection.
+
+#+begin_example
+"– Parent item starts here with the supplies needed "
+"for the long walk along the river toward the cabin "
+"and continues on a second line with warm boots.\n"
+"  – Child keeps the map.\n"
+"– Next\n\n"
+"Name\tRoute\tNote\n"
+"Alice\tValley\t\n"
+"Bob\tSouth\tReady\n"
+#+end_example
+
+The final production split against the card base is:
+
+| File                               | Net production lines |
+|------------------------------------+----------------------|
+| src/provenance.rs                  |                  +13 |
+| src/render.rs                      |                  +30 |
+| src/render/conversion.rs           |                   +1 |
+| src/render/fused.rs                |                  +26 |
+| src/render/table.rs                |                  +11 |
+| src/tui/document_view/projection.rs |                 +165 |
+| src/tui/kill/region.rs              |                  +24 |
+| Total                              |                 +270 |
+
+*** Paragraph newline limitation
+:PROPERTIES:
+:ID: org:01a21e96-bdb4-7367-96fd-d420327f1f64
+:ADDED: [2026-11-27 Fri 12:58]
+:END:
+An additional long Org fixture at 54 columns puts a display wrap exactly
+on a physical paragraph newline. Both the installed-row copy path and the
+classified private slice retain that newline. The new parity regression
+compares the parent paragraph from both paths at both widths, without
+asserting the erroneous newline as desired output. This is an existing
+shared collector/layout limitation, rather than a regression from the
+item grouping change. It is recorded for follow-up in the paragraph
+layout/provenance and shared collector owners; this bounded round does
+not add a separate list-only join rule. The navigation guide names the
+limitation explicitly.
+
+** Fix round 1 budget result
+:PROPERTIES:
+:ID: org:01a21e7e-abab-74b0-a3df-73e5e6b8e7f7
+:ADDED: [2026-11-27 Fri 12:32]
+:END:
+The first review-fix splice exceeds the hard +280 production ceiling and
+has stopped at +297 against =f36d35f96= by =loc_split=. Source changes and
+new regressions remain uncommitted after =38e01a123=. This is a budget-spent
+result, not a ready submission. No production changes followed the count.
+
+| File                                | Net production lines |
+|-------------------------------------+----------------------|
+| src/provenance.rs                   |                  +13 |
+| src/render.rs                       |                  +30 |
+| src/render/conversion.rs            |                   +1 |
+| src/render/fused.rs                 |                  +26 |
+| src/render/table.rs                 |                  +11 |
+| src/tui/document_view/projection.rs |                 +192 |
+| src/tui/kill/region.rs              |                  +24 |
+| Total                               |                 +297 |
+
+New Org and Markdown fixtures cover complete and partial physical list
+continuations at 100 and 54 columns, through both copy variants. On the
+unchanged =38e01a123= production code, the first full-selection assertion
+fails: the physical continuation becomes a newline rather than a space.
+A second fixture selects the tail of an unfolded oversized list context
+and expects a list-specific refusal; the old folded-region message fails
+that assertion. The new production splice has not been tested.
+
+The attempted splice uses the existing mode item extents to group physical
+continuations, preserves separate table-row slices within an item, and
+uses one shared local table eligibility predicate with binary source-block
+lookup. It initializes enclosing item context once, skips already-consumed
+physical lines, and avoids the backward context walk for a canonical item
+start. It also supplies a list-context limit message. Those additions cost
++34 production lines, instead of the intended reduction. At least 17 lines
+must be removed before this attempt fits; no reduction is claimed.
+
+The requested before timings use the same two deterministic debug fixtures
+in the ignored =region_copy_review_timing= test. Each times exactly one
+whole copy at 100 columns, excluding document construction: Markdown has
+3000 flat items labelled =item 0000= through =item 2999=; heading-less Org
+has 3000 paragraphs labelled =p0000= through =p2999=, separated by blank
+lines. Baseline results on the unchanged production tip are 2871.183 ms
+and 517.019 ms respectively. These are one debug sample per input on the
+shared host, not a release benchmark or a latency distribution. No after
+timing was run because the production ceiling was crossed.
+
+Remaining work is a smaller grouping/context splice within the ceiling,
+verification of the three review findings, the after timings on those same
+inputs, documentation reconciliation, and the complete readiness gate.
+No clippy, exact-tip ledger or terminal check is claimed for this attempt;
+formatting passes. No card files were committed on the worker branch.
+
+** Completion result
+:PROPERTIES:
+:ID: org:01a21e6e-49b7-7373-9aaf-48728308fcb2
+:ADDED: [2026-11-27 Fri 12:14]
+:END:
+Superseded by the bounded rework result above.
+
+Ready at =38e01a123= on =codex/codex-2/C1439-tables=, rebased onto main
+=00da17420=. The completed attempt is +263 production lines against
+=f36d35f96= by =loc_split=; the completion commit adds +105 over its WIP
+parent. The worker branch contains source and documentation commits only;
+card bookkeeping stays on the main checkout for the supervisor.
+
+Org and Markdown tables copy complete cells separated by tabs, one source
+row per line, with header rules omitted. Leading, intermediate, trailing
+and entirely empty cells retain their boundaries, including when the
+installed table is clipped. Nested-list indentation remains spaces, and
+physical continuation selections retain their enclosing item context.
+Whole intersecting tables and private list/fold slices obey the synchronous
+input bound. Copy retains drawer policy and visible ancestor eligibility.
+
+Classified empty-cell domains are separated only in canonical joined
+conversions. Unbound renderer audits retain the same text and source proofs
+as the default renderer. The viewer asks the existing mode element
+capability and neutral outline API for context; it does not access Org
+facts directly. The scan-cost limitation and shared-owner follow-up
+candidate are recorded under Final continuation below.
+
+Validation passes on Rust 1.100.0: formatting, focused region and producer
+regressions, default and ext workspace clippy with warnings denied, and the
+full exact-tip workspace ledger through the signal-reset wrapper. Both full
+and corpus content are accepted for the final tip. Its notes-only rebase
+reuses the identical source pass at =ced2d3a90= and records a fresh corpus
+pass at =38e01a123=. The known =url= advisory remains
+baseline; bans and sources pass, and =Cargo.lock= is untouched. No benchmark
+was run: the changes specialize invoked copying and preserve the default
+paint algorithm.
+
+The private terminal check uses the fresh debug binary at 100 and 54 columns.
+Both opened screenshots show aligned table borders and selection shading on
+the cell text. At 54 columns the route wraps after "the"; its copied text is
+still one complete cell. The final data row is entirely empty. Both OSC 52
+payloads decode to this exact text, with the quoted strings concatenated and
+escape notation shown literally:
+
+#+begin_example
+"Name\tRoute\tNote\n"
+"Alice\tA long route through the valley toward the mountain\t\n"
+"Bob\tSouth\tReady\n"
+"\t\t\n"
+#+end_example
+
+The private viewers and server exited, and this continuation's temporary
+fixtures and screenshots were removed after inspection.
+
+** Final continuation
+:PROPERTIES:
+:ID: org:01a21e5e-31f7-71c9-9893-e875ad13eca6
+:ADDED: [2026-11-27 Fri 11:56]
+:END:
+The scan-cost acceptance below is historical; the bounded rework above
+replaces the backward item-context walks.
+
+The supervisor accepts +264 production lines as within Tavis's approximate
+260-line ceiling and authorizes completion with a hard stop at +280. The
+previous raised-budget result records the earlier stop, not current status.
+
+The supervisor accepts retained-array scans per selected line for this
+one-shot copy command. Each private render remains bounded by
+=STAGED_FOLD_BYTES=, and clipboard output by 48 KiB. The input bound does
+not bound the total repeated lookup work: context discovery can scan the
+preceding section for each selected line, and visible eligibility can scan
+the installed rows. The existing drawer fold helper can also inspect the
+drawer's source to find its boundary. A future measured optimization should
+extend the shared
+=SourceFacts= / =FoldFacts= owner in =src/document/structure.rs= and
+=src/org_scan.rs= for canonical enclosing item/drawer queries, and the
+existing =RenderOutput= source-row index for visible-row lookup. It should
+not add another semantic scanner or a copy-specific index owner. No new
+context/index lookup is part of this round.
+
+** Raised-budget result
+:PROPERTIES:
+:ID: org:01a21e5d-7ed7-7269-a161-31f328028963
+:ADDED: [2026-11-27 Fri 11:56]
+:END:
+The resumed attempt has stopped at +264 production lines by =loc_split=,
+against the card base =f36d35f96=. This exceeds Tavis's approximately
+260-line ceiling. The source and documentation changes remain uncommitted
+on =codex/codex-2/C1439-tables=, after WIP commit =eb6bfe1d6=; no card
+files were committed on that branch. It is not ready.
+
+| File                                | Net production lines |
+|-------------------------------------+----------------------|
+| src/provenance.rs                   |                  +13 |
+| src/render.rs                       |                  +30 |
+| src/render/conversion.rs            |                   +1 |
+| src/render/fused.rs                 |                  +26 |
+| src/render/table.rs                 |                  +11 |
+| src/tui/document_view/projection.rs |                 +159 |
+| src/tui/kill/region.rs              |                  +24 |
+| Total                               |                 +264 |
+
+The rebased WIP passes the workspace build check on Rust 1.100.0. The
+attempt adds whole-intersecting-table input preflight, canonical enclosing
+list and drawer context, slice-relative folds, hidden metadata eligibility,
+and exact boundary-line endings. Private table rendering stays per physical
+row, avoiding whole-table padding. The table producer shares its structural
+row predicate with the copy adapter. The existing layout replay supplies
+empty-cell proofs; classified packed cell domains are kept distinct.
+
+The latest completed focused run passes the original trailing empty-cell
+regression, partial cell selection beside literal box drawing, physical
+list continuation selection, ancestor folds and drawer policy, whole-block
+input refusal, and the existing region cases. Its one failure is a new wide
+table fixture containing leading and intermediate empty cells and an entirely
+empty row. The leading/intermediate cells pass; the entirely empty row is
+omitted. The final untested edit replaces copy-output emptiness as the
+visible-row eligibility test with the installed source-row mapping. Empty
+copy output cannot distinguish a visible empty table row from hidden content.
+No production changes followed the +264-line budget stop.
+
+The new fixtures exercise 100 and 54 columns. Formatting and diff whitespace
+checks pass. Default/ext clippy, the exact-tip ledger and the private-tmux
+clipboard/screenshot gate have not run on this attempt. No green commit or
+ready result is claimed. Navigation and affected context documentation are
+updated in the uncommitted diff.
+
+Remaining review includes the final empty-row fix, canonical conversion
+endpoint coverage, and invocation cost: enclosing-context discovery and
+installed row lookup still scan retained arrays per selected line. A clean
+bounded context/index lookup should extend the existing shared facts owner
+rather than add another semantic scanner. The complete acceptance gate
+remains outstanding.
 
 ** Bounded retry result
 :PROPERTIES:
