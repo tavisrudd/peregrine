@@ -5401,8 +5401,16 @@ impl Opening {
         } else {
             saved
         };
-        let history = (history, OpeningOrigin::Fresh);
-        let mut opening = Self::open_root(nav, mode, request, root_policy, size, saved, history)?;
+        let mut opening = Self::open_root(
+            nav,
+            mode,
+            request,
+            root_policy,
+            size,
+            saved,
+            history,
+            OpeningOrigin::Fresh,
+        )?;
         opening.departed = departed.flatten();
         Some(opening)
     }
@@ -5421,6 +5429,7 @@ impl Opening {
     /// cursor and selection when a step restores or keeps them. A saved
     /// search waits for the complete scan, so the listing never installs a
     /// projection of a partly discovered tree that a query then reshapes.
+    #[allow(clippy::too_many_arguments)] // Fresh navigation and history share one opening path.
     fn open_root(
         nav: &mut Navigation,
         mode: &'static MajorMode,
@@ -5428,7 +5437,8 @@ impl Opening {
         root_policy: Option<RootPolicy>,
         size: ScreenSize,
         saved: Option<EntryScope>,
-        (history, opening_origin): (Option<history::DirectoryHistory>, OpeningOrigin),
+        history: Option<history::DirectoryHistory>,
+        opening_origin: OpeningOrigin,
     ) -> Option<Self> {
         let invocation = nav
             .app
@@ -5493,8 +5503,7 @@ impl Opening {
                 let (root, job_policy) = match &request {
                     RootRequest::Directory(root) => (root.clone(), job_policy),
                     RootRequest::Follow(follow) => {
-                        let (target, kind) =
-                            resolve_follow(&follow.link, Some(follow.from_end), permit)?;
+                        let (target, kind) = resolve_follow(&follow.link, follow.from_end, permit)?;
                         let root = if kind == LinkTarget::Directory {
                             target.clone()
                         } else if kind == LinkTarget::File && follow.from_end == 0 {
@@ -5652,7 +5661,8 @@ impl Opening {
             policy,
             size,
             kept,
-            (Some(history), OpeningOrigin::Fresh),
+            Some(history),
+            OpeningOrigin::Fresh,
         );
         if let Some(opening) = opening.as_mut() {
             opening.departed = departed;
@@ -5715,7 +5725,8 @@ impl Opening {
             target.root_policy.clone(),
             size,
             Some(target.scope.clone()),
-            (Some(history), OpeningOrigin::History),
+            Some(history),
+            OpeningOrigin::History,
         );
         *pending = opening.map(|mut opening| {
             opening.root_zoomed = target.zoomed;

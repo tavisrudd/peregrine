@@ -396,7 +396,7 @@ impl LinkReader {
 /// Resolve a followed link or one of its displayed target segments on a worker.
 pub(crate) fn resolve_follow(
     link: &Path,
-    from_end: Option<usize>,
+    from_end: usize,
     permit: &WorkerPermit,
 ) -> Result<(PathBuf, LinkTarget), String> {
     let link = absolute_from_working_directory(link);
@@ -408,11 +408,11 @@ pub(crate) fn resolve_follow(
     {
         return Err("Selected row is not a symbolic link".to_owned());
     }
-    let destination = if let Some(index) = from_end.filter(|index| *index > 0) {
+    let destination = if from_end > 0 {
         let raw = fs::read_link(&link).map_err(|e| e.to_string())?;
         let keep = link_components(raw.as_os_str())
             .count()
-            .checked_sub(index)
+            .checked_sub(from_end)
             .filter(|keep| *keep > 0)
             .ok_or("Link target has fewer components than the clicked segment")?;
         let prefix: PathBuf = link_components(raw.as_os_str()).take(keep).collect();
