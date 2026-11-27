@@ -564,7 +564,7 @@ fn isearch_origin_line_uses_section_base_and_explicit_missing_proof_policy() {
         54,
         30,
     );
-
+    app.source_byte_base = earlier.len();
     app.source_line_base = 17;
     app.reflow(54, 30);
     app.set_point_row(app.view.row_for_line(4).unwrap());

@@ -123,13 +123,13 @@ fn zoom_widening_keys_leave_an_open_search_alone() {
     let section = zoom_source_section(&document, &target).unwrap();
     let start =
         pere_text::checked_substr_range(&document, section, "section borrows from document").start;
-    let app = App::from_document(
+    let mut app = App::from_document(
         &document.section(start..start + section.len()),
         path,
         80,
         24,
     );
-
+    app.source_byte_base = start;
     let mut nav = Navigation::new(app, None, true, path.to_owned());
     let key = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE);
 
@@ -187,13 +187,13 @@ fn narrowing_toggle_widens_a_zoom_section() {
         let start =
             pere_text::checked_substr_range(&document, section, "section borrows from document")
                 .start;
-        let app = App::from_document(
+        let mut app = App::from_document(
             &document.section(start..start + section.len()),
             path,
             80,
             24,
         );
-
+        app.source_byte_base = start;
         let mut nav = Navigation::new(app, None, true, path.to_owned());
         run_narrowing(&mut nav, &document, Some(&target), command, screen);
         assert!(!nav.partial_zoom, "{command:?}");

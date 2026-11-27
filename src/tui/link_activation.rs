@@ -752,7 +752,7 @@ fn execute_prepared_here(
     let before = nav.app.current_mark();
     if !document
         .full_source
-        .starts_at_body(nav.app.source_byte_base())
+        .starts_at_body(nav.app.source_byte_base)
         || nav.app.source.len() != document.full_source.len()
     {
         let mut full = App::from_document_with_runtime(
@@ -780,15 +780,15 @@ fn execute_prepared_here(
                     .position(point.byte(), Affinity::After)
                     .and_then(|point| {
                         app.view
-                            .nearest_visible_position(document, app.source_byte_base(), &point)
+                            .nearest_visible_position(document, app.source_byte_base, &point)
                     });
                 if let Some(position) = visible
                     && let Some(row) =
                         app.view
-                            .row_for_position(document, app.source_byte_base(), &position)
+                            .row_for_position(document, app.source_byte_base, &position)
                     && app
                         .view
-                        .contains_position(document, app.source_byte_base(), row, &position)
+                        .contains_position(document, app.source_byte_base, row, &position)
                 {
                     app.cursor = row;
                     app.point = Some(position);

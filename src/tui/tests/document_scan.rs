@@ -280,7 +280,7 @@ fn targeted_first_view_preserves_source_position_and_fold_on_full_stage() {
         80,
         24,
     );
-
+    first.source_byte_base = target_offset;
     first.source_line_base = source[..target_offset]
         .bytes()
         .filter(|byte| *byte == b'\n')
@@ -292,7 +292,7 @@ fn targeted_first_view_preserves_source_position_and_fold_on_full_stage() {
     assert!(first.folded.contains(&target_offset));
     assert_eq!(first.source_line_base, 0);
     assert_eq!(first.view.source_lines[first.cursor], Some(241));
-    assert_eq!(first.source_byte_base(), 0);
+    assert_eq!(first.source_byte_base, 0);
 }
 
 #[test]

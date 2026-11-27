@@ -251,7 +251,7 @@ impl Selectable for App {
         });
         let heading = mark
             .filter(|_| own)
-            .and_then(|mark| mark.heading_offset?.checked_sub(self.source_byte_base()))
+            .and_then(|mark| mark.heading_offset?.checked_sub(self.source_byte_base))
             .and_then(|offset| {
                 let index = self.outline.partition_point(|item| item.offset < offset);
                 self.outline[index..]

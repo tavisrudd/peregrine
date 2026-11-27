@@ -42,8 +42,7 @@ impl App {
     /// Publish actual fold edits, or refresh a stale projection before layout.
     /// Only changes relative to its last snapshot are merged in canonical coordinates.
     pub(in crate::tui) fn synchronize_buffer_state(&mut self) -> bool {
-        let range =
-            self.source_byte_base()..self.source_byte_base().saturating_add(self.source.len());
+        let range = self.source_byte_base..self.source_byte_base.saturating_add(self.source.len());
         let edited = self.folded != self.fold_snapshot || self.show_drawers != self.drawer_snapshot;
         let generation = self.buffer.shared_state().layout_generation();
         if !edited && generation == self.fold_generation && range == self.fold_range {
@@ -165,6 +164,7 @@ impl App {
                 buffer.runtime().clone(),
             );
             if let Some(range) = range {
+                view.source_byte_base = range.start;
                 view.source_line_base = buffer.prepared_document()[..buffer
                     .prepared_document()
                     .body_offset(range.start)

@@ -185,7 +185,7 @@ fn holds_part(app: &App, source: &str) -> bool {
         || !app
             .buffer
             .prepared_document()
-            .starts_at_body(app.source_byte_base())
+            .starts_at_body(app.source_byte_base)
         || app.source.len() != source.len()
 }
 
@@ -200,7 +200,7 @@ fn complete_partial(
         let loaded = if app
             .buffer
             .prepared_document()
-            .starts_at_body(app.source_byte_base())
+            .starts_at_body(app.source_byte_base)
             && !app.partial_render
         {
             app.source.len()

@@ -235,11 +235,11 @@ fn section_update_keeps_absolute_structural_mark() {
     app.push_mark(mark.clone());
     let prepared = crate::tui::spawn_view_update(&app).recv().unwrap();
     app.adopt_stage(prepared);
-    assert_eq!(app.source_byte_base(), earlier.len());
+    assert_eq!(app.source_byte_base, earlier.len());
     assert_eq!(app.source_line_base, earlier.lines().count());
     assert_eq!(app.current_mark().unwrap().visual_row, mark.visual_row);
     app.adopt_stage(App::new(&source, Path::new("x.org"), 35, 12));
-    assert_eq!(app.source_byte_base(), 0);
+    assert_eq!(app.source_byte_base, 0);
     assert_eq!(app.current_mark().unwrap().source_line, mark.source_line);
     app.move_point(1);
     assert!(app.pop_mark());
@@ -398,7 +398,7 @@ fn local_mark_pop_stays_resolved_across_a_resize_stage() {
     assert_eq!(
         nav.app.view.row_for_position(
             nav.app.buffer.prepared_document(),
-            nav.app.source_byte_base(),
+            nav.app.source_byte_base,
             nav.app.source_point().unwrap(),
         ),
         Some(nav.app.cursor)

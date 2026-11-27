@@ -1123,7 +1123,7 @@ fn card_startup_section(zoom: bool, test: &str) {
     )
     .unwrap();
     let app = &initialized.runtime.navigation.app;
-    assert_eq!(app.source_byte_base(), expected, "zoom={zoom}");
+    assert_eq!(app.source_byte_base, expected, "zoom={zoom}");
     assert_eq!(app.source_line_base, line);
     assert!(app.view.plain_row(app.cursor).contains("Scope"));
     let point = app.source_point().expect("startup target has a point");

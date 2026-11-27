@@ -189,12 +189,12 @@ impl App {
                     .or_else(|| fold_hides(&self.source, offset, fold));
                 hidden.is_some_and(|hidden| {
                     hidden.start < hidden.end
-                        && hidden.start + self.source_byte_base() < range.end
-                        && range.start < hidden.end + self.source_byte_base()
+                        && hidden.start + self.source_byte_base < range.end
+                        && range.start < hidden.end + self.source_byte_base
                 })
             });
         let mut expanded = RenderOutput::default();
-        let mut base = self.source_byte_base();
+        let mut base = self.source_byte_base;
         let view = if meets_fold {
             // Complete boundary lines retain inline syntax, as viewport slices do.
             let local = range.start.saturating_sub(base)
@@ -233,8 +233,7 @@ impl App {
                 layout: self.paragraph_layout,
                 literals: self.literals.view(first..last),
                 todo: None,
-                meta: self
-                    .meta_rows(first == 0 && document.starts_at_body(self.source_byte_base())),
+                meta: self.meta_rows(first == 0 && document.starts_at_body(self.source_byte_base)),
             };
             PositionRenderer::default().render_document(
                 document,
@@ -449,7 +448,7 @@ impl App {
         let starts = self
             .buffer
             .prepared_document()
-            .starts_at_body(self.source_byte_base())
+            .starts_at_body(self.source_byte_base)
             && first_byte == 0;
         let width = window::render_width(self.rendered_width);
         let source = &self.source[first_byte..last_byte];
@@ -468,7 +467,7 @@ impl App {
         };
         let mut rendered = crate::render::RenderOutput::default();
         let document = self.buffer.prepared_document();
-        let base = self.source_byte_base() + first_byte;
+        let base = self.source_byte_base + first_byte;
         crate::render::PositionRenderer::default().render_document(
             document,
             base,
@@ -483,7 +482,7 @@ impl App {
         let selected = if let Some(point) = &held {
             // Without the point's row the preview proves no landing.
             let document = self.buffer.prepared_document();
-            rendered.row_for_position(document, self.source_byte_base() + first_byte, point)?
+            rendered.row_for_position(document, self.source_byte_base + first_byte, point)?
         } else {
             let local_line = anchor_line - first_line + 1;
             rendered
@@ -602,7 +601,7 @@ impl App {
         headings: &[crate::render::HeadingRow],
         rows: &[Option<usize>],
     ) -> Option<usize> {
-        let base = self.source_byte_base();
+        let base = self.source_byte_base;
         let above = match self.narrowed_to {
             Some(offset) => offset < slice.start,
             None => self
@@ -1070,7 +1069,7 @@ impl App {
             folds: self.fold_generation,
             narrowing: self
                 .narrowed_to
-                .map(|offset| (offset, self.source_byte_base())),
+                .map(|offset| (offset, self.source_byte_base)),
             theme: crate::faces::generation(),
             geometry: request.into(),
             pending: self.viewport_preview.is_some(),
@@ -1279,7 +1278,7 @@ impl App {
                     .and_then(|point| {
                         self.view.presented_boundary_for_position(
                             self.buffer.prepared_document(),
-                            self.source_byte_base(),
+                            self.source_byte_base,
                             point,
                         )
                     })
@@ -1288,7 +1287,7 @@ impl App {
                 let mut corpus = super::search::DocumentSearchRows {
                     view: &self.view,
                     document: self.buffer.prepared_document(),
-                    base: self.source_byte_base(),
+                    base: self.source_byte_base,
                     row_range: start..end,
                     permit: None,
                 };
@@ -1333,7 +1332,7 @@ impl App {
         if let Some(position) = precise_point
             && let Some(row) = self.view.row_for_position(
                 self.buffer.prepared_document(),
-                self.source_byte_base(),
+                self.source_byte_base,
                 &position,
             )
         {
@@ -1370,7 +1369,7 @@ impl App {
         self.buffer.title().hash(&mut title);
         RenderKey {
             revision: self.buffer.prepared_document().revision(),
-            section: (self.source_byte_base(), self.source.len()),
+            section: (self.source_byte_base, self.source.len()),
             width: render_width,
             folds: self.folded.clone(),
             show_drawers: self.show_drawers,
@@ -1404,8 +1403,10 @@ impl App {
         if let Some(gate) = &self.render_gate {
             gate.production();
         }
-        let base = self.source_byte_base();
-        let starts = self.buffer.prepared_document().starts_at_body(base);
+        let starts = self
+            .buffer
+            .prepared_document()
+            .starts_at_body(self.source_byte_base);
         if Arc::get_mut(&mut self.view).is_none() {
             self.view = super::empty_render();
         }
@@ -1417,7 +1418,7 @@ impl App {
         let view = Arc::get_mut(&mut self.view).expect("unshared rows");
         self.renderer.render_document(
             self.buffer.prepared_document(),
-            base,
+            self.source_byte_base,
             &crate::render::RenderInput {
                 theme,
                 source: &self.source,
@@ -1435,7 +1436,7 @@ impl App {
             row_limit,
             true,
         );
-        view.prepare_source_appearance(self.buffer.prepared_document(), base);
+        view.prepare_source_appearance(self.buffer.prepared_document(), self.source_byte_base);
     }
 
     /// Prepare immutable rows once per key on workers, then fit this shell.

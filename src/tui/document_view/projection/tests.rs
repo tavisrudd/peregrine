@@ -561,23 +561,23 @@ fn tree_show_joins_an_inflight_tree_width_render() {
             let other = fresh_document.position(byte, affinity).unwrap();
             let row = app
                 .view
-                .row_for_position(document, app.source_byte_base(), &point);
+                .row_for_position(document, app.source_byte_base, &point);
             let fresh_row =
                 fresh
                     .view
-                    .row_for_position(fresh_document, fresh.source_byte_base(), &other);
+                    .row_for_position(fresh_document, fresh.source_byte_base, &other);
             assert_eq!(row, fresh_row, "byte {byte}");
             if let Some(row) = row {
                 assert_eq!(
                     app.view.plain_boundary_on_row_for_position(
                         document,
-                        app.source_byte_base(),
+                        app.source_byte_base,
                         &point,
                         row
                     ),
                     fresh.view.plain_boundary_on_row_for_position(
                         fresh_document,
-                        fresh.source_byte_base(),
+                        fresh.source_byte_base,
                         &other,
                         row
                     ),
@@ -1003,7 +1003,7 @@ fn motion_in_a_staged_preview_keeps_the_header_row_it_reaches() {
             let groups = nav
                 .app
                 .view
-                .row_boundary_position(&document, nav.app.source_byte_base(), 1, false)
+                .row_boundary_position(&document, nav.app.source_byte_base, 1, false)
                 .expect("the Groups row has a position");
             let size = ScreenSize {
                 width: nav.app.width,
@@ -1421,7 +1421,7 @@ fn copy_row_range_is_bounded_to_the_selected_paragraph() {
     let rows = region_rows(
         &app.view,
         app.buffer.prepared_document(),
-        app.source_byte_base(),
+        app.source_byte_base,
         &range,
     );
     assert_eq!(rows.len(), 1);

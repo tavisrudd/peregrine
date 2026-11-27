@@ -251,7 +251,7 @@ impl App {
                                     preview.projection.row_position_runs::<false>(
                                         self.buffer.prepared_document(),
                                         index,
-                                        self.source_byte_base() + preview.source_start,
+                                        self.source_byte_base + preview.source_start,
                                         runs,
                                     )
                                 },
@@ -271,7 +271,7 @@ impl App {
                                     self.view.row_position_runs::<false>(
                                         self.buffer.prepared_document(),
                                         row,
-                                        self.source_byte_base(),
+                                        self.source_byte_base,
                                         runs,
                                     )
                                 },
@@ -552,7 +552,7 @@ impl window::WindowPaint for App {
         }
         if let Some(preview) = &self.viewport_preview {
             let document = self.buffer.prepared_document();
-            let base = self.source_byte_base() + preview.source_start;
+            let base = self.source_byte_base + preview.source_start;
             let position = preview.point.clone().or_else(|| {
                 preview
                     .projection
@@ -597,7 +597,7 @@ impl window::WindowPaint for App {
         }
         let row = self.view.row_for_position(
             self.buffer.prepared_document(),
-            self.source_byte_base(),
+            self.source_byte_base,
             position,
         )?;
         let relative = row.checked_sub(layout.content_top(self.top))?;
@@ -608,7 +608,7 @@ impl window::WindowPaint for App {
             .view
             .presented_boundary_for_position(
                 self.buffer.prepared_document(),
-                self.source_byte_base(),
+                self.source_byte_base,
                 position,
             )
             .filter(|(mapped_row, _)| *mapped_row == row)

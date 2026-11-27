@@ -74,11 +74,7 @@ impl Capture {
                 width: app.width,
                 height: app.height,
             },
-            section: (
-                app.source_byte_base(),
-                app.source_line_base,
-                app.source.len(),
-            ),
+            section: (app.source_byte_base, app.source_line_base, app.source.len()),
             headings: app.paragraph_layout.with_session_headings().headings(),
             theme: faces::generation(),
             picker_rows: app.picker_rows,
@@ -103,12 +99,7 @@ impl Capture {
     }
     fn still_current(&self, app: &mut App) -> bool {
         self.same_owner(app)
-            && self.section
-                == (
-                    app.source_byte_base(),
-                    app.source_line_base,
-                    app.source.len(),
-                )
+            && self.section == (app.source_byte_base, app.source_line_base, app.source.len())
             && self.theme == faces::generation()
             && self.headings == app.paragraph_layout.with_session_headings().headings()
             && self.picker_rows == app.picker_rows
@@ -127,7 +118,7 @@ impl Capture {
     }
     fn prepare(self, mut next: App, permit: &WorkerPermit) -> Result<PreparedStage, String> {
         permit.check()?;
-        let target_start = next.source_byte_base();
+        let target_start = next.source_byte_base;
         let target_end = target_start + next.source.len();
         let current_end = self.section.0 + self.section.2;
         if target_start > self.section.0 || target_end < current_end {

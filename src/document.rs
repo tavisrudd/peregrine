@@ -42,7 +42,6 @@ use crate::render::StableHashMap;
 use crate::resource::SharedText;
 use crate::worker::WorkerPermit;
 use pere_core::mode::MajorMode;
-use pere_text::checked_substr_range;
 use pulldown_cmark::{CodeBlockKind, Event, MetadataBlockKind, Options, Parser, Tag, TagEnd};
 use std::{
     borrow::Cow,
@@ -743,11 +742,13 @@ impl OutlineDocument {
     }
 
     pub(crate) fn canonical_range(&self) -> Range<usize> {
-        self.canonical_range_of(&self.view.text)
-    }
-
-    pub(crate) fn canonical_range_of(&self, text: &str) -> Range<usize> {
-        checked_substr_range(&self.prepared.text, text, "text borrows from prepared text")
+        let base = pere_text::checked_substr_range(
+            &self.prepared.text,
+            &self.view.text,
+            "text borrows from prepared text",
+        )
+        .start;
+        base..base + self.view.text.len()
     }
 
     pub(crate) fn resource(&self) -> &Arc<crate::resource::ResourceData> {

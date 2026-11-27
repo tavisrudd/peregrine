@@ -223,7 +223,7 @@ fn line_mark_after_an_include_hands_the_file_line() {
         .view
         .row_for_position(
             &app.buffer.prepared_document().clone(),
-            app.source_byte_base(),
+            app.source_byte_base,
             &position,
         )
         .unwrap();

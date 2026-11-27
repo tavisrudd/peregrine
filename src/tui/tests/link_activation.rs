@@ -98,7 +98,7 @@ fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
         24,
         Some(start..source.len()),
     );
-    assert_eq!(app.source_byte_base(), start);
+    assert_eq!(app.source_byte_base, start);
     let mut nav = Navigation::new(app, None, false, path.to_owned());
     let target = source.find("[[goal]]").unwrap() + 2;
     let position = document.position(target, Affinity::Before).unwrap();
@@ -111,7 +111,7 @@ fn prepared_backlink_landing_from_a_section_uses_the_full_document_point() {
         },
     )
     .unwrap();
-    assert_eq!(nav.app.source_byte_base(), 0);
+    assert_eq!(nav.app.source_byte_base, 0);
     assert_eq!(nav.app.current_mark().unwrap().source_line, 5);
     assert_eq!(nav.app.source_point().unwrap().byte(), target);
 }

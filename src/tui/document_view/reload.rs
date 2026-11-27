@@ -72,8 +72,8 @@ impl State {
         });
         let narrowed = app
             .narrowed_to
-            .map(|offset| offset + app.source_byte_base())
-            .or_else(|| partial.then_some(app.source_byte_base()));
+            .map(|offset| offset + app.source_byte_base)
+            .or_else(|| partial.then_some(app.source_byte_base));
         Self {
             fold_revision: app.fold_generation,
             geometry_window: geometry,
@@ -86,7 +86,7 @@ impl State {
                 tree.state.previewed.and_then(|row| {
                     tree.offsets
                         .get(row)
-                        .map(|offset| offset + app.source_byte_base())
+                        .map(|offset| offset + app.source_byte_base)
                 })
             }),
             search: super::search_transfer::Capture::new(app),
@@ -96,7 +96,7 @@ impl State {
                         .as_ref()?
                         .offsets
                         .get(row)
-                        .map(|offset| offset + app.source_byte_base())
+                        .map(|offset| offset + app.source_byte_base)
                 })
             }),
             source: app.buffer.prepared_document().clone(),
@@ -130,8 +130,8 @@ impl State {
         }
         let narrowed = app
             .narrowed_to
-            .map(|offset| offset + app.source_byte_base())
-            .or_else(|| partial.then_some(app.source_byte_base()));
+            .map(|offset| offset + app.source_byte_base)
+            .or_else(|| partial.then_some(app.source_byte_base));
         let current_layout = if self.geometry_window {
             capture_geometry_layout(app, narrowed)
         } else {
@@ -145,7 +145,7 @@ impl State {
                     tree.state.previewed.and_then(|row| {
                         tree.offsets
                             .get(row)
-                            .map(|offset| offset + app.source_byte_base())
+                            .map(|offset| offset + app.source_byte_base)
                     })
                 })
             && self.fold_revision == app.fold_generation
@@ -173,7 +173,7 @@ impl State {
                                 .as_ref()?
                                 .offsets
                                 .get(row)
-                                .map(|offset| offset + app.source_byte_base())
+                                .map(|offset| offset + app.source_byte_base)
                         })
                     })
                 })
@@ -206,12 +206,12 @@ impl State {
             |key| {
                 map.nodes
                     .node(key)
-                    .and_then(|key| key.checked_sub(app.source_byte_base()))
+                    .and_then(|key| key.checked_sub(app.source_byte_base))
             },
             |key| {
                 map.nodes
                     .scope(key)
-                    .and_then(|key| key.checked_sub(app.source_byte_base()))
+                    .and_then(|key| key.checked_sub(app.source_byte_base))
             },
         )?;
         // A point on a generated row whose rows are all gone takes the
@@ -334,7 +334,7 @@ impl State {
         permit: &WorkerPermit,
     ) -> Result<Folds, String> {
         permit.check()?;
-        let base = app.source_byte_base();
+        let base = app.source_byte_base;
         let end = base + app.source.len();
         let canonical = |offset: usize| (base..end).contains(&offset).then_some(offset);
         let mut layout = self.layout.mapped(
@@ -412,7 +412,7 @@ impl State {
             permit.check()?;
             app.outline = Arc::new(prepared_outline_items_checked(
                 app.buffer.prepared_document(),
-                app.source_byte_base()..app.source_byte_base() + app.source.len(),
+                app.source_byte_base..app.source_byte_base + app.source.len(),
                 self.drawers,
                 app.source_line_base == 0,
                 Some(permit),
@@ -514,12 +514,12 @@ impl State {
             let row = |key| {
                 mapping
                     .node(key)
-                    .and_then(|key| key.checked_sub(app.source_byte_base()))
+                    .and_then(|key| key.checked_sub(app.source_byte_base))
                     .and_then(|key| offsets.binary_search(&key).ok())
             };
             app.set_tree_search(Some(capture.restored(row)));
             app.refresh_tree_search_matches(false, Some(permit))?;
-            let base = app.source_byte_base();
+            let base = app.source_byte_base;
             if let Some(search) = app.tree_search_mut() {
                 capture.select(search, |key| {
                     mapping
@@ -1042,7 +1042,7 @@ pub(super) fn capture_layout(
             selection: app.tree_cache.as_ref().and_then(|tree| {
                 tree.offsets.get(tree.cursor).map(|offset| {
                     (
-                        *offset + app.source_byte_base(),
+                        *offset + app.source_byte_base,
                         tree.cursor.saturating_sub(tree.top),
                     )
                 })

@@ -113,7 +113,7 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
     assert!(rows.iter().any(|r| r.contains("MARK here")), "{rows:?}");
     assert!(rows.iter().any(|r| r.contains("Preamble")), "{rows:?}");
     // The crop starts at the file start; both bases follow its final start.
-    assert_eq!(app.source_byte_base(), 0);
+    assert_eq!(app.source_byte_base, 0);
     assert_eq!(app.source_line_base, 0);
     // At the end of the file the previous section fills the rows above.
     let (app, rows) = preview_rows(text, line("MARKEOF"), 12);
@@ -134,7 +134,7 @@ fn mark_preview_includes_the_text_above_a_mark_near_its_heading() {
     );
     // Only "* First" leaves the half window of lines before the mark.
     assert_eq!(app.source_line_base, line("* First") - 1);
-    assert_eq!(app.source_byte_base(), text.find("* First").unwrap());
+    assert_eq!(app.source_byte_base, text.find("* First").unwrap());
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn mark_preview_does_not_reach_back_past_the_bound() {
     let (app, rows) = preview_rows(&text, line, 12);
     assert!(rows.iter().any(|r| r.contains("NEARMARK")), "{rows:?}");
     // The nearest previous heading is further back than the bound allows.
-    assert_eq!(app.source_byte_base(), text.find("* Near").unwrap());
+    assert_eq!(app.source_byte_base, text.find("* Near").unwrap());
     assert!(!rows.iter().any(|r| r.contains("huge line")), "{rows:?}");
 }
 
@@ -157,7 +157,7 @@ fn mark_preview_in_the_preamble_keeps_the_whole_document() {
     let text = "Pre one\nPRE two\n\n* First\nbody\n";
     let (app, rows) = preview_rows(text, 2, 12);
     assert!(rows.iter().any(|r| r.contains("Pre one")), "{rows:?}");
-    assert_eq!(app.source_byte_base(), 0);
+    assert_eq!(app.source_byte_base, 0);
 }
 
 #[test]

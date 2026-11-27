@@ -109,7 +109,7 @@ fn point_at(app: &mut App, byte: usize) -> PreparedPosition {
     let position = document.position(byte, Affinity::Before).unwrap();
     app.cursor = app
         .view
-        .row_for_position(&document, app.source_byte_base(), &position)
+        .row_for_position(&document, app.source_byte_base, &position)
         .unwrap();
     app.point = Some(position.clone());
     position

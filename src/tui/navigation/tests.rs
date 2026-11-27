@@ -600,7 +600,7 @@ fn attached_partial_stage_keeps_other_windows_canonical_fold_offsets() {
     whole.reflow(100, 30);
     assert!(whole.folded.contains(&0));
     assert!(whole.folded.contains(&beta));
-    assert_eq!(partial.source_byte_base(), beta);
+    assert_eq!(partial.source_byte_base, beta);
     let next = spawn_full_mark_view(
         nav.app.buffer.prepared_document().clone(),
         files.a.clone(),
@@ -610,7 +610,7 @@ fn attached_partial_stage_keeps_other_windows_canonical_fold_offsets() {
     .recv_timeout(Duration::from_secs(5))
     .unwrap();
     partial.adopt_stage(next);
-    assert_eq!(partial.source_byte_base(), 0);
+    assert_eq!(partial.source_byte_base, 0);
     assert!(partial.folded.contains(&0));
     assert!(partial.folded.contains(&beta));
     assert!(
