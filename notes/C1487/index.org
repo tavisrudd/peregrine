@@ -1,0 +1,76 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1487
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1482 plan review, 2026-11-27 (supervisor)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+:ID: org:01a21e6d-5a1f-729f-9a0c-c541c2ffcebc
+:ADDED: [2026-11-27 Fri 12:13]
+:DEPENDS_ON: C1482
+:END:
+:LOGBOOK:
+- DEPENDS_ON (none) → C1482 [2026-11-27 Fri 12:13]
+  Agent: opus-5.5-medium
+  Session-ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+:END:
+#+title: C1487 — Document view and tree pop-mark go through the keymap
+#+date: 2026-11-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a21e6d-5a1f-729f-9a0c-c540aea207ec
+:ADDED: [2026-11-27 Fri 12:13]
+:END:
+
+Where: the document view (Org and Markdown) and its outline tree.
+
+Today: the document view routes a raw =b= key to =PopMark= by matching the
+key event in [[file-rev:193e69a75:src/tui.rs][the document input handler]], outside
+any keymap, and the outline tree calls =pop_mark()= directly in
+[[file-rev:193e69a75:src/tui/document_outline.rs][document_outline.rs]] instead of
+dispatching the named command. The source view had the same raw =b= check;
+C1482 removes it, relying on the =prog-mode= binding of =b= to
+=core/pop-to-mark-command=.
+
+Why: a key handled outside the keymap cannot be rebound, does not show in
+=*help*= or =M-x=, and breaks the rule that every interaction is a named
+command in a keymap.
+
+Target: =b= in the document view and the tree reaches pop-mark only through a
+keymap binding to =core/pop-to-mark-command= (the major or tree minor-mode
+map), and the raw checks are deleted. A rebinding of pop-mark reaches both.
+
+Reuse: the =prog-mode= binding in =crates/pere-syntax/src/prog.rs= and the
+C1482 source-view change are the model; the mark commands are in
+=src/tui/mark_state.rs=.
+
+Origin: C1482 plan review, 2026-11-27 (supervisor); runs after C1482.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a21e6d-5a1f-729f-9a0c-c53ffefc53ed
+:ADDED: [2026-11-27 Fri 12:13]
+:END:
+
+Allowed paths: =src/tui.rs=, =src/tui/document_outline.rs=, =src/tui/keymap.rs=
+and its tests and binding snapshots, =src/tui/help/tests.rs=, the tests of
+the touched modules, and =docs/guide/navigation.md=.
+
+Done when: a regression that fails on main shows a rebinding of pop-mark
+reaches the document view and the tree, and an unbound =b= neither pops
+nor does anything else; production does not grow; fmt, clippy and focused
+tests pass; no benchmark (keymap-only).
+
+* TODO Pop-mark through the keymap
+:PROPERTIES:
+:ID: org:01a21e6d-5a1f-729f-9a0c-c53e8eac5e7b
+:ADDED: [2026-11-27 Fri 12:13]
+:END:
+
+Bind =b= to =core/pop-to-mark-command= in the document and tree maps
+(checking what each map binds today), delete the raw checks, and add the
+rebinding regression.

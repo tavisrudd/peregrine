@@ -168,6 +168,7 @@ lowest risk to highest.
 - [[file:../C1485/index.org][C1485]] — Region vanishes for marks without an exact position.
 - [[file:../C1481/index.org][C1481]] — One point accessor over SnapshotPosition.
 - [[file:../C1478/index.org][C1478]] — Directory test harness shares one link fixture and opening helper.
+- [[file:../C1487/index.org][C1487]] — Document view and tree pop-mark go through the keymap (after C1482).
 
 ** 3. User requests and decided designs
 :PROPERTIES:
