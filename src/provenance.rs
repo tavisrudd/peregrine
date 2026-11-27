@@ -10,9 +10,15 @@ pub(crate) enum Kind {
     /// Omitted syntax is associated with an output boundary, never a cell.
     Hidden,
     /// Explicit visual chrome with no source position.
-    Decoration,
+    Decoration(Role),
     /// Producer-emitted styling bytes, never content or cursor authority.
     Appearance,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Role {
+    None,
+    CellSeparator,
+    ItemIndent,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Run {
@@ -34,7 +40,7 @@ impl Run {
                     ..self.rendered.start + end - self.source.start,
             ),
             Kind::Replacement => Some(self.rendered.clone()),
-            Kind::Hidden | Kind::Decoration | Kind::Appearance => None,
+            Kind::Hidden | Kind::Decoration(_) | Kind::Appearance => None,
         }
     }
 
@@ -44,7 +50,7 @@ impl Run {
                 self.source.start + rendered.start - self.rendered.start
                     ..self.source.start + rendered.end - self.rendered.start
             }
-            Kind::Replacement | Kind::Hidden | Kind::Decoration | Kind::Appearance => {
+            Kind::Replacement | Kind::Hidden | Kind::Decoration(_) | Kind::Appearance => {
                 self.source.clone()
             }
         }
@@ -52,7 +58,7 @@ impl Run {
     pub(crate) fn boundary(&self, rendered: usize, after: bool) -> usize {
         match self.kind {
             Kind::Copied => self.source.start + rendered - self.rendered.start,
-            Kind::Replacement | Kind::Hidden | Kind::Decoration | Kind::Appearance => {
+            Kind::Replacement | Kind::Hidden | Kind::Decoration(_) | Kind::Appearance => {
                 if after {
                     self.source.end
                 } else {
@@ -70,7 +76,15 @@ impl Kind {
 
 /// Classify intentional chrome at emission, never by filling a missing mapping.
 pub(crate) fn decoration_if<const RECORD: bool>(out: &mut String, runs: &mut Vec<Run>, text: &str) {
-    unaddressable_if::<RECORD>(out, runs, text, Kind::Decoration);
+    unaddressable_if::<RECORD>(out, runs, text, Kind::Decoration(Role::None));
+}
+
+pub(crate) fn cell_separator_if<const RECORD: bool>(
+    out: &mut String,
+    runs: &mut Vec<Run>,
+    text: &str,
+) {
+    unaddressable_if::<RECORD>(out, runs, text, Kind::Decoration(Role::CellSeparator));
 }
 
 /// Styling participates in conversion coverage without claiming source bytes.
@@ -93,7 +107,7 @@ pub(crate) fn decoration_repeat_if<const RECORD: bool>(
         push(
             runs,
             Run {
-                kind: Kind::Decoration,
+                kind: Kind::Decoration(Role::None),
                 rendered: start..out.len(),
                 source: 0..0,
             },

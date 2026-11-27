@@ -1,4 +1,5 @@
 use super::*;
+use crate::provenance::Role;
 use crate::render::tests::{joined_at, joined_with};
 
 #[test]
@@ -474,7 +475,7 @@ fn formatted_fragment_identity_excludes_layout_indent_and_survives_policy_change
     );
     let indented = [
         Run {
-            kind: Kind::Decoration,
+            kind: Kind::Decoration(Role::None),
             rendered: 0..3,
             source: 0..0,
         },

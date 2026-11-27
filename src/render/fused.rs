@@ -25,6 +25,7 @@ use crate::file_link::bare_url_len;
 use crate::folds::{Fold, Folds};
 use crate::glyph_width::{glyph_len, visible_width};
 use crate::provenance;
+use crate::provenance::Role;
 
 use orgize::SyntaxKind;
 use unicode_width::UnicodeWidthChar;
@@ -1361,7 +1362,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
     }
 
     fn flush(&mut self, fill_width: usize) {
-        self.paragraph.flush(
+        self.paragraph.flush::<KEEP_CLASSIFIED>(
             &mut self.text,
             &mut self.first_lines,
             &mut self.last_lines,
@@ -2495,7 +2496,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 provenance::push(
                     &mut self.line_provenance,
                     provenance::Run {
-                        kind: provenance::Kind::Decoration,
+                        kind: provenance::Kind::Decoration(Role::None),
                         rendered: start..head.len(),
                         source: 0..0,
                     },
@@ -2854,6 +2855,9 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 ctx.layout.body_indent(current_level) + source_indent,
                 &self.line_provenance,
             );
+            if KEEP_CLASSIFIED {
+                self.paragraph.copy_item_indent = source_indent;
+            }
             self.paragraph.list_continuation_indent = Some(continuation);
             self.paragraph.active_item = self.paragraph.items.current();
             if hard_break {
@@ -2938,7 +2942,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.line_provenance.insert(
                     0,
                     provenance::Run {
-                        kind: provenance::Kind::Decoration,
+                        kind: provenance::Kind::Decoration(Role::None),
                         rendered: 0..indent,
                         source: 0..0,
                     },
@@ -3067,7 +3071,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                 self.line_provenance.insert(
                     0,
                     provenance::Run {
-                        kind: provenance::Kind::Decoration,
+                        kind: provenance::Kind::Decoration(Role::None),
                         rendered: 0..indent,
                         source: 0..0,
                     },
@@ -3580,7 +3584,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                     );
                     provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "↪ ");
                 }
-                self.push_table_border(ctx, color, plain);
+                self.push_table_border(ctx, color, plain, false);
                 for column in 0..table.widths.len() {
                     let first = table.column_rows[column];
                     let last = table
@@ -3645,7 +3649,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
                         );
                     }
                     provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, " ");
-                    self.push_table_border(ctx, color, plain);
+                    self.push_table_border(ctx, color, plain, column + 1 < table.widths.len());
                 }
                 let was_clipped = clipped
                     && super::table::clip_table_row::<MAPPED>(
@@ -3676,19 +3680,22 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         Ok((at, line_no - first_line))
     }
 
-    fn push_table_border(&mut self, ctx: &Ctx<'_>, color: bool, plain: bool) {
+    fn push_table_border(&mut self, ctx: &Ctx<'_>, color: bool, plain: bool, internal: bool) {
         if color {
             provenance::appearance_if::<MAPPED>(
                 &mut self.text,
                 &mut self.provenance,
                 ctx.theme.face(faces::ORG_TABLE_BORDER).ansi,
             );
-            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
-            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
-        } else if plain {
-            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "|");
+        }
+        let glyph = if plain && !color { "|" } else { "│" };
+        if internal {
+            provenance::cell_separator_if::<MAPPED>(&mut self.text, &mut self.provenance, glyph);
         } else {
-            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, "│");
+            provenance::decoration_if::<MAPPED>(&mut self.text, &mut self.provenance, glyph);
+        }
+        if color {
+            provenance::appearance_if::<MAPPED>(&mut self.text, &mut self.provenance, "\x1b[0m");
         }
     }
 

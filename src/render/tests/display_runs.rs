@@ -8,6 +8,7 @@ use crate::faces;
 use crate::folds::{Fold, Folds};
 use crate::mode::LOG_MODE;
 use crate::position::Affinity;
+use crate::provenance::Role;
 use crate::provenance::{
     self, Kind, Run, appearance_if, compose, compose_classified, compose_window_classified,
     compose_window_visit, copy_if, decoration_if,
@@ -383,7 +384,7 @@ fn shared_formatted_writer_rejects_missing_classification_before_wrapping() {
             }
             let omitted = mapped
                 .iter()
-                .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+                .position(|run| matches!(run.kind, Kind::Decoration(_)) && !run.rendered.is_empty())
                 .unwrap();
             mapped.remove(omitted);
             let visible = output.clone();
@@ -1693,7 +1694,7 @@ fn bound_window_rows_check_the_readable_glyph_invariant_when_indexed() {
 #[test]
 fn unaddressable_classification_cannot_manufacture_source_zero() {
     let document = OutlineDocument::from_source(&ORG_MODE, "source", Path::new("proof.org"));
-    for kind in [Kind::Decoration, Kind::Appearance] {
+    for kind in [Kind::Decoration(Role::None), Kind::Appearance] {
         let mut output = RenderOutput {
             text: "chrome\n".into(),
             ..RenderOutput::default()
@@ -1726,7 +1727,7 @@ fn classified_composition_preserves_chrome_without_source_authority() {
     decoration_if::<true>(&mut text, &mut sources, "●");
     let copies = [
         Run {
-            kind: Kind::Decoration,
+            kind: Kind::Decoration(Role::None),
             rendered: 0..2,
             source: 0..0,
         },
@@ -1738,11 +1739,11 @@ fn classified_composition_preserves_chrome_without_source_authority() {
     ];
     let mut classified = Vec::new();
     compose_classified(&mut classified, &copies, &sources);
-    assert_eq!(classified[0].kind, Kind::Decoration);
+    assert_eq!(classified[0].kind, Kind::Decoration(Role::None));
     assert_eq!(classified[1].kind, Kind::Appearance);
     assert_eq!(classified[2].source, 20..24);
     assert_eq!(classified[2].rendered, 2 + content..2 + content + 4);
-    assert_eq!(classified[3].kind, Kind::Decoration);
+    assert_eq!(classified[3].kind, Kind::Decoration(Role::None));
     let rendered = format!("  {text}");
     let source = format!("{}word", " ".repeat(20));
     assert!(conversion::Conversion::validates(
@@ -1793,7 +1794,7 @@ fn classified_composition_preserves_chrome_without_source_authority() {
 #[test]
 fn transformed_chrome_keeps_classification_without_source_authority() {
     let sources = [Run {
-        kind: Kind::Decoration,
+        kind: Kind::Decoration(Role::None),
         rendered: 0..1,
         source: 0..0,
     }];
@@ -1807,7 +1808,7 @@ fn transformed_chrome_keeps_classification_without_source_authority() {
     assert_eq!(
         classified,
         vec![Run {
-            kind: Kind::Decoration,
+            kind: Kind::Decoration(Role::None),
             rendered: 0..4,
             source: 0..0
         }]

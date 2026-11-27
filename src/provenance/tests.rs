@@ -1,5 +1,6 @@
 use super::*;
 use crate::alloc_count::count_allocations;
+use crate::provenance::Role;
 use std::hint::black_box;
 
 #[test]
@@ -15,7 +16,7 @@ fn repeated_classified_chrome_uses_one_run_without_temporary_values() {
     assert_eq!(runs.len(), 2);
     assert!(
         runs.iter()
-            .all(|run| run.kind == Kind::Decoration && run.source.is_empty())
+            .all(|run| matches!(run.kind, Kind::Decoration(_)) && run.source.is_empty())
     );
     decoration_repeat_if::<true>(&mut text, &mut runs, "", 8);
     decoration_spaces_if::<true>(&mut text, &mut runs, 0);
@@ -67,7 +68,7 @@ fn region_intersection_slices_copies_and_keeps_replacements_atomic() {
     assert_eq!(run.rendered_intersection(&(0..10)), None);
     run.kind = Kind::Replacement;
     assert_eq!(run.rendered_intersection(&(12..15)), Some(2..12));
-    for kind in [Kind::Hidden, Kind::Decoration, Kind::Appearance] {
+    for kind in [Kind::Hidden, Kind::Decoration(Role::None), Kind::Appearance] {
         run.kind = kind;
         assert_eq!(run.rendered_intersection(&(12..15)), None);
     }

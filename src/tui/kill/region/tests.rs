@@ -197,17 +197,45 @@ fn included_text_copies_the_prepared_occurrence() {
 }
 
 #[test]
-fn table_and_nested_list_fixtures_expose_pending_spacing_policy() {
-    let mut view = App::new(
-        "| Name | Age |\n| Alice | 31 |\n\n- Parent\n  - Child\n",
-        Path::new("list.org"),
-        54,
-        30,
-    );
-    let copied = all(&mut view, true);
-    assert!(copied.contains("NameAge"), "{copied:?}");
-    assert!(copied.contains("Parent") && copied.contains("Child"));
-    assert!(!copied.contains('│'));
+fn nested_list_keeps_item_indentation_and_joins_wrapped_items() {
+    let text = "- Parent carries the supplies needed for the long walk along the river today.\n  - Child carries a map and follows the path through the valley toward the cabin.\n    - Grandchild carries water and watches the clouds above the distant mountains.\n";
+    for width in [100, 54] {
+        let mut view = App::new(text, Path::new("list.org"), width, 30);
+        let copied = all(&mut view, true);
+        assert_eq!(
+            copied,
+            "– Parent carries the supplies needed for the long walk along the river today.\n  – Child carries a map and follows the path through the valley toward the cabin.\n    – Grandchild carries water and watches the clouds above the distant mountains.\n",
+            "width {width}"
+        );
+    }
+}
+
+#[test]
+fn tables_copy_cells_and_skip_rule_rows() {
+    for (mode, name, text) in [
+        (
+            &ORG_MODE,
+            "table.org",
+            "| Name | Route | Note |\n|------+-------+------|\n| Alice | [[https://example.com][A long route through the valley toward the mountain]] | |\n| Bob | South | Ready |\n",
+        ),
+        (
+            &MARKDOWN_MODE,
+            "table.md",
+            "| Name | Route | Note |\n| :--- | ---: | :---: |\n| Alice | [A long route through the valley toward the mountain](https://example.com) | |\n| Bob | South | Ready |\n",
+        ),
+    ] {
+        for width in [100, 54] {
+            let doc = OutlineDocument::from_source(mode, text, Path::new(name));
+            let mut view = App::from_document(&doc, Path::new(name), width, 30);
+            for visible in [false, true] {
+                assert_eq!(
+                    all(&mut view, visible),
+                    "Name\tRoute\tNote\nAlice\tA long route through the valley toward the mountain\t\nBob\tSouth\tReady\n",
+                    "{name} width {width}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

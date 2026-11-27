@@ -11,8 +11,9 @@ use crate::document::prepared_text::PreparedRevision;
 use crate::faces;
 use crate::org_scan::fold_hides;
 use crate::position::Affinity;
-use crate::render::{PositionRenderer, RenderInput, heading_fold_hidden};
-use crate::tui::kill::region::collect;
+use crate::render::{RenderInput, RendererImpl, heading_fold_hidden};
+use crate::tui::kill::region::{append, collect};
+use pere_core::mode::Element;
 use std::ops::Range;
 
 /// The largest block a viewport preview extends to keep whole; a larger one
@@ -162,10 +163,73 @@ impl App {
         range: Range<usize>,
         visible: bool,
     ) -> Result<String, String> {
+        let document = self.buffer.prepared_document();
+        let offsets = &self.facts.source_line_offsets;
+        let mut output = String::new();
+        let mut cursor = range.start;
+        let mut copy = |bytes, classified| {
+            append(
+                &mut output,
+                &self.region_text_slice(bytes, visible, classified)?,
+            )
+        };
+        let first = offsets
+            .partition_point(|at| *at + self.source_byte_base <= range.start)
+            .saturating_sub(1);
+        for (index, &start) in offsets
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take_while(|(_, at)| **at + self.source_byte_base < range.end)
+        {
+            let end = offsets.get(index + 1).copied().unwrap_or(self.source.len());
+            let line = self.source[start..end].trim();
+            let table = line.starts_with('|')
+                && line.ends_with('|')
+                && !self.literals.view(start..end).overlaps(0, 1)
+                && !self
+                    .facts
+                    .source_blocks
+                    .iter()
+                    .any(|(a, b)| *a <= start && start < *b);
+            let item = document.published_structure().is_some_and(|facts| {
+                facts.folds.element(start + self.source_byte_base) == Element::Item
+            });
+            if !table && !item {
+                continue;
+            }
+            let selected = (start + self.source_byte_base).max(cursor)
+                ..(end + self.source_byte_base).min(range.end);
+            if cursor < selected.start {
+                copy(cursor..selected.start, false)?;
+            }
+            copy(selected.clone(), true)?;
+            cursor = selected.end;
+        }
+        if cursor < range.end {
+            copy(cursor..range.end, false)?;
+        }
+        Ok(output)
+    }
+
+    fn region_text_slice(
+        &self,
+        range: Range<usize>,
+        visible: bool,
+        classified: bool,
+    ) -> Result<String, String> {
         if self.partial_render {
             return Err("Not copied: document rendering is incomplete".to_owned());
         }
         let document = self.buffer.prepared_document();
+        if classified
+            && visible
+            && self
+                .region_text_slice(range.clone(), true, false)?
+                .is_empty()
+        {
+            return Ok(String::new());
+        }
         let meets_fold = !visible
             && self.folded.iter().any(|(offset, fold)| {
                 let hidden = self
@@ -195,7 +259,7 @@ impl App {
             });
         let mut expanded = RenderOutput::default();
         let mut base = self.source_byte_base;
-        let view = if meets_fold {
+        let view = if meets_fold || classified {
             // Complete boundary lines retain inline syntax, as viewport slices do.
             let local = range.start.saturating_sub(base)
                 ..range.end.saturating_sub(base).min(self.source.len());
@@ -221,11 +285,19 @@ impl App {
                 );
             }
             base += first;
-            let folds = Folds::new();
+            let folds = if visible {
+                self.folded.clone()
+            } else {
+                Folds::new()
+            };
             let input = RenderInput {
                 theme: faces::current(),
                 source: &self.source[first..last],
-                width: window::render_width(self.rendered_width),
+                width: if classified {
+                    (last - first) * 4 + 16
+                } else {
+                    window::render_width(self.rendered_width)
+                },
                 color: true,
                 folded: &folds,
                 show_drawers: self.show_drawers,
@@ -235,7 +307,7 @@ impl App {
                 todo: None,
                 meta: self.meta_rows(first == 0 && document.starts_at_body(self.source_byte_base)),
             };
-            PositionRenderer::default().render_document(
+            RendererImpl::<true, true>::default().render_document(
                 document,
                 base,
                 &input,

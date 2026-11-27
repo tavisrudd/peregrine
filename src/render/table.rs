@@ -534,6 +534,7 @@ fn table_border<const MAPPED: bool>(
     out: &mut String,
     mapped: &mut Vec<provenance::Run>,
     glyph: &str,
+    internal: bool,
     color: bool,
     base: usize,
 ) {
@@ -546,7 +547,16 @@ fn table_border<const MAPPED: bool>(
             base,
         );
     }
-    table_chrome::<MAPPED>(out, mapped, glyph, false, base);
+    if internal {
+        let first = mapped.len();
+        provenance::cell_separator_if::<MAPPED>(out, mapped, glyph);
+        for run in &mut mapped[first..] {
+            run.rendered.start += base;
+            run.rendered.end += base;
+        }
+    } else {
+        table_chrome::<MAPPED>(out, mapped, glyph, false, base);
+    }
     if color {
         table_chrome::<MAPPED>(out, mapped, "\x1b[0m", true, base);
     }
@@ -1109,6 +1119,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
                 &mut out,
                 mapped,
                 if plain && !color { "|" } else { "│" },
+                false,
                 color,
                 written,
             );
@@ -1152,6 +1163,7 @@ fn render_table_row_with<const MAPPED: bool, R: TableRecipeSink>(
                     &mut out,
                     mapped,
                     if plain && !color { "|" } else { "│" },
+                    index + 1 < widths.len(),
                     color,
                     written,
                 );

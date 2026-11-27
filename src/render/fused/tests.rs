@@ -523,7 +523,7 @@ fn rejected_table_row_discards_canonical_layout_replay() {
     let omitted = mapped
         .provenance
         .iter()
-        .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+        .position(|run| matches!(run.kind, Kind::Decoration(_)) && !run.rendered.is_empty())
         .unwrap();
     mapped.provenance.remove(omitted);
     let visible = mapped.text.clone();
@@ -599,7 +599,7 @@ fn structured_table_and_block_rows_are_fully_classified_before_admission() {
                     mapped
                         .provenance
                         .iter()
-                        .any(|run| run.kind == Kind::Decoration)
+                        .any(|run| matches!(run.kind, Kind::Decoration(_)))
                 );
                 assert!(
                     mapped
@@ -636,7 +636,9 @@ fn structured_table_and_block_rows_are_fully_classified_before_admission() {
                 let first = mapped
                     .provenance
                     .iter()
-                    .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+                    .position(|run| {
+                        matches!(run.kind, Kind::Decoration(_)) && !run.rendered.is_empty()
+                    })
                     .unwrap();
                 let mut incomplete = mapped.provenance.clone();
                 incomplete.remove(first);
@@ -1100,7 +1102,9 @@ fn centered_rows_keep_complete_proof_and_exact_visible_source_positions() {
                 let first = audit
                     .provenance
                     .iter()
-                    .position(|run| run.kind == Kind::Decoration && !run.rendered.is_empty())
+                    .position(|run| {
+                        matches!(run.kind, Kind::Decoration(_)) && !run.rendered.is_empty()
+                    })
                     .unwrap();
                 audit.provenance.remove(first);
                 let row_end = audit.text.find('\n').unwrap() + 1;

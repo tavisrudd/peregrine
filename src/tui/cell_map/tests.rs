@@ -2,6 +2,7 @@ use super::*;
 use crate::glyph_width::visible_width;
 use crate::mode::{LOG_PATH, SessionData};
 use crate::provenance;
+use crate::provenance::Role;
 use crate::resource::ResourceData;
 use crate::tui::window::WindowId;
 use crate::tui::{MessageLog, canvas::Patch, search_ui::SourceHighlights};
@@ -1568,7 +1569,7 @@ fn region_witness_gates_cells_and_extends_only_physical_newlines() {
                 rendered: 0..3,
             },
             provenance::Run {
-                kind: provenance::Kind::Decoration,
+                kind: provenance::Kind::Decoration(Role::None),
                 source: 0..0,
                 rendered: 3..4,
             },

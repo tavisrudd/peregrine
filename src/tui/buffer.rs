@@ -1437,7 +1437,7 @@ impl LiteralLine {
         let usable = |run: &&provenance::Run| {
             run.kind != Kind::Hidden
                 && run.kind != Kind::Appearance
-                && run.kind != Kind::Decoration
+                && !matches!(run.kind, Kind::Decoration(_))
                 && !run.rendered.is_empty()
         };
         let edge = row.positions.iter().find(|run| {
@@ -2365,7 +2365,7 @@ impl LiteralLine {
                     Affinity::After => byte == run.source.end,
                 },
                 Kind::Hidden => run.source.start <= byte && byte <= run.source.end,
-                Kind::Appearance | Kind::Decoration => false,
+                Kind::Appearance | Kind::Decoration(_) => false,
             })
             .then_some(row)
     }

@@ -2,6 +2,7 @@
 //! Copied bytes remain source ranges; only converted values and decorations
 //! occupy the value arena. No operation retains a rendered byte position.
 
+use crate::provenance::Role;
 use crate::provenance::{self, Kind, Run};
 use std::{
     collections::HashMap,
@@ -333,7 +334,7 @@ impl Conversion {
                         value,
                     });
                 }
-                Kind::Decoration | Kind::Appearance => {
+                Kind::Decoration(_) | Kind::Appearance => {
                     let value = self.value(&text[start..end]);
                     self.push(if run.kind == Kind::Appearance {
                         Operation::Appearance(value)
@@ -489,7 +490,7 @@ impl Conversion {
                 Operation::Converted { source, value } => (Kind::Replacement, source, value.len()),
                 Operation::Hidden(source) => (Kind::Hidden, source, 0),
                 Operation::Decoration(value) if CLASSIFIED => {
-                    (Kind::Decoration, &(0..0), value.len())
+                    (Kind::Decoration(Role::None), &(0..0), value.len())
                 }
                 Operation::Appearance(value) if CLASSIFIED => {
                     (Kind::Appearance, &(0..0), value.len())
@@ -615,7 +616,7 @@ impl Conversion {
                 copy.rendered.start,
                 output,
             ),
-            Kind::Decoration | Kind::Appearance if CLASSIFIED => {
+            Kind::Decoration(_) | Kind::Appearance if CLASSIFIED => {
                 provenance::push(output, copy.clone())
             }
             Kind::Replacement => {

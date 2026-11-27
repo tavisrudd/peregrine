@@ -1,6 +1,6 @@
 //! One rendered-region collector over the existing search row producers.
 use super::{CopyContext, CopyKind, kill_new};
-use crate::provenance::{Kind, Run};
+use crate::provenance::{Kind, Role, Run};
 use crate::tui::frame_state::SessionRuntime;
 use crate::tui::presenter::CLIPBOARD_LIMIT;
 use crate::tui::search_ui::{SearchRows, SearchTextProducer};
@@ -9,7 +9,7 @@ use std::{io::Write, ops::Range};
 
 const TEXT_LIMIT: usize = CLIPBOARD_LIMIT / 4 * 3;
 
-fn append(output: &mut String, text: &str) -> Result<(), String> {
+pub(in crate::tui) fn append(output: &mut String, text: &str) -> Result<(), String> {
     if text.len() > TEXT_LIMIT.saturating_sub(output.len()) {
         return Err("Not copied: region is too long for the terminal clipboard".to_owned());
     }
@@ -17,7 +17,7 @@ fn append(output: &mut String, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-// Pending table/indentation decision: only source-bearing displayed content.
+// Source-bearing displayed content is selected by the shared provenance rule.
 fn copy_span(run: &Run, range: &Range<usize>) -> Option<Range<usize>> {
     run.rendered_intersection(range)
 }
@@ -39,10 +39,27 @@ pub(in crate::tui) fn collect(
         let row_start = runs
             .iter()
             .find(|run| run.kind.has_source())
-            .map(|run| run.source.start.max(range.start));
+            .map(|run| run.source.start);
         let row_previous = previous;
         let mut started = false;
-        for run in runs.iter().filter(|run| run.kind.has_source()) {
+        let mut separator = false;
+        let mut indent = None;
+        for run in &runs {
+            match run.kind {
+                Kind::Decoration(Role::CellSeparator) => {
+                    separator = started;
+                    continue;
+                }
+                Kind::Decoration(Role::ItemIndent)
+                    if row_start.is_some_and(|at| range.start <= at) =>
+                {
+                    indent = Some(run.rendered.clone());
+                }
+                _ => {}
+            }
+            if !run.kind.has_source() {
+                continue;
+            }
             let selected = copy_span(run, &range);
             let blank = run.kind == Kind::Copied
                 && run.source.is_empty()
@@ -68,7 +85,14 @@ pub(in crate::tui) fn collect(
                         append(&mut output, gap)?;
                     }
                 }
+                if let Some(span) = indent.take() {
+                    append(&mut output, &producer.displayed_text()[span])?;
+                }
                 started = true;
+            }
+            if separator {
+                append(&mut output, "\t")?;
+                separator = false;
             }
             if let Some(span) = selected {
                 append(&mut output, &producer.displayed_text()[span])?;

@@ -3,6 +3,7 @@
 //! `--print` preview and the interactive viewer call it; it knows nothing
 //! about terminals, input or the event loop.
 
+use crate::provenance::Role;
 mod backlinks;
 mod code;
 pub(crate) mod conversion;
@@ -1450,6 +1451,20 @@ impl RenderOutput {
             for run in self.provenance[first..].iter().take_while(|run| {
                 run.rendered.start < raw_end || (INCLUDE_HIDDEN && run.rendered.start == raw_end)
             }) {
+                if INCLUDE_HIDDEN
+                    && matches!(run.kind, Kind::Decoration(role) if role != Role::None)
+                {
+                    if let Some((_, from)) = self.plain_boundary_at(row, run.rendered.start)
+                        && let Some((_, to)) = self.plain_boundary_at(row, run.rendered.end)
+                    {
+                        runs.push(provenance::Run {
+                            kind: run.kind,
+                            rendered: from..to,
+                            source: 0..0,
+                        });
+                    }
+                    continue;
+                }
                 if INCLUDE_HIDDEN && run.kind == provenance::Kind::Hidden {
                     if let Some((_, boundary)) = self.plain_boundary_at(row, run.rendered.start) {
                         runs.push(provenance::Run {
@@ -1604,7 +1619,7 @@ impl RenderOutput {
             provenance::Kind::Replacement if byte == run.source.end => run.rendered.end,
             provenance::Kind::Replacement => return None,
             provenance::Kind::Hidden => run.rendered.start,
-            provenance::Kind::Decoration | provenance::Kind::Appearance => return None,
+            provenance::Kind::Decoration(_) | provenance::Kind::Appearance => return None,
         };
         Some((run, rendered))
     }
@@ -1645,7 +1660,7 @@ impl RenderOutput {
             if !boundary.kind.has_source()
                 || matches!(
                     boundary.kind,
-                    provenance::Kind::Decoration | provenance::Kind::Appearance
+                    provenance::Kind::Decoration(_) | provenance::Kind::Appearance
                 )
             {
                 return None;
@@ -1659,7 +1674,7 @@ impl RenderOutput {
             if !run.kind.has_source()
                 || matches!(
                     run.kind,
-                    provenance::Kind::Decoration | provenance::Kind::Appearance
+                    provenance::Kind::Decoration(_) | provenance::Kind::Appearance
                 )
             {
                 return None;
@@ -1871,7 +1886,7 @@ impl RenderOutput {
                     if run.kind == Kind::Hidden && run.rendered.is_empty() {
                         continue;
                     }
-                    if run.kind == Kind::Appearance || run.kind == Kind::Decoration {
+                    if run.kind == Kind::Appearance || matches!(run.kind, Kind::Decoration(_)) {
                         break;
                     }
                     found = Some(run);
@@ -1891,7 +1906,7 @@ impl RenderOutput {
                     if run.kind == Kind::Hidden && run.rendered.is_empty() {
                         continue;
                     }
-                    if run.kind == Kind::Appearance || run.kind == Kind::Decoration {
+                    if run.kind == Kind::Appearance || matches!(run.kind, Kind::Decoration(_)) {
                         break;
                     }
                     found = Some(run);
@@ -7188,6 +7203,7 @@ struct ParagraphArena<const MAPPED: bool> {
     list_continuation_indent: Option<usize>,
     items: ListContext,
     active_item: Option<usize>,
+    copy_item_indent: usize,
     /// Consumed source boundary of the last successfully admitted fragment.
     previous_source_end: Option<usize>,
     /// Plain rows: each appended source line stays its own row, unwrapped.
@@ -7271,7 +7287,7 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
         }
     }
 
-    fn flush(
+    fn flush<const KEEP_CLASSIFIED: bool>(
         &mut self,
         out: &mut String,
         source_first_lines: &mut Vec<Option<usize>>,
@@ -7344,6 +7360,17 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             self.conversion.clear();
             self.joined.clear();
             return rows;
+        }
+        if KEEP_CLASSIFIED && self.copy_item_indent > 0 {
+            provenance::push(
+                output_runs,
+                provenance::Run {
+                    kind: Kind::Decoration(Role::ItemIndent),
+                    rendered: out.len()..out.len() + self.copy_item_indent,
+                    source: 0..0,
+                },
+            );
+            self.copy_item_indent = 0;
         }
         self.rows
             .wrap_into::<true>(out, &self.text, width, false, Hang::Marker, true);
@@ -7872,7 +7899,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         let hidden = excluded_overlaps(&excluded, &mut excluded_cursor, offset, line_end);
         if hidden {
             in_table = false;
-            let count = paragraph.flush(
+            let count = paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -7898,7 +7925,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             let skip = (math.resume - offset).min(line.len());
             let last = math.resume <= offset + line.len();
             if display_pending && last {
-                row += paragraph.flush(
+                row += paragraph.flush::<KEEP_CLASSIFIED>(
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
@@ -7932,7 +7959,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &mut line_provenance,
                 );
                 if display {
-                    row += paragraph.flush(
+                    row += paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -7950,7 +7977,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &line_provenance,
                 );
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
-                    row += paragraph.flush(
+                    row += paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -7996,7 +8023,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         let center = block_at(&centers, &mut center_cursor, offset)
             .filter(|center| offset == center.begin || offset == center.end_line);
         if let Some(center) = center {
-            row += paragraph.flush(
+            row += paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -8019,7 +8046,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             if table_row_cursor == group.end_row {
                 table_group_cursor += 1;
             }
-            let count = paragraph.flush(
+            let count = paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -8170,7 +8197,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         };
         if block_start.is_some() || code.is_some() || plain_block {
             last_visible_was_table = false;
-            let count = paragraph.flush(
+            let count = paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -8231,7 +8258,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         provenance::push(
                             &mut line_provenance,
                             provenance::Run {
-                                kind: provenance::Kind::Decoration,
+                                kind: provenance::Kind::Decoration(Role::None),
                                 rendered: shown.len()..shown.len() + mark.len(),
                                 source: 0..0,
                             },
@@ -8410,7 +8437,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             continue;
         }
         if in_center {
-            row += paragraph.flush(
+            row += paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -8628,7 +8655,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     provenance::push(
                         &mut line_provenance,
                         provenance::Run {
-                            kind: provenance::Kind::Decoration,
+                            kind: provenance::Kind::Decoration(Role::None),
                             rendered: number_start..headline.len(),
                             source: 0..0,
                         },
@@ -8892,7 +8919,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             provenance::copy_if::<MAPPED>(&mut body, &mut line_provenance, line, offset);
             (body, false)
         } else if line.starts_with("#+") {
-            let count = paragraph.flush(
+            let count = paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -8921,7 +8948,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             if display {
                 // Display math gets its own row: end the paragraph before it
                 // now, and the one containing it at the fragment's last line.
-                row += paragraph.flush(
+                row += paragraph.flush::<KEEP_CLASSIFIED>(
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
@@ -8976,7 +9003,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 offset = line_end;
                 continue;
             }
-            let count = paragraph.flush(
+            let count = paragraph.flush::<KEEP_CLASSIFIED>(
                 &mut out,
                 &mut source_first_lines,
                 &mut source_lines,
@@ -9066,7 +9093,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
             if let Some((source_indent, continuation_indent)) = list_marker
                 .filter(|_| !preserve && style.is_empty() && drawer.is_none() && !is_heading)
             {
-                row += paragraph.flush(
+                row += paragraph.flush::<KEEP_CLASSIFIED>(
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
@@ -9088,12 +9115,15 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     layout.body_indent(current_level) + source_indent,
                     &line_provenance,
                 );
+                if KEEP_CLASSIFIED {
+                    paragraph.copy_item_indent = source_indent;
+                }
                 paragraph.list_continuation_indent = Some(continuation_indent);
                 if !layout.markdown {
                     paragraph.active_item = paragraph.items.current();
                 }
                 if hard_break {
-                    row += paragraph.flush(
+                    row += paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -9115,7 +9145,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     && paragraph.active_item.is_some()
                     && paragraph.active_item != paragraph.items.current()
                 {
-                    row += paragraph.flush(
+                    row += paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -9141,7 +9171,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     paragraph.active_item = paragraph.items.current();
                 }
                 if hard_break {
-                    row += paragraph.flush(
+                    row += paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -9153,7 +9183,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                 }
             } else if normal_paragraph {
                 if paragraph.list_continuation_indent.is_some() {
-                    row += paragraph.flush(
+                    row += paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -9170,7 +9200,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     &line_provenance,
                 );
                 if break_marker > 0 || layout.markdown && line.ends_with("  ") {
-                    let count = paragraph.flush(
+                    let count = paragraph.flush::<KEEP_CLASSIFIED>(
                         &mut out,
                         &mut source_first_lines,
                         &mut source_lines,
@@ -9181,7 +9211,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                     stop_at_row_limit!('source);
                 }
             } else {
-                let count = paragraph.flush(
+                let count = paragraph.flush::<KEEP_CLASSIFIED>(
                     &mut out,
                     &mut source_first_lines,
                     &mut source_lines,
@@ -9216,7 +9246,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
                         line_provenance.insert(
                             0,
                             provenance::Run {
-                                kind: provenance::Kind::Decoration,
+                                kind: provenance::Kind::Decoration(Role::None),
                                 rendered: 0..indent,
                                 source: 0..0,
                             },
@@ -9278,7 +9308,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
         }
         offset = line_end;
     }
-    paragraph.flush(
+    paragraph.flush::<KEEP_CLASSIFIED>(
         &mut out,
         &mut source_first_lines,
         &mut source_lines,

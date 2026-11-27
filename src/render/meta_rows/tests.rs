@@ -8,6 +8,7 @@ use crate::document::literals::LiteralView;
 use crate::folds::Folds;
 use crate::glyph_width::visible_width;
 use crate::position::Affinity;
+use crate::provenance::Role;
 
 /// A card whose title the first heading already holds: card rows only.
 const CARD: &str = "* COMMENT meta\n:PROPERTIES:\n:CARD_ID: C1\n:GROUPS: C2, C3\n:DEPENDS_ON: C4 C5\n:END:\n#+title: Body\n\n* Body\ntext\n";
@@ -597,7 +598,7 @@ fn every_title_glyph_names_its_own_bytes() {
                         run.rendered.contains(&at)
                             && matches!(
                                 run.kind,
-                                Kind::Copied | Kind::Replacement | Kind::Decoration
+                                Kind::Copied | Kind::Replacement | Kind::Decoration(Role::None)
                             )
                     });
                     match run {
