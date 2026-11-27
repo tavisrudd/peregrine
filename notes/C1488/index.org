@@ -1,0 +1,73 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1488
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1439 review, 2026-11-27 (supervisor)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
+:ID: org:01a21ea8-5959-7488-a1b6-4935749599d5
+:ADDED: [2026-11-27 Fri 13:17]
+:END:
+#+title: C1488 — Region copy keeps a source newline where a display wrap falls on it
+#+date: 2026-11-27
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a21ea8-5959-7488-a1b6-4934e5fd71c1
+:ADDED: [2026-11-27 Fri 13:17]
+:END:
+
+Where: the document view (Org and Markdown), =M-w= and =copy-region-visible=
+on a region that covers a paragraph or list item written over several source
+lines.
+
+Today: copying a region joins a paragraph's source lines with a space, as
+rendered. When the display wraps at exactly the column where the source line
+ends, the copy keeps the source newline instead of the space, so the copied
+text breaks mid-sentence. It depends on line length and window width: a
+scan of first-line lengths 30 to 99 at widths 54 and 100 found 82 affected
+cases on main, in plain Org paragraphs as well as list items, so it predates
+C1439's table and list copy.
+
+Why: copied prose breaks mid-sentence at an arbitrary place, mostly at phone
+width, and the result changes with the window width.
+
+Target: a source newline inside a paragraph or item copies as one space
+whether or not a display wrap falls on it; a display wrap never adds a
+newline.
+
+Reuse: the region collector and slice renderer in
+[[file-rev:3dc1e50ae:src/tui/document_view/projection.rs][projection.rs]] (region_text) and the copy
+assembly in [[file-rev:3dc1e50ae:src/tui/kill/region.rs][region.rs]] (copy_span); the
+C1439 regression fixtures in =src/tui/kill/region/tests.rs=.
+
+Origin: C1439 skeptical branch review, 2026-11-27, which documented it as a
+pre-existing limitation.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a21ea8-5959-7488-a1b6-4933830af663
+:ADDED: [2026-11-27 Fri 13:17]
+:END:
+
+Allowed paths: =src/tui/document_view/projection.rs=, =src/tui/kill/region.rs=
+and their tests, =docs/guide/navigation.md= (drop the documented limitation).
+
+Done when: a regression failing on main copies a paragraph whose first source
+line ends exactly at the wrap column, at 54 and 100 columns, Org and
+Markdown, with one space at the join; existing region tests pass unchanged;
+no paint-path change; fmt, clippy, focused tests.
+
+Stop and record if: the join needs facts the collector does not carry.
+
+* TODO Join at wrap boundary
+:PROPERTIES:
+:ID: org:01a21ea8-5959-7488-a1b6-493231230e41
+:ADDED: [2026-11-27 Fri 13:17]
+:END:
+
+Reproduce at both widths, find where the wrap boundary and the source newline
+coincide in the copy path, and join them as a space.

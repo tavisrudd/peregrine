@@ -156,6 +156,7 @@ lowest risk to highest.
 
 
 
+- [[file:../C1488/index.org][C1488]] — Region copy keeps a source newline where a display wrap falls on it.
 - [[file:../C1061/index.org][C1061]] — Confirmation overlay copies the key-mode activation (after C1022, C424).
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
