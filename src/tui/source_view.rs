@@ -7038,38 +7038,34 @@ impl SourceView {
                     if line <= self.buffer.total {
                         let origin = (line != self.point).then(|| self.current_mark());
                         self.point = line;
+                        mark_state::jump_from(self, origin);
                         if let Some(hit) = hit {
                             self.accept_cell_position(hit);
                             self.point_part = Some((line, self.visible.part_at(self.top + offset)));
-                        } else {
-                            #[cfg(test)]
-                            {
-                                // Columns hidden by comment links are skipped, so the
-                                // column is the source character under the click.
-                                self.comment_link_line(line);
-                                let hidden = self
-                                    .comment_links
-                                    .get(&line)
-                                    .map_or(&[][..], |links| &links.hidden);
-                                let column = char_column_at(
-                                    &self.source_line_text(line),
-                                    hidden,
-                                    _column
-                                        + self.literal_lines.get(line - 1).map_or_default(
-                                            |literal| {
-                                                literal.rows
-                                                    [self.visible.part_at(self.top + offset)]
-                                                .columns
-                                                .start
-                                            },
-                                        ),
-                                );
-                                self.set_source_column(line, column);
-                                self.point_part =
-                                    Some((line, self.visible.part_at(self.top + offset)));
-                            }
+                            return false;
                         }
-                        mark_state::jump_from(self, origin);
+                        #[cfg(test)]
+                        {
+                            // Columns hidden by comment links are skipped, so the
+                            // column is the source character under the click.
+                            self.comment_link_line(line);
+                            let hidden = self
+                                .comment_links
+                                .get(&line)
+                                .map_or(&[][..], |links| &links.hidden);
+                            let column = char_column_at(
+                                &self.source_line_text(line),
+                                hidden,
+                                _column
+                                    + self.literal_lines.get(line - 1).map_or_default(|literal| {
+                                        literal.rows[self.visible.part_at(self.top + offset)]
+                                            .columns
+                                            .start
+                                    }),
+                            );
+                            self.set_source_column(line, column);
+                            self.point_part = Some((line, self.visible.part_at(self.top + offset)));
+                        }
                     }
                 }
                 _ => {}
