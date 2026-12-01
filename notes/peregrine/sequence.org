@@ -159,7 +159,6 @@ lowest risk to highest.
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
 - [[file:../C1477/index.org][C1477]] — One miss policy for directory selection restore.
-- [[file:../C1483/index.org][C1483]] — Mark identity is one FileKey.
 - [[file:../C1485/index.org][C1485]] — Region vanishes for marks without an exact position.
 - [[file:../C1481/index.org][C1481]] — One point accessor over SnapshotPosition.
 - [[file:../C1478/index.org][C1478]] — Directory test harness shares one link fixture and opening helper.
