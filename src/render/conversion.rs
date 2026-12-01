@@ -356,10 +356,11 @@ impl Conversion {
         source: &str,
         base: usize,
         join: Option<ParagraphJoin>,
-    ) -> Option<Range<usize>> {
+    ) -> Option<(Range<usize>, Option<Range<usize>>)> {
         if self.rejected || !Self::covered(text, runs, &slice, source, base) {
             return None;
         }
+        let mut proved_gap = None;
         if let Some(join) = join {
             let next = runs
                 .iter()
@@ -379,6 +380,7 @@ impl Conversion {
                 .then_some(from..to)
             });
             if let Some(source) = gap {
+                proved_gap = Some(source.clone());
                 let value = self.value(" ");
                 self.push(Operation::Converted { source, value });
             } else {
@@ -391,7 +393,7 @@ impl Conversion {
         self.hidden_edge(runs, 0..slice.start, true);
         self.append_covered(text, runs, slice.clone());
         self.hidden_edge(runs, slice.end..text.len(), false);
-        Some(first..self.operations.len())
+        Some((first..self.operations.len(), proved_gap))
     }
 
     fn hidden_edge(&mut self, runs: &[Run], edge: Range<usize>, leading: bool) {
@@ -1483,16 +1485,16 @@ impl Joined {
         slice: Range<usize>,
         output: &mut String,
         join: Option<ParagraphJoin>,
-    ) -> bool {
+    ) -> Option<Option<Range<usize>>> {
         self.scratch.clear();
-        let Some(operations) =
+        let Some((operations, gap)) =
             self.scratch
                 .append_paragraph(text, runs, slice.clone(), source, 0, join)
         else {
             // Legacy producers remain visible, but cannot acquire canonical
             // conversion authority from incomplete classification.
             output.push_str(&text[slice]);
-            return false;
+            return None;
         };
         if let Some(cache) = &self.cache {
             let conversion = cache.intern(
@@ -1506,6 +1508,6 @@ impl Joined {
         } else {
             self.scratch.write(source, operations, output);
         }
-        true
+        Some(gap)
     }
 }

@@ -27,6 +27,15 @@ pub(in crate::tui) fn collect(
     source: &str,
     range: Range<usize>,
 ) -> Result<String, String> {
+    collect_with(rows, source, range, |_, _| false)
+}
+
+pub(in crate::tui) fn collect_with(
+    rows: &mut impl SearchRows,
+    source: &str,
+    range: Range<usize>,
+    soft_break: impl Fn(usize, usize) -> bool,
+) -> Result<String, String> {
     let mut output = String::new();
     let mut runs = Vec::new();
     let mut previous = None;
@@ -80,7 +89,7 @@ pub(in crate::tui) fn collect(
                 if let Some((end, start)) = row_previous.zip(row_start) {
                     let gap = source.get(end..start).unwrap_or("");
                     if gap.contains('\n') {
-                        append(&mut output, "\n")?;
+                        append(&mut output, if soft_break(end, start) { " " } else { "\n" })?;
                     } else if !gap.is_empty() && gap.chars().all(char::is_whitespace) {
                         append(&mut output, gap)?;
                     }

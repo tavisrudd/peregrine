@@ -1018,6 +1018,13 @@ source-block membership uses binary lookup. Unindented single-line items reuse
 installed rows. Visible copies retain installed ancestor eligibility and
 rebase the slice's folds. The shared input-bound refusal names list contexts
 separately from folded regions.
+Mapped render output retains the source ranges of paragraph joins proved by
+=Conversion::append_paragraph=. Both the fused and reference renderers use the
+same paragraph owner; its ranges move with the output and bind to prepared
+coordinates with the rest of the producer proof. Region copy joins a row gap
+only when it exactly matches a proved range. A whitespace gap over 4096 bytes
+has no join proof and keeps the existing newline. The range vector reuses its
+capacity on warm renders; unmapped renders do not collect it.
 =row_position_runs= has a compile-time Hidden-run option:
 copy includes zero-width syntax coverage in rendered order; painting and chrome
 omit it without executing that coverage work. Accessible bytes include generated metadata before the body

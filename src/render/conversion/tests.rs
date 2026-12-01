@@ -505,8 +505,16 @@ fn layout_decoration_proves_padding_but_not_rejected_content_or_replacements() {
         rendered: 0..3,
         source: 0..3,
     }];
-    assert!(joined.append("one", "one missing", &proof, 0..3, &mut text, None));
-    assert!(!joined.append(" missing", "one missing", &[], 0..8, &mut text, None));
+    assert!(
+        joined
+            .append("one", "one missing", &proof, 0..3, &mut text, None)
+            .is_some()
+    );
+    assert!(
+        joined
+            .append(" missing", "one missing", &[], 0..8, &mut text, None)
+            .is_none()
+    );
     let copy = [Run {
         kind: Kind::Copied,
         rendered: 0..text.len(),
@@ -858,7 +866,8 @@ fn paragraph_join_replays_source_whitespace_without_extra_text() {
         let mut text = String::new();
         let ops = conversion
             .append_paragraph("one", &[first], 0..3, &source, 0, None)
-            .unwrap();
+            .unwrap()
+            .0;
         conversion.write(&source, ops, &mut text);
         text.push(' ');
         let ops = conversion
@@ -872,7 +881,8 @@ fn paragraph_join_replays_source_whitespace_without_extra_text() {
                     previous_source_end: Some(3),
                 }),
             )
-            .unwrap();
+            .unwrap()
+            .0;
         conversion.write(&source, ops, &mut text);
         assert_eq!(text, "one two");
         let mut runs = Vec::new();
@@ -931,23 +941,32 @@ fn paragraph_joins_share_section_recipe_and_concealed_boundaries() {
     let mut expected = String::new();
     let ops = direct
         .append_paragraph("one", &first, 0..3, source, 0, None)
-        .unwrap();
+        .unwrap()
+        .0;
     direct.write(source, ops, &mut expected);
     expected.push(' ');
     let join = Some(ParagraphJoin {
         previous_source_end: Some(10),
     });
-    let ops = direct
+    let (ops, gap) = direct
         .append_paragraph("two", &second, 0..3, source, 0, join)
         .unwrap();
+    assert_eq!(gap, Some(10..13));
     direct.write(source, ops, &mut expected);
     assert_eq!(expected, "one two");
     for base in [0, 23] {
         let mut joined = joined_with(Some(Arc::new(Facts::default())), base, 1, false, true);
         let mut actual = String::new();
-        assert!(joined.append("one", source, &first, 0..3, &mut actual, None));
+        assert!(
+            joined
+                .append("one", source, &first, 0..3, &mut actual, None)
+                .is_some()
+        );
         actual.push(' ');
-        assert!(joined.append("two", source, &second, 0..3, &mut actual, join));
+        assert_eq!(
+            joined.append("two", source, &second, 0..3, &mut actual, join),
+            Some(Some(10..13))
+        );
         assert_eq!(actual, expected);
         let mut layout = Layout::default();
         joined.capture(
@@ -986,29 +1005,41 @@ fn joined_rejection_never_proves_a_separator_to_later_content() {
     }];
     let mut joined = joined_with(Some(Arc::new(Facts::default())), 17, 1, false, true);
     let mut output = String::new();
-    assert!(joined.append("one", source, &first, 0..3, &mut output, None));
+    assert!(
+        joined
+            .append("one", source, &first, 0..3, &mut output, None)
+            .is_some()
+    );
     output.push(' ');
-    assert!(!joined.append(
-        "missing",
-        source,
-        &[],
-        0..7,
-        &mut output,
-        Some(ParagraphJoin {
-            previous_source_end: Some(3)
-        })
-    ));
+    assert!(
+        joined
+            .append(
+                "missing",
+                source,
+                &[],
+                0..7,
+                &mut output,
+                Some(ParagraphJoin {
+                    previous_source_end: Some(3)
+                })
+            )
+            .is_none()
+    );
     output.push(' ');
-    assert!(joined.append(
-        "two",
-        source,
-        &last,
-        0..3,
-        &mut output,
-        Some(ParagraphJoin {
-            previous_source_end: None
-        })
-    ));
+    assert!(
+        joined
+            .append(
+                "two",
+                source,
+                &last,
+                0..3,
+                &mut output,
+                Some(ParagraphJoin {
+                    previous_source_end: None
+                })
+            )
+            .is_some()
+    );
     assert_eq!(output, "one missing two");
     let copy = Run {
         kind: Kind::Copied,
@@ -1067,7 +1098,11 @@ fn joined_rejection_never_proves_a_separator_to_later_content() {
 
 #[test]
 fn unsupported_join_gaps_preserve_output_without_source_authority() {
-    for gap in [String::from("omitted"), " ".repeat(4097)] {
+    for gap in [
+        String::from("omitted"),
+        " ".repeat(4097),
+        format!("\n{}", " ".repeat(4096)),
+    ] {
         let source = format!("one{gap}two");
         let next = 3 + gap.len();
         let first = [Run {
@@ -1084,10 +1119,11 @@ fn unsupported_join_gaps_preserve_output_without_source_authority() {
         let mut output = String::new();
         let ops = conversion
             .append_paragraph("one", &first, 0..3, &source, 0, None)
-            .unwrap();
+            .unwrap()
+            .0;
         conversion.write(&source, ops, &mut output);
         output.push(' ');
-        let ops = conversion
+        let (ops, gap) = conversion
             .append_paragraph(
                 "two",
                 &last,
@@ -1099,6 +1135,7 @@ fn unsupported_join_gaps_preserve_output_without_source_authority() {
                 }),
             )
             .unwrap();
+        assert!(gap.is_none());
         conversion.write(&source, ops, &mut output);
         assert_eq!(output, "one two");
         let mut runs = Vec::new();

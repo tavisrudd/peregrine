@@ -4,9 +4,11 @@ use crate::document::{
     mode::{MARKDOWN_MODE, ORG_MODE},
 };
 use crate::folds::Fold;
+use crate::position::Affinity;
 use crate::tui::buffer::{CommandEffects, SelectedView};
 use crate::tui::frame_state::{Fixture, session};
 use crate::tui::keymap::Command;
+use crate::tui::kill::region::collect_with;
 use crate::tui::mark_state;
 use crate::tui::presenter::clipboard_sequence;
 use crate::tui::{App, FileLink, SourceView};
@@ -84,6 +86,274 @@ fn wrap_space_is_preserved_at_phone_width() {
     let mut view = App::new(paragraph, Path::new("walk.org"), 54, 30);
     assert!(view.view.row_count() > 1);
     assert_eq!(all(&mut view, false), paragraph);
+}
+
+#[test]
+fn source_newline_at_wrap_joins_paragraph() {
+    let mut failures = Vec::new();
+    for width in [54, 100] {
+        for (mode, name) in [(&ORG_MODE, "note.org"), (&MARKDOWN_MODE, "note.md")] {
+            let first = "a".repeat(if width == 54 { 53 } else { 80 });
+            let text = format!("{first}\ncontinued text.\n");
+            let expected = format!("{first} continued text.\n");
+            let path = Path::new(name);
+            let doc = OutlineDocument::from_source(mode, &text, path);
+            let mut view = App::from_document(&doc, path, width, 30);
+            assert_eq!(
+                view.view
+                    .position_at_plain_byte_with_affinity(&doc, 0, 0, first.len(), Affinity::After,)
+                    .unwrap()
+                    .byte(),
+                first.len()
+            );
+            assert_eq!(
+                view.view
+                    .position_at_plain_byte_with_affinity(&doc, 0, 1, 0, Affinity::Before,)
+                    .unwrap()
+                    .byte(),
+                first.len() + 1
+            );
+            for visible in [false, true] {
+                let actual = all(&mut view, visible);
+                if actual != expected {
+                    failures.push(format!(
+                        "{name}, width {width}, visible {visible}: {actual:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn literal_and_list_item_boundaries_keep_newlines() {
+    for width in [54, 100] {
+        let first = "a".repeat(if width == 54 { 53 } else { 80 });
+        let text = format!(
+            "#+begin_example\n{first}\ncontinued text.\n#+end_example\n\n- {first}\n- Next item.\n"
+        );
+        let mut view = App::new(&text, Path::new("note.org"), width, 30);
+        for visible in [false, true] {
+            let copied = all(&mut view, visible);
+            assert!(
+                copied.contains(&format!("{first}\ncontinued text.")),
+                "{width}: {copied:?}"
+            );
+            assert!(
+                copied.contains(&format!("{first}\n– Next item.")),
+                "{width}: {copied:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn blank_line_keeps_paragraphs_separate() {
+    for width in [54, 100] {
+        for (mode, name) in [(&ORG_MODE, "note.org"), (&MARKDOWN_MODE, "note.md")] {
+            let text = "First paragraph.\n\nSecond paragraph.\n";
+            let path = Path::new(name);
+            let doc = OutlineDocument::from_source(mode, text, path);
+            let mut view = App::from_document(&doc, path, width, 30);
+            for visible in [false, true] {
+                assert_eq!(all(&mut view, visible), text);
+            }
+        }
+    }
+}
+
+#[test]
+fn review_boundaries_match_rendered_lines() {
+    let mut failures = Vec::new();
+    for width in [54, 100] {
+        for (mode, name, text, expected) in [
+            (
+                &MARKDOWN_MODE,
+                "hard.md",
+                "A  \ncontinued.\n",
+                "A\ncontinued.\n",
+            ),
+            (
+                &MARKDOWN_MODE,
+                "quote.md",
+                "> A\n> continued.\n",
+                "> A\n> continued.\n",
+            ),
+            (
+                &ORG_MODE,
+                "fixed.org",
+                ": A\n: continued\n",
+                ": A\n: continued\n",
+            ),
+            (&ORG_MODE, "rule.org", "A\n-----\n", "A\n-----\n"),
+            (
+                &ORG_MODE,
+                "nested.org",
+                "- top\n  - A\n  parent continued.\n",
+                "– top\n  – A\nparent continued.\n",
+            ),
+        ] {
+            let path = Path::new(name);
+            let doc = OutlineDocument::from_source(mode, text, path);
+            let mut view = App::from_document(&doc, path, width, 30);
+            for visible in [false, true] {
+                let copied = all(&mut view, visible);
+                if copied != expected {
+                    failures.push(format!("{name} {width} {visible}: {copied:?}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn soft_breaks_preserve_join_edges_and_crlf() {
+    for width in [54, 100] {
+        for (mode, name) in [(&ORG_MODE, "note.org"), (&MARKDOWN_MODE, "note.md")] {
+            for newline in ["\n", "\r\n"] {
+                let first = "a".repeat(if width == 54 { 53 } else { 80 });
+                let text = format!("{first}{newline}continued text.\n");
+                let path = Path::new(name);
+                let doc = OutlineDocument::from_source(mode, &text, path);
+                let mut view = App::from_document(&doc, path, width, 30);
+                for visible in [false, true] {
+                    assert_eq!(
+                        all(&mut view, visible),
+                        format!("{first} continued text.\n")
+                    );
+                    assert_eq!(
+                        view.command_region_text(0..first.len(), visible).unwrap(),
+                        first
+                    );
+                    let source = view.command_source().unwrap().0;
+                    let continuation = source.find("continued text.").unwrap();
+                    let end = view.command_accessible_range().unwrap().end;
+                    assert_eq!(
+                        view.command_region_text(continuation..end, visible)
+                            .unwrap(),
+                        "continued text.\n"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn list_continuations_and_footnote_copy_as_rendered() {
+    for width in [54, 100] {
+        for (mode, name, text, expected) in [
+            (
+                &MARKDOWN_MODE,
+                "lazy.md",
+                "- A walker carries warm clothes and follows a path\nthrough the valley.\n",
+                "– A walker carries warm clothes and follows a path through the valley.\n",
+            ),
+            (
+                &ORG_MODE,
+                "nested.org",
+                "- Top\n  - A walker carries warm clothes and follows a path\n    through the valley.\n",
+                "– Top\n  – A walker carries warm clothes and follows a path through the valley.\n",
+            ),
+            (
+                &ORG_MODE,
+                "foot.org",
+                "[fn:1] A walker carries warm clothes and follows a path\nthrough the valley.\n",
+                "[fn:1] A walker carries warm clothes and follows a path through the valley.\n",
+            ),
+        ] {
+            let path = Path::new(name);
+            let doc = OutlineDocument::from_source(mode, text, path);
+            let mut view = App::from_document(&doc, path, width, 30);
+            for visible in [false, true] {
+                assert_eq!(
+                    all(&mut view, visible),
+                    expected,
+                    "{name}, width {width}, visible {visible}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn narrowed_section_copies_a_folded_paragraph_at_nonzero_base() {
+    let prefix = "Outside before.\n";
+    let first = "a".repeat(53);
+    let text = format!("{prefix}* Scope\n** Folded\n{first}\ncontinued text.\n* Outside\n");
+    let path = Path::new("section.org");
+    let whole = OutlineDocument::from_source(&ORG_MODE, &text, path);
+    let section = whole.section(prefix.len()..text.len());
+    let mut view = App::from_document(&section, path, 54, 30);
+    assert_eq!(view.source_byte_base, prefix.len());
+    view.select_heading(0);
+    view.zoom_content().unwrap();
+    let child = section.find("** Folded").unwrap();
+    view.folded.set(child, Some(Fold::Subtree));
+    view.reflow(54, 30);
+    let copied = all(&mut view, false);
+    assert!(
+        copied.contains(&format!("{first} continued text.")),
+        "{copied:?}"
+    );
+    assert!(!copied.contains("Outside"));
+    assert!(!all(&mut view, true).contains("continued text."));
+}
+
+#[test]
+fn oversized_unproved_join_keeps_newline() {
+    use crate::position::SnapshotPosition;
+    struct Rows(usize);
+    struct Row {
+        start: usize,
+        text: &'static str,
+    }
+    impl SearchTextProducer for Row {
+        fn displayed_text(&self) -> &str {
+            self.text
+        }
+        fn displayed_runs(&self, runs: &mut Vec<Run>) {
+            runs.push(Run {
+                kind: Kind::Copied,
+                rendered: 0..self.text.len(),
+                source: self.start..self.start + self.text.len(),
+            });
+        }
+        fn proved_row_start(&self) -> Option<SnapshotPosition> {
+            None
+        }
+        fn proved_boundary(&self, _: usize, _: Affinity) -> Option<SnapshotPosition> {
+            None
+        }
+    }
+    impl SearchRows for Rows {
+        type Producer<'a> = Row;
+        fn row_range(&self) -> Range<usize> {
+            0..2
+        }
+        fn producer(&mut self, row: usize, _: bool) -> Option<Row> {
+            Some(if row == 0 {
+                Row {
+                    start: 0,
+                    text: "one",
+                }
+            } else {
+                Row {
+                    start: self.0,
+                    text: "two",
+                }
+            })
+        }
+    }
+    let source = format!("one\n{}two", " ".repeat(4096));
+    let next = source.len() - 3;
+    let mut rows = Rows(next);
+    assert_eq!(
+        collect_with(&mut rows, &source, 0..source.len(), |_, _| false).unwrap(),
+        "one\ntwo"
+    );
 }
 
 #[test]

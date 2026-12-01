@@ -13,7 +13,7 @@ use crate::folds::Fold;
 use crate::org_scan::{ListItem, fold_hides, indentation};
 use crate::position::Affinity;
 use crate::render::{RenderInput, RendererImpl, heading_fold_hidden, table_line};
-use crate::tui::kill::region::{append, collect};
+use crate::tui::kill::region::{append, collect_with};
 use pere_core::mode::Element;
 use std::ops::Range;
 
@@ -421,7 +421,11 @@ impl App {
             row_range: region_rows(view, document, base, &range),
             permit: None,
         };
-        collect(&mut rows, document.position_text(), range)
+        collect_with(&mut rows, document.position_text(), range, |end, start| {
+            view.joined_gaps
+                .binary_search_by_key(&end, |gap| gap.start)
+                .is_ok_and(|index| view.joined_gaps[index].end == start)
+        })
     }
 
     /// Source identity survives relayout; the displayed row tuple does not.

@@ -32,6 +32,41 @@ fn input<'a>(source: &'a str, width: usize, color: bool, folded: &'a Folds) -> R
 }
 
 #[test]
+fn fused_and_reference_record_the_same_joined_gaps() {
+    let source = "First line of a paragraph\ncontinues here.\n\n- An item\n  continues here.\n";
+    let folds = Folds::new();
+    let request = input(source, 25, false, &folds);
+    let mut fused = super::FusedImpl::<true, true>::default();
+    fused.render(&request).unwrap();
+    let mut output = RenderOutput::default();
+    fused.move_into(source, &mut output);
+    let reference = crate::render::render_reference_with_policy::<true, true>(&request, None);
+    assert_eq!(output.joined_gaps, reference.joined_gaps);
+    assert_eq!(output.joined_gaps.len(), 2);
+    for gap in &output.joined_gaps {
+        assert!(source[gap.clone()].contains('\n'));
+    }
+}
+
+#[test]
+fn warm_joined_gap_render_reuses_storage() {
+    let source = "First line of a paragraph\ncontinues here.\n\n".repeat(30);
+    let folds = Folds::new();
+    let mut renderer = crate::render::PositionRenderer::default();
+    let mut output = RenderOutput::default();
+    for _ in 0..4 {
+        renderer.render(&input(&source, 54, false, &folds), &mut output);
+    }
+    let (_, allocations) = crate::alloc_count::count_allocations(|| {
+        for _ in 0..8 {
+            renderer.render(&input(&source, 54, false, &folds), &mut output);
+        }
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(output.joined_gaps.len(), 30);
+}
+
+#[test]
 fn a_section_reads_its_documents_keywords_in_both_renderers_without_allocating() {
     use crate::render::TodoKeywords;
     let whole = "#+TODO: NEXT(n) | FIXED\n#+TYP_TODO: BUG CLOSED\n* Intro\n";

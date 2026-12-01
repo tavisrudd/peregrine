@@ -1256,6 +1256,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         self.heading_level = None;
         self.paragraph.text.clear();
         self.paragraph.line_starts.clear();
+        self.paragraph.joined_gaps.clear();
         self.paragraph.list_continuation_indent = None;
         self.paragraph.active_item = None;
         self.paragraph.per_line = false;
@@ -1293,6 +1294,7 @@ impl<const MAPPED: bool, const KEEP_CLASSIFIED: bool> FusedImpl<MAPPED, KEEP_CLA
         out.provenance
             .reserve_exact(capacity.saturating_sub(out.provenance.len()));
         std::mem::swap(&mut self.provenance, &mut out.provenance);
+        std::mem::swap(&mut self.paragraph.joined_gaps, &mut out.joined_gaps);
         self.paragraph
             .layout
             .share_capacity(&mut out.conversion_layout);

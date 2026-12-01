@@ -876,6 +876,7 @@ pub(crate) fn take_cell_drawn(
 pub(crate) struct RenderOutput {
     conversion_layout: conversion::Layout,
     pub(crate) provenance: Vec<provenance::Run>,
+    pub(crate) joined_gaps: Vec<ops::Range<usize>>,
     map_revision: Option<(PreparedRevision, usize)>,
     map_layout: u64,
     meta_extent: Extent,
@@ -970,6 +971,10 @@ impl RenderOutput {
                     run.source.start += base;
                     run.source.end += base;
                 }
+            }
+            for gap in &mut self.joined_gaps {
+                gap.start += base;
+                gap.end += base;
             }
             for drawn in &mut self.drawn[self.meta_extent.links..] {
                 drawn.target.0 += base;
@@ -7206,6 +7211,7 @@ struct ParagraphArena<const MAPPED: bool> {
     copy_item_indent: usize,
     /// Consumed source boundary of the last successfully admitted fragment.
     previous_source_end: Option<usize>,
+    joined_gaps: Vec<ops::Range<usize>>,
     /// Plain rows: each appended source line stays its own row, unwrapped.
     per_line: bool,
 }
@@ -7260,21 +7266,25 @@ impl<const MAPPED: bool> ParagraphArena<MAPPED> {
             source: from..from + trimmed.len(),
         };
         if MAPPED {
-            let admitted = if self.joined.enabled() {
+            let result = if self.joined.enabled() {
                 self.joined
                     .append(text, source, runs, copy.source, &mut self.text, join)
-            } else if let Some(operations) =
+            } else if let Some((operations, gap)) =
                 self.conversion
                     .append_paragraph(text, runs, copy.source, source, 0, join)
             {
                 self.conversion.write(source, operations, &mut self.text);
-                true
+                Some(gap)
             } else {
                 self.conversion.reject();
                 self.text.push_str(trimmed);
-                false
+                None
             };
-            self.previous_source_end = admitted
+            if let Some(Some(gap)) = &result {
+                self.joined_gaps.push(gap.clone());
+            }
+            self.previous_source_end = result
+                .is_some()
                 .then(|| {
                     runs.iter()
                         .filter(|run| run.kind.has_source())
@@ -9339,6 +9349,7 @@ fn render_reference_with_budget<const MAPPED: bool, const KEEP_CLASSIFIED: bool>
     source_lines.resize(lines, None);
     RenderOutput {
         conversion_layout: paragraph.layout,
+        joined_gaps: paragraph.joined_gaps,
         text: out,
         headings: rendered_headings,
         source_first_lines,
