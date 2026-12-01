@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1479
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -15,6 +15,9 @@
 - DEPENDS_ON (none) → C1439 [2026-11-26 Thu 15:26]
   Agent: sonnet-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
+- Card state TODO → STARTED [2026-12-01 Tue 14:10]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 #+title: C1479 — Accessible range has one owner on the Narrowing trait
 #+date: 2026-11-26
