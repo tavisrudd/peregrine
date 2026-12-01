@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1488
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1439 review, 2026-11-27 (supervisor)
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,77 @@
 :ID: org:01a21ea8-5959-7488-a1b6-4935749599d5
 :ADDED: [2026-11-27 Fri 13:17]
 :END:
+:CLOCK:
+CLOCK: [2026-12-01 Tue 12:30]--[2026-12-01 Tue 12:37] => 0:07
+CLOCK: [2026-12-01 Tue 12:38]--[2026-12-01 Tue 12:39] => 0:01
+CLOCK: [2026-12-01 Tue 12:39]--[2026-12-01 Tue 12:42] => 0:03
+CLOCK: [2026-12-01 Tue 12:43]--[2026-12-01 Tue 12:46] => 0:03
+CLOCK: [2026-12-01 Tue 12:46]--[2026-12-01 Tue 13:04] => 0:18
+CLOCK: [2026-12-01 Tue 13:12]--[2026-12-01 Tue 13:13] => 0:01
+CLOCK: [2026-12-01 Tue 13:15]--[2026-12-01 Tue 13:46] => 0:31
+CLOCK: [2026-12-01 Tue 13:46]--[2026-12-01 Tue 13:47] => 0:01
+CLOCK: [2026-12-01 Tue 13:58]--[2026-12-01 Tue 14:07] => 0:09
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-12-01 Tue 12:29]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+- Clock-in [2026-12-01 Tue 12:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 12:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 12:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 12:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 12:39]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 12:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 12:43]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 12:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 12:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 13:04]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 13:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 13:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 13:15]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 13:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 13:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 13:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-in [2026-12-01 Tue 13:58]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Clock-out [2026-12-01 Tue 14:07]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+- Card state STARTED → DONE [2026-12-01 Tue 14:07]
+  Note: Landed 81c022de8 and 43c2c556f; Opus review LAND; fast guard pass
   Agent: opus-5.5-medium
   Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
@@ -68,11 +137,260 @@ no paint-path change; fmt, clippy, focused tests.
 
 Stop and record if: the join needs facts the collector does not carry.
 
-* TODO Join at wrap boundary
+* DONE Join at wrap boundary
 :PROPERTIES:
 :ID: org:01a21ea8-5959-7488-a1b6-493231230e41
 :ADDED: [2026-11-27 Fri 13:17]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-01 Tue 13:04] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23315-d014-78d3-88a7-53d85b2aff62
+:END:
 
 Reproduce at both widths, find where the wrap boundary and the source newline
 coincide in the copy path, and join them as a space.
+
+On main, the 54-column Org regression copied =a…a\ncontinued text.\n=
+where =a…a continued text.\n= was expected (53 leading letters).
+
+The regression also fails for Markdown and for visible copy at 54 columns:
+all four return a newline at the join. The 99-letter fixture passes at 100
+columns, so it does not yet reproduce the desktop case.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a2331d-04e1-7432-af4b-70e859ad721e
+:ADDED: [2026-12-01 Tue 12:37]
+:END:
+At the 54-column boundary, the producer supplies a copied run for source
+bytes 0..53 and another for 54..69; byte 53, the newline, has no run. The
+collector sees only a newline in the gap. It uses that same gap to preserve
+literal line endings, so it cannot distinguish this soft break from a literal
+break using its current facts. The regression is left uncommitted in the
+worktree. May the scope be widened to carry the missing soft-break fact, or
+is there existing correspondence that can distinguish these cases?
+
+The supervisor attributes the hole to the wrapper dropping the joining space
+and its copied source run. The supervisor widens scope to that wrap owner and
+its tests, directs a zero-width copied run at the row end, and forbids
+collector guesses. Before committing, inspect width-based run consumers and
+stop if their behaviour changes. Find a reproducing 100-column fixture or
+record why it cannot occur.
+
+
+The proposed run changes existing consumers. In
+=BufferProjection::plain_boundary_for_source=, a copied run maps a source byte
+by adding its offset to =rendered.start=. For source 53..54 and rendered
+53..53, after-affinity at byte 54 yields rendered byte 54, beyond the row's
+53-byte extent, instead of the boundary 53. =Run::rendered_intersection=
+uses the same byte-linear rule: selecting 53..54 returns 53..54, so the
+region collector would slice past that row rather than copy a space.
+=Conversion::covered= also requires copied text to equal its source bytes.
+The current zero-width copied anchors have empty source ranges; they do not
+establish this unequal-length case. The supervisor's stop condition applies
+before a producer change can safely introduce this run.
+
+Should the copied-run contract and its consumers be widened to represent an
+elided byte, or should a different existing provenance kind carry the joining
+space? The desktop fixture still needs a reproducing length.
+
+
+The supervisor withdraws the zero-width copied-run proposal: copied runs are
+byte-linear. Reuse the unwrapped joining newline's existing representation;
+retain its space at the row end only if it fits and does not change visible
+consumer results. Otherwise record options and consumer impact and stop.
+
+
+The unwrapped join is a =Replacement=: in the 100-column Org and Markdown
+fixtures with 95 source letters it maps source 95..96 (newline) to rendered
+15..16 (space) on the second row. At 54 columns, 53 letters fill the render
+width: the renderer reserves one terminal column for cursor and scroll mark.
+At 100 columns, the default fill column caps prose at 80 cells. The 80-letter
+fixture therefore fills that row. Both cases have no room for the space within
+the existing width. The regression now fails for Org and Markdown, both copy
+commands, at both widths. Lengths 95 through 100, including list items, pass
+because the first source line wraps before its newline at the 80-cell cap.
+
+Options and consumer impact:
+- Extend a full row by one blank cell for the existing replacement. This
+  exceeds the current wrap width and changes painted extent, region shading,
+  point and end-of-line geometry; it can use the terminal's reserved column
+  at phone width.
+- Carry an elided joining-space fact separately through the copy projection.
+  Paint and point can remain unchanged, but the producer and collector need a
+  shared contract for that fact and the collector must consume it.
+- Wrap before the final word to leave room for the replacement. This preserves
+  the width but changes displayed wrapping, point rows and end-of-line motion.
+
+The supervisor's stop condition applies because the space does not fit. Which
+option should be pursued?
+
+
+The supervisor chooses the separate copy fact: retain an empty rendered
+=Replacement= for the joining newline at the full row end. The collector
+copies that selected replacement as one space. Wrapping and painting stay
+unchanged; point and motion must match main. Stop if an existing test changes.
+
+
+A focused point experiment inserted the proposed empty replacement into the
+existing 54-column row's producer runs. The after-affinity lookup at the last
+painted boundary changed from source byte 53 to 54. The existing
+=position_at_plain_byte_with_affinity= lookup accepts the empty replacement as
+an endpoint. The experiment was removed; the copy regression remains.
+
+The existing =compose_window_visit_with= drops empty spans before composition,
+and =row_position_runs= omits empty replacements even for copy. Delivering
+this fact therefore also requires changing composition and the copy-only row
+query. Keeping point unchanged requires filtering the new run from the point
+lookup. May the scope include those consumers, including
+=src/provenance.rs=, or should the fact be carried through another existing
+copy-only route? No production change has been made.
+
+
+The supervisor withdraws the empty-replacement plan and directs the existing
+copy-only route: projection parse facts distinguish paragraph and item joins
+from literal and element boundaries. Do not change provenance, composition or
+point lookup. Stop if the facts cannot reach the gap decision within the two
+allowed implementation files.
+
+
+The supervisor's copy-only route is implemented at =02c3c7f7e=, with a net
+production change of +55 lines. Projection facts distinguish continuing
+prose from heading, item, table, drawer, block and blank boundaries; the
+shared collector retains the newline for other gaps. Existing C1439 region
+fixtures pass, as do the new Org and Markdown, full and visible copy cases at
+54 and 100 columns, literal and item boundaries, blank lines, and row-end
+point assertions.
+
+At 54 columns the private terminal's OSC 52 payload joins the wrapped source
+newline with one space. The opened screenshot shows the selected wrapped
+paragraph, and the private server is stopped. Formatting, both clippy
+configurations, focused tests and the exact rebased-tree test ledger pass.
+=cargo deny= reports the recorded =url= advisory baseline; bans and sources
+pass, and =Cargo.lock= is unchanged.
+
+
+** Review feedback 2026-12-01
+:PROPERTIES:
+:ID: org:01a2333c-b76b-75ef-afc8-6c689a95050c
+:ADDED: [2026-12-01 Tue 13:12]
+:END:
+The supervisor reports that the copy gap closure disagrees with the renderer
+for Markdown hard breaks and block quotes, Org fixed-width lines and rules,
+and a parent continuation after a nested list item. Those boundaries must keep
+the same newlines as main. The closure duplicates table and block checks.
+Withdraw that re-derivation and plan a copy fact emitted by the renderer's
+single paragraph-join decision. No code changes before plan review.
+
+
+The supervisor's re-review found that the narrowed folded-slice fixture at
+53 letters does not wrap at the join and passes without the fix. Use 45
+letters and verify failure with the projection copy change reverted. Land a
+separate test-only commit after formatting, clippy, focused tests and the
+exact-tip ledger.
+
+With the projection copy change reverted, the 45-letter narrowed fixture
+fails: the copied paragraph contains a newline before =continued text.=
+instead of the expected space. The production file was restored afterward.
+
+The test-only commit is =43c2c556f=, after rebasing the production commit to
+=81c022de8=. Formatting, default and extension clippy, the focused region suite,
+and the exact-tip workspace ledger pass.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a2333d-b2f0-72d0-bb5a-4a703b557a07
+:ADDED: [2026-12-01 Tue 13:13]
+:END:
+The renderer decides whether to flush or append in the existing paragraph
+state machine. Both the fused renderer and reference fallback call
+=ParagraphArena::append_mapped=; when it appends to a nonempty paragraph,
+=Conversion::append_paragraph= proves the whitespace gap and emits its
+newline-to-space =Converted= replacement. Record the source newline offset
+at that same successful conversion decision, rather than inferring it from
+line kinds or display width. Carry the sorted offsets in =RenderOutput= beside
+its existing provenance, through the existing =ParagraphArena= and fused
+=move_into= ownership transfer. Reset and reuse the storage with the render
+buffers; the reference fallback supplies it through the same paragraph owner.
+The projection passes the addressed view's offsets to the existing collector
+gap rule, which uses membership to select a space. Keep the default literal
+source-view collector behavior, remove the current parse-fact closure, and
+preserve prepared-source bases, folded private slices and partial renders.
+
+Each proved join stores one =usize= source offset (eight bytes on this host).
+A separate vector grows amortized and can allocate beyond the existing runs
+vector; it is retained and capacity-reused with the render output, so it is
+not an allocation per row after warmup. Record only when =MAPPED= provenance is
+kept. Installed document views use mapped provenance with =KEEP_CLASSIFIED=
+false, so limiting the fact to =KEEP_CLASSIFIED= would force extra private
+renders on ordinary copies. Unmapped render paths collect no offsets. Test
+warm allocation and bounds; keep row-limited and failed conversion output from
+claiming unproved joins. This extends existing render-output ownership, not a
+separately invalidated cache, and needs no paragraph state-machine rewrite.
+
+Proposed allowed paths: =src/render.rs=, =src/render/conversion.rs=,
+=src/render/fused.rs= and their existing test modules; the render output fact
+owner in =src/render.rs=; =src/tui/document_view/projection.rs=,
+=src/tui/kill/region.rs= and their tests; =docs/context/render.org= and
+=docs/guide/navigation.md= if their current descriptions need updating.
+
+Add regressions for the five review examples: Markdown two-space hard break
+and block quote; Org fixed-width lines, rule, and parent continuation after a
+nested item. Check their exact main-branch newlines at both widths and with
+both copy policies. Retain the four existing Org/Markdown and full/visible
+soft-join combinations at 54 and 100 columns, literal and item boundaries,
+blank lines, and point assertions. Exercise installed and private folded
+renders and the fused and reference paths. Verify unchanged painted text and
+position behavior, formatting, default and extension clippy, focused tests,
+the 54-column terminal OSC 52 check and the exact-tip workspace ledger.
+
+For render-path cost, compare committed main and candidate with the fast-tier
+instruction guard and its interleaved A/A null, pinned to core 17:
+#+begin_src sh
+nix develop .#bench --command choom -n 1000 -- \
+  python3 scripts/bench_fast.py BASE HEAD --cpu 17 --label C1488-review
+#+end_src
+Record the render-case verdict and limits.
+
+
+The supervisor approved the listed paths and directed these plan revisions:
+return the proved gap from both direct and joined-recipe conversions; store
+its full range and require exact gap equality in the collector; rebase ranges
+at the existing render bind step; reuse conversion placements if they retain
+the elided gap, otherwise record why before adding storage. Cover the 4096-byte
+proof limit, lazy and nested continuations, footnotes, CRLF, selection edges,
+nonzero-base narrowed folded slices, and fused/reference parity. No second plan
+round is required.
+
+
+Conversion placements cannot be the sole owner: when the joined recipe is
+disabled, the direct conversion route publishes runs without placements.
+
+Conversion proves whitespace gaps only through 4096 bytes; longer gaps remain
+unproved and keep the collector's existing newline behavior.
+
+The approved range representation uses two =usize= values per proved join
+(16 bytes on this host), replacing the single-offset estimate above.
+
+
+The review fix is =7f8654bdc=; it removes 27 production lines, and the
+complete branch adds 28 relative to main. Copy now joins only a gap whose exact
+source range was proved by the renderer. The five reported boundary cases,
+lazy and nested continuations, footnote, CRLF, selection edges, unproved
+4097-byte gap, and narrowed folded slice at nonzero base pass. Fused and
+reference gap parity and warmed render storage also pass. The existing
+region, fused and conversion suites, both clippy configurations, formatting,
+and the exact-tip workspace ledger pass.
+
+The private 54-column terminal's OSC 52 payload joins the paragraph and
+retains the blockquote newline; the opened screenshot shows the selected rows.
+The fast instruction guard comparing =2dd89f79d= with =7f8654bdc= on core 17
+passes with its A/A null. Its document motion median ratios are 1.00022 wide
+and 1.00003 at phone width. This guard measures motion instructions; it does
+not separately establish paragraph-render throughput or latency.
+
+
+The supervisor requested a history squash while review continues. The two
+branch commits are replaced by =6b81d26fd= with the same Git tree as the
+reviewed =7f8654bdc=; the recorded checks and guard apply to that tree.
