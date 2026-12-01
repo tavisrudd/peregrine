@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1479
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Duplication and conceptual-unity review of 2026-11-26 (supervisor, at Tavis's request)
 :CREATED_BY: sonnet-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-11-26 Thu 15:24]
 :DEPENDS_ON: C1439
 :END:
+:CLOCK:
+CLOCK: [2026-12-01 Tue 14:11]--[2026-12-01 Tue 14:12] => 0:01
+CLOCK: [2026-12-01 Tue 14:13]--[2026-12-01 Tue 14:16] => 0:03
+CLOCK: [2026-12-01 Tue 14:16]--[2026-12-01 Tue 14:46] => 0:30
+CLOCK: [2026-12-01 Tue 14:47]--[2026-12-01 Tue 14:49] => 0:02
+:END:
 :LOGBOOK:
 - DEPENDS_ON (none) → C1439 [2026-11-26 Thu 15:26]
   Agent: sonnet-5.5-medium
   Session-ID: f5155c75-1943-4087-b233-1c0e66a0800f/agent:a73cb3bbfe99fb28e
 - Card state TODO → STARTED [2026-12-01 Tue 14:10]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+- Clock-in [2026-12-01 Tue 14:11]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-out [2026-12-01 Tue 14:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-in [2026-12-01 Tue 14:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-out [2026-12-01 Tue 14:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-in [2026-12-01 Tue 14:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-out [2026-12-01 Tue 14:46]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-in [2026-12-01 Tue 14:47]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Clock-out [2026-12-01 Tue 14:49]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23371-f8c8-7b43-8c14-9e5646091880
+- Card state STARTED → DONE [2026-12-01 Tue 14:57]
+  Note: Landed 659b04014 (mark landing, -13 production); accessible-range owner split to C1489; Opus review LAND
   Agent: opus-5.5-medium
   Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
@@ -84,10 +118,15 @@ Done when:
 Stop and record if: C1439 has not landed (do not start); the two views' ranges are expressed in
 different byte bases that need a conversion layer on the trait.
 
-* TODO accessible_range on Narrowing
+* CANCELLED accessible_range on Narrowing
 :PROPERTIES:
 :ID: org:01a219f7-98bd-7033-92ac-887473bf72fc
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "CANCELLED"       from "TODO" [2026-12-01 Tue 14:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 
 After C1439 is on main, add =fn accessible_range(&self) -> Range<usize>= to =Narrowing=
@@ -103,12 +142,176 @@ the source view's point snapshot and =restore_mark=. The test
 =region_narrowed_source_whole_buffer_and_copy_use_the_symbol_extent= covers the source
 checks. The no-growth gate counts all of them, not only the override.
 
-* TODO One end-of-range check in land_at_mark
+** Plan
+:PROPERTIES:
+:ID: org:01a23373-c2fc-7791-9bd9-c492af1dd5f9
+:ADDED: [2026-12-01 Tue 14:12]
+:END:
+Main at =fd9fe1329= contains C1439 (integrated at =cfe13d59b=).
+
+- Owners: =src/tui/buffer.rs:808= provides the optional whole-text default;
+  =src/tui/document_view/position.rs:459= converts the document subtree to
+  prepared-position bytes; =src/tui/source_view.rs:9521= converts zoomed
+  source lines to resource bytes. Document subtree bounds originate at
+  =src/tui.rs:860=, with row bounds maintained at =src/tui.rs:838=;
+  source zoom bounds originate at =src/tui/source_view.rs:2574=.
+- Readers: mark-whole-buffer at =src/tui/mark_state.rs:156=; document byte
+  acceptance at =src/tui/document_view/position.rs:479=; source point and
+  mark restoration at =src/tui/source_view.rs:3478= and =:4718=; region copy
+  clamps at =src/tui/kill/region.rs:129=. Tests also read the old method at
+  =src/tui/kill/region/tests.rs:18,232,432,789= and
+  =src/tui/source_view/tests.rs:11060=. Document projection consumes local
+  subtree bounds at =src/tui/document_view/projection.rs:567,840=; fold and
+  view operations consume them at =src/tui.rs:1496,1554,1754=. The document
+  point and mark fallbacks are at =src/tui/document_view/position.rs:128,546=;
+  mark landing's start and end cases are at =:1067,1079,1127=. Source zoom
+  also governs visibility and line layout at =src/tui/source_view.rs:2323,3319,3982,4086= and
+  =src/tui/source_view.rs:4209,4275,5021,6250=; these consume line extents rather
+  than the command byte range. Beginning and end motion need separate review:
+  no direct old-method reader appeared in the search.
+- Target signature: =fn accessible_range(&self) -> Range<usize>=, in the
+  same coordinates as that view's command point. A document's local subtree
+  offsets get =source_byte_base= added, with generated-start handling; the
+  source view uses resource byte offsets from =line_starts=. These are each
+  the corresponding position's byte base, so no cross-view conversion layer
+  is needed. The current optional default also handles views without command
+  text; a total range and the required trait availability need resolution.
+- Delete the =CommandEffects= method and both overrides, replacing each reader
+  directly. Fold the document point/mark start and source end checks into the
+  range, and replace the two document end blocks with one end predicate,
+  retaining narrowed-end ancestor reveal. No forwarding methods or copies.
+- Pair =whole_buffer_respects_narrowed_org_range= at
+  =src/tui/mark_state/tests.rs:41= with the existing source regression at
+  =src/tui/source_view/tests.rs:11047=: it asserts the selected symbol and
+  both mark endpoints at widths 100 and 54. C1439's override makes it pass
+  on main: the focused regression passed at =fd9fe1329= (2026-12-01).
+- Expected production delta: negative, roughly 10–20 lines, contingent on
+  the interface and scope resolution below; the actual diff must be zero or
+  negative. Preserve every existing assertion and run the card's checks.
+
+The =run_narrowing= route at =src/tui.rs:3522= constructs the document
+adapter from navigation state after selecting source or document. View-only
+readers lack that state, so one accessor cannot reach the adapter. Readers
+include mark whole buffer, region copy, document byte acceptance and
+point/mark landing, source point and mark restoration, and range tests listed
+in the plan. C1439 fixed the source case and its main regression passes. The
+supervisor will file the broader view-owned narrowing redesign separately;
+this task changes no code.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a23373-c2fb-71c8-ac67-f5e67a76acf0
+:ADDED: [2026-12-01 Tue 14:12]
+:END:
+The current document =Narrowing= implementation is the temporary
+=DocumentNarrowing= adapter at =src/tui.rs:3482=, not =App=; =SelectedView=
+does not inherit =Narrowing= at =src/tui/buffer.rs:662=. Removing the old
+method also requires changing the production region-copy reader and its tests
+at =src/tui/kill/region.rs:129= and =src/tui/kill/region/tests.rs=. These
+paths, and =src/tui.rs=, are outside the allowed paths. Please resolve the
+scope and interface, including how a whole-text default obtains text for
+non-text views, before implementation.
+
+Supervisor's rulings (2026-12-01): The plan is approved. Region copy and its
+  tests may only be repointed to the new owner. In =src/tui.rs=, change only
+  =DocumentNarrowing= and lines constructing or reaching it; leave the
+  confirmation key path to C1061. Files changed only to repoint a reader are
+  approved and must be recorded here.
+
+  =Narrowing::accessible_range= returns =Range<usize>= in command-point
+  coordinates. Reach the capability through the existing narrowing command
+  route, without making =SelectedView= inherit =Narrowing= or adding a second
+  route. One function in =narrowing.rs= asks for that capability and falls
+  back to =0..len= of command text; every reader uses it. Stop and report a
+  question if this needs more than one accessor on that route, or a different
+  byte base. Run the source regression once on main and record its result.
+  The production delta must be nonpositive; run the fast instruction guard.
+  No reader-only files have been changed.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a23375-ab83-7332-8722-098472a74b57
+:ADDED: [2026-12-01 Tue 14:14]
+:END:
+The existing command route is =run_narrowing= at =src/tui.rs:3522=: it
+branches on =Navigation::source_view=, otherwise constructs a temporary
+=DocumentNarrowing= from mutable navigation, startup document, target and
+screen. It does not obtain =Narrowing= from =SelectedView=. Mark commands
+receive only =&mut dyn SelectedView= (=src/tui/mark_state.rs:107=), document
+point and mark methods have only =App=, and source point and mark methods
+have only =SourceView=. A single accessor on =SelectedView= cannot return that
+existing document adapter: the view lacks its navigation and startup context,
+and constructing it also needs mutable navigation. A navigation accessor
+alone likewise cannot reach the readers already holding only a view.
+
+Moving the document narrowing behavior to =App= would lose the existing
+partial-zoom widening context; passing an adapter or range to these readers
+would add plumbing beyond one accessor. Both conflict with the stated stop
+rule or the existing-route requirement. How should the capability route be
+redesigned, or which part of the stop rule should be relaxed?
+
+Supervisor's ruling 2 (2026-12-01): The stop rule holds. Do not redesign the
+narrowing route here; the supervisor will file that wider architecture work.
+Leave the first task without code changes. Work only the mark-landing end
+check, preserving ancestor reveal and existing tests, with nonpositive net
+production lines, fmt, both clippy modes, focused tests, the fast guard and
+test-ledger.
+
+* DONE One end-of-range check in land_at_mark
 :PROPERTIES:
 :ID: org:01a219f7-98bd-7033-92ac-88735bd96cc4
 :ADDED: [2026-11-26 Thu 15:26]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-01 Tue 14:57] \\
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 
 Replace the two end blocks in =land_at_mark= with one predicate against the accessible range's
 end, keeping the reveal-last-line step only where the narrowed case needs it. The existing mark
 landing tests must pass unchanged; record the net production delta.
+
+The mark-landing change is in commit =246185549=: one accessible-end
+predicate and one reverse search preserve the narrowed ancestor reveal and
+ordinary EOF fallback order. Production diff: 42 additions, 55 deletions,
+net -13 lines. Existing mark tests, fmt, and default and extension clippy
+passed. The initial full workspace ledger and fast instruction guard passed
+against =fd9fe1329= before the clean rebase onto C1061. On the rebased tree,
+the full ledger twice failed the directory modeline pointer test; that test
+passed in isolation. The rebased fast instruction guard passed, including
+its interleaved null; it measures motion workloads, not mark landing itself.
+
+** Directory modeline test failure
+:PROPERTIES:
+:ID: org:01a23393-6613-75e2-b8b4-6c3cbcb96b2a
+:ADDED: [2026-12-01 Tue 14:47]
+:END:
+Full panic from the first rebased workspace ledger run:
+
+#+begin_example
+---- tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action stdout ----
+
+thread 'tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action' (689258) panicked at crates/pere-test-support/src/isolated.rs:37:5:
+isolated tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action: exit status: 101
+
+running 1 test
+test tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action ... FAILED
+
+failures:
+
+failures:
+    tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4797 filtered out; finished in 0.04s
+
+
+thread 'tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action' (689263) panicked at src/tui/entry_pointer/tests.rs:1266:9:
+assertion `left == right` failed
+  left: Some("/tmp/m689259")
+ right: Some("/tmp/m689259/alpha.org")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+#+end_example
+
+On =246185549=, five isolated runs of the exact test each passed on
+2026-12-01. The two full-ledger failures remain unresolved.

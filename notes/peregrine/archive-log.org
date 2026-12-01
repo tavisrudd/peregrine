@@ -1250,6 +1250,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-12-01 Tue 13:48] [[file:../C1460/index.org][C1460]] — Landed 05ccb7037 and 7587714a0; Opus re-review LAND
 - [2026-12-01 Tue 14:07] [[file:../C1488/index.org][C1488]] — Landed 81c022de8 and 43c2c556f; Opus review LAND; fast guard pass
 - [2026-12-01 Tue 14:34] [[file:../C1061/index.org][C1061]] — Landed 491ce5f67; Opus review LAND; net -5 production
+- [2026-12-01 Tue 14:57] [[file:../C1479/index.org][C1479]] — Landed 659b04014 (mark landing, -13 production); accessible-range owner split to C1489; Opus review LAND
 * meta
 :PROPERTIES:
 :LANE:     peregrine
