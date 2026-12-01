@@ -1204,10 +1204,12 @@ output clears staged proof while leaving the request pending for a fresh paint.
 :ADDED: [2026-10-07 Wed 20:55]
 :END:
 Entry selection metadata uses one cancellable, wake-on-completion worker for the
-selected path. It performs a metadata read only, using the same facts as file info
-without content or Git collection. Selection and refresh cancel old work; results
-are admitted only for the current path and snapshot revision. Metadata never gates
-auxiliary preview readiness or acceptance, and idle polling performs no I/O.
+selected path. It resolves that row's label through the snapshot's shared cache
+and reads the same metadata facts as file info without content or Git collection.
+The label and details publish together. Selection and refresh cancel old work;
+results are admitted only for the current path and snapshot revision. Metadata
+never gates auxiliary preview readiness or acceptance, and idle polling performs
+no I/O.
 
 * Optional preview search preparation
 :PROPERTIES:

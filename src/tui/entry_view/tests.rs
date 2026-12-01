@@ -14,6 +14,7 @@ use pere_test_support::FixtureDir;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 mod directory_history;
@@ -213,13 +214,14 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
                 });
             }
             let prepared = Prepared::new(0, projection).prepare_chrome(&worker_snapshot, permit)?;
+            assert_eq!(
+                worker_snapshot.0.labels.0.lock().unwrap().len(),
+                1,
+                "preparation must resolve only the root, not every row"
+            );
             let probes = worker_counter.load(Ordering::Relaxed);
-            let _repeated = EntryChrome::prepare(
-                worker_snapshot.root(),
-                &prepared.projection.rows,
-                &worker_snapshot.0.labels,
-                permit,
-            )?;
+            let _repeated =
+                EntryChrome::prepare(worker_snapshot.root(), &worker_snapshot.0.labels, permit)?;
             assert_eq!(
                 worker_counter.load(Ordering::Relaxed),
                 probes,
@@ -249,12 +251,15 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
         entries.previewing = false;
         entries.install_projection(prepared);
         assert_eq!(entries.selection_work.chrome.root, expected_root);
-        for _ in 0..3 {
-            for (index, label) in expected.iter().enumerate() {
-                entries.selected = index;
-                entries.select_metadata();
-                assert_eq!(entries.modeline_path(), label);
+        for (index, label) in expected.iter().enumerate() {
+            entries.selected = index;
+            entries.metadata_path = None;
+            entries.select_metadata();
+            if let Some(job) = entries.metadata_job.as_mut() {
+                job.wait_ready();
+                entries.poll();
             }
+            assert_eq!(entries.modeline_path(), label);
         }
         let (_, allocations) = count_allocations(|| {
             for step in 0..100 {
@@ -263,8 +268,8 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
             }
         });
         assert!(
-            allocations <= 200,
-            "warm label selection allocated {allocations}"
+            allocations <= 3000,
+            "selection jobs allocated {allocations}"
         );
         assert_eq!(
             counter.load(Ordering::Relaxed),
@@ -1422,6 +1427,7 @@ fn selection_metadata_stays_visible_until_replaced() {
         ));
         settle(&mut entries);
         let displayed = entries.metadata_details.clone();
+        let displayed_label = entries.modeline_path().to_owned();
         assert!(!displayed.is_empty());
         queue_metadata(&mut entries, "STALE");
         let second = entries
@@ -1433,31 +1439,46 @@ fn selection_metadata_stays_visible_until_replaced() {
             })
             .unwrap();
         entries.select_index(second);
+        assert_eq!(
+            entries.modeline_path(),
+            displayed_label,
+            "the preceding label and metadata stay together until replacement"
+        );
         assert_eq!(entries.metadata_details, displayed);
         assert_eq!(entries.metadata_path, Some(fixture.join("second.org")));
         assert!(entries.metadata_job.is_some());
 
-        // A failed replacement publishes the ordinary unavailable message
-        // instead of leaving the preceding file's details indefinitely.
-        let (replacement, sender) = WorkerJob::expired_for_test();
-        sender.send(Err("missing file".to_owned())).unwrap();
-        entries.metadata_job = Some(replacement);
+        // A stale result cannot replace either half of the displayed pair.
+        let (stale, sender) = WorkerJob::expired_for_test();
+        sender
+            .send(Ok(SelectionChrome {
+                label: "STALE LABEL".into(),
+                details: "STALE DETAILS".into(),
+            }))
+            .unwrap();
+        entries.metadata_job = Some(stale);
+        entries.metadata_revision = entries.revision.wrapping_sub(1);
         entries.dirty |= ENTRY_METADATA;
         entries.poll();
-        assert_eq!(entries.metadata_details, "metadata unavailable");
-
-        entries.select_index(0);
-        assert_eq!(entries.metadata_details, "metadata unavailable");
-        queue_metadata(&mut entries, "0600 2026-10-10 10:43");
+        assert_eq!(entries.modeline_path(), displayed_label);
+        assert_eq!(entries.metadata_details, displayed);
+        entries.metadata_path = None;
+        entries.select_metadata();
+        entries.metadata_job.as_mut().unwrap().wait_ready();
         entries.poll();
-        assert_eq!(entries.metadata_details, "0600 2026-10-10 10:43");
+        assert_eq!(
+            entries.modeline_path(),
+            display_path(&fixture.join("second.org"))
+        );
+        assert_ne!(entries.metadata_details, "STALE DETAILS");
 
-        // Metadata-free providers must not retain another provider's facts.
+        // Metadata-free providers replace both halves together too.
         Arc::get_mut(&mut entries.buffer).unwrap().source = &SOURCE;
         entries.metadata_revision = entries.revision.wrapping_add(1);
         entries.select_metadata();
+        entries.metadata_job.as_mut().unwrap().wait_ready();
+        entries.poll();
         assert!(entries.metadata_details.is_empty());
-        assert!(entries.metadata_job.is_none());
     }
 }
 
@@ -2310,7 +2331,11 @@ fn speculative_preparation_declines_unproved_symlink_targets() {
 fn queue_metadata(entries: &mut EntryWindow, details: &str) {
     let (job, sender) = WorkerJob::expired_for_test();
     sender
-        .send(Ok(super::super::file_info::SelectionInfo {
+        .send(Ok(SelectionChrome {
+            label: entries
+                .metadata_path
+                .as_ref()
+                .map_or_else(String::new, |path| display_path(path)),
             details: details.to_owned(),
         }))
         .unwrap();
@@ -5529,6 +5554,7 @@ fn counting_window() -> (EntryWindow, Arc<CountingSnapshot>) {
     counting_window_with_cache(None)
 }
 fn counting_window_with_cache(cache_bytes: Option<usize>) -> (EntryWindow, Arc<CountingSnapshot>) {
+    LazyLock::force(&crate::test_fixtures::CATALOG);
     let snapshot = Arc::new(CountingSnapshot {
         calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         base_calls: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
@@ -5999,6 +6025,10 @@ fn completed_query_installs_its_first_projection_in_one_poll() {
         window.selected_target().unwrap().0,
         snapshot.root.join("alpha")
     );
+    if let Some(job) = window.metadata_job.as_mut() {
+        job.wait_ready();
+        window.poll();
+    }
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         assert!(!window.poll());
     });
@@ -7636,6 +7666,8 @@ fn linked_profile_root_keeps_its_spelling_in_narrow_modeline() {
         })
         .unwrap();
     entries.select_metadata();
+    entries.metadata_job.as_mut().unwrap().wait_ready();
+    entries.poll();
     let label = entries.modeline_path().to_owned();
     let mut cache = ModelineCache::default();
     let line = pere_text::strip_ansi(cache.text_with_options(
@@ -7664,6 +7696,8 @@ fn linked_profile_root_keeps_its_spelling_in_narrow_modeline() {
         })
         .unwrap();
     entries.select_metadata();
+    entries.metadata_job.as_mut().unwrap().wait_ready();
+    entries.poll();
     assert_eq!(entries.modeline_path(), display_path(&child));
 }
 

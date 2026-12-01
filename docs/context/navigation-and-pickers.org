@@ -3319,14 +3319,13 @@ clone the origin identity, and destination acceptance retains the guard.
 * Directory window chrome
 All entry hosts share
 [[file-rev:77a6782e:src/tui/entry_view/chrome.rs][EntryChrome]] facts. The first
-seed uses a lexical home-relative root label without filesystem work. The existing query/projection
-worker prepares final root and selectable-row labels using the snapshot's
-memoized path facts. It preserves the shared formatter's project-root, symlink,
-home-relative, provider and Unicode rules. A snapshot refresh replaces that
-memoization; repeated query or geometry projections reuse it. Prepared chrome
-publishes with the guarded row projection. Selection only copies its row's
-prepared label; it performs no path canonicalization or ancestor marker probes.
-The snapshot's existing retirement owner releases the cache off the UI thread.
+seed uses a lexical home-relative root label without filesystem work. The
+query/projection worker resolves the root label. The selection metadata worker
+resolves only the selected row through the shared formatter and the snapshot's
+label cache, preserving its project-root, symlink, home-relative, provider and
+Unicode rules. A snapshot refresh replaces that cache, whose existing retirement
+owner releases it off the UI thread. Selection moves make no path probes on the
+UI thread.
 
 The protected current-directory row displays a prepared full home-relative path.
 Its raw target and basename search identity remain unchanged. Entry windows retain
@@ -3349,9 +3348,9 @@ the shared modeline cache, with the directory entry's presentation omitting the
 major-mode name while retaining its mode identity and metadata; query/echo
 composition belongs to the frame. Metadata is fetched only for the selected
 filesystem entry through the shared file-info reader, independently of auxiliary
-preview loading. A new selection or refresh drops the preceding metadata job and
-retains its displayed details until eligible replacement metadata or an unavailable
-message arrives. Empty selections and metadata-free providers clear the details.
+preview loading. A new selection or refresh drops the preceding metadata job and retains the
+complete displayed label and details until the replacement pair arrives. Empty
+selections clear both; metadata-free providers publish a label with empty details.
 Publication checks the selected raw path and snapshot revision.
 Preview-only directory trees expose no input prompt. The auxiliary allocation
 owns their chrome: directory navigation hides the provider modeline, while wide

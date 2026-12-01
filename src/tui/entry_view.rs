@@ -23,7 +23,7 @@ use crate::retirement::Retired;
 use crate::retirement::retire;
 #[cfg(test)]
 use crate::retirement::{RetirementBatch, TEST_RETIREMENT_CONTENTION};
-use chrome::EntryChrome;
+use chrome::{EntryChrome, label as entry_label};
 pub(super) use history::Direction as HistoryDirection;
 use pere_core::mode::MajorMode;
 pub(super) mod speculative;
@@ -514,7 +514,6 @@ impl Prepared {
     ) -> Result<Self, String> {
         self.chrome = Some(Arc::new(Retired::new(EntryChrome::prepare(
             snapshot.root(),
-            &self.projection.rows,
             &snapshot.0.labels,
             permit,
         )?)));
@@ -1094,7 +1093,7 @@ pub(super) struct EntryWindow {
     selection_label: String,
     metadata_path: Option<PathBuf>,
     metadata_revision: u64,
-    metadata_job: Option<WorkerJob<super::file_info::SelectionInfo>>,
+    metadata_job: Option<WorkerJob<SelectionChrome>>,
     metadata_details: String,
     theme: u64,
     pointer_generation: u64,
@@ -1129,6 +1128,12 @@ struct DeferredSelection {
     definition_generation: u64,
     context: Option<crate::event_trace::Context>,
 }
+/// A selected path's label and metadata, published together.
+struct SelectionChrome {
+    label: String,
+    details: String,
+}
+
 /// Cold window-local input state; the window still carries one pointer.
 struct EntrySelection {
     chrome: Arc<Retired<EntryChrome>>,
@@ -1403,7 +1408,13 @@ impl EntryWindow {
         &mut self,
         job: WorkerJob<super::file_info::SelectionInfo>,
     ) {
-        self.metadata_job = Some(job);
+        let label = self.selection_label.clone();
+        self.metadata_job = Some(WorkerJob::spawn("test-selection-chrome", move |_| {
+            job.wait_result().map(|info| SelectionChrome {
+                label,
+                details: info.details,
+            })
+        }));
         self.dirty |= ENTRY_METADATA;
     }
 
@@ -2081,38 +2092,35 @@ impl EntryWindow {
             return;
         }
         let path = selected.cloned();
-        let has_metadata = self.buffer.source.selection_metadata();
-        // Empty or metadata-free selections have no replacement to wait for.
-        if path.is_none() || !has_metadata {
-            self.metadata_details.clear();
-        }
-        // Keep the last displayed details until eligible replacement metadata arrives.
         self.metadata_job = None;
-        self.selection_label.clear();
-        if let Some(path) = &path {
-            if path == self.root() {
-                self.selection_label.push_str(&self.root_path.text);
-            } else if let Some(label) = self
-                .selectable
-                .get(self.selected)
-                .and_then(|row| self.selection_work.chrome.selection.get(*row))
-            {
-                self.selection_label.push_str(label);
-            } else {
-                // Unprepared/test seeds have only lexical facts; never probe here.
-                self.selection_label
-                    .push_str(&pere_text::sanitize_label_owned(
-                        crate::paths::display_home_path(path),
-                    ));
-            }
-            if has_metadata && self.refresh.is_none() {
-                let target = path.clone();
+        if let Some(target) = path.clone() {
+            if self.refresh.is_none() {
+                let snapshot = self.snapshot.clone();
+                let root_label = (target == self.root()).then(|| self.root_path.text.clone());
+                let has_metadata = self.buffer.source.selection_metadata();
                 self.metadata_job =
                     Some(WorkerJob::spawn_waking("entry-metadata", move |permit| {
-                        super::file_info::selection_info(&target, permit)
+                        let label = if let Some(label) = root_label {
+                            label
+                        } else {
+                            entry_label(&target, &snapshot.0.labels, permit)?
+                        };
+                        let details = if has_metadata {
+                            super::file_info::selection_info(&target, permit).map_or_else(
+                                |_| "metadata unavailable".to_owned(),
+                                |info| info.details,
+                            )
+                        } else {
+                            String::new()
+                        };
+                        permit.check()?;
+                        Ok(SelectionChrome { label, details })
                     }));
                 self.dirty |= ENTRY_METADATA;
             }
+        } else {
+            self.selection_label.clear();
+            self.metadata_details.clear();
         }
         self.metadata_path = path;
         self.metadata_revision = self.revision;
@@ -2876,9 +2884,10 @@ impl EntryWindow {
                 self.metadata_job = None;
                 if self.metadata_revision == self.revision
                     && self.metadata_path.as_ref() == self.selected_target().map(|(path, _)| path)
+                    && let Ok(chrome) = result
                 {
-                    self.metadata_details = result
-                        .map_or_else(|_| "metadata unavailable".to_owned(), |info| info.details);
+                    self.selection_label = chrome.label;
+                    self.metadata_details = chrome.details;
                     changed = true;
                 }
             }
