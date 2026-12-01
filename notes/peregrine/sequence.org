@@ -158,7 +158,6 @@ lowest risk to highest.
 
 - [[file:../C334/index.org][C334]] — Investigate phone file-picker preview latency.
 - [[file:../C572/index.org][C572]] — Trace SSH movement latency and cursor visibility.
-- [[file:../C1491/index.org][C1491]] — Directory modeline pointer test waits for the selection result (flake in every full run).
 - [[file:../C1477/index.org][C1477]] — One miss policy for directory selection restore.
 - [[file:../C1483/index.org][C1483]] — Mark identity is one FileKey.
 - [[file:../C1485/index.org][C1485]] — Region vanishes for marks without an exact position.

@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1491
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1479 rebased ledger, 2026-12-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :ID: org:01a23395-6e49-75ab-9e9e-69a3920fa8a0
 :ADDED: [2026-12-01 Tue 14:49]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-12-01 Tue 14:59]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 #+title: C1491 — Directory modeline pointer test waits for the selection result
 #+date: 2026-12-01
