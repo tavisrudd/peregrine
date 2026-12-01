@@ -1247,6 +1247,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-27 Fri 13:02] [[file:../C1487/index.org][C1487]] — Landed 721b9898a; supervisor diff check (keymap-only)
 - [2026-11-27 Fri 13:17] [[file:../C1439/index.org][C1439]] — Landed dffc08b05 01ff7477a 3dc1e50ae; +270 production within Tavis's raised ceiling; Opus review and re-review LAND
 - [2026-11-27 Fri 13:45] [[file:../C1480/index.org][C1480]] — Landed 31ec94be9; Opus plan and branch review LAND. Card change about +8 production, offset by three equivalent frame_state.rs tidy-ups to -2; pending-search release test is coverage (passes on main)
+- [2026-12-01 Tue 13:48] [[file:../C1460/index.org][C1460]] — Landed 05ccb7037 and 7587714a0; Opus re-review LAND
 * meta
 :PROPERTIES:
 :LANE:     peregrine

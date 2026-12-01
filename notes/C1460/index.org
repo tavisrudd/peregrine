@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1460
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1431 agent, startup measurement 2026-11-24
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,35 @@
 :ID: org:01a20fd6-31f6-7716-82a3-41463ec91289
 :ADDED: [2026-11-24 Tue 16:13]
 :END:
+:CLOCK:
+CLOCK: [2026-12-01 Tue 12:31]--[2026-12-01 Tue 12:37] => 0:06
+CLOCK: [2026-12-01 Tue 12:38]--[2026-12-01 Tue 13:05] => 0:27
+CLOCK: [2026-12-01 Tue 13:12]--[2026-12-01 Tue 13:42] => 0:30
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-12-01 Tue 12:30]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+- Clock-in [2026-12-01 Tue 12:31]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+- Clock-out [2026-12-01 Tue 12:37]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+- Clock-in [2026-12-01 Tue 12:38]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+- Clock-out [2026-12-01 Tue 13:05]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+- Clock-in [2026-12-01 Tue 13:12]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+- Clock-out [2026-12-01 Tue 13:42]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+- Card state STARTED → DONE [2026-12-01 Tue 13:48]
+  Note: Landed 05ccb7037 and 7587714a0; Opus re-review LAND
   Agent: opus-5.5-medium
   Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
@@ -58,8 +85,147 @@ Gate: the caller named on this card with a stack; a fix that cuts the
 calls per link, measured on =sw/bin= against main with an A/A null through
 =scripts/retain-bin.sh= and =scripts/bench_ab.py=, output parity kept.
 
-* TODO Find and remove the per-link realpath walk
+* DONE Find and remove the per-link realpath walk
 :PROPERTIES:
 :ID: org:01a20fd6-5767-77a4-aa85-b6d58257dbd1
 :ADDED: [2026-11-24 Tue 16:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-01 Tue 13:05] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23316-7761-7f92-a7cb-e22682bbccff
+:END:
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a2331c-a009-7647-acf4-a44c1d1b3b68
+:ADDED: [2026-12-01 Tue 12:37]
+:END:
+
+The retained release build of main =2dd89f79d= opened
+=/run/current-system/sw/bin= in a private 100-column terminal under
+=strace -f -k=. The directory contained 1,362 symlinks. Before the first
+write containing listing rows, one worker made 22,630 =readlink= and
+16,356 =statx= calls in chrome preparation. The link reader had read
+1,357 drawn links: 16.68 =readlink= and 12.05 =statx= calls per drawn
+link for chrome, plus 1.00 =readlinkat= and 0.99 =statx= per drawn link
+for link facts. There were 11 =newfstatat= calls process-wide and no
+separate =lstat= syscall through the first listing write in a second
+trace. Other startup work contributes additional calls. These are traced counts, not timing measurements.
+
+The repeated stack is =readlink= -> glibc =realpath= -> Rust
+=canonicalize= -> =paths::display_path= -> =EntryChrome::prepare= ->
+=Prepared::prepare_chrome= -> =ProjectionRequest::prepare= on a worker.
+The same =display_path= checks project ancestors with =statx=. Chrome
+prepares a resolved selection label for every row, although
+=select_metadata= uses only the selected row's label. The first listing
+write follows this preparation, so the walk is on its publication path.
+The separate =LinkReader::read= -> =readlinkat= / =statx= stack supplies
+the C1431 link facts and is not the realpath walk.
+
+Proposed fix: extend the existing shared chrome and =LabelCache= owner to
+resolve only the selected row's label on a worker, using the existing
+=paths::display_path= resolver and cache. Reuse selection metadata's
+worker lifecycle and preserve the previous complete label while its
+replacement is pending. Do not add another path or link cache. Cover
+selection changes, stale worker results, aliases, missing paths and output
+parity with regressions that fail on main. Proposed allowed paths:
+=src/tui/entry_view.rs=, =src/tui/entry_view/chrome.rs=, their test files,
+=src/entry_source.rs=, =src/paths.rs= and its tests if needed,
+=docs/context/navigation-and-pickers.org=,
+=docs/context/background-work.org= and =docs/context/measurement.org=.
+
+Measure before and after on this link farm: =readlink=, =readlinkat=,
+=statx= and =newfstatat= counts per drawn link through the first listing
+frame, with output parity and an A/A null. Pinned instruction counts are
+secondary if needed to check the changed preparation path; traced times
+are excluded. Does the supervisor approve these paths and approach?
+
+The supervisor approved the approach and listed paths. Resolve only the
+selected label through =paths::display_path= and =LabelCache= on the
+existing selection metadata worker, publishing label and metadata in one
+result. Selection moves make no UI-thread system calls. Until the new
+result arrives, retain the previous complete chrome. Regressions first
+fail on main for non-selected preparation and selection changes with stale
+results. The gate is before, after and baseline A/A traces of
+=readlink=, =readlinkat=, =statx= and =newfstatat= per drawn link through
+the first listing write, with output parity and no timing.
+
+Baseline regression on =2dd89f79d= failed as intended: chrome preparation
+cached eight paths where the test permits only the root (left 8, right 1).
+The selection regression also failed on main: immediately after moving,
+the label was =second.org= while retained metadata belonged to
+=chosen.org=. Both failures preceded the implementation.
+
+The same farm's first listing write included 1,357 drawn links. The
+baseline, baseline repeat and candidate traces counted respectively:
+
+| Calls        | Baseline | Repeat | Candidate | Candidate / drawn link |
+|--------------+----------+--------+-----------+------------------------|
+| =readlink=   |   22,725 | 22,727 |       105 |                   0.08 |
+| =readlinkat= |    1,362 |  1,362 |     1,362 |                   1.00 |
+| =statx=      |   17,955 | 17,954 |     1,609 |                   1.19 |
+| =newfstatat= |       11 |     11 |        11 |                   0.01 |
+
+Counts include fixed process startup and other threads; the per-link values
+are totals divided by the drawn links, not isolated link-reader costs. The
+baseline repeat and candidate captured the same settled listing screen at
+100 columns. Tracing supplies no elapsed-time comparison.
+
+At 100 and 54 columns, a private terminal showed the selected link, its
+matching preview and the selection metadata after moving between links.
+Both screenshots were inspected. The directory tests and formatting pass;
+the workspace lint and ledger checks are part of the final gate.
+
+Commit =05ccb7037= resolves the selected label on the metadata worker
+and publishes both fields together. Focused directory and pacing tests,
+formatting, workspace clippy and the final workspace ledger passed. One
+source-view wake test failed in the first full run and passed in isolation
+and on the full retry. The known =url= advisory remains the only
+=cargo deny= failure; =Cargo.lock= was not changed.
+
+** Review feedback 2026-12-01
+:PROPERTIES:
+:ID: org:01a2333d-1cd4-70ab-97a3-df600fb8b1bd
+:ADDED: [2026-12-01 Tue 13:12]
+:END:
+
+The supervisor requested one fix round: publish a lexical label and
+=metadata unavailable= together on a current worker error; retain the
+published path for the modeline icon and clickable resource; resume the
+current selection after refresh; prepare the initial selected label on the
+projection worker; and measure selection allocations on DirectorySource
+with a bound near ten per move. Regressions must fail on the current tip.
+Rerun the first-listing syscall counts, formatting, default and extension
+clippy, focused tests and the full tip ledger.
+
+On =05ccb7037=, the review regressions failed before implementation:
+a worker error left the preceding metadata instead of =metadata unavailable=;
+the modeline resource followed the new directory before the label; and
+the first projection showed the root rather than =chosen.org=.
+The refresh regression also failed on the reviewed tip: completing a
+successful refresh did not resume metadata work for the moved selection.
+
+The DirectorySource fixture measured 500 UI-thread allocations for 100
+selection moves, waiting outside the measured section for each result. Its
+regression permits at most 1,000. A burst without waiting also counts
+worker-pool thread startup and was variable under the parallel suite.
+
+The review build's first-listing trace on the same farm counted 105
+=readlink= and 1,609 =statx= calls for 1,357 drawn links (0.08 and 1.19
+per drawn link), unchanged from the pre-review candidate. The initial
+selection was the root, whose resolved label was already in the cache, so
+this trace does not measure an additional child resolution. The captured
+listing matched the pre-review screen.
+
+The first full review run exposed a zoxide idle-poll allocation when a
+selection result published. The published target now shares the pending
+path, so result adoption does not clone the path on the UI thread. This
+follow-up changes ownership, not the traced filesystem operations.
+
+Review fixes are in commit =7587714a0=. The four review regressions, the
+zoxide idle-poll regression, directory suite, formatting, default and
+extension clippy, and the full workspace ledger passed. The full ledger
+used four test threads; the first review run had exposed the now-fixed
+zoxide allocation. Desktop and phone screenshots showed the selected link,
+preview and matching modeline. The known =url= advisory is unchanged.
