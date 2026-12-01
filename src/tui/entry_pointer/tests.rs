@@ -1255,7 +1255,7 @@ fn directory_modeline_segments_use_shared_keymap_and_reroot_action() {
             KeyEvent::new(KeyCode::Down, KeyModifiers::NONE),
         );
         let deadline = Instant::now() + std::time::Duration::from_secs(10);
-        while entries.waiting() {
+        while entries.pending() {
             entries.poll();
             assert!(Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(1));
