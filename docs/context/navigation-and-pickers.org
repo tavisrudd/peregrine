@@ -3320,9 +3320,9 @@ clone the origin identity, and destination acceptance retains the guard.
 All entry hosts share
 [[file-rev:77a6782e:src/tui/entry_view/chrome.rs][EntryChrome]] facts. The first
 seed uses a lexical home-relative root label without filesystem work. The
-query/projection worker resolves the root label. The selection metadata worker
-resolves only the selected row through the shared formatter and the snapshot's
-label cache, preserving its project-root, symlink, home-relative, provider and
+query/projection worker resolves the root and initial selected row's label. The
+selection metadata worker resolves later selected rows through the shared
+formatter and the snapshot's label cache, preserving its project-root, symlink, home-relative, provider and
 Unicode rules. A snapshot refresh replaces that cache, whose existing retirement
 owner releases it off the UI thread. Selection moves make no path probes on the
 UI thread.
@@ -3349,9 +3349,11 @@ major-mode name while retaining its mode identity and metadata; query/echo
 composition belongs to the frame. Metadata is fetched only for the selected
 filesystem entry through the shared file-info reader, independently of auxiliary
 preview loading. A new selection or refresh drops the preceding metadata job and retains the
-complete displayed label and details until the replacement pair arrives. Empty
-selections clear both; metadata-free providers publish a label with empty details.
-Publication checks the selected raw path and snapshot revision.
+complete displayed label, icon, resource path and details until the replacement
+arrives. Worker errors publish the selected path's lexical label with an
+unavailable message. Empty selections clear both; metadata-free providers publish
+a label with empty details. Publication checks the selected raw path and snapshot
+revision; refresh completion resumes a selection moved while it was pending.
 Preview-only directory trees expose no input prompt. The auxiliary allocation
 owns their chrome: directory navigation hides the provider modeline, while wide
 link companions retain it through the shared cached painter. Directory navigation

@@ -2,25 +2,32 @@
 use crate::entry_source::LabelCache;
 use crate::paths::{display_home_path, display_path};
 use crate::worker::WorkerPermit;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(super) struct EntryChrome {
     pub(super) root: String,
+    pub(super) initial: Option<(PathBuf, bool, String)>,
 }
 impl EntryChrome {
     pub(super) fn seed(root: &Path) -> Self {
         Self {
             root: pere_text::sanitize_label_owned(display_home_path(root)),
+            initial: None,
         }
     }
     pub(super) fn prepare(
         root: &Path,
+        selected: Option<(&Path, bool)>,
         cache: &LabelCache,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
-        Ok(Self {
-            root: label(root, cache, permit)?,
-        })
+        let root = label(root, cache, permit)?;
+        let initial = selected
+            .map(|(path, directory)| {
+                label(path, cache, permit).map(|label| (path.to_owned(), directory, label))
+            })
+            .transpose()?;
+        Ok(Self { root, initial })
     }
 }
 

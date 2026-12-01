@@ -512,8 +512,14 @@ impl Prepared {
         snapshot: &OwnedSnapshot,
         permit: &WorkerPermit,
     ) -> Result<Self, String> {
+        let selected = self
+            .selectable
+            .get(self.selected)
+            .and_then(|row| self.projection.rows[*row].target.as_ref())
+            .map(|(path, directory)| (path.as_path(), *directory));
         self.chrome = Some(Arc::new(Retired::new(EntryChrome::prepare(
             snapshot.root(),
+            selected,
             &snapshot.0.labels,
             permit,
         )?)));
@@ -928,8 +934,7 @@ impl ProjectionRequest {
         if let Some(initial) = self.initial {
             projection.prefer_initial(initial);
         }
-        let mut prepared =
-            Prepared::new(self.revision, projection).prepare_chrome(&self.snapshot, permit)?;
+        let mut prepared = Prepared::new(self.revision, projection);
         let preferred = self.selected.as_ref().filter(|identity| {
             (self.preserve_selection && !has_initial)
                 || prepared
@@ -939,6 +944,7 @@ impl ProjectionRequest {
                     .is_none_or(|resolved| resolved.as_os_str() == identity.path.as_os_str())
         });
         prepared.prefer_identity(preferred);
+        let mut prepared = prepared.prepare_chrome(&self.snapshot, permit)?;
         prepared.generation = self.generation;
         prepared.size = Some(size);
         prepared.desired_width = facts.query().desired_listing_width();
@@ -1091,7 +1097,8 @@ pub(super) struct EntryWindow {
     root_link: String,
     root_painted_end: usize,
     selection_label: String,
-    metadata_path: Option<PathBuf>,
+    selection_target: Option<(Arc<Path>, bool)>,
+    metadata_path: Option<Arc<Path>>,
     metadata_revision: u64,
     metadata_job: Option<WorkerJob<SelectionChrome>>,
     metadata_details: String,
@@ -1231,6 +1238,7 @@ impl EntryWindow {
             selection_work: Box::new(EntrySelection::new(chrome)),
             root_path,
             selection_label: String::new(),
+            selection_target: None,
             modeline: Default::default(),
             metadata_path: None,
             metadata_revision: 0,
@@ -2085,18 +2093,19 @@ impl EntryWindow {
         }
         let selected = self.selected_target().map(|(path, _)| path);
         if self.metadata_revision == self.revision
-            && self.metadata_path.as_ref() == selected
+            && self.metadata_path.as_deref() == selected.map(PathBuf::as_path)
             && (selected.is_some()
                 || (self.metadata_details.is_empty() && self.selection_label.is_empty()))
         {
             return;
         }
-        let path = selected.cloned();
+        let path = selected.map(|path| Arc::<Path>::from(path.as_path()));
         self.metadata_job = None;
         if let Some(target) = path.clone() {
             if self.refresh.is_none() {
                 let snapshot = self.snapshot.clone();
-                let root_label = (target == self.root()).then(|| self.root_path.text.clone());
+                let root_label =
+                    (target.as_ref() == self.root()).then(|| self.root_path.text.clone());
                 let has_metadata = self.buffer.source.selection_metadata();
                 self.metadata_job =
                     Some(WorkerJob::spawn_waking("entry-metadata", move |permit| {
@@ -2120,6 +2129,7 @@ impl EntryWindow {
             }
         } else {
             self.selection_label.clear();
+            self.selection_target = None;
             self.metadata_details.clear();
         }
         self.metadata_path = path;
@@ -2133,9 +2143,10 @@ impl EntryWindow {
     }
     pub(super) fn modeline_icon(&self) -> pere_core::mode::Icon {
         let (path, directory) = self
-            .selected_target()
+            .selection_target
+            .as_ref()
             .map_or((self.root(), true), |(path, directory)| {
-                (path.as_path(), *directory)
+                (path.as_ref(), *directory)
             });
         self.registry()
             .expect("entry belongs to a session")
@@ -2144,8 +2155,9 @@ impl EntryWindow {
     }
 
     pub(super) fn modeline_resource_path(&self) -> Option<&Path> {
-        self.selected_target()
-            .map(|(path, _)| path.as_path())
+        self.selection_target
+            .as_ref()
+            .map(|(path, _)| path.as_ref())
             .or_else(|| Some(self.root()))
             .filter(|path| path.is_absolute())
     }
@@ -2426,6 +2438,21 @@ impl EntryWindow {
         self.preferred_target = None;
         self.reset_tree_focus = false;
         if let Some(chrome) = prepared.chrome.take() {
+            if self.selection_target.is_none()
+                && let Some((path, directory, label)) = &chrome.initial
+                && prepared
+                    .selectable
+                    .get(prepared.selected)
+                    .and_then(|row| prepared.projection.rows[*row].target.as_ref())
+                    .is_some_and(|target| target.0 == *path)
+            {
+                self.selection_label = if path == self.root() {
+                    self.root_path.text.clone()
+                } else {
+                    label.clone()
+                };
+                self.selection_target = Some((Arc::from(path.as_path()), *directory));
+            }
             self.selection_work.chrome = chrome;
         }
         retire((
@@ -2735,6 +2762,7 @@ impl EntryWindow {
                 changed = true;
             }
         }
+        let mut resume_selection = false;
         if dirty & ENTRY_REFRESH != 0 {
             if self.refresh_ready.is_none()
                 && let Some(result) = self.refresh.as_ref().and_then(WorkerJob::poll)
@@ -2743,7 +2771,6 @@ impl EntryWindow {
             }
             if self.refresh_ready.is_some() {
                 let buffer = self.buffer.clone();
-                let mut resume_metadata = false;
                 if let Ok(mut shared) = buffer.current.try_lock() {
                     if shared.revision == self.refresh_revision
                         && shared.refresh_generation == self.refresh_generation
@@ -2769,8 +2796,6 @@ impl EntryWindow {
                                 {
                                     self.cancel_accept();
                                     self.clear_query_results();
-                                } else {
-                                    resume_metadata = true;
                                 }
                             }
                         }
@@ -2782,17 +2807,18 @@ impl EntryWindow {
                         self.refresh_ready = None;
                     }
                     self.refresh = None;
+                    resume_selection = true;
                     changed = true;
                 } else {
                     self.dirty |= ENTRY_REFRESH;
                 };
-                if resume_metadata && self.metadata_job.is_none() {
-                    self.metadata_path = None;
-                    self.select_metadata();
-                }
             }
         }
         changed |= self.adopt_buffer_revision();
+        if resume_selection && self.metadata_job.is_none() {
+            self.metadata_path = None;
+            self.select_metadata();
+        }
         if (dirty | self.dirty) & ENTRY_QUERY != 0 {
             self.dirty &= !ENTRY_QUERY;
             if let Some(result) = self.query_job.as_ref().and_then(WorkerJob::poll) {
@@ -2883,10 +2909,17 @@ impl EntryWindow {
             if let Some(result) = self.metadata_job.as_ref().and_then(WorkerJob::poll) {
                 self.metadata_job = None;
                 if self.metadata_revision == self.revision
-                    && self.metadata_path.as_ref() == self.selected_target().map(|(path, _)| path)
-                    && let Ok(chrome) = result
+                    && self.metadata_path.as_deref()
+                        == self.selected_target().map(|(path, _)| path.as_path())
+                    && let Some(directory) = self.selected_target().map(|(_, directory)| *directory)
+                    && let Some(path) = self.metadata_path.clone()
                 {
+                    let chrome = result.unwrap_or_else(|_| SelectionChrome {
+                        label: pere_text::sanitize_label_owned(display_home_path(&path)),
+                        details: "metadata unavailable".to_owned(),
+                    });
                     self.selection_label = chrome.label;
+                    self.selection_target = Some((path, directory));
                     self.metadata_details = chrome.details;
                     changed = true;
                 }
@@ -4072,11 +4105,9 @@ impl EntryWindow {
         }
         let rect = layout.rects.modeline;
         let resource_path = self
-            .selectable
-            .get(self.selected)
-            .and_then(|row| self.projection.rows[*row].target.as_ref())
-            .map(|(path, _)| path.as_path())
-            .unwrap_or_else(|| self.snapshot.root());
+            .selection_target
+            .as_ref()
+            .map_or_else(|| self.snapshot.root(), |(path, _)| path.as_ref());
         let icon = self.modeline_icon();
         let status = self.modeline.text_with_options(
             Self::label(&self.selection_label, &self.selection_work.chrome.root),

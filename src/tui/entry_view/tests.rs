@@ -216,12 +216,16 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
             let prepared = Prepared::new(0, projection).prepare_chrome(&worker_snapshot, permit)?;
             assert_eq!(
                 worker_snapshot.0.labels.0.lock().unwrap().len(),
-                1,
-                "preparation must resolve only the root, not every row"
+                2,
+                "preparation resolves the root and selected row only"
             );
             let probes = worker_counter.load(Ordering::Relaxed);
-            let _repeated =
-                EntryChrome::prepare(worker_snapshot.root(), &worker_snapshot.0.labels, permit)?;
+            let _repeated = EntryChrome::prepare(
+                worker_snapshot.root(),
+                None,
+                &worker_snapshot.0.labels,
+                permit,
+            )?;
             assert_eq!(
                 worker_counter.load(Ordering::Relaxed),
                 probes,
@@ -261,16 +265,6 @@ fn prepared_entry_labels_preserve_paths_without_input_filesystem_probes() {
             }
             assert_eq!(entries.modeline_path(), label);
         }
-        let (_, allocations) = count_allocations(|| {
-            for step in 0..100 {
-                entries.selected = step % expected.len();
-                entries.select_metadata();
-            }
-        });
-        assert!(
-            allocations <= 3000,
-            "selection jobs allocated {allocations}"
-        );
         assert_eq!(
             counter.load(Ordering::Relaxed),
             0,
@@ -1445,7 +1439,10 @@ fn selection_metadata_stays_visible_until_replaced() {
             "the preceding label and metadata stay together until replacement"
         );
         assert_eq!(entries.metadata_details, displayed);
-        assert_eq!(entries.metadata_path, Some(fixture.join("second.org")));
+        assert_eq!(
+            entries.metadata_path.as_deref(),
+            Some(fixture.join("second.org").as_path())
+        );
         assert!(entries.metadata_job.is_some());
 
         // A stale result cannot replace either half of the displayed pair.
@@ -1480,6 +1477,145 @@ fn selection_metadata_stays_visible_until_replaced() {
         entries.poll();
         assert!(entries.metadata_details.is_empty());
     }
+}
+
+#[test]
+fn directory_selection_move_allocation_bound() {
+    let fixture = FileFixture::new();
+    fs::write(fixture.join("second.org"), "second").unwrap();
+    let mut entries = fixture.settled_entries(54);
+    let first = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join("chosen.org")
+        })
+        .unwrap();
+    let second = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join("second.org")
+        })
+        .unwrap();
+    let mut allocations = 0;
+    for step in 0..100 {
+        entries.selected = if step % 2 == 0 { second } else { first };
+        let (_, move_allocations) = count_allocations(|| entries.select_metadata());
+        allocations += move_allocations;
+        entries.metadata_job.as_mut().unwrap().wait_ready();
+        entries.poll();
+    }
+    assert!(
+        allocations <= 1000,
+        "100 directory selection moves allocated {allocations}"
+    );
+}
+
+#[test]
+fn review_failed_replacement_publishes_current_label_and_unavailable() {
+    let fixture = FileFixture::new();
+    fs::write(fixture.join("second.org"), "second").unwrap();
+    let mut entries = fixture.settled_entries(54);
+    let second = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join("second.org")
+        })
+        .unwrap();
+    entries.select_index(second);
+    let (job, sender) = WorkerJob::expired_for_test();
+    sender.send(Err("deadline".into())).unwrap();
+    entries.metadata_job = Some(job);
+    entries.dirty |= ENTRY_METADATA;
+    entries.poll();
+    assert_eq!(entries.metadata_details, "metadata unavailable");
+    assert_eq!(
+        entries.modeline_path(),
+        pere_text::sanitize_label_owned(crate::paths::display_home_path(
+            &fixture.join("second.org")
+        ))
+    );
+}
+
+#[test]
+fn review_modeline_path_and_icon_follow_published_label() {
+    let fixture = FileFixture::new();
+    fs::create_dir(fixture.join("second-dir")).unwrap();
+    let mut entries = fixture.settled_entries(54);
+    let previous = entries.modeline_resource_path().unwrap().to_owned();
+    let icon = entries.modeline_icon().glyph;
+    let second = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join("second-dir")
+        })
+        .unwrap();
+    entries.select_index(second);
+    assert_eq!(entries.modeline_resource_path(), Some(previous.as_path()));
+    assert_eq!(entries.modeline_icon().glyph, icon);
+    entries.metadata_job.as_mut().unwrap().wait_ready();
+    entries.poll();
+    assert_eq!(
+        entries.modeline_resource_path(),
+        Some(fixture.join("second-dir").as_path())
+    );
+    assert_ne!(entries.modeline_icon().glyph, icon);
+}
+
+#[test]
+fn review_selection_move_during_successful_refresh_publishes() {
+    let fixture = FileFixture::new();
+    fs::write(fixture.join("second.org"), "second").unwrap();
+    let mut entries = fixture.settled_entries(54);
+    entries.set_refresh_failure_policy(RefreshFailurePolicy::RetainInstalled);
+    entries.refresh(EntryPolicy::default());
+    let (job, sender) = WorkerJob::expired_for_test();
+    entries.refresh = Some(job);
+    let second = entries
+        .selectable
+        .iter()
+        .position(|row| {
+            entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join("second.org")
+        })
+        .unwrap();
+    entries.select_index(second);
+    sender.send(Ok(entries.snapshot.clone())).unwrap();
+    entries.poll();
+    assert!(
+        entries.metadata_job.is_some()
+            || entries.modeline_path() == display_path(&fixture.join("second.org")),
+        "refresh must resume or publish the moved selection"
+    );
+    settle(&mut entries);
+    assert_eq!(
+        entries.selected_target().unwrap().0,
+        fixture.join("second.org")
+    );
+    assert_eq!(
+        entries.modeline_path(),
+        display_path(&fixture.join("second.org"))
+    );
+}
+
+#[test]
+fn review_first_projection_publishes_selected_label() {
+    let fixture = FileFixture::new();
+    let mut entries = fixture.entries();
+    entries.previewing = false;
+    let snapshot = entries.snapshot.clone();
+    let mut job = WorkerJob::spawn("first-projection-test", move |permit| {
+        let projection =
+            snapshot.prepare("", 30, None, Some(&crate::test_fixtures::CATALOG), permit)?;
+        Prepared::new(0, projection).prepare_chrome(&snapshot, permit)
+    });
+    job.wait_ready();
+    entries.install_projection(job.poll().unwrap().unwrap());
+    let selected = &entries.selected_target().unwrap().0;
+    assert_ne!(selected, entries.root());
+    assert_eq!(entries.modeline_path(), display_path(selected));
 }
 
 #[test]
@@ -2450,6 +2586,7 @@ fn directory_modeline_follows_selected_row_icon() {
                 })
                 .unwrap_or_else(|| panic!("missing {name}"));
             entries.select_index(index);
+            settle(&mut entries);
             let mut canvas = Canvas::new(width, 30);
             entries.draw_inner(&mut canvas, layout).unwrap();
             let modeline = canvas.row_text(layout.rects.modeline.y);

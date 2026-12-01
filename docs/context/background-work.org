@@ -1206,8 +1206,9 @@ output clears staged proof while leaving the request pending for a fresh paint.
 Entry selection metadata uses one cancellable, wake-on-completion worker for the
 selected path. It resolves that row's label through the snapshot's shared cache
 and reads the same metadata facts as file info without content or Git collection.
-The label and details publish together. Selection and refresh cancel old work;
-results are admitted only for the current path and snapshot revision. Metadata
+The label, modeline target and details publish together. A failed worker publishes
+the lexical target label with an unavailable message. Selection and refresh cancel
+old work; results are admitted only for the current path and snapshot revision. Metadata
 never gates auxiliary preview readiness or acceptance, and idle polling performs
 no I/O.
 
