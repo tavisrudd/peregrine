@@ -2,6 +2,7 @@ use super::super::entry_pointer;
 use crate::directory::DirectorySource;
 use crate::faces::DIRECTORY_SEARCH_COUNT;
 use crate::tui::highlight_excerpt;
+use crate::worker::pool::{Lane, lane, wait_idle};
 
 use super::super::modeline::{ModelineCache, ModelineOptions};
 use super::super::window::{FrameId, PanelRequest, WindowId};
@@ -14,7 +15,7 @@ use pere_test_support::FixtureDir;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, atomic::Ordering};
 use std::time::{Duration, Instant};
 
 mod directory_history;
@@ -1498,17 +1499,26 @@ fn directory_selection_move_allocation_bound() {
             entries.projection.rows[*row].target.as_ref().unwrap().0 == fixture.join("second.org")
         })
         .unwrap();
+    let pool = lane(Lane::Normal);
+    let starts = pool.observe_starts_for_test();
+    let initial_starts = starts.load(Ordering::Relaxed);
     let mut allocations = 0;
+    let mut max_move_allocations = 0;
     for step in 0..100 {
+        // Publication can precede the worker returning to the idle pool.
+        wait_idle(pool, 1);
         entries.selected = if step % 2 == 0 { second } else { first };
         let (_, move_allocations) = count_allocations(|| entries.select_metadata());
         allocations += move_allocations;
+        max_move_allocations = max_move_allocations.max(move_allocations);
         entries.metadata_job.as_mut().unwrap().wait_ready();
         entries.poll();
     }
+    let new_threads = starts.load(Ordering::Relaxed) - initial_starts;
     assert!(
         allocations <= 1000,
-        "100 directory selection moves allocated {allocations}"
+        "100 directory selection moves allocated {allocations}; maximum per move \
+         {max_move_allocations}; normal-lane threads started during loop {new_threads}"
     );
 }
 
