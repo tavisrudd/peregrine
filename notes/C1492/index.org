@@ -1,0 +1,68 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1492
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1491 ledger run, 2026-12-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+:ID: org:01a233ab-8dbd-77d2-ad1d-821c2aa7fa65
+:ADDED: [2026-12-01 Tue 15:13]
+:END:
+#+title: C1492 — Directory selection allocation bound varies under load
+#+date: 2026-12-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a233ab-8dbd-77d2-ad1d-821b8cf68c4a
+:ADDED: [2026-12-01 Tue 15:13]
+:END:
+
+Where: the =x d= directory view, in the unit test =directory_selection_move_allocation_bound=
+(=src/tui/entry_view/tests.rs=).
+
+Today the test alternates the selection between two files 100 times. It counts the UI thread's
+allocations in =select_metadata= (the thread-local counter in
+=crates/pere-test-support/src/alloc_count.rs=), waits for each metadata job and polls it, then
+asserts at most 1,000 allocations. C1460 (2026-12-01) set that bound from about 7.8 per move.
+In a full parallel workspace run on 2026-12-01 it counted 1,200, and the rerun passed. Since the
+counter is per thread, the extra allocations happen on the UI thread itself. A likely cause is
+=WorkerJob::spawn= taking a costlier path when the previous job's worker has not yet returned
+to the pool, but that is unproven.
+
+Why it matters: a flake in every full ledger run, and if the spawn path really allocates more
+under load, a per-key allocation cost the bound should name.
+
+Target: name the varying allocation site with evidence (a counted breakdown of a slow run), then
+either remove the variance in production, if it is avoidable per-move work, or make the test
+measure the steady state it intends (for example, wait until the worker is idle before the next
+move) and record why.
+
+Reuse: =count_allocations=; the =WorkerJob= pool in =crates/pere-runtime=; C1460's selection
+metadata job in =src/tui/entry_view.rs=.
+
+Origin: C1491's ledger run, 2026-12-01, two hours after C1460 tightened the bound from 3,000.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a233ab-8dbd-77d2-ad1d-821a95f2a2f1
+:ADDED: [2026-12-01 Tue 15:13]
+:END:
+
+Allowed paths: =src/tui/entry_view/tests.rs=; =src/tui/entry_view.rs= and the worker pool in
+=crates/pere-runtime= only if the cause is production work, with their tests.
+
+Done when: the varying site is named with counts; about 30 full parallel runs of the entry view
+test module pass; the bound stays near the measured steady state (no loosening past about 10 per
+move without the supervisor's word); fmt, clippy, focused tests.
+
+* TODO Directory selection allocation bound varies under load
+:PROPERTIES:
+:ID: org:01a233ab-8dbd-77d2-ad1d-82192ae5edb0
+:ADDED: [2026-12-01 Tue 15:13]
+:END:
+
+Reproduce the over-count under load (parallel stress, or a forced slow worker), attribute it,
+fix the cause, and record the repeated-run result.
