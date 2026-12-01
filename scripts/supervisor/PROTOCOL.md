@@ -218,4 +218,7 @@ rather than choosing.
 - No new dependencies, binaries or user-facing behaviour beyond what the card
   allows.
 - No publication, export or network upload of anything.
+- Nothing that opens ssh or network git (Tavis, 2026-12-01): no `git fetch`,
+  `pull` or `ls-remote`, and `cargo deny` only as
+  `cargo deny check --disable-fetch advisories bans sources`.
 - Never use the words "honest", "honestly" or "honesty" in any text.

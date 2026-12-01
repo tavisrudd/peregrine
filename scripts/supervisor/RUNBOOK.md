@@ -990,3 +990,7 @@ commit card notes only when no worker's fast-forward is pending.
     It met C1480's gate with unrelated equivalent tidy-ups; accept with the
     split recorded in the close note rather than spend a round when quota is
     low.
+- No ssh from agents (Tavis, 2026-12-01): workers, reviewers and the supervisor
+  never run network git (`fetch`, `pull`, `ls-remote`), and run `cargo deny`
+  with `--disable-fetch`, since its advisory-database fetch goes over ssh.
+  Assignments and review briefs say so (`PROTOCOL.md` hard limits).
