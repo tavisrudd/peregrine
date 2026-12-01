@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1491
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1479 rebased ledger, 2026-12-01
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,21 @@
 :ID: org:01a23395-6e49-75ab-9e9e-69a3920fa8a0
 :ADDED: [2026-12-01 Tue 14:49]
 :END:
+:CLOCK:
+CLOCK: [2026-12-01 Tue 15:00]--[2026-12-01 Tue 15:13] => 0:13
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-12-01 Tue 14:59]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+- Clock-in [2026-12-01 Tue 15:00]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2339e-bda3-7cb2-859b-66c0be0b2564
+- Clock-out [2026-12-01 Tue 15:13]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2339e-bda3-7cb2-859b-66c0be0b2564
+- Card state STARTED → DONE [2026-12-01 Tue 15:13]
+  Note: Landed 7af3205e2 (test waits on pending()); supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
@@ -61,11 +74,29 @@ Done when: the cause is named with evidence (a forced delay in the metadata job 
 failure on main); the test passes with that delay; about 30 full parallel runs of the entry
 pointer test module show no failure; fmt, clippy, focused tests.
 
-* TODO Directory modeline pointer test waits for the selection result
+* DONE Directory modeline pointer test waits for the selection result
 :PROPERTIES:
 :ID: org:01a23395-6e49-75ab-9e9e-69a03483b176
 :ADDED: [2026-12-01 Tue 14:49]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-01 Tue 15:13] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a2339e-bda3-7cb2-859b-66c0be0b2564
+:END:
 
 Reproduce with a forced metadata delay, decide test wait versus =waiting()= defect, fix, and
 record the repeated-run result.
+
+A temporary 500 ms sleep in the selection metadata worker on base
+=9200445b1= reproduced the recorded failure: the modeline resource path was
+the root while the assertion expected =alpha.org=. The test waits on
+=waiting()=, which excludes metadata from interaction readiness. The loop
+retains metadata through =pending()= and polls it when the waking worker
+completes, so the test must wait on that retained work instead.
+
+The corrected test passed with the temporary delay. Without the delay, 30
+full-parallel entry-pointer module runs passed. Formatting and workspace
+clippy passed. The first workspace ledger run failed the unrelated directory
+selection allocation bound at 1,200 allocations; the ledger retry passed on
+the committed tree. Fix: =7af3205e2=.
