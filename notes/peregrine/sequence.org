@@ -164,6 +164,8 @@ lowest risk to highest.
 - [[file:../C1485/index.org][C1485]] — Region vanishes for marks without an exact position.
 - [[file:../C1481/index.org][C1481]] — One point accessor over SnapshotPosition.
 - [[file:../C1478/index.org][C1478]] — Directory test harness shares one link fixture and opening helper.
+- [[file:../C1489/index.org][C1489]] — Narrowing lives on the views, with one accessible range (parked; agent-proposed, for Tavis).
+- [[file:../C1490/index.org][C1490]] — Confirmation key handling runs through one function tests can reach.
 
 ** 3. User requests and decided designs
 :PROPERTIES:

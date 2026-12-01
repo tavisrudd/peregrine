@@ -1,0 +1,69 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1489
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1479 plan, 2026-12-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+:ID: org:01a23377-8805-7361-be83-8a7ccc404748
+:ADDED: [2026-12-01 Tue 14:16]
+:END:
+#+title: C1489 — Narrowing lives on the views, with one accessible range
+#+date: 2026-12-01
+#+filetags: :parked:
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a23377-8805-7361-be83-8a7ba3a2f671
+:ADDED: [2026-12-01 Tue 14:16]
+:END:
+
+Where: global command layer, in Org, Markdown and source views, for every command that reads or
+changes the narrowed range: narrow and widen, mark whole buffer =C-x h=, beginning and end of
+buffer, point and mark restoration, and region copy.
+
+Today narrowing has no single owner. The narrow and widen commands go through =run_narrowing=
+in =src/tui.rs=, which branches on whether the selected view is a source view. For a document,
+it builds a temporary =DocumentNarrowing= adapter from mutable navigation, the startup document,
+the target and the screen. The accessible range that the other commands read is a separate
+method, =CommandEffects::command_accessible_range= in =src/tui/buffer.rs=. Its default is the
+whole text, and the document and source views override it. Mark commands hold only the selected
+view, and the document and source point code holds only =App= or =SourceView=, so none of them
+can reach the adapter.
+
+Why it matters: a branch on view kind and two owners for the same fact break the architecture
+rule (one implementation per behaviour, dispatched through traits). Each new command that reads
+point-min or point-max (the line and word click units of C1473, for example) has to know which
+owner to ask.
+
+Target: each view implements =Narrowing= itself, including =accessible_range()=, and keeps the
+partial-zoom widening context the adapter now assembles. =run_narrowing= stops branching on view
+kind, and the =CommandEffects= method goes away.
+
+Reuse: the =Narrowing= trait in =src/tui/narrowing.rs=; the readers listed in C1479's plan
+([[file:../C1479/index.org][C1479]]); the narrowed Org and source mark tests.
+
+Origin: C1479's plan (2026-12-01) found that the single accessor that card asked for cannot reach
+the view-only readers through the existing route. The supervisor parked this redesign here; it
+waits for Tavis to promote it, possibly into the architectural clarity epic C1351.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a23377-8805-7361-be83-8a7a490331ef
+:ADDED: [2026-12-01 Tue 14:16]
+:END:
+
+Parked agent-proposed architecture: contract to be written when promoted.
+
+* TODO Narrowing lives on the views, with one accessible range
+:PROPERTIES:
+:ID: org:01a23377-8805-7361-be83-8a790ba69774
+:ADDED: [2026-12-01 Tue 14:16]
+:END:
+
+Plan the move of document narrowing from the temporary adapter onto the view, with one
+=accessible_range()= that every reader calls; then implement it in slices that each delete an
+owner.
