@@ -1249,6 +1249,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-11-27 Fri 13:45] [[file:../C1480/index.org][C1480]] — Landed 31ec94be9; Opus plan and branch review LAND. Card change about +8 production, offset by three equivalent frame_state.rs tidy-ups to -2; pending-search release test is coverage (passes on main)
 - [2026-12-01 Tue 13:48] [[file:../C1460/index.org][C1460]] — Landed 05ccb7037 and 7587714a0; Opus re-review LAND
 - [2026-12-01 Tue 14:07] [[file:../C1488/index.org][C1488]] — Landed 81c022de8 and 43c2c556f; Opus review LAND; fast guard pass
+- [2026-12-01 Tue 14:34] [[file:../C1061/index.org][C1061]] — Landed 491ce5f67; Opus review LAND; net -5 production
 * meta
 :PROPERTIES:
 :LANE:     peregrine

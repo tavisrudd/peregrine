@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1061
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C424 agent's ownership audit, 2026-11-02
 :CREATED_BY: opus-5.5-medium
@@ -11,11 +11,45 @@
 :ADDED: [2026-11-02 Mon 17:35]
 :GROUPS: C1009
 :END:
+:CLOCK:
+CLOCK: [2026-12-01 Tue 13:52]--[2026-12-01 Tue 13:52] => 0:00
+CLOCK: [2026-12-01 Tue 13:53]--[2026-12-01 Tue 13:53] => 0:00
+CLOCK: [2026-12-01 Tue 13:54]--[2026-12-01 Tue 14:29] => 0:35
+CLOCK: [2026-12-01 Tue 14:30]--[2026-12-01 Tue 14:33] => 0:03
+:END:
 :LOGBOOK:
 - GROUPS (none) → C1009 [2026-11-02 Mon 17:35]
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
 - Card state TODO → STARTED [2026-12-01 Tue 13:51]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+- Clock-in [2026-12-01 Tue 13:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-out [2026-12-01 Tue 13:52]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-in [2026-12-01 Tue 13:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-out [2026-12-01 Tue 13:53]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-in [2026-12-01 Tue 13:54]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-out [2026-12-01 Tue 14:29]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-in [2026-12-01 Tue 14:30]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Clock-out [2026-12-01 Tue 14:33]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+- Card state STARTED → DONE [2026-12-01 Tue 14:34]
+  Note: Landed 491ce5f67; Opus review LAND; net -5 production
   Agent: opus-5.5-medium
   Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
@@ -67,10 +101,118 @@ their tests. Gate: one activation remains; a test opens a confirmation with
 a buffer-local minor mode active and checks its bindings resolve; the fast
 guard passes.
 
-* TODO Confirmation overlay copies the key-mode activation
+* DONE Confirmation overlay copies the key-mode activation
 :PROPERTIES:
 :ID: org:01a19ed5-1e84-7680-a5e3-363d8d5eb14a
 :ADDED: [2026-11-02 Mon 17:35]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-01 Tue 14:29] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a23360-b032-7f22-903e-b4b33be3a9fd
+:END:
 
 Extract the activation over borrowed parts and call it from both sites.
+
+** Plan
+:PROPERTIES:
+:ID: org:01a23361-c340-71e6-8d2c-c9b5ab76d080
+:ADDED: [2026-12-01 Tue 13:52]
+:END:
+Supervisor approved this plan on 2026-12-01, subject to the event timing,
+borrow, and negative production-line conditions.
+
+On main =dc45ac596=, the copies remain:
+- =src/tui/frame_state.rs:1593-1605=: build =MinorModeFacts= from
+  navigation, overlay and keymap; select =ActiveFor::Keys=; set the
+  navigation major mode and those minors on the keymap.
+- =src/tui.rs:7646-7659=: build the same facts and select the same
+  purpose before =respond=; set the same modes inside its key closure.
+  The split timing keeps the confirmation borrowed and sets modes only for
+  a key; the ordinary method performs both operations together.
+
+Move the activation body to one =FrameInput::activate_key_modes= in
+=frame_state.rs=, taking navigation and using its own overlay and keymap.
+Replace the runtime method and every call with this owner; delete the
+confirmation copy. For a confirmation key, activate before borrowing the
+confirmation, then resolve in the existing closure. Mouse and pass-through
+events retain their current timing. No forwarding method or flag is needed.
+
+Extend the existing session fixture with an active buffer-local survey mode,
+open a confirmation and feed its confirmation bindings through the shared
+activation. Assert the confirmation answers resolve and the survey binding
+remains covered while the prompt owns input; after closing it, the survey
+binding resolves again. Both copies currently agree, so this guards the
+merge rather than claiming a failure on main.
+
+Expected net production change: roughly 8 fewer lines, including the removed
+copy and its replacement call; verify the final count. Run the fast-tier
+=scripts/bench_fast.py= instruction guard on core 18 with its A/A null,
+because activation is on the per-key path, alongside the required checks.
+
+** Question for supervisor
+:PROPERTIES:
+:ID: org:01a23362-a223-739a-bd39-fd819382f3a7
+:ADDED: [2026-12-01 Tue 13:53]
+:END:
+Supervisor approved both the split-borrow function and repointing test
+callers outside the original paths on 2026-12-01.
+
+The proposed =FrameInput= instance method needs a mutable borrow of the
+whole input while =confirmation= borrows its overlay. Moving that call
+before the borrow requires checking the overlay a second time, which the
+approval forbids. A single function over navigation, overlay and keymap
+can instead borrow the overlay immutably and the keymap mutably while
+the confirmation is borrowed, without a clone, second lookup or wrapper.
+
+Removing =SessionRuntime::activate_key_modes= also requires updating its
+existing callers in =src/tui/commands/tests.rs= and
+=src/tui/commands/tests/=, outside this card's allowed paths. May the
+shared function take those split borrows and may these test callers be
+updated within the card? No source changes have been made.
+
+** Result
+:PROPERTIES:
+:ID: org:01a23382-ccef-74bc-9401-55953b29717f
+:ADDED: [2026-12-01 Tue 14:28]
+:END:
+Commit =491ce5f6= shares activation over split borrows; confirmation keys
+retain precedence over buffer-local survey keys, which return after the
+confirmation closes. The source-file diff shrinks by five lines after the review import move.
+
+The fast instruction guard passed on core 18 against =fd9fe132= with its
+A/A null. The focused regressions, both clippy modes, formatting and the
+workspace ledger passed on the rebased tip. An initial ledger run had a
+directory-selection allocation failure; its isolated retry and the later
+full runs passed. Offline advisory checking reports the known C1420 =url=
+baseline; bans and sources passed.
+
+** Review feedback 2026-12-01
+:PROPERTIES:
+:ID: org:01a23384-d23a-72f1-a241-bce18755d2f5
+:ADDED: [2026-12-01 Tue 14:31]
+:END:
+The supervisor requested moving the test-only activation-rule import from
+=tui.rs= to =frame_focus.rs=, and recording the fast guard's numbers. The
+supervisor accepts that the regression covers the shared function rather
+than the =run_core_loop= call site and will track that gap separately.
+
+The guard compared =c0cbb1ca= with =fd9fe132= on core 18 before the
+test-only import move. The table gives median candidate/base instruction
+ratios and the A/A null's minimum and maximum paired ratios. All cases passed.
+
+| Case                    | Candidate/base |  A/A min |  A/A max |
+|-------------------------+----------------+----------+----------|
+| Render, 170 columns     |       0.999999 | 0.999806 | 1.000147 |
+| Source, 170 columns     |       0.999973 | 0.999114 | 1.000467 |
+| Statistics, 170 columns |       0.999997 | 0.999789 | 1.000089 |
+| Render, 54 columns      |       0.999971 | 1.000001 | 1.000248 |
+| Source, 54 columns      |       0.999991 | 0.999979 | 1.000481 |
+| Statistics, 54 columns  |       0.999991 | 0.999693 | 1.000590 |
+
+The amended commit keeps the requested unchanged message; its original
+line-count note predates the test-only import move. The three production
+source files now show 32 added and 37 removed lines, a net reduction of five.
+
+Formatting, both clippy modes, the focused regressions and the workspace
+ledger passed on the amended commit.
