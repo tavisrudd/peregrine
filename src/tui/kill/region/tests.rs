@@ -281,7 +281,7 @@ fn list_continuations_and_footnote_copy_as_rendered() {
 #[test]
 fn narrowed_section_copies_a_folded_paragraph_at_nonzero_base() {
     let prefix = "Outside before.\n";
-    let first = "a".repeat(53);
+    let first = "a".repeat(45);
     let text = format!("{prefix}* Scope\n** Folded\n{first}\ncontinued text.\n* Outside\n");
     let path = Path::new("section.org");
     let whole = OutlineDocument::from_source(&ORG_MODE, &text, path);
