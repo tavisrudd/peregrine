@@ -999,3 +999,17 @@ commit card notes only when no worker's fast-forward is pending.
 - `codex --yolo -m gpt-6.1-sol` alone starts at xhigh effort (2026-12-01); always
   pass `-c model_reasoning_effort=medium` (or `high`) with Sol, and check the
   pane's status line after launch.
+- Session lessons (2026-12-01):
+  - Tests that read results published by a worker job wait on the loop's
+    readiness (`pending()`), not `waiting()`; allocation tests count only a
+    steady state (wait for the pool to be idle) and print enough to attribute a
+    recurrence (C1491, C1492). A branch that adds a worker job gets both checks
+    in review.
+  - Copy, motion and other consumers read facts the producer records at its
+    decision point; a consumer that re-derives a producer's decision from parse
+    facts disagreed in five cases (C1488). Plan reviews ask "who decides this
+    today?".
+  - When writing an assignment from a previous one with `sed`, check the
+    result before sending; a leftover paragraph needed a correction (C1492).
+  - `scripts/bench_fast.py` builds its arms in its own cached targets; the
+    per-worktree `CARGO_TARGET_DIR` rule does not apply to it.
