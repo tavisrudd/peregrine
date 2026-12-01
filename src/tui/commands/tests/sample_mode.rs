@@ -6,6 +6,7 @@
 
 use super::{Locals, echo, keyed, named};
 use crate::tui::frame_state::{Fixture, SessionRuntime, session};
+use crate::tui::input_orchestration::activate_key_modes;
 use crate::tui::keymap::{Command, Keymap, Resolution};
 use crate::tui::navigation::{DocumentBuffer, Navigation};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -92,7 +93,8 @@ fn the_sample_family_opens_runs_and_toggles_without_a_core_edit() {
         .unwrap();
     let first = runtime.frame.selection.selected();
     let press = |runtime: &mut SessionRuntime| {
-        runtime.activate_key_modes();
+        let maps = &mut runtime.frame.input;
+        activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
         let keymap = &mut runtime.frame.input.keymap;
         keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
         keymap.feed(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE))

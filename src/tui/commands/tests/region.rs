@@ -256,7 +256,8 @@ fn region_runtime_mode_activation_and_dispatch_allocate_nothing() {
                 .clone();
             for active in [true, false] {
                 marks.activate(active);
-                runtime.activate_key_modes();
+                let maps = &mut runtime.frame.input;
+                activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
                 let expected = if active {
                     Command::DeactivateMark
                 } else {
@@ -272,7 +273,8 @@ fn region_runtime_mode_activation_and_dispatch_allocate_nothing() {
                 );
                 let (_, allocations) = crate::alloc_count::count_allocations(|| {
                     for _ in 0..100 {
-                        runtime.activate_key_modes();
+                        let maps = &mut runtime.frame.input;
+                        activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
                         std::hint::black_box(runtime.frame.input.keymap.resolve_single(
                             KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL),
                         ));
@@ -807,7 +809,8 @@ fn region_copy_alt_w_consumes_a_temporary_shift_selection() {
             let key = KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT);
             for _ in 0..3 {
                 runtime.frame.input.admit_controller();
-                runtime.activate_key_modes();
+                let maps = &mut runtime.frame.input;
+                activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
                 let Resolution::Command(command) = runtime.frame.input.resolve_key(key, false)
                 else {
                     panic!("shift motion resolves");
@@ -827,7 +830,8 @@ fn region_copy_alt_w_consumes_a_temporary_shift_selection() {
                 present_region_selection(&mut runtime);
             }
             assert!(marks.temporary());
-            runtime.activate_key_modes();
+            let maps = &mut runtime.frame.input;
+            activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
             let copy = KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT);
             assert_eq!(
                 runtime.frame.input.resolve_key(copy, false),

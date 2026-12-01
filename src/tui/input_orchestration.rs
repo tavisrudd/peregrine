@@ -348,7 +348,8 @@ pub(super) fn normalise_input(
         runtime.frame.display.redraw.request();
     }
     if matches!(input, Event::Paste(_)) {
-        runtime.activate_key_modes();
+        let maps = &mut runtime.frame.input;
+        activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
         #[cfg(test)]
         effect("paste-modes");
     }
@@ -731,6 +732,12 @@ fn resolved_scroll_command(keymap: &Keymap, event: &Event) -> Option<ViewCommand
         KeyResolution::Command(command) => Some(command),
         _ => None,
     }
+}
+
+/// Activate the focused window's maps before keymap input.
+pub(super) fn activate_key_modes(nav: &Navigation, overlay: &Overlay, keymap: &mut Keymap) {
+    let minors = active_minor_modes(&MinorModeFacts::of(nav, overlay, keymap), ActiveFor::Keys);
+    keymap.set_modes(nav.major_mode(), &minors);
 }
 
 /// The live contents window's interaction mode, supplied to frame dispatch.

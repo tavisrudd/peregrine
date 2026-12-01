@@ -893,14 +893,59 @@ fn readiness_deadlines_keep_overdue_owner_work_and_allocate_nothing() {
 }
 
 #[test]
+fn confirmation_keys_cover_buffer_local_survey_bindings() {
+    let fixture = Fixture::new("confirmation-survey-keys");
+    let mut session = session(&fixture, 100);
+    let survey = super::super::survey::tests::survey_mode();
+    assert_eq!(session.navigation.toggle_buffer_mode(survey), Some(true));
+    let yes = KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE);
+    let maps = &mut session.frame.input;
+    activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
+    assert_eq!(
+        maps.keymap.feed(yes),
+        KeyResolution::Command(super::super::survey::tests::survey_command(
+            &session.registry,
+            "yes"
+        ))
+    );
+    maps.overlay = Overlay::Confirm(Confirmation::new(
+        ConfirmAction::OpenUrl("https://example.com".into()),
+        Instant::now(),
+    ));
+    if let Overlay::Confirm(confirmation) = &maps.overlay {
+        let response = confirmation.respond(&Event::Key(yes), |key| {
+            activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
+            match maps.keymap.feed(key) {
+                KeyResolution::Command(command) => Some(command),
+                _ => None,
+            }
+        });
+        assert_eq!(response, ConfirmResponse::Answer(Answer::Yes));
+    } else {
+        panic!("confirmation should be open");
+    }
+    maps.overlay = Overlay::None;
+    activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
+    assert_eq!(
+        maps.keymap.feed(yes),
+        KeyResolution::Command(super::super::survey::tests::survey_command(
+            &session.registry,
+            "yes"
+        ))
+    );
+}
+
+#[test]
 fn key_mode_activation_allocates_nothing_when_warm() {
     let fixture = Fixture::new("key-mode-activation");
     let mut session = session(&fixture, 100);
-    session.activate_key_modes();
+    let maps = &mut session.frame.input;
+    activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
     let generation = session.frame.input.keymap.which_key_generation();
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
         for _ in 0..100 {
-            session.activate_key_modes();
+            let maps = &mut session.frame.input;
+            activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
         }
     });
     assert_eq!(allocations, 0, "unchanged modes");
@@ -944,7 +989,8 @@ fn key_mode_activation_allocates_nothing_when_warm() {
     let d = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE);
     let cycle = |session: &mut SessionRuntime| {
         assert_eq!(session.frame.input.keymap.toggle_minor_mode(mode), Ok(true));
-        session.activate_key_modes();
+        let maps = &mut session.frame.input;
+        activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
         // The real mode setup activated the mode's map.
         let keymap = &mut session.frame.input.keymap;
         assert_eq!(keymap.feed(control_c), keymap::Resolution::Prefix);
@@ -962,7 +1008,8 @@ fn key_mode_activation_allocates_nothing_when_warm() {
             session.frame.input.keymap.toggle_minor_mode(mode),
             Ok(false)
         );
-        session.activate_key_modes();
+        let maps = &mut session.frame.input;
+        activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
     };
     cycle(&mut session);
     let (_, allocations) = crate::alloc_count::count_allocations(|| {
@@ -5985,7 +6032,8 @@ fn parked_rust_preview_hold_advances_before_frame_draw() {
         Instant::now(),
         false,
     );
-    session.activate_key_modes();
+    let maps = &mut session.frame.input;
+    activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
     session.run_window_command(ViewCommand::OtherWindow);
     assert_eq!(session.frame.selection.selected(), origin);
     fit_active_view(
@@ -6142,7 +6190,8 @@ fn wheel_moves_a_parked_directory_without_focus_or_carrier_scroll() {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(1));
     }
-    session.activate_key_modes();
+    let maps = &mut session.frame.input;
+    activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
     session.run_window_command(ViewCommand::OtherWindow);
     assert_eq!(session.frame.selection.selected(), origin);
     let layout = session

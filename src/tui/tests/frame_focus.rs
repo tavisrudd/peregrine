@@ -1,6 +1,7 @@
 //! Focus, prefix cancellation and minor-mode precedence.
 
 use super::super::*;
+use crate::tui::input_orchestration::{ActiveFor, active_minor_modes};
 use window::{Frame, FrameId, MouseTarget, WindowId};
 
 #[test]

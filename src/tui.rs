@@ -216,8 +216,8 @@ pub(crate) use frame_timing::LAUNCHED;
 use frame_timing::{FrameTimer, Trigger};
 use header_line::{HeaderAnchor, HeaderLine, HeaderOutline};
 use input_orchestration::{
-    ActiveFor, MAX_TYPEAHEAD, MinorModeFacts, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp,
-    active_minor_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
+    MAX_TYPEAHEAD, MinorModeFacts, PageRamp, ScrollBurst, TypeaheadInput, WheelRamp,
+    activate_key_modes, cancels_pending_open, clears_buffer_echo, clears_echo,
     collect_scroll_burst, ignored_input, poll_before_scroll_tail, select_input_window,
     typeahead_input, wheel_pane, window_minor_mode,
 };
@@ -7235,7 +7235,12 @@ fn run_core_loop(
                                 && runtime.navigation.source_view.is_none()
                                 && runtime.navigation.app.entries.is_some()
                             {
-                                runtime.activate_key_modes();
+                                let maps = &mut runtime.frame.input;
+                                activate_key_modes(
+                                    &runtime.navigation,
+                                    &maps.overlay,
+                                    &mut maps.keymap,
+                                );
                                 entry_pointer::dispatch_double(
                                     &mut runtime.navigation,
                                     &mut runtime.frame.input.keymap,
@@ -7323,7 +7328,12 @@ fn run_core_loop(
                                 && mouse.row as usize
                                     != runtime.frame.display.presented.rects.modeline.y
                             {
-                                runtime.activate_key_modes();
+                                let maps = &mut runtime.frame.input;
+                                activate_key_modes(
+                                    &runtime.navigation,
+                                    &maps.overlay,
+                                    &mut maps.keymap,
+                                );
                                 let (changed, root) = early_entry.unwrap_or_else(|| {
                                     entry_pointer::dispatch_with_root(
                                         &mut runtime.navigation,
@@ -7643,20 +7653,12 @@ fn run_core_loop(
                         // The confirmation window takes every input before any other
                         // handler, keys through its mode's map; only a resize or a
                         // focus change goes on as usual.
-                        let minors = active_minor_modes(
-                            &MinorModeFacts::of(
+                        let response = confirmation.respond(&input, |key| {
+                            activate_key_modes(
                                 &runtime.navigation,
                                 &runtime.frame.input.overlay,
-                                &runtime.frame.input.keymap,
-                            ),
-                            ActiveFor::Keys,
-                        );
-                        let response = confirmation.respond(&input, |key| {
-                            runtime
-                                .frame
-                                .input
-                                .keymap
-                                .set_modes(runtime.navigation.major_mode(), &minors);
+                                &mut runtime.frame.input.keymap,
+                            );
                             let resolved = runtime.frame.input.keymap.feed(key);
                             interaction_context::resolved_keymap(&runtime.frame.input.keymap);
                             interaction_context::key_resolution(resolved);
@@ -7769,7 +7771,8 @@ fn run_core_loop(
             // later dispatch reuses this result rather than feeding the key again.
             let (overlay_resolution, overlay_insertion_admitted) =
                 if runtime.frame.input.overlay.is_menu() && deferred_named.is_none() {
-                    runtime.activate_key_modes();
+                    let maps = &mut runtime.frame.input;
+                    activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
                     let resolution = event_input.as_ref().and_then(|event| match event {
                         Event::Key(key) if key.kind != KeyEventKind::Release => {
                             Some(runtime.frame.input.resolve_key(*key, from_deferred))
@@ -7853,7 +7856,8 @@ fn run_core_loop(
                 } else {
                     None
                 };
-            runtime.activate_key_modes();
+            let maps = &mut runtime.frame.input;
+            activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
             let mut picker_command = None;
             let mut admitted_scroll = false;
             let keyed_origin = if palette_command.is_none() && deferred_named.is_none() {

@@ -536,7 +536,8 @@ fn warm_arrow_key_dispatch_and_scrolling_presentation_allocate_nothing() {
     let up = KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
     let key = |session: &mut SessionRuntime, output: &mut TestOutput, key: KeyEvent| {
         session.frame.input.admit_controller();
-        session.activate_key_modes();
+        let maps = &mut session.frame.input;
+        activate_key_modes(&session.navigation, &maps.overlay, &mut maps.keymap);
         let KeyResolution::Command(command) = session.frame.input.resolve_key(key, false) else {
             panic!("{key:?} resolves to a command");
         };

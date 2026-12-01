@@ -4,6 +4,7 @@
 
 use super::{Locals, echo, named};
 use crate::tui::frame_state::{Fixture, SessionRuntime, session, show};
+use crate::tui::input_orchestration::activate_key_modes;
 use crate::tui::keymap::Command;
 use crate::tui::selection::Captured;
 
@@ -156,7 +157,8 @@ fn the_selections_keys_are_bound_in_its_mode_map() {
     let fixture = Fixture::new("executor-selections-bindings");
     let (mut runtime, _locals) = open_selections(&fixture);
     let mut press = |code: KeyCode| {
-        runtime.activate_key_modes();
+        let maps = &mut runtime.frame.input;
+        activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
         runtime
             .frame
             .input

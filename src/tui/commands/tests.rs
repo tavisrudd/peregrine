@@ -5,6 +5,7 @@ use super::{Executed, Executor, Invocation, execute};
 #[cfg(feature = "ext")]
 use crate::tui::buffer::{BufferMarks, CommandEffects, SharedFreshness};
 use crate::tui::frame_state::{Fixture, SessionRuntime, Turn, rust_session, session, show};
+use crate::tui::input_orchestration::activate_key_modes;
 use crate::tui::keymap::{Command, Resolution};
 use crate::tui::navigation::PendingVisit;
 use crate::tui::tests::support::TestOutput;
@@ -1168,7 +1169,8 @@ fn registered_minor_mode_toggles_in_one_window_and_runs_its_key_there() {
     assert_eq!(runtime.frame.selection.windows().len(), 2);
     let first = runtime.frame.selection.selected();
     let press = |runtime: &mut SessionRuntime| {
-        runtime.activate_key_modes();
+        let maps = &mut runtime.frame.input;
+        activate_key_modes(&runtime.navigation, &maps.overlay, &mut maps.keymap);
         let keymap = &mut runtime.frame.input.keymap;
         keymap.feed(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
         keymap.feed(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE))

@@ -1588,23 +1588,6 @@ impl SessionRuntime {
         }
     }
 
-    /// Activate the maps of the focused window's major and minor modes, or
-    /// of the open overlay, before the keymap reads input.
-    pub(super) fn activate_key_modes(&mut self) {
-        let minors = active_minor_modes(
-            &MinorModeFacts::of(
-                &self.navigation,
-                &self.frame.input.overlay,
-                &self.frame.input.keymap,
-            ),
-            ActiveFor::Keys,
-        );
-        self.frame
-            .input
-            .keymap
-            .set_modes(self.navigation.major_mode(), &minors);
-    }
-
     pub(super) fn count_pointer_click(&mut self, mouse: MouseEvent, target: window::MouseTarget) {
         if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
             return;
@@ -2055,7 +2038,8 @@ impl SessionRuntime {
                 if !self.frame.input.overlay.is_none() {
                     return true;
                 }
-                self.activate_key_modes();
+                let maps = &mut self.frame.input;
+                activate_key_modes(&self.navigation, &maps.overlay, &mut maps.keymap);
                 match self.frame.input.keymap.mouse_command(
                     if matches!(line, window::MouseTarget::HorizontalLine(_)) {
                         keymap::PointerArea::ModeLine
