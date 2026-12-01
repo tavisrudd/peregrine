@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1061
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   Found by the C424 agent's ownership audit, 2026-11-02
 :CREATED_BY: opus-5.5-medium
@@ -15,6 +15,9 @@
 - GROUPS (none) → C1009 [2026-11-02 Mon 17:35]
   Agent: opus-5.5-medium
   Session-ID: f2652cbd-c51c-4b8d-8fbe-95efe4524352
+- Card state TODO → STARTED [2026-12-01 Tue 13:51]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 #+title: C1061 — Confirmation overlay copies the key-mode activation
 #+date: 2026-11-02
