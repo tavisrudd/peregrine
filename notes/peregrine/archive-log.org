@@ -1252,6 +1252,7 @@ Append one short dated line per completed C task, with a link to its report.
 - [2026-12-01 Tue 14:34] [[file:../C1061/index.org][C1061]] — Landed 491ce5f67; Opus review LAND; net -5 production
 - [2026-12-01 Tue 14:57] [[file:../C1479/index.org][C1479]] — Landed 659b04014 (mark landing, -13 production); accessible-range owner split to C1489; Opus review LAND
 - [2026-12-01 Tue 15:13] [[file:../C1491/index.org][C1491]] — Landed 7af3205e2 (test waits on pending()); supervisor diff check
+- [2026-12-01 Tue 15:40] [[file:../C1492/index.org][C1492]] — Landed cc125e94c (steady-state wait plus diagnostics; test-only); supervisor diff check
 * meta
 :PROPERTIES:
 :LANE:     peregrine

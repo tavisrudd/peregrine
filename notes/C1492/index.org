@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1492
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   C1491 ledger run, 2026-12-01
 :CREATED_BY: opus-5.5-medium
@@ -10,8 +10,28 @@
 :ID: org:01a233ab-8dbd-77d2-ad1d-821c2aa7fa65
 :ADDED: [2026-12-01 Tue 15:13]
 :END:
+:CLOCK:
+CLOCK: [2026-12-01 Tue 15:16]--[2026-12-01 Tue 15:28] => 0:12
+CLOCK: [2026-12-01 Tue 15:28]--[2026-12-01 Tue 15:40] => 0:12
+:END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-12-01 Tue 15:15]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+- Clock-in [2026-12-01 Tue 15:16]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a233ad-fb75-7fd2-aeba-f43a6b15d125
+- Clock-out [2026-12-01 Tue 15:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a233ad-fb75-7fd2-aeba-f43a6b15d125
+- Clock-in [2026-12-01 Tue 15:28]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a233ad-fb75-7fd2-aeba-f43a6b15d125
+- Clock-out [2026-12-01 Tue 15:40]
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a233ad-fb75-7fd2-aeba-f43a6b15d125
+- Card state STARTED → DONE [2026-12-01 Tue 15:40]
+  Note: Landed cc125e94c (steady-state wait plus diagnostics; test-only); supervisor diff check
   Agent: opus-5.5-medium
   Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
@@ -63,11 +83,41 @@ Done when: the varying site is named with counts; about 30 full parallel runs of
 test module pass; the bound stays near the measured steady state (no loosening past about 10 per
 move without the supervisor's word); fmt, clippy, focused tests.
 
-* TODO Directory selection allocation bound varies under load
+* DONE Directory selection allocation bound varies under load
 :PROPERTIES:
 :ID: org:01a233ab-8dbd-77d2-ad1d-82192ae5edb0
 :ADDED: [2026-12-01 Tue 15:13]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-01 Tue 15:40] \\
+  Agent: gpt-6.1-terra-high
+  Session-ID: 01a233ad-fb75-7fd2-aeba-f43a6b15d125
+:END:
 
 Reproduce the over-count under load (parallel stress, or a forced slow worker), attribute it,
 fix the cause, and record the repeated-run result.
+
+A temporary probe delayed pool workers for 100 ms after job completion.
+All 100 measured moves then started a new normal-lane thread and allocated
+10 times each, for 1,000 total. Waiting for an idle normal-lane slot before
+each move produced 5 allocations per move and no new thread starts. The
+pool-start counter and per-move allocation counter establish this part of
+the variance, but do not explain the earlier 1,200-allocation failure.
+
+Ten full-parallel entry-view module runs and one full workspace run passed
+with the probe in place. The failing count did not recur. No fix is proposed
+until the remaining allocation source is reproduced and attributed. The
+temporary probe was removed; the allocation bound remains unchanged.
+
+The supervisor ruled that the measured pool variance is sufficient to finish
+with a test-only fix: wait for an idle normal-lane slot before each move,
+retain the 1,000 bound, and report the maximum per move and pool starts.
+The pool start counter is process-wide, so parallel tests can contribute.
+If 1,200 recurs, capture the total, maximum, pool-start count and a
+per-move allocation breakdown correlated with pool submission paths.
+
+Commit =cc125e94c= waits for an idle normal-lane slot before each counted
+move and adds the requested failure diagnostics. Thirty full-parallel
+entry-view module runs, formatting, workspace clippy, the focused workspace
+test and the final workspace ledger passed. The offline advisory check
+retains the known =url= 2.5.8 baseline failure; bans and sources passed.
