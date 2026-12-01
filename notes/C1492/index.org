@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1492
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1491 ledger run, 2026-12-01
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :ID: org:01a233ab-8dbd-77d2-ad1d-821c2aa7fa65
 :ADDED: [2026-12-01 Tue 15:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-12-01 Tue 15:15]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 #+title: C1492 — Directory selection allocation bound varies under load
 #+date: 2026-12-01
