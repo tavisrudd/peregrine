@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1488
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1439 review, 2026-11-27 (supervisor)
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: a8d9c917-0083-4afb-b62c-1aa27dd40128
 :ID: org:01a21ea8-5959-7488-a1b6-4935749599d5
 :ADDED: [2026-11-27 Fri 13:17]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-12-01 Tue 12:29]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 #+title: C1488 — Region copy keeps a source newline where a display wrap falls on it
 #+date: 2026-11-27
