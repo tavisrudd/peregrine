@@ -1064,16 +1064,14 @@ impl App {
         // again only after one.
         // A narrowed end belongs to the next row or has no painted row.
         // Reveal its last accessible line before anchoring the exact boundary.
-        let narrowed_end = self.narrowed_to.is_some()
-            && mark
-                .exact
-                .as_ref()
-                .and_then(SnapshotPosition::prepared)
-                .is_some_and(|position| {
-                    position.revision() == &self.buffer.prepared_document().revision()
-                        && position.byte()
-                            == self.source_byte_base + self.narrowed_source_range().end
-                });
+        let accessible_end = mark
+            .exact
+            .as_ref()
+            .and_then(SnapshotPosition::prepared)
+            .is_some_and(|position| {
+                position.revision() == &self.buffer.prepared_document().revision()
+                    && position.byte() == self.source_byte_base + self.narrowed_source_range().end
+            });
         // Generated text starts with a non-painted separator. Keep that exact
         // accessible boundary on its first row rather than revealing raw drawers.
         let generated_start = self.source_byte_base > 0
@@ -1091,54 +1089,43 @@ impl App {
             (start..end)
                 .find(|&row| self.row_has_position(row))
                 .map(|row| MarkRow { row, exact: true })
-        } else if narrowed_end {
-            let end = self.narrowed_source_range().end;
-            let last_line = self
-                .facts
-                .source_line_offsets
-                .partition_point(|&start| start < end);
-            if last_line > 0 {
-                self.reveal_mark_ancestors(last_line);
-            }
-            let (start, end) = self.content_range();
-            (start..end)
-                .rev()
-                .find(|&row| self.row_has_position(row))
-                .map(|row| MarkRow { row, exact: true })
         } else {
             None
         };
-        if found.is_none() && intent == buffer::MarkLanding::Restore {
-            found = self.mark_row(mark);
-        }
-        if found.is_none() {
-            self.reveal_mark_ancestors(local_line);
-            found = self.mark_row(mark);
-        }
-        if found.is_none() && !self.show_drawers {
-            self.set_show_drawers(true);
-            self.reveal_mark_ancestors(local_line);
-            found = self.mark_row(mark);
-        }
-        // Trailing blank lines can leave EOF without a painted source row.
-        // Only fall back after revealing its ancestors, so a folded last
-        // heading cannot hide the mark's content.
-        if found.is_none()
-            && self.narrowed_to.is_none()
-            && mark
-                .exact
-                .as_ref()
-                .and_then(SnapshotPosition::prepared)
-                .is_some_and(|position| {
-                    position.revision() == &self.buffer.prepared_document().revision()
-                        && position.byte() == self.source_byte_base + self.source.len()
-                })
-        {
-            let (start, end) = self.content_range();
-            found = (start..end)
-                .rev()
-                .find(|&row| self.row_has_position(row))
-                .map(|row| MarkRow { row, exact: true });
+        // A narrowed end lands before ordinary lookup; EOF falls back after
+        // lookup reveals ancestors, so folded content remains reachable.
+        for end_first in [true, false] {
+            if found.is_none() && accessible_end && self.narrowed_to.is_some() == end_first {
+                if end_first {
+                    let end = self.narrowed_source_range().end;
+                    let last_line = self
+                        .facts
+                        .source_line_offsets
+                        .partition_point(|&start| start < end);
+                    if last_line > 0 {
+                        self.reveal_mark_ancestors(last_line);
+                    }
+                }
+                let (start, end) = self.content_range();
+                found = (start..end)
+                    .rev()
+                    .find(|&row| self.row_has_position(row))
+                    .map(|row| MarkRow { row, exact: true });
+            }
+            if end_first && found.is_none() {
+                if intent == buffer::MarkLanding::Restore {
+                    found = self.mark_row(mark);
+                }
+                if found.is_none() {
+                    self.reveal_mark_ancestors(local_line);
+                    found = self.mark_row(mark);
+                }
+                if found.is_none() && !self.show_drawers {
+                    self.set_show_drawers(true);
+                    self.reveal_mark_ancestors(local_line);
+                    found = self.mark_row(mark);
+                }
+            }
         }
         if let Some(found) = found {
             // A reveal reflow captures the old point; this jump supersedes it.
