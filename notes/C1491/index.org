@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1491
+:LANE:     peregrine
+:TODO_STATE: TODO
+:MODE:     CONTRACT
+:ORIGIN:   C1479 rebased ledger, 2026-12-01
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: a6d360cc-f6c7-491f-9287-a0c136105a57
+:ID: org:01a23395-6e49-75ab-9e9e-69a3920fa8a0
+:ADDED: [2026-12-01 Tue 14:49]
+:END:
+#+title: C1491 — Directory modeline pointer test waits for the selection result
+#+date: 2026-12-01
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a23395-6e49-75ab-9e9e-69a2a2ca4eef
+:ADDED: [2026-12-01 Tue 14:49]
+:END:
+
+Where: the =x d= directory view's modeline path, in the unit test
+=tui::entry_pointer::tests::directory_modeline_segments_use_shared_keymap_and_reroot_action=
+(=src/tui/entry_pointer/tests.rs=).
+
+Today the test moves the selection down one row, polls while =entries.waiting()= is true, draws,
+and asserts that the modeline's resource path is the selected file =alpha.org=. Since C1460
+(2026-12-01) the selected row's label, icon and resource path publish together with the selection
+metadata from a worker job. Under a full parallel workspace run, the test twice saw the root path
+instead (=left: Some("/tmp/m…")=, =right: Some("/tmp/m…/alpha.org")=); it passed five times alone.
+The likely cause is that =waiting()= does not cover the selection-metadata job, so the test draws
+before that result arrives.
+
+Why it matters: the flake fails the full workspace ledger that every branch runs before landing.
+
+Target: the test waits for the selection result through the same readiness the event loop uses.
+If =waiting()= should include the metadata job for the event loop too (a missed wake would leave
+the modeline stale until the next input), fix that instead and say which.
+
+Reuse: the selection metadata job and its poll in =src/tui/entry_view.rs=; C1460's regressions in
+=src/tui/entry_view/tests.rs=, which already wait for that result.
+
+Origin: C1479's rebased ledger runs, 2026-12-01, after C1460 landed.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a23395-6e49-75ab-9e9e-69a192f4f1cc
+:ADDED: [2026-12-01 Tue 14:49]
+:END:
+
+Allowed paths: =src/tui/entry_pointer/tests.rs=; =src/tui/entry_view.rs= only if =waiting()= is
+the defect, with its tests.
+
+Done when: the cause is named with evidence (a forced delay in the metadata job reproduces the
+failure on main); the test passes with that delay; about 30 full parallel runs of the entry
+pointer test module show no failure; fmt, clippy, focused tests.
+
+* TODO Directory modeline pointer test waits for the selection result
+:PROPERTIES:
+:ID: org:01a23395-6e49-75ab-9e9e-69a03483b176
+:ADDED: [2026-12-01 Tue 14:49]
+:END:
+
+Reproduce with a forced metadata delay, decide test wait versus =waiting()= defect, fix, and
+record the repeated-run result.

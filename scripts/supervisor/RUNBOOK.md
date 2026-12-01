@@ -993,4 +993,9 @@ commit card notes only when no worker's fast-forward is pending.
 - No ssh from agents (Tavis, 2026-12-01): workers, reviewers and the supervisor
   never run network git (`fetch`, `pull`, `ls-remote`), and run `cargo deny`
   with `--disable-fetch`, since its advisory-database fetch goes over ssh.
-  Assignments and review briefs say so (`PROTOCOL.md` hard limits).
+  Assignments and review briefs say so (`PROTOCOL.md` hard limits). The
+  2026-12-01 ssh prompt came from a review sub-agent's `git fetch` when switching
+  its worktree to a branch tip; worktrees share refs, so no fetch is needed.
+- `codex --yolo -m gpt-6.1-sol` alone starts at xhigh effort (2026-12-01); always
+  pass `-c model_reasoning_effort=medium` (or `high`) with Sol, and check the
+  pane's status line after launch.
