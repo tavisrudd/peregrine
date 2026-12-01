@@ -2,13 +2,18 @@
 :PROPERTIES:
 :CARD_ID:  C1460
 :LANE:     peregrine
-:TODO_STATE: TODO
+:TODO_STATE: STARTED
 :MODE:     CONTRACT
 :ORIGIN:   C1431 agent, startup measurement 2026-11-24
 :CREATED_BY: opus-5.5-medium
 :SESSION_ID: b16db7e1-c81d-4d1c-9d22-7559be2b1555
 :ID: org:01a20fd6-31f6-7716-82a3-41463ec91289
 :ADDED: [2026-11-24 Tue 16:13]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-12-01 Tue 12:30]
+  Agent: opus-5.5-medium
+  Session-ID: a6d360cc-f6c7-491f-9287-a0c136105a57
 :END:
 #+title: C1460 — Opening a link farm makes a realpath walk per link
 #+date: 2026-11-24
