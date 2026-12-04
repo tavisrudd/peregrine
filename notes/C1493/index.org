@@ -1,0 +1,82 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1493
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:CARD_PRIORITY: A
+:MODE:     CONTRACT
+:ORIGIN:   User report 2026-12-04 (screenshots of a JSON fence in Markdown)
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 11bb5531-cb3b-45ba-bef1-f537cfa7db22
+:ID: org:01a2422b-5d2f-7690-ac54-33174b32010f
+:ADDED: [2026-12-04 Fri 10:47]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-12-04 Fri 10:48]
+  Agent: opus-5.5-medium
+  Session-ID: 11bb5531-cb3b-45ba-bef1-f537cfa7db22
+:END:
+#+title: C1493 — Nested arrays in code blocks render as bracket links
+#+date: 2026-12-04
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2422b-5d2f-7690-ac54-33166be8990b
+:ADDED: [2026-12-04 Fri 10:47]
+:END:
+
+Where: Org and Markdown documents, in source and example blocks (a Markdown
+fence such as =```json=) and in ordinary text and comments, everywhere the
+shared bracket-link scanner runs.
+
+Today a nested array such as =[[1, 0], [0, 1]]= inside a JSON fence renders
+as a link: the outer brackets vanish and =1, 0], [0, 1= is drawn underlined
+in the link face. The scanner treats every =[[= as a link opener and ends the
+target at the next =]]=, without checking what lies between.
+
+Why it matters: data in code blocks is shown wrong, with brackets missing, so
+the block no longer reads as the source text.
+
+Target: follow Org's bracket-link syntax (=org-link-bracket-re=). A link
+target holds no unescaped =[= or =]=; it ends at its first unescaped =]=,
+which must be followed by =]= or by a =[description]]=. A =[[= that does not
+open such a link is plain text, and scanning resumes after it, so a real link
+later on the same line still renders.
+
+Reuse: =org_link_close= in
+[[file-rev:61659c9e4:src/file_link.rs][src/file_link.rs]] is the one
+close-finder every caller shares (renderer, code blocks, source-view
+comments, =pere fix-org-links=); the fused Org scan in
+[[file-rev:61659c9e4:src/render/fused.rs][src/render/fused.rs]] keeps a
+byte-search copy of it, =link_close=, which this card folds back into the
+shared function.
+
+Origin: user report on 2026-12-04, with screenshots of a JSON fence in a
+Markdown file.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2422b-5d2f-7690-ac54-33159c2e8940
+:ADDED: [2026-12-04 Fri 10:47]
+:END:
+
+Allowed paths: =src/file_link.rs= and its tests, the callers of
+=org_link_close= in =src/render.rs=, =src/render/code.rs=,
+=src/render/fused.rs= and =src/tui/source_view.rs=, and the docs they make
+untrue.
+
+Gate: a JSON fence holding =[[1, 0], [0, 1]]= renders its brackets verbatim
+in Markdown and Org; a valid link after a rejected =[[= on the same line
+still renders; regression tests cover both; the fast-build instruction guard
+shows no meaningful regression on the render path.
+
+* TODO Org bracket-link syntax in the shared scanner
+:PROPERTIES:
+:ID: org:01a2422b-5d2f-7690-ac54-3314920660e5
+:ADDED: [2026-12-04 Fri 10:47]
+:END:
+
+Reject targets holding an unescaped bracket in =org_link_close=, make each
+caller skip a rejected =[[= instead of stopping its scan, and replace the
+fused scan's copy with the shared function.
