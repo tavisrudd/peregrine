@@ -2,7 +2,7 @@
 :PROPERTIES:
 :CARD_ID:  C1496
 :LANE:     peregrine
-:TODO_STATE: STARTED
+:TODO_STATE: DONE
 :MODE:     CONTRACT
 :ORIGIN:   User request, from cards C229: a group card's member query fails when the notes tree holds more than 10,000 files
 :CREATED_BY: opus-5.5-medium
@@ -12,6 +12,10 @@
 :END:
 :LOGBOOK:
 - Card state TODO → STARTED [2026-12-20 Sun 18:16]
+  Agent: opus-5.5-medium
+  Session-ID: 11886ba6-2ee8-4398-94e6-ba2bab5d379a
+- Card state STARTED → DONE [2026-12-20 Sun 18:22]
+  Note: 30a418843 adds the :files glob for pere-query scopes
   Agent: opus-5.5-medium
   Session-ID: 11886ba6-2ee8-4398-94e6-ba2bab5d379a
 :END:
