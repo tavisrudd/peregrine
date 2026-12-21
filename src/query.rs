@@ -100,13 +100,16 @@ fn has_queries(text: &str) -> bool {
     })
 }
 
+/// A listed directory with the `:files` glob that narrows it.
+type Scope = (PathBuf, Option<dependencies::FileGlob>);
+
 #[derive(Default)]
 struct QueryIndex {
-    records: BTreeMap<(PathBuf, bool, bool), Arc<Vec<Entry>>>,
+    records: BTreeMap<(Scope, bool, bool), Arc<Vec<Entry>>>,
     sources: BTreeMap<PathBuf, Arc<Source>>,
     // Dependency checks need no keyed lookup; sources owns deduplication.
     inputs: Vec<(PathBuf, Option<dependencies::Stamp>)>,
-    scopes: BTreeMap<PathBuf, Vec<PathBuf>>,
+    scopes: BTreeMap<Scope, Vec<PathBuf>>,
     bytes: usize,
     entries: usize,
     errors: Vec<String>,
@@ -445,22 +448,20 @@ fn records(
             .ok_or("containing document has no directory")?
             .join(directory),
     };
-    let key = (root.clone(), spec.files, spec.metadata);
+    let scope = (root, spec.glob.clone());
+    let key = (scope.clone(), spec.files, spec.metadata);
     if let Some(records) = cache.records.get(&key) {
         return Ok(records.clone());
     }
     let paths = if spec.scope == "file" {
         vec![origin]
     } else {
-        let paths = dependencies::scan(permit, &root)?;
+        let paths = dependencies::scan(permit, &scope.0, scope.1.as_ref())?;
         cache
             .scopes
-            .insert(root.clone(), dependencies::sorted(paths.clone()));
+            .insert(scope, dependencies::sorted(paths.clone()));
         paths
     };
-    if paths.len() > MAX_FILES {
-        return Err("query file budget exceeded".into());
-    }
     let mut seen = BTreeSet::new();
     let mut entries = Vec::new();
     for path in paths {

@@ -1,3 +1,4 @@
+use super::dependencies::FileGlob;
 use super::{Entry, WorkerPermit};
 use std::{cmp::Ordering, collections::BTreeMap};
 
@@ -215,6 +216,7 @@ struct Sort {
 #[derive(Debug)]
 pub(super) struct Spec {
     pub(super) scope: String,
+    pub(super) glob: Option<FileGlob>,
     pub(super) files: bool,
     pub(super) metadata: bool,
     pub(super) expr: Expr,
@@ -244,6 +246,7 @@ impl Spec {
             if !matches!(
                 name.as_str(),
                 ":scope"
+                    | ":files"
                     | ":entries"
                     | ":metadata"
                     | ":query"
@@ -292,6 +295,13 @@ impl Spec {
         {
             return Err("scope must be file, project or a relative directory".into());
         }
+        let glob = options
+            .get(":files")
+            .map(|text| FileGlob::parse(text))
+            .transpose()?;
+        if glob.is_some() && scope == "file" {
+            return Err("files needs a project or directory scope".into());
+        }
         let columns = get(":columns", "@title")
             .split(',')
             .map(|name| field(name.trim()))
@@ -323,6 +333,7 @@ impl Spec {
         }
         Ok(Self {
             scope,
+            glob,
             files: entries == "files",
             metadata: metadata == "meta",
             expr,

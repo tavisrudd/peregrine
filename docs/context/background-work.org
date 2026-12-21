@@ -555,6 +555,8 @@ color generation schedules restyling before colored publication.
 - [[file-rev:78f05652:src/query/dependencies.rs][src/query/dependencies.rs]]: serial scope discovery, dependency stamps and
   a packed immutable fingerprint. Scans use the shared
   =paths::file_listing_command= policy and bounded worker child processes.
+  A block's =:files= glob filters the listing before the file budget applies;
+  it is not passed to =rg --glob=, which would override ignore files.
   Transient query records and member maps retire on the evaluation worker;
   persistent fingerprints contain packed path bytes and plain ranges/stamps,
   avoiding a per-record destructor loop during UI acknowledgement or disposal.

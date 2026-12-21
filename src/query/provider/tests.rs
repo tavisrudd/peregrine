@@ -74,6 +74,73 @@ fn query_provider_prepares_tables_lists_empty_results_and_errors() {
     assert!(invalid.contains("Query error"), "{}", &*invalid);
 }
 #[test]
+fn query_files_glob_narrows_a_scope_before_the_file_budget() {
+    let fixture = Fixture::new();
+    let write = |name: &str, text: &str| {
+        let path = fixture.0.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("C22/index.org", &member("C22", "C14", "Selected"));
+    write("C22/report.org", &member("C22", "C14", "Attached report"));
+    write("C23/index.org", &member("C23", "C14", "Ignored card"));
+    write("C23/.ignore", "index.org\n");
+    write("deep/C24/index.org", &member("C24", "C14", "Deeper card"));
+    let with_glob = |glob: &str| {
+        host("list").replace(
+            ":entries files",
+            &format!(":files \"{glob}\" :entries files"),
+        )
+    };
+    let (document, _) = fixture.prepare(&with_glob("C*/index.org"));
+    assert!(document.contains("Selected"), "{}", &*document);
+    for excluded in ["Attached report", "Ignored card", "Deeper card"] {
+        assert!(!document.contains(excluded), "{}", &*document);
+    }
+    let (document, _) = fixture.prepare(&with_glob("**/index.org"));
+    assert!(document.contains("Selected") && document.contains("Deeper card"));
+    // Two blocks over one directory keep separate listings.
+    let both = format!("{}{}", with_glob("C*/index.org"), {
+        let text = with_glob("C*/report.org");
+        text[text.find("#+BEGIN").unwrap()..].to_owned()
+    });
+    let (document, _) = fixture.prepare(&both);
+    assert!(document.contains("Selected") && document.contains("Attached report"));
+
+    let data = fixture.0.join("C22/data");
+    std::fs::create_dir(&data).unwrap();
+    for index in 0..=crate::query::MAX_FILES {
+        std::fs::File::create(data.join(format!("{index}.txt"))).unwrap();
+    }
+    let (document, _) = fixture.prepare(&host("list"));
+    assert!(
+        document.contains("scope lists more than 10000 files"),
+        "{}",
+        &*document
+    );
+    for glob in ["C*/index.org", "**/index.org"] {
+        let (document, _) = fixture.prepare(&with_glob(glob));
+        assert!(document.contains("Selected"), "{}", &*document);
+    }
+}
+#[test]
+fn query_refresh_checks_only_files_the_glob_selects() {
+    let fixture = Fixture::new();
+    fixture.write("card-1.org", &member("C22", "C14", "Original"));
+    let text = host("list").replace(":entries files", ":files \"card-*.org\" :entries files");
+    let (provider, _) = prepared_queries(&fixture, &text);
+    let changed = || {
+        let cache = provider.cache.lock().unwrap();
+        let facts = &cache.as_ref().unwrap().dependencies;
+        facts.changed(&WorkerPermit::for_test()).unwrap()
+    };
+    assert!(!changed());
+    fixture.write("notes.org", "* Unrelated\n");
+    assert!(!changed());
+    fixture.write("card-2.org", &member("C23", "C14", "Added"));
+    assert!(changed());
+}
+#[test]
 fn query_members_select_their_mode_through_the_session_catalog() {
     use crate::tui::keymap::registry::{DerivedMode, registered_catalog};
     let (registered, _) = registered_catalog(DerivedMode::of(&crate::document::mode::ORG_MODE));

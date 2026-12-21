@@ -57,10 +57,26 @@ budget, ignored files stay excluded, invalid globs are rejected, two blocks
 with one scope and different globs do not share results, and a refresh notices
 new matching files but not unrelated ones.
 
-* TODO File glob for pere-query scopes
+* DONE File glob for pere-query scopes
 :PROPERTIES:
 :ID: org:01a2962b-6a70-71bb-a9e1-6e6a3b3bf408
 :ADDED: [2026-12-20 Sun 18:15]
 :END:
+:LOGBOOK:
+- State "DONE"       from "TODO" [2026-12-20 Sun 18:22] \\
+  Agent: opus-5.5-medium
+  Session-ID: 11886ba6-2ee8-4398-94e6-ba2bab5d379a
+:END:
 
 Implement the option, its diagnostics, tests and user documentation.
+
+Delivered: =:files= filters the scope listing before the file budget, limits
+the walk depth when the glob has no =**=, and is part of the dependency check,
+so unrelated new files do not trigger a reevaluation. The listing is filtered
+in pere because a positive =rg --glob= overrides ignore files. A scope over the
+budget now names the budget and =:files=.
+
+Checked on a synthetic notes tree of 300 cards and about 130,000 files: the
+group block fails without =:files= and lists its members with
+=C*/index.org=, printed directly and through =c=. No benchmark was run; the
+change is confined to query evaluation on a worker.

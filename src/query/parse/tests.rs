@@ -51,3 +51,21 @@ fn serial_query_order_stops_after_worker_cancellation() {
     assert!(outcome.unwrap_err().contains("cancelled"));
     assert_eq!(comparisons, 1);
 }
+#[test]
+fn files_globs_stay_below_a_directory_scope() {
+    let parse = |options: &str| {
+        Spec::parse(&format!("pere-query {options} :query \"(exists CARD_ID)\"")).map(|_| ())
+    };
+    parse(":scope \"..\" :files \"C*/index.org\"").unwrap();
+    parse(":scope project :files \"**/index.org\"").unwrap();
+    for glob in ["", "/C1/index.org", "../C1/index.org", "./index.org", "C*/"] {
+        let error = parse(&format!(":scope project :files \"{glob}\"")).unwrap_err();
+        assert!(error.contains("below the scope"), "{glob}: {error}");
+    }
+    let error = parse(":scope project :files \"[\"").unwrap_err();
+    assert!(error.contains("invalid files glob"), "{error}");
+    for scope in ["", ":scope file"] {
+        let error = parse(&format!("{scope} :files \"*.org\"")).unwrap_err();
+        assert!(error.contains("directory scope"), "{error}");
+    }
+}

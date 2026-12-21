@@ -659,6 +659,7 @@ unchanged. Other dynamic-block names keep their stored output.
 | Option      | Values and default                                          |
 |-------------|-------------------------------------------------------------|
 | `:scope`    | `file` (default), `project`, or a quoted relative directory |
+| `:files`    | Optional glob, relative to the scope, that selects files    |
 | `:entries`  | `headings` (default) or `files`                             |
 | `:metadata` | `meta` (default) or `none` for file properties alone        |
 | `:query`    | Required data expression                                    |
@@ -667,6 +668,12 @@ unchanged. Other dynamic-block names keep their stored output.
 | `:sort`     | Comma-separated fields; default `@path,@line:number`        |
 | `:group`    | Optional field whose values label groups                    |
 | `:limit`    | Result limit from 1 to 1,000; default 100                   |
+
+`:files` narrows a `project` or directory scope before any file is read, such as
+`:scope ".." :files "C*/index.org"`. `*` and `?` stay within one path component
+and `**` spans directories. A glob without `**` also limits how deep the scope
+is walked, so prefer one in a large tree. Matching is case-sensitive, and
+ignored files stay excluded.
 
 Expressions are `(= FIELD "value")`, `(!= FIELD "value")`,
 `(contains FIELD "token")`, `(exists FIELD)`, `(not EXPR)`,
@@ -696,9 +703,10 @@ show a truncation notice. Empty results show `No matches`; block errors display 
 For printed and tree output, initial block diagnostics also go to stderr and cause a nonzero exit.
 
 Directory scopes require `rg` and use the file picker's ignore rules. Evaluation
-is bounded by 10,000 files, 64 MiB of input, 4 MiB per queried file, 100,000
-records, 64 blocks per host, 16 KiB per header, 32 columns and 1 MiB of generated
-output. Includes additionally limit each block to 20 entries, 2,000 source lines
+is bounded by 10,000 listed files, 64 MiB of input, 4 MiB per queried file,
+100,000 records, 64 blocks per host, 16 KiB per header, 32 columns and 1 MiB of
+generated output. The file bound applies after `:files` and counts every file
+type. Includes additionally limit each block to 20 entries, 2,000 source lines
 and 256 KiB. They retain original relative-link bases and immutable source
 snapshots. Reindented heading prefixes point to their original heading; unchanged
 text maps to exact source bytes. Host cycles are errors and nested included
