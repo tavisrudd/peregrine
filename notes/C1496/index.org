@@ -1,0 +1,66 @@
+* COMMENT meta
+:PROPERTIES:
+:CARD_ID:  C1496
+:LANE:     peregrine
+:TODO_STATE: STARTED
+:MODE:     CONTRACT
+:ORIGIN:   User request, from cards C229: a group card's member query fails when the notes tree holds more than 10,000 files
+:CREATED_BY: opus-5.5-medium
+:SESSION_ID: 11886ba6-2ee8-4398-94e6-ba2bab5d379a
+:ID: org:01a2962b-6a70-71bb-a9e1-6e6dc87503fe
+:ADDED: [2026-12-20 Sun 18:15]
+:END:
+:LOGBOOK:
+- Card state TODO → STARTED [2026-12-20 Sun 18:16]
+  Agent: opus-5.5-medium
+  Session-ID: 11886ba6-2ee8-4398-94e6-ba2bab5d379a
+:END:
+#+title: C1496 — File glob for pere-query scopes
+#+date: 2026-12-20
+#+TODO: TODO NEXT STARTED WAITING | DONE CANCELLED
+
+* Context
+:PROPERTIES:
+:ID: org:01a2962b-6a70-71bb-a9e1-6e6cf1be967e
+:ADDED: [2026-12-20 Sun 18:15]
+:END:
+
+Where: =pere-query= dynamic blocks in Org documents, in the viewer and in
+printed output. A block with a project or directory =:scope= lists every
+unignored file below that directory and stops at 10,000 files, before it
+selects the Org files. Attachments of any type count. A cards group block with
+=:scope ".."= therefore fails on a modest number of cards once their
+directories hold enough data, and the diagnostic is a bare
+=scope scan failed:=. Users then generate index files that go stale.
+
+Target: a =:files= option takes a glob relative to the scope, such as
+=C*/index.org=. Only matching files count against the budget, and a glob
+without =**= bounds the depth of the walk. A scope over the budget says so and
+names =:files=. The two-second dependency check uses the same filter.
+
+Existing pieces: =src/query/parse.rs= parses the block options,
+=src/query/dependencies.rs= owns the scope listing and the dependency
+fingerprint, and the =glob= crate is already a dependency.
+
+* Scope and gate
+:PROPERTIES:
+:ID: org:01a2962b-6a70-71bb-a9e1-6e6b0b4013f4
+:ADDED: [2026-12-20 Sun 18:15]
+:END:
+
+Allowed paths: =src/query.rs=, =src/query/=, =docs/guide/cli.md=,
+=docs/context/render.org=, =docs/context/background-work.org= and this card.
+Raising the file budget and changing the ignore rules are out of scope.
+
+Done when tests show that a filtered query succeeds in a scope over the
+budget, ignored files stay excluded, invalid globs are rejected, two blocks
+with one scope and different globs do not share results, and a refresh notices
+new matching files but not unrelated ones.
+
+* TODO File glob for pere-query scopes
+:PROPERTIES:
+:ID: org:01a2962b-6a70-71bb-a9e1-6e6a3b3bf408
+:ADDED: [2026-12-20 Sun 18:15]
+:END:
+
+Implement the option, its diagnostics, tests and user documentation.
